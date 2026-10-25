@@ -1,0 +1,551 @@
+class_name CreatureAI
+extends RefCounted
+## Host-only creature behaviour.
+##
+## Workers (imps): dig marked walls > deliver gold > claim floor > reinforce walls > wander.
+## Creatures with needs: sleep in their Lair bed when tired, eat at the Break Room
+## when hungry, otherwise mill about the territory.
+##
+## Brains hold host-only data per creature id: {job, path, pi, wait, work, energy, food}.
+
+enum Job { DIG, CLAIM, DELIVER, REINFORCE, WANDER, SLEEP, EAT }
+
+const NO_TILE := Vector2i(-1, -1)
+
+var sim: Simulation
+var state: GameState
+var brains: Dictionary = {}
+## wall tile index -> {face_dir_index: creature id}
+var dig_slots: Dictionary = {}
+## tile index -> creature id (claim stand tiles, reinforce walls, break room tiles)
+var claim_reserved: Dictionary = {}
+var reinforce_reserved: Dictionary = {}
+var eat_reserved: Dictionary = {}
+
+
+func _init(simulation: Simulation) -> void:
+	sim = simulation
+	state = sim.state
+
+
+func tick_all() -> void:
+	var needs_tick := state.tick % Defs.TICK_RATE == 0
+	for id in state.creatures.keys():
+		var c: Creature = state.creatures.get(id)
+		if not c:
+			continue
+		if needs_tick and Defs.creature_prop(c.kind, "needs"):
+			_tick_needs(c)
+		_tick_creature(c)
+
+
+func brain(c: Creature) -> Dictionary:
+	var b: Dictionary = brains.get(c.id, {})
+	if b.is_empty():
+		b = {"job": {}, "path": [], "pi": 0, "wait": c.id % 5, "work": 0,
+			"energy": float(c.energy), "food": float(c.food)}
+		brains[c.id] = b
+	return b
+
+
+# --- Hooks from commands --------------------------------------------------------
+
+func on_picked_up(c: Creature) -> void:
+	drop_job(c, brain(c))
+	_set_state(c, Defs.CState.HELD)
+
+
+func on_dropped(c: Creature) -> void:
+	_set_state(c, Defs.CState.DAZED)
+	brain(c)["wait"] = Defs.DAZED_TICKS
+
+
+func on_slapped(c: Creature) -> void:
+	var b := brain(c)
+	var job: Dictionary = b["job"]
+	# A slap wakes sleepers and interrupts idling.
+	if not job.is_empty() and (job["type"] == Job.WANDER or job["type"] == Job.SLEEP):
+		drop_job(c, b)
+		_set_state(c, Defs.CState.IDLE)
+		b["wait"] = 0
+
+
+## Make idle and wandering workers of a faction look for work right away.
+func wake_idle(f: int) -> void:
+	for c: Creature in state.creatures.values():
+		if c.faction != f or c.state == Defs.CState.HELD or c.state == Defs.CState.DAZED:
+			continue
+		if not Defs.creature_prop(c.kind, "worker"):
+			continue
+		var b := brain(c)
+		if b["job"].is_empty() or b["job"]["type"] == Job.WANDER:
+			drop_job(c, b)
+			b["wait"] = 0
+
+
+# --- Core loop ----------------------------------------------------------------
+
+func _tick_creature(c: Creature) -> void:
+	if c.state == Defs.CState.HELD or c.is_moving(state.tick):
+		return
+	var b := brain(c)
+	if b["wait"] > 0:
+		b["wait"] -= 1
+		return
+	if c.state == Defs.CState.DAZED:
+		_set_state(c, Defs.CState.IDLE)
+
+	var path: Array = b["path"]
+	if b["pi"] < path.size():
+		var nxt: Vector2i = path[b["pi"]]
+		if not state.grid.can_step(c.tile, nxt):
+			drop_job(c, b)
+			b["wait"] = 4
+			return
+		if c.state != Defs.CState.WALK:
+			_set_state(c, Defs.CState.WALK)
+		var dur := _step_ticks(c, c.tile, nxt)
+		sim.emit({"t": GameState.Ev.MOVE, "id": c.id, "from": c.tile, "to": nxt,
+			"t0": state.tick, "t1": state.tick + dur})
+		b["pi"] += 1
+		return
+
+	var job: Dictionary = b["job"]
+	if job.is_empty():
+		if Defs.creature_prop(c.kind, "worker"):
+			_decide_worker(c, b)
+		else:
+			_decide_needs(c, b)
+		return
+	match job["type"]:
+		Job.DIG:
+			_work_dig(c, b, job)
+		Job.CLAIM:
+			_work_claim(c, b, job)
+		Job.DELIVER:
+			_work_deliver(c, b)
+		Job.REINFORCE:
+			_work_reinforce(c, b, job)
+		Job.SLEEP:
+			_work_sleep(c, b, job)
+		Job.EAT:
+			_work_eat(c, b, job)
+		Job.WANDER:
+			drop_job(c, b)
+			_set_state(c, Defs.CState.IDLE)
+			b["wait"] = sim.rng.randi_range(10, 40)
+
+
+func _assign(b: Dictionary, job: Dictionary) -> void:
+	b["job"] = job
+	b["path"] = job.get("path", [])
+	b["pi"] = 0
+	b["work"] = 0
+
+
+# --- Workers ------------------------------------------------------------------
+
+func _decide_worker(c: Creature, b: Dictionary) -> void:
+	var cap: int = Defs.creature_prop(c.kind, "carry_capacity")
+	var f := c.faction
+	var want_dig := sim.mark_count[f] > 0
+	var room_for_gold := state.factions[f].gold < sim.gold_capacity(f)
+	if c.carry > 0 and not room_for_gold:
+		sim.notice(f, "Your treasury is full! Build more Treasury tiles.", "treasury_full")
+	var job := _search_work(c, want_dig, c.carry < cap, c.carry > 0 and room_for_gold)
+	if job.is_empty():
+		_start_wander(c, b, 4)
+		return
+	match job["type"]:
+		Job.DIG:
+			var wi := state.grid.idx(job["wall"])
+			var slots: Dictionary = dig_slots.get(wi, {})
+			slots[job["face"]] = c.id
+			dig_slots[wi] = slots
+		Job.CLAIM:
+			claim_reserved[state.grid.idx(job["stand"])] = c.id
+		Job.REINFORCE:
+			reinforce_reserved[state.grid.idx(job["wall"])] = c.id
+	_assign(b, job)
+
+
+## Breadth-first search over walkable tiles for the nearest worker job.
+## Priority: dig > deliver gold > claim > reinforce. Full imps skip gold veins.
+func _search_work(c: Creature, want_dig: bool, can_mine: bool, want_deliver: bool) -> Dictionary:
+	var g := state.grid
+	var f := c.faction
+	var n := g.width * g.height
+	var parent := PackedInt32Array()
+	parent.resize(n)
+	parent.fill(-2)
+	var start := g.idx(c.tile)
+	parent[start] = -1
+	var queue := PackedInt32Array([start])
+	var head := 0
+	var heart := state.factions[f].heart
+	var deliver_at := -1
+	var claim_at := -1
+	var reinforce_at := -1
+	var reinforce_wall := NO_TILE
+
+	while head < queue.size():
+		var i := queue[head]
+		head += 1
+		var p := g.pos(i)
+		var own_tile := g.owner[i] == f + 1
+		for di in 4:
+			var w := p + Grid.DIRS4[di]
+			if not g.in_bounds(w):
+				continue
+			var wi := g.idx(w)
+			var wk := g.kind[wi]
+			if want_dig and (g.marks[wi] & (1 << f)) != 0 and Defs.is_diggable(wk) \
+					and (can_mine or wk != Defs.Tile.GOLD):
+				var face := (di + 2) % 4
+				var slots: Dictionary = dig_slots.get(wi, {})
+				if not slots.has(face):
+					return {"type": Job.DIG, "stand": p, "wall": w, "face": face, "path": _path_to(parent, i)}
+			if reinforce_at < 0 and own_tile and wk == Defs.Tile.EARTH and g.owner[wi] == 0 \
+					and (g.marks[wi] & (1 << f)) == 0 and not reinforce_reserved.has(wi):
+				reinforce_at = i
+				reinforce_wall = w
+		if want_deliver and deliver_at < 0 and _is_drop_off(p, f, heart):
+			deliver_at = i
+		if claim_at < 0 and not claim_reserved.has(i) and claimable_by(p, f):
+			claim_at = i
+		if not want_dig and (deliver_at >= 0 or not want_deliver) and claim_at >= 0:
+			break
+		for d in Grid.DIRS8:
+			var q := p + d
+			if not g.in_bounds(q):
+				continue
+			var qi := g.idx(q)
+			if parent[qi] == -2 and g.can_step(p, q):
+				parent[qi] = i
+				queue.append(qi)
+
+	if deliver_at >= 0:
+		return {"type": Job.DELIVER, "stand": g.pos(deliver_at), "path": _path_to(parent, deliver_at)}
+	if claim_at >= 0:
+		return {"type": Job.CLAIM, "stand": g.pos(claim_at), "path": _path_to(parent, claim_at)}
+	if reinforce_at >= 0:
+		return {"type": Job.REINFORCE, "stand": g.pos(reinforce_at), "wall": reinforce_wall,
+			"path": _path_to(parent, reinforce_at)}
+	return {}
+
+
+## Gold can be dropped next to the heart or on any own treasury tile.
+func _is_drop_off(p: Vector2i, f: int, heart: Vector2i) -> bool:
+	var g := state.grid
+	var i := g.idx(p)
+	if g.room[i] == Defs.Room.TREASURY and g.owner[i] == f + 1:
+		return true
+	return heart.x >= 0 and p != heart and absi(p.x - heart.x) <= 1 and absi(p.y - heart.y) <= 1
+
+
+func claimable_by(p: Vector2i, f: int) -> bool:
+	var g := state.grid
+	var i := g.idx(p)
+	return Defs.tile_prop(g.kind[i], "claimable") and g.owner[i] != f + 1 and g.touches_faction(p, f)
+
+
+func _work_dig(c: Creature, b: Dictionary, job: Dictionary) -> void:
+	var g := state.grid
+	var w: Vector2i = job["wall"]
+	var wi := g.idx(w)
+	var k := g.kind[wi]
+	if not Defs.is_diggable(k) or not g.is_marked_by(w, c.faction):
+		_finish_job(c, b)
+		return
+	if c.state != Defs.CState.DIG or c.target != w:
+		_set_state(c, Defs.CState.DIG, w)
+		b["work"] = Defs.HIT_TICKS / 2
+	b["work"] += 1
+	if b["work"] < Defs.HIT_TICKS:
+		return
+	b["work"] = 0
+
+	var cap: int = Defs.creature_prop(c.kind, "carry_capacity")
+	if k == Defs.Tile.GOLD and c.carry >= cap:
+		_finish_job(c, b)
+		return
+	var power: int = Defs.creature_prop(c.kind, "dig_power")
+	var dmg := mini(int(power * (1.0 + 0.1 * (c.level - 1))), g.hp[wi])
+	var hp := g.hp[wi] - dmg
+	sim.emit({"t": GameState.Ev.FX, "fx": "hit", "id": c.id, "p": w})
+	if k == Defs.Tile.GOLD:
+		var gain := mini(dmg * Defs.GOLD_PER_DAMAGE, cap - c.carry)
+		sim.emit({"t": GameState.Ev.CARRY, "id": c.id, "g": c.carry + gain})
+	if hp > 0:
+		sim.emit({"t": GameState.Ev.TILE_HP, "p": w, "h": hp})
+		return
+	# Dug out.
+	var m := g.marks[wi]
+	for f in state.factions.size():
+		if m & (1 << f):
+			sim.mark_count[f] -= 1
+	dig_slots.erase(wi)
+	reinforce_reserved.erase(wi)
+	sim.emit({"t": GameState.Ev.TILE, "p": w, "k": Defs.Tile.FLOOR, "o": Defs.NO_FACTION, "h": 0, "e": g.elev[wi]})
+	sim.emit({"t": GameState.Ev.FX, "fx": "dug", "p": w})
+	_finish_job(c, b)
+
+
+func _work_claim(c: Creature, b: Dictionary, job: Dictionary) -> void:
+	var p: Vector2i = job["stand"]
+	if c.tile != p or not claimable_by(p, c.faction):
+		_finish_job(c, b)
+		return
+	if c.state != Defs.CState.CLAIM:
+		_set_state(c, Defs.CState.CLAIM, p)
+		b["work"] = 0
+	b["work"] += 1
+	if b["work"] < int(Defs.creature_prop(c.kind, "claim_ticks")):
+		return
+	var g := state.grid
+	var i := g.idx(p)
+	sim.emit({"t": GameState.Ev.TILE, "p": p, "k": g.kind[i], "o": c.faction, "h": g.hp[i], "e": g.elev[i]})
+	sim.emit({"t": GameState.Ev.FX, "fx": "claim", "p": p, "f": c.faction})
+	_finish_job(c, b)
+
+
+func _work_reinforce(c: Creature, b: Dictionary, job: Dictionary) -> void:
+	var g := state.grid
+	var w: Vector2i = job["wall"]
+	var wi := g.idx(w)
+	if g.kind[wi] != Defs.Tile.EARTH or g.owner[wi] != 0 or g.is_marked_by(w, c.faction) \
+			or not g.is_owned_by(c.tile, c.faction):
+		_finish_job(c, b)
+		return
+	if c.state != Defs.CState.REINFORCE:
+		_set_state(c, Defs.CState.REINFORCE, w)
+		b["work"] = 0
+	b["work"] += 1
+	if b["work"] % Defs.HIT_TICKS == 0:
+		sim.emit({"t": GameState.Ev.FX, "fx": "hit", "id": c.id, "p": w})
+	if b["work"] < Defs.REINFORCE_TICKS:
+		return
+	sim.emit({"t": GameState.Ev.TILE, "p": w, "k": Defs.Tile.EARTH, "o": c.faction,
+		"h": Defs.REINFORCED_HP, "e": g.elev[wi]})
+	sim.emit({"t": GameState.Ev.FX, "fx": "reinforce", "p": w, "f": c.faction})
+	_finish_job(c, b)
+
+
+func _work_deliver(c: Creature, b: Dictionary) -> void:
+	if c.carry > 0:
+		var accepted := sim.deposit_gold(c.faction, c.carry)
+		if accepted > 0:
+			sim.emit({"t": GameState.Ev.FX, "fx": "coins", "id": c.id, "p": c.tile, "amount": accepted})
+			sim.emit({"t": GameState.Ev.CARRY, "id": c.id, "g": c.carry - accepted})
+	_finish_job(c, b)
+
+
+# --- Creatures with needs -----------------------------------------------------
+
+func _tick_needs(c: Creature) -> void:
+	var b := brain(c)
+	if c.state != Defs.CState.SLEEP:
+		b["energy"] = maxf(0.0, b["energy"] - Defs.creature_prop(c.kind, "tire_per_sec"))
+	b["food"] = maxf(0.0, b["food"] - Defs.creature_prop(c.kind, "hunger_per_sec"))
+	_sync_needs(c, b)
+
+
+func _sync_needs(c: Creature, b: Dictionary) -> void:
+	var e := clampi(roundi(b["energy"]), 0, 100)
+	var fo := clampi(roundi(b["food"]), 0, 100)
+	if e != c.energy or fo != c.food:
+		sim.emit({"t": GameState.Ev.NEEDS, "id": c.id, "e": e, "f": fo})
+
+
+func _decide_needs(c: Creature, b: Dictionary) -> void:
+	if b["energy"] < Defs.ENERGY_LOW:
+		var bed := _find_bed(c)
+		if bed.is_empty():
+			# No bed: curl up wherever (and resent it, once mood exists).
+			sim.notice(c.faction, "Your staff have nowhere to sleep. Build a Lair!", "no_bed")
+			_assign(b, {"type": Job.SLEEP, "stand": c.tile, "path": []})
+		else:
+			_assign(b, bed)
+		return
+	if b["food"] < Defs.FOOD_LOW:
+		var snack := _find(c, func(p: Vector2i, i: int) -> bool:
+			var g := state.grid
+			return g.room[i] == Defs.Room.BREAK_ROOM and g.owner[i] == c.faction + 1 \
+				and g.room_val[i] > 0 and not eat_reserved.has(i))
+		if not snack.is_empty():
+			eat_reserved[state.grid.idx(snack["stand"])] = c.id
+			snack["type"] = Job.EAT
+			_assign(b, snack)
+			return
+		sim.notice(c.faction, "Your staff are hungry. Build or expand a Break Room!", "no_food")
+	_start_wander(c, b, 6)
+
+
+## Path to the creature's own bed, or claim the nearest free one. {} when there is none.
+func _find_bed(c: Creature) -> Dictionary:
+	var g := state.grid
+	var own := -1
+	for i in sim.tiles_of_room(Defs.Room.LAIR):
+		if g.room_val[i] == c.id and g.owner[i] == c.faction + 1:
+			own = i
+			break
+	var job := _find(c, func(p: Vector2i, i: int) -> bool:
+		if own >= 0:
+			return i == own
+		return g.room[i] == Defs.Room.LAIR and g.owner[i] == c.faction + 1 and g.room_val[i] == 0)
+	if job.is_empty():
+		return {}
+	var stand: Vector2i = job["stand"]
+	if own < 0:
+		sim.emit({"t": GameState.Ev.ROOM, "p": stand, "r": Defs.Room.LAIR, "v": c.id})
+	job["type"] = Job.SLEEP
+	return job
+
+
+func _work_sleep(c: Creature, b: Dictionary, job: Dictionary) -> void:
+	if c.state != Defs.CState.SLEEP:
+		_set_state(c, Defs.CState.SLEEP, job["stand"])
+	b["energy"] = minf(100.0, b["energy"] + Defs.creature_prop(c.kind, "sleep_per_sec") / Defs.TICK_RATE)
+	if b["energy"] >= 100.0:
+		_sync_needs(c, b)
+		_finish_job(c, b)
+
+
+func _work_eat(c: Creature, b: Dictionary, job: Dictionary) -> void:
+	var g := state.grid
+	var p: Vector2i = job["stand"]
+	var i := g.idx(p)
+	if c.tile != p or g.room[i] != Defs.Room.BREAK_ROOM or g.room_val[i] <= 0:
+		_finish_job(c, b)
+		return
+	if c.state != Defs.CState.EAT:
+		_set_state(c, Defs.CState.EAT, p)
+		b["work"] = 0
+	b["work"] += 1
+	if b["work"] < int(Defs.creature_prop(c.kind, "eat_ticks")):
+		return
+	sim.emit({"t": GameState.Ev.ROOM, "p": p, "r": Defs.Room.BREAK_ROOM, "v": g.room_val[i] - 1})
+	sim.emit({"t": GameState.Ev.FX, "fx": "eat", "id": c.id, "p": p})
+	b["food"] = minf(100.0, b["food"] + Defs.creature_prop(c.kind, "snack_food"))
+	_sync_needs(c, b)
+	_finish_job(c, b)
+
+
+# --- Shared helpers -----------------------------------------------------------
+
+## BFS to the nearest walkable tile satisfying pred(p, i). Returns {stand, path} or {}.
+func _find(c: Creature, pred: Callable) -> Dictionary:
+	var g := state.grid
+	var parent := PackedInt32Array()
+	parent.resize(g.width * g.height)
+	parent.fill(-2)
+	var start := g.idx(c.tile)
+	parent[start] = -1
+	var queue := PackedInt32Array([start])
+	var head := 0
+	while head < queue.size():
+		var i := queue[head]
+		head += 1
+		var p := g.pos(i)
+		if pred.call(p, i):
+			return {"stand": p, "path": _path_to(parent, i)}
+		for d in Grid.DIRS8:
+			var q := p + d
+			if not g.in_bounds(q):
+				continue
+			var qi := g.idx(q)
+			if parent[qi] == -2 and g.can_step(p, q):
+				parent[qi] = i
+				queue.append(qi)
+	return {}
+
+
+func _path_to(parent: PackedInt32Array, i: int) -> Array:
+	var out := []
+	while parent[i] >= 0:
+		out.append(state.grid.pos(i))
+		i = parent[i]
+	out.reverse()
+	return out
+
+
+func _start_wander(c: Creature, b: Dictionary, radius: int) -> void:
+	# Pick a random owned tile a few steps away.
+	var g := state.grid
+	var options := []
+	var seen := {g.idx(c.tile): -1}
+	var frontier := [c.tile]
+	for depth in radius:
+		var next := []
+		for p: Vector2i in frontier:
+			for d in Grid.DIRS8:
+				var q: Vector2i = p + d
+				if not g.in_bounds(q) or seen.has(g.idx(q)) or not g.can_step(p, q):
+					continue
+				seen[g.idx(q)] = g.idx(p)
+				next.append(q)
+				if g.is_owned_by(q, c.faction):
+					options.append(q)
+		frontier = next
+	b["wait"] = 8 + c.id % 5
+	if options.is_empty():
+		return
+	var goal: Vector2i = options[sim.rng.randi_range(0, options.size() - 1)]
+	var path := []
+	var gi := g.idx(goal)
+	while seen[gi] >= 0:
+		path.append(g.pos(gi))
+		gi = seen[gi]
+	path.reverse()
+	_assign(b, {"type": Job.WANDER, "path": path})
+
+
+func _finish_job(c: Creature, b: Dictionary) -> void:
+	drop_job(c, b)
+	match c.state:
+		Defs.CState.DIG, Defs.CState.CLAIM, Defs.CState.WALK, Defs.CState.REINFORCE, \
+				Defs.CState.SLEEP, Defs.CState.EAT:
+			_set_state(c, Defs.CState.IDLE)
+
+
+## Release all reservations held by a creature's job.
+func drop_job(c: Creature, b: Dictionary) -> void:
+	var job: Dictionary = b["job"]
+	if not job.is_empty():
+		var g := state.grid
+		match job["type"]:
+			Job.DIG:
+				var wi := g.idx(job["wall"])
+				var slots: Dictionary = dig_slots.get(wi, {})
+				if slots.get(job["face"], -1) == c.id:
+					slots.erase(job["face"])
+			Job.CLAIM:
+				_release(claim_reserved, g.idx(job["stand"]), c.id)
+			Job.REINFORCE:
+				_release(reinforce_reserved, g.idx(job["wall"]), c.id)
+			Job.EAT:
+				_release(eat_reserved, g.idx(job["stand"]), c.id)
+	b["job"] = {}
+	b["path"] = []
+	b["pi"] = 0
+	b["work"] = 0
+
+
+func _release(d: Dictionary, key: int, id: int) -> void:
+	if d.get(key, -1) == id:
+		d.erase(key)
+
+
+func _set_state(c: Creature, s: int, target: Vector2i = NO_TILE) -> void:
+	if c.state != s or c.target != target:
+		sim.emit({"t": GameState.Ev.STATE, "id": c.id, "s": s, "tg": target})
+
+
+func _step_ticks(c: Creature, a: Vector2i, b: Vector2i) -> int:
+	var dist := 1.0 if (a.x == b.x or a.y == b.y) else 1.4142
+	if state.grid.get_elev(b) > state.grid.get_elev(a):
+		dist *= 1.5
+	var speed: float = Defs.creature_prop(c.kind, "speed") * (1.0 + 0.05 * (c.level - 1))
+	if state.tick < c.slapped_until:
+		speed *= Defs.SLAP_SPEED
+	return maxi(1, roundi(dist / speed * Defs.TICK_RATE))

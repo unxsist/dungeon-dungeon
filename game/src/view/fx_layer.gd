@@ -44,6 +44,16 @@ func on_event(ev: Dictionary) -> void:
 			_textured_burst(at + Vector3(0, 1.5, 0), _coin_tex, 12, 0.35, 5.0, 1.0)
 		"summon":
 			_burst(at + Vector3(0, 0.6, 0), Color(0.9, 0.3, 1.0), 40, 0.2, 4.0, 0.8, true)
+		"portal_spawn":
+			_burst(at + Vector3(0, 1.0, 0), Color(0.75, 0.35, 1.0), 70, 0.25, 6.0, 1.1, true)
+			_burst(at + Vector3(0, 0.3, 0), Color(1.0, 0.6, 0.2), 30, 0.18, 3.0, 0.8, true)
+		"build":
+			var r: int = ev.get("r", Defs.Room.TREASURY)
+			_burst(at + Vector3(0, 0.5, 0), Defs.room_prop(r, "color"), 40, 0.18, 4.0, 0.9, true)
+		"eat":
+			_burst(at + Vector3(0, 0.8, 0), Color(1.0, 0.65, 0.3), 10, 0.1, 2.0, 0.6)
+		"reinforce":
+			_burst(at + Vector3(0, 1.5, 0), Color(0.7, 0.68, 0.65), 18, 0.2, 3.0, 0.7)
 		"drop":
 			_burst(at + Vector3(0, 0.1, 0), Color(0.6, 0.45, 0.35), 14, 0.2, 2.5, 0.5)
 		"slap":

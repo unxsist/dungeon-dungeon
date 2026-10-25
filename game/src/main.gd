@@ -11,6 +11,8 @@ extends Node
 ##   --follow-imp           camera follows your first imp
 ##   --focus=X,Y            camera looks at tile X,Y
 ##   --hand-demo            pick up two imps; the pointer sits mid-screen (shows the hand)
+##   --scenario=NAME        host-side setup from DevScenarios (e.g. rooms)
+##   --build-demo=X,Y,X2,Y2 show a Lair build drag from tile X,Y to X2,Y2
 
 var _world: WorldView
 var _root: Node
@@ -52,6 +54,8 @@ func _ready() -> void:
 
 func _on_started(client: Client) -> void:
 	var args := Session.parse_args()
+	if args.has("scenario") and Session.host:
+		DevScenarios.apply(String(args["scenario"]), Session.host.sim, client.faction)
 	if args.has("demo") and client.my_faction():
 		var h := client.my_faction().heart
 		client.send_command({"c": Simulation.Cmd.MARK_DIG, "a": h + Vector2i(-6, -6), "b": h + Vector2i(6, 6), "on": true})
@@ -69,6 +73,8 @@ func _on_started(client: Client) -> void:
 				n += 1
 		var vp := _shot_viewport if _shot_viewport else get_viewport()
 		_world.hand.pointer_override = Vector2(vp.size) * Vector2(0.55, 0.5)
+	if args.has("build-demo"):
+		_build_demo.call_deferred(String(args["build-demo"]).split(","))
 	if args.has("screenshot"):
 		var path := String(args["screenshot"])
 		var shots := int(args.get("shots", 1))
@@ -93,3 +99,14 @@ func _process(_delta: float) -> void:
 			if p:
 				_world.rig.focus(p.global_position)
 			return
+
+
+func _build_demo(xy: PackedStringArray) -> void:
+	var hand := _world.hand
+	hand.set_mode(HandController.Mode.BUILD, Defs.Room.LAIR)
+	hand._drag_start = Vector2i(int(xy[0]), int(xy[1]))
+	var target := Vector2i(int(xy[2]), int(xy[3]))
+	while true:
+		await get_tree().process_frame
+		var cam := _world.rig.camera
+		hand.pointer_override = cam.unproject_position(TerrainMesher.tile_center(Session.client.state.grid, target))

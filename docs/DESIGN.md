@@ -67,9 +67,12 @@ Win condition: destroy the enemy Heart (campaign levels may add objectives).
 - **M0 – Foundation (done, Oct 2026):** new architecture, height grid, chunked terrain renderer,
   imps dig/claim/mine, heart, hand (pick up/drop/slap), Summon Imp, paper puppet imp,
   warm lighting, LAN link + replication tests.
-- **M1 – Core loop (single player):** Treasury (gold storage + capacity), Lair,
-  Hatchery, portal attracts creatures based on rooms, 2-3 creature types, payday,
-  needs & mood, reinforced walls, first art pass.
+- **M1 – Core loop (single player):**
+  - Chunk 1 (done): rooms (build/sell), Treasury with gold capacity, Lair beds, Break Room
+    snacks, reinforced walls, starter portal recruiting, Hellhound with sleep and hunger.
+  - Chunk 2: Succubus, Union Rep Troll, Accountant Goblin; mood; payday; complaining,
+    fighting and quitting.
+  - Chunk 3: first art pass from `ART_SPEC.md`.
 - **M2 – Multiplayer:** Steam (GodotSteam) transport, lobby, 2-4 players, visibility /
   fog of war filtering per faction.
 - **M3 – Conflict:** combat, heroes, enemy keeper AI, traps & doors, spells.

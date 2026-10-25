@@ -42,10 +42,53 @@ const TILE_PROPS := {
 ## Gold produced per point of dig damage on a gold vein.
 const GOLD_PER_DAMAGE := 2
 
-enum Creature {
-	IMP,
+## Reinforced walls: earth next to your territory that imps fortified.
+const REINFORCE_TICKS := 40
+const REINFORCED_HP := 250
+
+enum Room {
+	NONE,
+	HEART,       ## The 5x5 room around the heart; not buildable
+	TREASURY,
+	LAIR,
+	BREAK_ROOM,
 }
 
+const ROOM_PROPS := {
+	Room.NONE:       {"name": "",           "cost": 0,  "color": Color.WHITE},
+	Room.HEART:      {"name": "Heart",      "cost": 0,  "color": Color.WHITE},
+	Room.TREASURY:   {"name": "Treasury",   "cost": 60, "color": Color(1.0, 0.78, 0.2)},
+	Room.LAIR:       {"name": "Lair",       "cost": 50, "color": Color(0.62, 0.42, 0.95)},
+	Room.BREAK_ROOM: {"name": "Break Room", "cost": 80, "color": Color(0.2, 0.85, 0.72)},
+}
+const BUILDABLE_ROOMS: Array[int] = [Room.TREASURY, Room.LAIR, Room.BREAK_ROOM]
+const SELL_REFUND := 0.5
+const MAX_BUILD_AREA := 400
+
+## Gold storage: the heart holds some, every treasury tile adds more.
+const HEART_GOLD_CAPACITY := 4000
+const TREASURY_TILE_CAPACITY := 1000
+
+## Break Room vending machines restock one snack per tile every so often.
+const SNACKS_PER_TILE := 2
+const SNACK_RESTOCK_TICKS := 300
+
+## Portals try to recruit a creature this often.
+const PORTAL_INTERVAL_TICKS := 400
+const MAX_RECRUITS := 30
+
+## Needs (0..100). Creatures go sleep/eat below these.
+const ENERGY_LOW := 25
+const FOOD_LOW := 30
+
+enum Creature {
+	IMP,
+	HELLHOUND,
+}
+
+## worker: does imp jobs (dig, claim, carry, reinforce).
+## needs: has energy/food needs and uses Lair and Break Room.
+## attract: rooms (type -> min tiles) a claimed portal needs before this creature comes.
 const CREATURE_PROPS := {
 	Creature.IMP: {
 		"name": "Imp",
@@ -54,6 +97,25 @@ const CREATURE_PROPS := {
 		"dig_power": 20,        ## damage per hit
 		"claim_ticks": 30,      ## ticks to claim one tile
 		"carry_capacity": 300,  ## gold
+		"worker": true,
+		"needs": false,
+		"attract": {},
+	},
+	Creature.HELLHOUND: {
+		"name": "Hellhound",
+		"hp": 120,
+		"speed": 2.1,
+		"dig_power": 0,
+		"claim_ticks": 0,
+		"carry_capacity": 0,
+		"worker": false,
+		"needs": true,
+		"tire_per_sec": 0.55,    ## energy lost per second awake
+		"hunger_per_sec": 0.8,   ## food lost per second
+		"sleep_per_sec": 5.0,    ## energy regained per second asleep
+		"snack_food": 50,
+		"eat_ticks": 40,
+		"attract": {Room.LAIR: 1, Room.BREAK_ROOM: 1},
 	},
 }
 
@@ -65,6 +127,9 @@ enum CState {
 	CLAIM,
 	HELD,
 	DAZED,
+	SLEEP,
+	EAT,
+	REINFORCE,
 }
 
 ## Ticks between two pickaxe hits.
@@ -108,6 +173,10 @@ static func is_diggable(kind: int) -> bool:
 
 static func creature_prop(kind: int, prop: String) -> Variant:
 	return CREATURE_PROPS[kind][prop]
+
+
+static func room_prop(room: int, prop: String) -> Variant:
+	return ROOM_PROPS[room][prop]
 
 
 static func summon_imp_cost(imp_count: int) -> int:

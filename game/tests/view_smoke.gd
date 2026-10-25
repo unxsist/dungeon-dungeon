@@ -101,5 +101,37 @@ func _run() -> void:
 	await _wait(0.3)
 	check(client.state.count_creatures(client.faction, Defs.Creature.IMP) == imps + 1, "LMB in summon mode summons an imp")
 
+	# Build a Lair by dragging in build mode (claim the floor host-side first).
+	key.physical_keycode = KEY_ESCAPE
+	hand._unhandled_input(key)
+	var sim: Simulation = root.get_node("Session").host.sim
+	var la := me.heart + Vector2i(3, -1)
+	var lb := me.heart + Vector2i(4, 1)
+	for y in range(la.y, lb.y + 1):
+		for x in range(la.x, lb.x + 1):
+			var p := Vector2i(x, y)
+			sim.emit({"t": GameState.Ev.TILE, "p": p, "k": Defs.Tile.FLOOR, "o": client.faction, "h": 0, "e": g.get_elev(me.heart)})
+	await _wait(0.3)
+	var gold_before := me.gold
+	key.physical_keycode = KEY_3
+	hand._unhandled_input(key)
+	check(hand.mode == HandController.Mode.BUILD and hand.build_room == Defs.Room.LAIR, "3 enters Lair build mode")
+	await _click(hand, cam.unproject_position(TerrainMesher.tile_center(g, la)), MOUSE_BUTTON_LEFT, false)
+	hand.pointer_override = cam.unproject_position(TerrainMesher.tile_center(g, lb))
+	await process_frame
+	await process_frame
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	hand._unhandled_input(release)
+	await _wait(0.3)
+	var lair := 0
+	for y in range(la.y, lb.y + 1):
+		for x in range(la.x, lb.x + 1):
+			if g.get_room(Vector2i(x, y)) == Defs.Room.LAIR:
+				lair += 1
+	check(lair == 6, "drag in build mode builds a 2x3 Lair (%d/6)" % lair)
+	check(me.gold == gold_before - 6 * int(Defs.room_prop(Defs.Room.LAIR, "cost")), "building costs gold")
+
 	print("VIEW SMOKE: ", "PASSED" if _fails == 0 else "FAILED (%d)" % _fails)
 	quit(1 if _fails > 0 else 0)

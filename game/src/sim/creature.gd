@@ -18,6 +18,9 @@ var level := 1
 var hp := 1
 var carry := 0
 var slapped_until := 0
+## Needs, 0..100 (only creatures with "needs")
+var energy := 100
+var food := 100
 
 
 func is_moving(tick: int) -> bool:
@@ -29,7 +32,7 @@ func to_dict() -> Dictionary:
 		"id": id, "kind": kind, "faction": faction,
 		"tile": tile, "from": from_tile, "t0": t0, "t1": t1,
 		"state": state, "target": target, "level": level, "hp": hp,
-		"carry": carry, "slapped": slapped_until,
+		"carry": carry, "slapped": slapped_until, "energy": energy, "food": food,
 	}
 
 
@@ -48,4 +51,6 @@ static func from_dict(d: Dictionary) -> Creature:
 	c.hp = d["hp"]
 	c.carry = d["carry"]
 	c.slapped_until = d["slapped"]
+	c.energy = d["energy"]
+	c.food = d["food"]
 	return c

@@ -94,7 +94,9 @@ func material_key(p: Vector2i) -> String:
 		Defs.Tile.ROCK:
 			return "rock"
 		Defs.Tile.EARTH:
-			return "earth_marked" if _marked(i) else "earth"
+			if _marked(i):
+				return "earth_marked"
+			return "earth" if o < 0 else "reinforced_%d" % o
 		Defs.Tile.GOLD:
 			return "gold_marked" if _marked(i) else "gold"
 		Defs.Tile.LAVA:
@@ -102,6 +104,9 @@ func material_key(p: Vector2i) -> String:
 		Defs.Tile.PORTAL:
 			return "portal" if o < 0 else "portal_%d" % o
 		_:
+			var room := grid.room[i]
+			if room != Defs.Room.NONE and room != Defs.Room.HEART:
+				return "room_%d" % room
 			return "floor" if o < 0 else "claimed_%d" % o
 
 

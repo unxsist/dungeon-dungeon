@@ -1,6 +1,6 @@
 # Hell, Inc.
 
-![Hell, Inc.](docs/progress/2026-10-25-m0-foundation/01_base_wide.jpg)
+![Hell, Inc.](docs/progress/2026-10-25-m1-rooms/01_rooms_overview.jpg)
 
 A Dungeon Keeper-inspired dungeon builder: you are a junior demon running a franchise
 branch of Hell. 3D dungeon with height, Paper Mario-style cut-out characters, multiplayer
@@ -28,6 +28,8 @@ godot --path . -- --join=HOST-ADDRESS   # join a LAN game
 | RMB | Drop the last picked-up creature on your territory |
 | RMB on your imp | Slap it (works faster for a while) |
 | 1 / button | Summon Imp spell (costs souls), then LMB on your territory |
+| 2 / 3 / 4 | Build Treasury / Lair / Break Room: drag over your claimed floor |
+| 5 | Sell rooms (half the cost back): drag over them |
 | WASD / arrows / MMB drag / screen edge | Pan |
 | Wheel / Ctrl+Wheel / Q, E | Zoom / tilt / rotate |
 | Space | Jump to your heart |

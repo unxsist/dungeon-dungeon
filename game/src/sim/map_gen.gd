@@ -8,6 +8,7 @@ const START_CLEAR_RADIUS := 7
 const START_IMPS := 4
 const START_GOLD := 3000
 const START_SOULS := 200
+const STARTER_PORTAL_DISTANCE := 9
 
 
 static func generate(map_seed: int, size: int, faction_count: int) -> GameState:
@@ -101,7 +102,18 @@ static func _build_start(s: GameState, f: int, center: Vector2i) -> void:
 	for dy in range(-HEART_ROOM_RADIUS, HEART_ROOM_RADIUS + 1):
 		for dx in range(-HEART_ROOM_RADIUS, HEART_ROOM_RADIUS + 1):
 			_put(g, center + Vector2i(dx, dy), Defs.Tile.FLOOR, f)
+			g.room[g.idx(center + Vector2i(dx, dy))] = Defs.Room.HEART
 	_put(g, center, Defs.Tile.HEART, f)
+
+	# A starter portal in a small cave, a short dig towards the map center.
+	var toward_c := Vector2i(signi(g.width / 2 - center.x), signi(g.height / 2 - center.y))
+	var portal := center + toward_c * STARTER_PORTAL_DISTANCE
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var q := portal + Vector2i(dx, dy)
+			g.elev[g.idx(q)] = level
+			_put(g, q, Defs.Tile.FLOOR)
+	_put(g, portal, Defs.Tile.PORTAL)
 
 	# A guaranteed gold seam, pointing towards the map center.
 	var toward := Vector2i(signi(g.width / 2 - center.x), signi(g.height / 2 - center.y))

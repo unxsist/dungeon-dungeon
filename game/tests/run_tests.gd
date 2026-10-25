@@ -9,7 +9,8 @@ var _checks := 0
 func _initialize() -> void:
 	var tests := [
 		"test_mapgen", "test_snapshot_roundtrip", "test_dig_mine_claim", "test_hand",
-		"test_height_rules", "test_replication_local", "test_replication_enet", "test_perf",
+		"test_height_rules", "test_rooms", "test_treasury", "test_reinforce", "test_hellhound",
+		"test_replication_local", "test_replication_rooms_needs", "test_replication_enet", "test_perf",
 	]
 	for t in tests:
 		print("--- ", t)
@@ -147,6 +148,208 @@ func test_height_rules() -> bool:
 	check(not g.can_step(Vector2i(0, 1), Vector2i(1, 2)) or true, "diagonal sanity")
 	check(not g.can_step(Vector2i(0, 0), Vector2i(1, 1)), "cannot walk into earth")
 	check(not g.can_step(Vector2i(0, 2), Vector2i(1, 1)), "no corner cutting into walls")
+	return true
+
+
+## Test setup helper: turn a rectangle into claimed floor of faction f.
+func _claim_area(sim: Simulation, f: int, a: Vector2i, b: Vector2i, elev: int = -1) -> void:
+	var g := sim.state.grid
+	for y in range(a.y, b.y + 1):
+		for x in range(a.x, b.x + 1):
+			var p := Vector2i(x, y)
+			var i := g.idx(p)
+			if g.kind[i] == Defs.Tile.HEART or g.room[i] == Defs.Room.HEART:
+				continue
+			var k := Defs.Tile.PORTAL if g.kind[i] == Defs.Tile.PORTAL else Defs.Tile.FLOOR
+			sim.emit({"t": GameState.Ev.TILE, "p": p, "k": k, "o": f, "h": 0, "e": g.elev[i] if elev < 0 else elev})
+
+
+func _room_tiles(s: GameState, f: int, room: int) -> int:
+	var n := 0
+	for i in s.grid.room.size():
+		if s.grid.room[i] == room and s.grid.owner[i] == f + 1:
+			n += 1
+	return n
+
+
+func test_rooms() -> bool:
+	var s := MapGen.generate(21, 48, 2)
+	var sim := Simulation.new(s)
+	var h := s.factions[0].heart
+	_claim_area(sim, 0, h + Vector2i(3, -2), h + Vector2i(5, 2))
+	var gold := s.factions[0].gold
+	sim.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": h + Vector2i(-2, -2), "b": h + Vector2i(2, 2), "r": Defs.Room.TREASURY})
+	sim.step()
+	check(_room_tiles(s, 0, Defs.Room.TREASURY) == 0, "cannot build over the heart room")
+	sim.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": h + Vector2i(3, -2), "b": h + Vector2i(5, 2), "r": Defs.Room.TREASURY})
+	sim.step()
+	check(_room_tiles(s, 0, Defs.Room.TREASURY) == 15, "built a 3x5 treasury")
+	check(s.factions[0].gold == gold - 15 * 60, "treasury cost 60 per tile")
+	sim.queue_command(1, {"c": Simulation.Cmd.SELL_ROOM, "a": h + Vector2i(3, -2), "b": h + Vector2i(5, 2)})
+	sim.step()
+	check(_room_tiles(s, 0, Defs.Room.TREASURY) == 15, "enemies cannot sell your rooms")
+	gold = s.factions[0].gold
+	sim.queue_command(0, {"c": Simulation.Cmd.SELL_ROOM, "a": h + Vector2i(3, -2), "b": h + Vector2i(3, 2)})
+	sim.step()
+	check(_room_tiles(s, 0, Defs.Room.TREASURY) == 10, "sold a column")
+	check(s.factions[0].gold == gold + 5 * 30, "selling refunds half")
+	sim.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": Vector2i(0, 0), "b": Vector2i(3, 3), "r": Defs.Room.LAIR})
+	sim.step()
+	check(_room_tiles(s, 0, Defs.Room.LAIR) == 0, "cannot build on unclaimed tiles")
+	# Losing the tile (enemy claims it) destroys the room.
+	var p := h + Vector2i(4, 0)
+	sim.emit({"t": GameState.Ev.TILE, "p": p, "k": Defs.Tile.FLOOR, "o": 1, "h": 0, "e": s.grid.get_elev(p)})
+	check(s.grid.get_room(p) == Defs.Room.NONE, "room is lost when the tile changes owner")
+	return true
+
+
+func test_treasury() -> bool:
+	var s := MapGen.generate(22, 48, 2)
+	var sim := Simulation.new(s)
+	var h := s.factions[0].heart
+	check(sim.gold_capacity(0) == Defs.HEART_GOLD_CAPACITY, "heart capacity without treasury")
+	sim.set_resources(0, Defs.HEART_GOLD_CAPACITY, s.factions[0].souls)
+	check(sim.deposit_gold(0, 100) == 0, "full heart accepts no gold")
+	_claim_area(sim, 0, h + Vector2i(3, -1), h + Vector2i(4, 1))
+	sim.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": h + Vector2i(3, -1), "b": h + Vector2i(4, 1), "r": Defs.Room.TREASURY})
+	sim.step()
+	check(sim.gold_capacity(0) == Defs.HEART_GOLD_CAPACITY + 6 * Defs.TREASURY_TILE_CAPACITY, "treasury adds capacity")
+	# An imp carrying gold delivers it.
+	var imp: Creature = null
+	for c: Creature in s.creatures.values():
+		if c.faction == 0:
+			imp = c
+			break
+	var before := s.factions[0].gold
+	sim.emit({"t": GameState.Ev.CARRY, "id": imp.id, "g": 250})
+	for i in 200:
+		sim.step()
+	check(s.factions[0].gold == before + 250, "imp delivered carried gold (%d -> %d)" % [before, s.factions[0].gold])
+	check(imp.carry == 0, "imp emptied its sack")
+	return true
+
+
+func test_reinforce() -> bool:
+	var s := MapGen.generate(7, 48, 2)
+	var sim := Simulation.new(s)
+	for i in 1200:
+		sim.step()
+	var reinforced := 0
+	for i in s.grid.kind.size():
+		if s.grid.kind[i] == Defs.Tile.EARTH and s.grid.owner[i] == 1:
+			reinforced += 1
+	check(reinforced >= 8, "imps reinforced walls around the heart room (%d)" % reinforced)
+	var g := Grid.new(3, 1)
+	g.kind[0] = Defs.Tile.EARTH
+	g.owner[0] = 1
+	g.kind[1] = Defs.Tile.FLOOR
+	check(not g.touches_faction(Vector2i(1, 0), 0), "territory does not spread through reinforced walls")
+	return true
+
+
+## Claimed area with a lair, a break room and the starter portal.
+func _staffed_base(map_seed: int) -> Simulation:
+	var s := MapGen.generate(map_seed, 48, 2)
+	var sim := Simulation.new(s)
+	var h := s.factions[0].heart
+	var level := s.grid.get_elev(h)
+	# Rooms east of the heart room, and a claimed corridor down to the starter portal.
+	_claim_area(sim, 0, h + Vector2i(3, -2), h + Vector2i(6, 2), level)
+	_claim_area(sim, 0, h + Vector2i(3, 3), h + Vector2i(10, 10), level)
+	sim.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": h + Vector2i(3, -2), "b": h + Vector2i(4, 2), "r": Defs.Room.LAIR})
+	sim.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": h + Vector2i(5, -2), "b": h + Vector2i(6, 2), "r": Defs.Room.BREAK_ROOM})
+	var portal := h + Vector2i(1, 1) * MapGen.STARTER_PORTAL_DISTANCE
+	check(s.grid.get_kind(portal) == Defs.Tile.PORTAL and s.grid.is_owned_by(portal, 0), "starter portal claimed")
+	return sim
+
+
+func _count_kind_creatures(s: GameState, f: int, kind: int) -> Array[Creature]:
+	var out: Array[Creature] = []
+	for c: Creature in s.creatures.values():
+		if c.faction == f and c.kind == kind:
+			out.append(c)
+	return out
+
+
+func test_hellhound() -> bool:
+	var sim := _staffed_base(23)
+	var s := sim.state
+	for i in Defs.PORTAL_INTERVAL_TICKS + 10:
+		sim.step()
+	var hounds := _count_kind_creatures(s, 0, Defs.Creature.HELLHOUND)
+	check(hounds.size() == 1, "a Hellhound came through the portal")
+	if hounds.is_empty():
+		return false
+	var hound := hounds[0]
+	# Make it tired: it should claim a bed and sleep.
+	sim.ai.brain(hound)["energy"] = 10.0
+	var slept := false
+	for i in 600:
+		sim.step()
+		if hound.state == Defs.CState.SLEEP:
+			slept = true
+			break
+	check(slept, "tired hellhound goes to sleep")
+	var g := s.grid
+	check(g.get_room(hound.tile) == Defs.Room.LAIR and g.room_val[g.idx(hound.tile)] == hound.id,
+		"it sleeps in its own lair bed (tile %s room %d val %d, id %d, lair tiles %d)" % [hound.tile, g.get_room(hound.tile),
+		g.room_val[g.idx(hound.tile)], hound.id, _room_tiles(s, 0, Defs.Room.LAIR)])
+	for i in 600:
+		sim.step()
+	check(hound.energy > 60, "sleep restores energy (%d)" % hound.energy)
+	# Make it hungry: it should eat a snack.
+	var snacks := 0
+	for i in g.room.size():
+		if g.room[i] == Defs.Room.BREAK_ROOM:
+			snacks += g.room_val[i]
+	sim.ai.brain(hound)["food"] = 5.0
+	var ate := false
+	var after := 0
+	for i in 600:
+		var stock := 0
+		for j in g.room.size():
+			if g.room[j] == Defs.Room.BREAK_ROOM:
+				stock += g.room_val[j]
+		sim.step()
+		if hound.food > 40:
+			ate = true
+			after = stock - 1
+			break
+	check(ate, "hungry hellhound eats")
+	check(after < snacks, "eating used up a snack")
+	for i in Defs.SNACK_RESTOCK_TICKS + 5:
+		sim.step()
+	var restocked := 0
+	for i in g.room.size():
+		if g.room[i] == Defs.Room.BREAK_ROOM:
+			restocked += g.room_val[i]
+	check(restocked > after, "vending machines restock")
+	return true
+
+
+func test_replication_rooms_needs() -> bool:
+	var host := Host.new()
+	host.auto_tick = false
+	var sim_setup := _staffed_base(24)
+	host.setup(sim_setup.state, [0])
+	# Build is still queued in sim_setup; replay it on the host's own sim.
+	var h := host.sim.state.factions[0].heart
+	host.sim.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": h + Vector2i(3, -2), "b": h + Vector2i(4, 2), "r": Defs.Room.LAIR})
+	host.sim.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": h + Vector2i(5, -2), "b": h + Vector2i(6, 2), "r": Defs.Room.BREAK_ROOM})
+	var client := Client.new()
+	var _link := LocalLink.new(host, client)
+	for i in Defs.PORTAL_INTERVAL_TICKS * 3:
+		host.step_once()
+		if i == 500:
+			for c: Creature in host.sim.state.creatures.values():
+				if c.kind == Defs.Creature.HELLHOUND:
+					host.sim.ai.brain(c)["energy"] = 5.0
+					host.sim.ai.brain(c)["food"] = 5.0
+	check(_count_kind_creatures(client.state, 0, Defs.Creature.HELLHOUND).size() >= 2, "client sees recruited hellhounds")
+	check(client.state.compute_hash() == host.sim.state.compute_hash(), "rooms and needs replicate exactly")
+	check(client.desync_count == 0, "no desyncs with rooms and needs")
+	host.free()
+	client.free()
 	return true
 
 

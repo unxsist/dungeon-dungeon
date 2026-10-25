@@ -1,6 +1,6 @@
 class_name Hud
 extends Control
-## Paper-style HUD: resources, spell bar, hand, notices, debug overlay (F3).
+## Paper-style HUD: resources, spell and room bar, hand, notices, debug overlay (F3).
 
 const PAPER := Color(0.96, 0.93, 0.86)
 const INK := Color(0.16, 0.07, 0.07)
@@ -11,6 +11,8 @@ var hand: HandController
 var _gold: Label
 var _souls: Label
 var _imps: Label
+var _staff: Label
+var _room_btns: Dictionary = {}  # Defs.Room (or -1 for sell) -> Button
 var _hand_label: Label
 var _summon_btn: Button
 var _notice: Label
@@ -37,21 +39,33 @@ func _ready() -> void:
 	_gold = _tag(top, "Gold", Color(0.85, 0.62, 0.1))
 	_souls = _tag(top, "Souls", Color(0.55, 0.3, 0.85))
 	_imps = _tag(top, "Imps", Color(0.85, 0.25, 0.2))
+	_staff = _tag(top, "Staff", Color(0.3, 0.3, 0.35))
 
 	var bar := HBoxContainer.new()
-	_anchor(bar, Control.PRESET_CENTER_BOTTOM, Rect2(-170, -92, 340, 64))
+	_anchor(bar, Control.PRESET_CENTER_BOTTOM, Rect2(-520, -92, 1040, 64))
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	bar.add_theme_constant_override("separation", 12)
 	add_child(bar)
 	_summon_btn = Button.new()
 	_summon_btn.text = "[1] Summon Imp"
-	_summon_btn.custom_minimum_size = Vector2(340, 60)
+	_summon_btn.custom_minimum_size = Vector2(300, 60)
 	_summon_btn.toggle_mode = true
 	_summon_btn.focus_mode = Control.FOCUS_NONE
 	_style_button(_summon_btn)
 	_summon_btn.toggled.connect(func(on: bool) -> void:
 		hand.set_mode(HandController.Mode.SUMMON if on else HandController.Mode.HAND))
 	bar.add_child(_summon_btn)
+	var keys := {Defs.Room.TREASURY: 2, Defs.Room.LAIR: 3, Defs.Room.BREAK_ROOM: 4}
+	for room: int in Defs.BUILDABLE_ROOMS:
+		var b := _tool_button(bar, "[%d] %s\n%d gold/tile" % [keys[room], Defs.room_prop(room, "name"), Defs.room_prop(room, "cost")],
+			Defs.room_prop(room, "color"))
+		b.toggled.connect(func(on: bool) -> void:
+			hand.set_mode(HandController.Mode.BUILD if on else HandController.Mode.HAND, room if on else Defs.Room.NONE))
+		_room_btns[room] = b
+	var sell := _tool_button(bar, "[5] Sell\nhalf back", Color(1.0, 0.3, 0.25))
+	sell.toggled.connect(func(on: bool) -> void:
+		hand.set_mode(HandController.Mode.SELL if on else HandController.Mode.HAND))
+	_room_btns[-1] = sell
 
 	_hand_label = Label.new()
 	_anchor(_hand_label, Control.PRESET_BOTTOM_RIGHT, Rect2(-240, -84, 210, 50))
@@ -74,8 +88,8 @@ func _ready() -> void:
 	add_child(_debug)
 
 	var help := Label.new()
-	_anchor(help, Control.PRESET_BOTTOM_LEFT, Rect2(20, -96, 620, 80))
-	help.text = "LMB drag: mark digging   LMB imp: pick up   RMB: drop / slap\nWASD/MMB: pan   Wheel: zoom   Q/E: rotate   Ctrl+Wheel: tilt\nSpace: heart   1: summon imp   F3: debug   F8: cheat"
+	_anchor(help, Control.PRESET_BOTTOM_LEFT, Rect2(20, -180, 620, 80))
+	help.text = "LMB drag: mark digging   LMB creature: pick up   RMB: drop / slap\n2-4: build rooms (drag on claimed floor)   5: sell   Esc/RMB: back to hand\nWASD/MMB: pan   Wheel: zoom   Q/E: rotate   Space: heart   F3: debug   F8: cheat"
 	help.add_theme_color_override("font_color", Color(1, 0.92, 0.85, 0.75))
 	help.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	help.add_theme_constant_override("outline_size", 5)
@@ -147,6 +161,26 @@ func _style_button(b: Button) -> void:
 	b.add_theme_font_size_override("font_size", 20)
 
 
+func _tool_button(parent: Control, text: String, accent: Color) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(160, 60)
+	b.toggle_mode = true
+	b.focus_mode = Control.FOCUS_NONE
+	_style_button(b)
+	b.add_theme_font_size_override("font_size", 16)
+	var pressed := _paper_box()
+	pressed.bg_color = PAPER.lerp(accent, 0.45)
+	pressed.border_color = accent.darkened(0.45)
+	b.add_theme_stylebox_override("pressed", pressed)
+	b.add_theme_stylebox_override("hover_pressed", pressed)
+	var normal := _paper_box()
+	normal.border_color = accent.darkened(0.3)
+	b.add_theme_stylebox_override("normal", normal)
+	parent.add_child(b)
+	return b
+
+
 func _style_label(l: Label, size: int) -> void:
 	l.add_theme_stylebox_override("normal", _paper_box())
 	l.add_theme_color_override("font_color", INK)
@@ -163,8 +197,11 @@ func show_notice(text: String) -> void:
 	_notice_tween.tween_property(_notice, "modulate:a", 0.0, 0.6)
 
 
-func _on_mode_changed(m: int) -> void:
+func _on_mode_changed(m: int, room: int) -> void:
 	_summon_btn.set_pressed_no_signal(m == HandController.Mode.SUMMON)
+	for key: int in _room_btns:
+		var on := (m == HandController.Mode.BUILD and key == room) or (m == HandController.Mode.SELL and key == -1)
+		_room_btns[key].set_pressed_no_signal(on)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -180,9 +217,21 @@ func _process(_delta: float) -> void:
 		_gold.text = "-"
 		return
 	var imps := client.state.count_creatures(client.faction, Defs.Creature.IMP)
-	_gold.text = str(me.gold)
+	var treasury := 0
+	var staff := 0
+	var g := client.state.grid
+	for i in g.room.size():
+		if g.room[i] == Defs.Room.TREASURY and g.owner[i] == client.faction + 1:
+			treasury += 1
+	for c: Creature in client.state.creatures.values():
+		if c.faction == client.faction and not Defs.creature_prop(c.kind, "worker"):
+			staff += 1
+	var cap := Defs.HEART_GOLD_CAPACITY + treasury * Defs.TREASURY_TILE_CAPACITY
+	_gold.text = "%d / %d" % [me.gold, cap]
+	_gold.add_theme_color_override("font_color", Color(0.75, 0.1, 0.05) if me.gold >= cap else INK)
 	_souls.text = str(me.souls)
 	_imps.text = str(imps)
+	_staff.text = str(staff)
 	var cost := Defs.summon_imp_cost(imps)
 	_summon_btn.text = "[1] Summon Imp  (%d souls)" % cost
 	_summon_btn.modulate = Color.WHITE if me.souls >= cost else Color(1, 1, 1, 0.6)

@@ -80,6 +80,12 @@ func _material(key: String) -> Material:
 	var mat: ShaderMaterial
 	if key.begins_with("claimed_"):
 		mat = _claimed_material(color)
+	elif key.begins_with("room_"):
+		mat = _room_material(f)
+	elif key.begins_with("reinforced_"):
+		mat = _wall_material(load("res://shaders/diggable_wall.gdshader"), load("res://assets/textures/claimed_wall.png"),
+			Color(0.95, 0.85, 0.8).lerp(color, 0.12), 0.35)
+		mat.set_shader_parameter("top_darkening", 0.35)
 	elif key.begins_with("portal_"):
 		mat = _portal_material(true, color)
 	else:
@@ -165,6 +171,16 @@ func _claimed_material(color: Color) -> ShaderMaterial:
 	m.set_shader_parameter("color_replace_strength", 0.8)
 	m.set_shader_parameter("emission_strength", 0.04)
 	m.set_shader_parameter("emission_tint", Color(1.0, 0.5, 0.3))
+	return m
+
+
+## Room floors: the claimed tile with its emblem and a light wash in the room's color.
+func _room_material(room: int) -> ShaderMaterial:
+	var color: Color = Defs.room_prop(room, "color")
+	var m := _claimed_material(color)
+	m.set_shader_parameter("faction_mix", 0.35)
+	m.set_shader_parameter("emission_strength", 0.06)
+	m.set_shader_parameter("emission_tint", color)
 	return m
 
 

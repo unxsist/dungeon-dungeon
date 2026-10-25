@@ -7,11 +7,15 @@ extends Node3D
 ##   RMB with full hand ......... drop the last picked creature
 ##   RMB on own creature ........ slap
 ##   1 / button ................. Summon Imp spell, then LMB on own territory
-##   Esc / RMB .................. cancel spell
+##   2 / 3 / 4 .................. build Treasury / Lair / Break Room: drag on claimed floor
+##   5 .......................... sell rooms: drag over them
+##   Esc / RMB .................. back to the hand
 
-signal mode_changed(mode: int)
+signal mode_changed(mode: int, room: int)
 
-enum Mode { HAND, SUMMON }
+enum Mode { HAND, SUMMON, BUILD, SELL }
+
+const ROOM_KEYS := {KEY_2: Defs.Room.TREASURY, KEY_3: Defs.Room.LAIR, KEY_4: Defs.Room.BREAK_ROOM}
 
 const CURSORS := {
 	"point": ["res://assets/cursors/cursor.png", Vector2(22, 52)],
@@ -24,6 +28,8 @@ var client: Client
 var rig: CameraRig
 var creatures: CreatureLayer
 var mode := Mode.HAND
+## Room type being built in BUILD mode
+var build_room := Defs.Room.NONE
 
 var hover_tile := Vector2i(-1, -1)
 var hover_point := Vector3.ZERO
@@ -36,6 +42,7 @@ var _drag_on := true
 var _marker: MeshInstance3D
 var _rect: MeshInstance3D
 var _light: OmniLight3D
+var _cost_label: Label3D
 var _cursor_cache: Dictionary = {}
 var _cursor := ""
 
@@ -55,11 +62,26 @@ func _ready() -> void:
 	_light.light_energy = 1.6
 	_light.omni_range = 16.0
 	add_child(_light)
+	_cost_label = Label3D.new()
+	_cost_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_cost_label.no_depth_test = true
+	_cost_label.font_size = 56
+	_cost_label.outline_size = 14
+	_cost_label.pixel_size = 0.008
+	_cost_label.outline_modulate = Color(0.15, 0.05, 0.05)
+	_cost_label.visible = false
+	add_child(_cost_label)
 
 
-func set_mode(m: Mode) -> void:
+func set_mode(m: Mode, room: int = Defs.Room.NONE) -> void:
+	# Pressing the same tool again goes back to the hand.
+	if m == mode and room == build_room and m != Mode.HAND:
+		m = Mode.HAND
+		room = Defs.Room.NONE
 	mode = m
-	mode_changed.emit(m)
+	build_room = room if m == Mode.BUILD else Defs.Room.NONE
+	_drag_start = Vector2i(-1, -1)
+	mode_changed.emit(mode, build_room)
 
 
 func _make_marker(col: Color) -> MeshInstance3D:
@@ -83,7 +105,10 @@ func _process(_delta: float) -> void:
 	var g := client.state.grid
 	var mouse := pointer_override if pointer_override.x >= 0 else get_viewport().get_mouse_position()
 	var cam := rig.camera
-	var hit := raycast_tile(g, cam.project_ray_origin(mouse), cam.project_ray_normal(mouse))
+	var me := client.my_faction()
+	# Floor tools look through walls to the floor under the cursor.
+	var floor_tool := mode != Mode.HAND or (me != null and not me.hand.is_empty())
+	var hit := raycast_tile(g, cam.project_ray_origin(mouse), cam.project_ray_normal(mouse), floor_tool)
 	hover_tile = hit.get("tile", Vector2i(-1, -1))
 	hover_point = hit.get("point", hover_point)
 	hover_creature = creatures.pick(cam, mouse, client.faction) if mode == Mode.HAND else -1
@@ -102,6 +127,10 @@ func _process(_delta: float) -> void:
 		var col := Color(1.0, 0.95, 0.8, 0.9)
 		if mode == Mode.SUMMON:
 			col = Color(0.85, 0.35, 1.0) if _can_place(hover_tile) else Color(0.6, 0.6, 0.6, 0.6)
+		elif mode == Mode.BUILD:
+			col = Defs.room_prop(build_room, "color") if _can_build(hover_tile) else Color(0.6, 0.6, 0.6, 0.6)
+		elif mode == Mode.SELL:
+			col = Color(1.0, 0.3, 0.25) if _can_sell(hover_tile) else Color(0.6, 0.6, 0.6, 0.6)
 		(_marker.material_override as ShaderMaterial).set_shader_parameter("color", col)
 
 	# Drag rectangle
@@ -118,9 +147,41 @@ func _process(_delta: float) -> void:
 		_rect.scale = Vector3(size.x, 1, size.y)
 		var mat := _rect.material_override as ShaderMaterial
 		mat.set_shader_parameter("size_tiles", Vector2(size))
-		mat.set_shader_parameter("color", Color(1.0, 0.55, 0.15) if _drag_on else Color(0.75, 0.75, 0.8))
+		var col := Color(1.0, 0.55, 0.15) if _drag_on else Color(0.75, 0.75, 0.8)
+		if mode == Mode.BUILD:
+			col = Defs.room_prop(build_room, "color")
+		elif mode == Mode.SELL:
+			col = Color(1.0, 0.3, 0.25)
+		mat.set_shader_parameter("color", col)
+		_update_cost_label(lo, hi, _rect.position)
+	_cost_label.visible = _rect.visible and (mode == Mode.BUILD or mode == Mode.SELL)
 
 	_update_cursor()
+
+
+func _update_cost_label(lo: Vector2i, hi: Vector2i, at: Vector3) -> void:
+	if mode != Mode.BUILD and mode != Mode.SELL:
+		return
+	var n := 0
+	var gold := 0
+	var g := client.state.grid
+	for y in range(lo.y, hi.y + 1):
+		for x in range(lo.x, hi.x + 1):
+			var p := Vector2i(x, y)
+			if mode == Mode.BUILD and _can_build(p):
+				n += 1
+				gold += Defs.room_prop(build_room, "cost")
+			elif mode == Mode.SELL and _can_sell(p):
+				n += 1
+				gold += int(Defs.room_prop(g.get_room(p), "cost") * Defs.SELL_REFUND)
+	var me := client.my_faction()
+	if mode == Mode.BUILD:
+		_cost_label.text = "%d tiles  -%d gold" % [n, gold]
+		_cost_label.modulate = Color(1.0, 0.95, 0.85) if me and me.gold >= gold else Color(1.0, 0.45, 0.4)
+	else:
+		_cost_label.text = "sell %d tiles  +%d gold" % [n, gold]
+		_cost_label.modulate = Color(1.0, 0.85, 0.5)
+	_cost_label.position = at + Vector3(0, 2.0, 0)
 
 
 func _update_cursor() -> void:
@@ -148,7 +209,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_1:
-				set_mode(Mode.SUMMON if mode != Mode.SUMMON else Mode.HAND)
+				set_mode(Mode.SUMMON)
+			KEY_2, KEY_3, KEY_4:
+				set_mode(Mode.BUILD, ROOM_KEYS[event.physical_keycode])
+			KEY_5:
+				set_mode(Mode.SELL)
 			KEY_ESCAPE:
 				set_mode(Mode.HAND)
 				_drag_start = Vector2i(-1, -1)
@@ -168,7 +233,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_on_left_press(g)
 		elif _drag_start.x >= 0:
 			if g.in_bounds(hover_tile):
-				client.send_command({"c": Simulation.Cmd.MARK_DIG, "a": _drag_start, "b": hover_tile, "on": _drag_on})
+				match mode:
+					Mode.BUILD:
+						client.send_command({"c": Simulation.Cmd.BUILD_ROOM, "a": _drag_start, "b": hover_tile, "r": build_room})
+					Mode.SELL:
+						client.send_command({"c": Simulation.Cmd.SELL_ROOM, "a": _drag_start, "b": hover_tile})
+					_:
+						client.send_command({"c": Simulation.Cmd.MARK_DIG, "a": _drag_start, "b": hover_tile, "on": _drag_on})
 			_drag_start = Vector2i(-1, -1)
 		get_viewport().set_input_as_handled()
 	elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
@@ -180,6 +251,10 @@ func _on_left_press(g: Grid) -> void:
 	if mode == Mode.SUMMON:
 		if g.in_bounds(hover_tile):
 			client.send_command({"c": Simulation.Cmd.SUMMON_IMP, "p": hover_tile})
+		return
+	if mode == Mode.BUILD or mode == Mode.SELL:
+		if g.in_bounds(hover_tile):
+			_drag_start = hover_tile
 		return
 	if hover_creature >= 0:
 		client.send_command({"c": Simulation.Cmd.PICKUP, "id": hover_creature})
@@ -205,13 +280,31 @@ func _on_right_press(g: Grid) -> void:
 		client.send_command({"c": Simulation.Cmd.SLAP, "id": hover_creature})
 
 
+func _can_build(p: Vector2i) -> bool:
+	var g := client.state.grid
+	return g.in_bounds(p) and g.get_kind(p) == Defs.Tile.FLOOR and g.is_owned_by(p, client.faction) \
+		and g.get_room(p) == Defs.Room.NONE
+
+
+func _can_sell(p: Vector2i) -> bool:
+	var g := client.state.grid
+	return g.in_bounds(p) and g.is_owned_by(p, client.faction) and g.get_room(p) in Defs.BUILDABLE_ROOMS
+
+
 func _can_place(p: Vector2i) -> bool:
 	var g := client.state.grid
 	return g.in_bounds(p) and g.is_walkable(p) and g.is_owned_by(p, client.faction)
 
 
+static func _surface(g: Grid, t: Vector2i, through_walls: bool) -> float:
+	if through_walls and Defs.is_solid(g.get_kind(t)):
+		return TerrainMesher.stand_y(g, t)
+	return TerrainMesher.base_y(g, t)
+
+
 ## March a ray over the heightfield. Returns {tile, point} or {} when nothing is hit.
-static func raycast_tile(g: Grid, origin: Vector3, dir: Vector3) -> Dictionary:
+## With through_walls, walls count as their floor height (x-ray for floor tools).
+static func raycast_tile(g: Grid, origin: Vector3, dir: Vector3, through_walls: bool = false) -> Dictionary:
 	if dir.y >= -0.0001:
 		return {}
 	var top := Defs.MAX_ELEVATION * Defs.LEVEL_HEIGHT + Defs.WALL_HEIGHT + 0.5
@@ -223,7 +316,7 @@ static func raycast_tile(g: Grid, origin: Vector3, dir: Vector3) -> Dictionary:
 		if p.y < -3.0:
 			break
 		var tile := Vector2i(floori(p.x / Defs.TILE_SIZE), floori(p.z / Defs.TILE_SIZE))
-		if g.in_bounds(tile) and p.y <= TerrainMesher.base_y(g, tile):
+		if g.in_bounds(tile) and p.y <= _surface(g, tile, through_walls):
 			# Refine between the previous and current sample.
 			var a := prev
 			var b := t
@@ -231,7 +324,7 @@ static func raycast_tile(g: Grid, origin: Vector3, dir: Vector3) -> Dictionary:
 				var m := (a + b) * 0.5
 				var q := origin + dir * m
 				var qt := Vector2i(floori(q.x / Defs.TILE_SIZE), floori(q.z / Defs.TILE_SIZE))
-				if g.in_bounds(qt) and q.y <= TerrainMesher.base_y(g, qt):
+				if g.in_bounds(qt) and q.y <= _surface(g, qt, through_walls):
 					b = m
 				else:
 					a = m

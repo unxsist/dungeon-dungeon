@@ -77,7 +77,7 @@ func step_once() -> void:
 		msg["h"] = sim.state.compute_hash()
 	for p in _peers.values():
 		p["send"].call(msg)
-	for n in sim.notices:
+	for n in sim.take_notices():
 		for p in _peers.values():
 			if p["faction"] == n["f"]:
 				p["send"].call({"m": "notice", "text": n["text"]})

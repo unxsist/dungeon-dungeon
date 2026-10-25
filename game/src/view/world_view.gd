@@ -7,6 +7,9 @@ var terrain: TerrainView
 var creatures: CreatureLayer
 var fx: FxLayer
 var props: Props
+var room_props: RoomProps
+## Last seen room type per tile, so snack/bed changes don't rebuild terrain.
+var _room_cache := PackedByteArray()
 var rig: CameraRig
 var hand: HandController
 
@@ -19,6 +22,9 @@ func _ready() -> void:
 	props = Props.new()
 	props.name = "Props"
 	add_child(props)
+	room_props = RoomProps.new()
+	room_props.name = "RoomProps"
+	add_child(room_props)
 	creatures = CreatureLayer.new()
 	creatures.name = "Creatures"
 	add_child(creatures)
@@ -43,6 +49,8 @@ func _on_snapshot() -> void:
 	var s := client.state
 	terrain.setup(s.grid, client.faction, s.factions)
 	props.setup(client)
+	room_props.setup(client)
+	_room_cache = s.grid.room.duplicate()
 	creatures.setup(client)
 	fx.setup(client, creatures)
 	rig.setup(s.grid)
@@ -60,11 +68,24 @@ func _on_events(events: Array) -> void:
 			GameState.Ev.TILE, GameState.Ev.MARK:
 				terrain.mark_dirty(ev["p"])
 				props.on_event(ev)
+				if ev["t"] == GameState.Ev.TILE:
+					_sync_room(ev["p"])
+			GameState.Ev.ROOM:
+				_sync_room(ev["p"])
 			GameState.Ev.SPAWN, GameState.Ev.DESPAWN:
 				creatures.on_event(ev)
 			GameState.Ev.FX:
 				creatures.on_event(ev)
 				fx.on_event(ev)
+
+
+func _sync_room(p: Vector2i) -> void:
+	var g := client.state.grid
+	var i := g.idx(p)
+	if _room_cache[i] != g.room[i]:
+		_room_cache[i] = g.room[i]
+		terrain.mark_dirty(p)
+	room_props.refresh_tile(p)
 
 
 func _build_environment() -> void:

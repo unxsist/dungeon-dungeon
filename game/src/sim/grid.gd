@@ -17,6 +17,9 @@ var owner := PackedByteArray()
 var hp := PackedInt32Array()
 ## Bitmask of factions that marked the tile for digging
 var marks := PackedByteArray()
+## Room type (Defs.Room) and a per-room value: lair bed owner id, break room snack stock
+var room := PackedByteArray()
+var room_val := PackedInt32Array()
 
 
 func _init(w: int = 0, h: int = 0) -> void:
@@ -28,6 +31,8 @@ func _init(w: int = 0, h: int = 0) -> void:
 	owner.resize(n)
 	hp.resize(n)
 	marks.resize(n)
+	room.resize(n)
+	room_val.resize(n)
 
 
 func idx(p: Vector2i) -> int:
@@ -48,6 +53,10 @@ func get_kind(p: Vector2i) -> int:
 
 func get_elev(p: Vector2i) -> int:
 	return elev[idx(p)]
+
+
+func get_room(p: Vector2i) -> int:
+	return room[idx(p)]
 
 
 ## Returns the owning faction id, or Defs.NO_FACTION.
@@ -86,12 +95,15 @@ func can_step(a: Vector2i, b: Vector2i) -> bool:
 	return true
 
 
-## Is any 4-neighbour of p owned by the faction?
+## Is any open (non-wall) 4-neighbour of p owned by the faction?
+## Reinforced walls don't count: territory only spreads over floor.
 func touches_faction(p: Vector2i, faction: int) -> bool:
 	for d in DIRS4:
 		var q := p + d
-		if in_bounds(q) and owner[idx(q)] == faction + 1:
-			return true
+		if in_bounds(q):
+			var i := idx(q)
+			if owner[i] == faction + 1 and not Defs.is_solid(kind[i]):
+				return true
 	return false
 
 
@@ -99,6 +111,7 @@ func to_dict() -> Dictionary:
 	return {
 		"w": width, "h": height,
 		"kind": kind, "elev": elev, "owner": owner, "hp": hp, "marks": marks,
+		"room": room, "room_val": room_val,
 	}
 
 
@@ -111,4 +124,6 @@ static func from_dict(d: Dictionary) -> Grid:
 	g.owner = d["owner"]
 	g.hp = d["hp"]
 	g.marks = d["marks"]
+	g.room = d["room"]
+	g.room_val = d["room_val"]
 	return g

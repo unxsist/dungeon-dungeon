@@ -45,7 +45,7 @@ func on_event(ev: Dictionary) -> void:
 					p.play_hit()
 				"slap":
 					p.play_slap()
-				"drop", "summon":
+				"drop", "summon", "portal_spawn":
 					p.land()
 
 
@@ -140,7 +140,7 @@ func _process(_delta: float) -> void:
 			hop = sin(PI * f) * (STEP_HOP + absf(to.y - from.y) * 0.6)
 			var move := to - from
 			p.set_facing(move.dot(cam_right))
-		elif cr.state == Defs.CState.DIG and g.in_bounds(cr.target):
+		elif (cr.state == Defs.CState.DIG or cr.state == Defs.CState.REINFORCE) and g.in_bounds(cr.target):
 			var dir := Vector3(cr.target.x - cr.tile.x, 0, cr.target.y - cr.tile.y)
 			pos += dir * Defs.TILE_SIZE * DIG_OFFSET
 			p.set_facing(dir.dot(cam_right))

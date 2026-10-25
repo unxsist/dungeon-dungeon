@@ -20,6 +20,8 @@ enum Ev {
 	FACTION,   ## {f, gold, souls}
 	HAND,      ## {f, hand}
 	FX,        ## {fx, ...} cosmetic only, no state change
+	ROOM,      ## {p, r, v} room type and room value of a tile
+	NEEDS,     ## {id, e, f} energy and food
 }
 
 var tick := 0
@@ -35,6 +37,10 @@ func apply(ev: Dictionary) -> void:
 	match ev["t"]:
 		Ev.TILE:
 			var i := grid.idx(ev["p"])
+			# Losing or changing a tile destroys any room on it.
+			if grid.kind[i] != ev["k"] or grid.owner[i] != ev["o"] + 1:
+				grid.room[i] = Defs.Room.NONE
+				grid.room_val[i] = 0
 			grid.kind[i] = ev["k"]
 			grid.owner[i] = ev["o"] + 1
 			grid.hp[i] = ev["h"]
@@ -76,6 +82,14 @@ func apply(ev: Dictionary) -> void:
 			f.souls = ev["souls"]
 		Ev.HAND:
 			factions[ev["f"]].hand.assign(ev["hand"])
+		Ev.ROOM:
+			var i := grid.idx(ev["p"])
+			grid.room[i] = ev["r"]
+			grid.room_val[i] = ev["v"]
+		Ev.NEEDS:
+			var c: Creature = creatures[ev["id"]]
+			c.energy = ev["e"]
+			c.food = ev["f"]
 		Ev.FX:
 			pass
 
