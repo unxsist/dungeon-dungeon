@@ -77,6 +77,7 @@ func step() -> Array:
 	_tick_economy()
 	_tick_rooms()
 	_tick_portals()
+	_tick_payday()
 	state.tick += 1
 	var events := out_events
 	out_events = []
@@ -127,6 +128,34 @@ func spawn_creature(kind: int, faction: int, p: Vector2i) -> Creature:
 
 func set_resources(f: int, gold: int, souls: int) -> void:
 	emit({"t": GameState.Ev.FACTION, "f": f, "gold": gold, "souls": souls})
+
+
+func add_stock(f: int, research: int, craft: int) -> void:
+	emit({"t": GameState.Ev.STOCK, "f": f, "research": research, "craft": craft})
+
+
+## Remove a creature: frees its bed, takes it out of hands, plays an exit effect.
+## reason: "quit" (walked out) or "ko" (knocked out in a brawl).
+func despawn_creature(c: Creature, reason: String) -> void:
+	var g := state.grid
+	for i in tiles_of_room(Defs.Room.LAIR):
+		if g.room_val[i] == c.id:
+			emit({"t": GameState.Ev.ROOM, "p": g.pos(i), "r": Defs.Room.LAIR, "v": 0})
+	for fac in state.factions:
+		if c.id in fac.hand:
+			var hand := fac.hand.duplicate()
+			hand.erase(c.id)
+			emit({"t": GameState.Ev.HAND, "f": fac.id, "hand": hand})
+	if reason == "quit":
+		notice(c.faction, "Your %s quit and walked out!" % Defs.creature_title(c.kind))
+	emit({"t": GameState.Ev.FX, "fx": reason, "p": c.tile, "kind": c.kind})
+	ai.forget(c)
+	emit({"t": GameState.Ev.DESPAWN, "id": c.id})
+
+
+## Ticks until the next payday.
+static func ticks_to_payday(tick: int) -> int:
+	return Defs.PAYDAY_TICKS - tick % Defs.PAYDAY_TICKS
 
 
 # --- Rooms & gold storage ------------------------------------------------------
@@ -220,7 +249,55 @@ func _tick_portals() -> void:
 		var at: Vector2i = portals[f][rng.randi_range(0, portals[f].size() - 1)]
 		var c := spawn_creature(kind, f, at)
 		emit({"t": GameState.Ev.FX, "fx": "portal_spawn", "id": c.id, "p": at})
-		notice(f, "A %s has joined your branch!" % Defs.creature_prop(kind, "name"))
+		var who := Defs.with_article(Defs.creature_title(kind))
+		notice(f, "%s has joined your branch!" % (who.substr(0, 1).to_upper() + who.substr(1)))
+
+
+func _tick_payday() -> void:
+	var t := state.tick
+	if t > 0 and t % Defs.PAYDAY_TICKS == 0:
+		for c: Creature in state.creatures.values():
+			var wage: int = Defs.cprop(c.kind, "wage", 0)
+			if wage > 0:
+				ai.add_owed(c, wage)
+		for f in state.factions.size():
+			var unpaid := _pay_staff(f)
+			if unpaid > 0:
+				notice(f, "Payday! %d staff could not be paid. Mine more gold!" % unpaid)
+			elif _has_staff(f):
+				notice(f, "Payday! Everyone got paid. Morale is up.")
+	elif t % Defs.PAY_RETRY_TICKS == 0:
+		for f in state.factions.size():
+			_pay_staff(f)
+
+
+## Pay what is owed, oldest staff first. Returns how many are still unpaid.
+func _pay_staff(f: int) -> int:
+	var fac := state.factions[f]
+	var gold := fac.gold
+	var unpaid := 0
+	var ids := state.creatures.keys()
+	ids.sort()
+	for id in ids:
+		var c: Creature = state.creatures[id]
+		if c.faction != f or c.owed <= 0:
+			continue
+		if gold >= c.owed:
+			gold -= c.owed
+			emit({"t": GameState.Ev.FX, "fx": "paid", "id": c.id, "p": c.tile, "amount": c.owed})
+			ai.on_paid(c)
+		else:
+			unpaid += 1
+	if gold != fac.gold:
+		set_resources(f, gold, fac.souls)
+	return unpaid
+
+
+func _has_staff(f: int) -> bool:
+	for c: Creature in state.creatures.values():
+		if c.faction == f and int(Defs.cprop(c.kind, "wage", 0)) > 0:
+			return true
+	return false
 
 
 # --- Commands -----------------------------------------------------------------

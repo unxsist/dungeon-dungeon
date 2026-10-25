@@ -7,15 +7,18 @@ extends Node3D
 ##   RMB with full hand ......... drop the last picked creature
 ##   RMB on own creature ........ slap
 ##   1 / button ................. Summon Imp spell, then LMB on own territory
-##   2 / 3 / 4 .................. build Treasury / Lair / Break Room: drag on claimed floor
-##   5 .......................... sell rooms: drag over them
+##   2 - 6 ...................... build Treasury / Lair / Break Room / Library / Workshop
+##   7 .......................... sell rooms: drag over them
 ##   Esc / RMB .................. back to the hand
 
 signal mode_changed(mode: int, room: int)
 
 enum Mode { HAND, SUMMON, BUILD, SELL }
 
-const ROOM_KEYS := {KEY_2: Defs.Room.TREASURY, KEY_3: Defs.Room.LAIR, KEY_4: Defs.Room.BREAK_ROOM}
+const ROOM_KEYS := {
+	KEY_2: Defs.Room.TREASURY, KEY_3: Defs.Room.LAIR, KEY_4: Defs.Room.BREAK_ROOM,
+	KEY_5: Defs.Room.LIBRARY, KEY_6: Defs.Room.WORKSHOP,
+}
 
 const CURSORS := {
 	"point": ["res://assets/cursors/cursor.png", Vector2(22, 52)],
@@ -210,9 +213,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.physical_keycode:
 			KEY_1:
 				set_mode(Mode.SUMMON)
-			KEY_2, KEY_3, KEY_4:
+			KEY_2, KEY_3, KEY_4, KEY_5, KEY_6:
 				set_mode(Mode.BUILD, ROOM_KEYS[event.physical_keycode])
-			KEY_5:
+			KEY_7:
 				set_mode(Mode.SELL)
 			KEY_ESCAPE:
 				set_mode(Mode.HAND)

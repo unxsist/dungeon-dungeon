@@ -2,7 +2,7 @@ class_name PaperPuppet
 extends Node3D
 ## A Paper Mario-style cut-out puppet: flat paper parts on pivots, animated in code.
 ##
-## The rig is data (RIGS below): every part has a texture, the pivot pixel inside
+## The rig is data (see rig_for()): every part has a texture, the pivot pixel inside
 ## that texture, where the pivot sits in puppet space and a draw layer. Coordinates
 ## are SVG viewBox units, y up, origin between the feet. Textures are rasterized
 ## at 2x, so sprite pixel_size is half the world size per unit.
@@ -15,44 +15,69 @@ const LAYER_GAP := 0.012
 ## Lean the paper back towards the camera by this fraction of the camera pitch.
 const CAMERA_LEAN := 0.55
 
-const RIGS := {
-	Defs.Creature.IMP: {
-		"dir": "res://assets/puppets/imp/",
-		"style": "biped",
-		"shadow": Vector2(1.3, 0.8),
-		"height": 330.0,
-		## Parts that bob along with the torso
-		"bob": ["head", "arm_front", "arm_back", "sack", "tail"],
-		"parts": [
-			# name, texture, pivot in texture, position (relative to parent pivot), layer, parent, back
-			["tail", "tail", Vector2(14, 82), Vector2(-34, 95), 0, "", true],
-			["leg_back", "leg", Vector2(33, 10), Vector2(-10, 72), 1, "", true],
-			["arm_back", "arm", Vector2(30, 12), Vector2(-24, 150), 2, "", true],
+## Rigs are built once by rig_for(); see _biped() for the shared humanoid layout.
+static var _rigs: Dictionary = {}
+
+
+static func rig_for(kind: int) -> Dictionary:
+	if _rigs.is_empty():
+		_rigs[Defs.Creature.IMP] = _biped("res://assets/puppets/imp/", 1.0, "pickaxe", Vector2(75, 118), true, [
 			["sack", "sack", Vector2(55, 60), Vector2(-46, 128), 2.5, "", false],
-			["body", "body", Vector2(70, 118), Vector2(0, 72), 3, "", false],
-			["leg_front", "leg", Vector2(33, 10), Vector2(10, 72), 4, "", false],
-			["head", "head", Vector2(112, 172), Vector2(4, 160), 5, "", false],
-			["pickaxe", "pickaxe", Vector2(75, 118), Vector2(0, -84), 5.6, "arm_front", false],
-			["arm_front", "arm", Vector2(30, 12), Vector2(26, 148), 6, "", false],
-		],
-	},
-	Defs.Creature.HELLHOUND: {
-		"dir": "res://assets/puppets/hellhound/",
-		"style": "quad",
-		"shadow": Vector2(2.6, 1.0),
-		"height": 300.0,
-		"bob": ["head", "tail"],
-		"parts": [
-			["leg_ff", "leg", Vector2(35, 12), Vector2(78, 106), 0, "", true],
-			["leg_hf", "leg", Vector2(35, 12), Vector2(-62, 106), 0.5, "", true],
-			["tail", "tail", Vector2(130, 110), Vector2(-112, 150), 1, "", false],
-			["body", "body", Vector2(166, 106), Vector2(0, 128), 2, "", false],
-			["leg_fn", "leg", Vector2(35, 12), Vector2(62, 104), 3, "", false],
-			["leg_hn", "leg", Vector2(35, 12), Vector2(-80, 104), 3.5, "", false],
-			["head", "head", Vector2(62, 150), Vector2(98, 165), 4, "", false],
-		],
-	},
-}
+		])
+		_rigs[Defs.Creature.SUCCUBUS] = _biped("res://assets/puppets/succubus/", 1.3, "tool", Vector2(50, 104), true, [
+			["wings", "wings", Vector2(156, 70), Vector2(-8, 140), 0.2, "", true],
+		])
+		_rigs[Defs.Creature.TROLL] = _biped("res://assets/puppets/troll/", 1.75, "tool", Vector2(50, 128), false, [
+			["sign", "sign", Vector2(65, 160), Vector2(0, -84), 5.7, "arm_front", false],
+		])
+		_rigs[Defs.Creature.GOBLIN] = _biped("res://assets/puppets/goblin/", 0.95, "tool", Vector2(50, 90), false, [])
+		_rigs[Defs.Creature.HELLHOUND] = {
+			"dir": "res://assets/puppets/hellhound/",
+			"style": "quad",
+			"scale": 1.0,
+			"shadow": Vector2(2.6, 1.0),
+			"height": 300.0,
+			"bob": ["head", "tail"],
+			"parts": [
+				["leg_ff", "leg", Vector2(35, 12), Vector2(78, 106), 0, "", true],
+				["leg_hf", "leg", Vector2(35, 12), Vector2(-62, 106), 0.5, "", true],
+				["tail", "tail", Vector2(130, 110), Vector2(-112, 150), 1, "", false],
+				["body", "body", Vector2(166, 106), Vector2(0, 128), 2, "", false],
+				["leg_fn", "leg", Vector2(35, 12), Vector2(62, 104), 3, "", false],
+				["leg_hn", "leg", Vector2(35, 12), Vector2(-80, 104), 3.5, "", false],
+				["head", "head", Vector2(62, 150), Vector2(98, 165), 4, "", false],
+			],
+		}
+	return _rigs[kind]
+
+
+## Humanoid layout shared by all bipeds (same canvas sizes and pivots as the imp's parts):
+## head 220x210, body 140x150, arm 60x115, leg 70x90, plus a tool held in the front hand.
+static func _biped(dir: String, scale: float, tool_tex: String, tool_pivot: Vector2, tail: bool, extras: Array) -> Dictionary:
+	var parts := []
+	if tail:
+		parts.append(["tail", "tail", Vector2(14, 82), Vector2(-34, 95), 0, "", true])
+	parts.append_array([
+		# name, texture, pivot in texture, position (relative to parent pivot), layer, parent, back
+		["leg_back", "leg", Vector2(33, 10), Vector2(-10, 72), 1, "", true],
+		["arm_back", "arm", Vector2(30, 12), Vector2(-24, 150), 2, "", true],
+		["body", "body", Vector2(70, 118), Vector2(0, 72), 3, "", false],
+		["leg_front", "leg", Vector2(33, 10), Vector2(10, 72), 4, "", false],
+		["head", "head", Vector2(112, 172), Vector2(4, 160), 5, "", false],
+		["tool", tool_tex, tool_pivot, Vector2(0, -84), 5.6, "arm_front", false],
+		["arm_front", "arm", Vector2(30, 12), Vector2(26, 148), 6, "", false],
+	])
+	parts.append_array(extras)
+	return {
+		"dir": dir,
+		"style": "biped",
+		"scale": scale,
+		"shadow": Vector2(1.3, 0.8) * scale,
+		"height": 330.0,
+		"bob": ["head", "arm_front", "arm_back", "sack", "tail", "wings"],
+		"parts": parts,
+	}
+
 
 ## Paper puppets are unlit (like Paper Mario); this tints them slightly warm.
 const PAPER_TINT := Color(1.0, 0.94, 0.9)
@@ -69,6 +94,11 @@ var highlighted := false
 var hop := 0.0
 
 var _rig: Dictionary
+## World units per viewBox unit for this creature (UNIT * rig scale)
+var _unit := UNIT
+## "", "angry" or "unpaid": shown as a small sign above the head
+var mood_icon := ""
+var _icon: Label3D
 var _lean: Node3D
 var _flip: Node3D
 var _body_root: Node3D
@@ -91,7 +121,8 @@ func _init(creature_kind: int = Defs.Creature.IMP) -> void:
 
 
 func _ready() -> void:
-	_rig = RIGS[kind]
+	_rig = rig_for(kind)
+	_unit = UNIT * float(_rig["scale"])
 	_t = randf() * 10.0
 	_shadow = _make_shadow(_rig["shadow"])
 	add_child(_shadow)
@@ -113,9 +144,10 @@ func _ready() -> void:
 			pending.push_back(part)
 			continue
 		_make_part(_rig["dir"], part)
-	if _pivots.has("sack"):
-		_pivots["sack"].visible = false
-	var top: float = _rig["height"] * UNIT
+	for hidden in ["sack", "sign"]:
+		if _pivots.has(hidden):
+			_pivots[hidden].visible = false
+	var top: float = _rig["height"] * _unit
 	_stars = _make_stars(top + 0.1)
 	_body_root.add_child(_stars)
 	_zzz = Label3D.new()
@@ -129,6 +161,15 @@ func _ready() -> void:
 	_zzz.position = Vector3(0, top * 0.75, 0)
 	_zzz.visible = false
 	add_child(_zzz)
+	_icon = Label3D.new()
+	_icon.font_size = 72
+	_icon.outline_size = 16
+	_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_icon.pixel_size = 0.013
+	_icon.no_depth_test = true
+	_icon.position = Vector3(0, top + 0.35, 0)
+	_icon.visible = false
+	add_child(_icon)
 
 
 func _make_part(dir: String, part: Array) -> void:
@@ -145,14 +186,14 @@ func _make_part(dir: String, part: Array) -> void:
 	var parent_layer := 0.0
 	if parent_name != "":
 		parent_layer = parent.get_meta("layer", 0.0)
-	pivot.position = Vector3(pos.x * UNIT, pos.y * UNIT, (layer - parent_layer) * LAYER_GAP)
+	pivot.position = Vector3(pos.x * _unit, pos.y * _unit, (layer - parent_layer) * LAYER_GAP)
 	pivot.set_meta("layer", layer)
 	parent.add_child(pivot)
 	_base_pos[name_] = pivot.position
 
 	var s := Sprite3D.new()
 	s.texture = tex
-	s.pixel_size = UNIT / RASTER_SCALE
+	s.pixel_size = _unit / RASTER_SCALE
 	s.centered = true
 	var size := tex.get_size() / RASTER_SCALE
 	s.offset = Vector2(size.x * 0.5 - pivot_px.x, pivot_px.y - size.y * 0.5) * RASTER_SCALE
@@ -275,11 +316,20 @@ func _process(delta: float) -> void:
 
 	if _pivots.has("sack"):
 		_pivots["sack"].visible = carrying
+	if _pivots.has("sign"):
+		_pivots["sign"].visible = anim_state == Defs.CState.STRIKE
+		_pivots["tool"].visible = anim_state != Defs.CState.STRIKE
 	_stars.visible = anim_state == Defs.CState.DAZED
+	_icon.visible = mood_icon != "" and anim_state != Defs.CState.SLEEP
+	if _icon.visible:
+		_icon.text = "$?" if mood_icon == "unpaid" else "!!"
+		_icon.modulate = Color(1.0, 0.85, 0.2) if mood_icon == "unpaid" else Color(1.0, 0.25, 0.2)
+		_icon.outline_modulate = Color(0.2, 0.05, 0.05)
+		_icon.position.y = _rig["height"] * _unit + 0.35 + absf(sin(_t * 4.0)) * 0.12
 	var sleeping := anim_state == Defs.CState.SLEEP
 	_zzz.visible = sleeping
 	if sleeping:
-		_zzz.position.y = _rig["height"] * UNIT * 0.75 + sin(_t * 2.0) * 0.12
+		_zzz.position.y = _rig["height"] * _unit * 0.75 + sin(_t * 2.0) * 0.12
 		_zzz.modulate.a = 0.6 + 0.4 * sin(_t * 3.0)
 	_lie = move_toward(_lie, 1.0 if sleeping else 0.0, delta * 3.0)
 
@@ -312,7 +362,7 @@ func _rot(part: String, deg: float) -> void:
 func _bob(y: float) -> void:
 	for part in ["body"] + Array(_rig["bob"]):
 		if _pivots.has(part):
-			_pivots[part].position.y = _base_pos[part].y + y * UNIT
+			_pivots[part].position.y = _base_pos[part].y + y * _unit
 
 
 func _animate_biped(delta: float) -> void:
@@ -328,7 +378,7 @@ func _animate_biped(delta: float) -> void:
 			_rot("arm_back", sin(w) * 28.0)
 			_rot("head", sin(w * 2.0) * 3.0)
 			_rot("tail", sin(w) * 16.0)
-			_rot("pickaxe", 20.0)
+			_rot("tool", 20.0)
 			body_y = absf(sin(w)) * 6.0
 			body_rot = -6.0
 		Defs.CState.DIG, Defs.CState.REINFORCE:
@@ -341,13 +391,43 @@ func _animate_biped(delta: float) -> void:
 			else:
 				a = lerpf(15.0, 60.0, _ease((_dig_phase - 0.35) / 0.65))
 			_rot("arm_front", a)
-			_rot("pickaxe", -10.0)
+			_rot("tool", -10.0)
 			_rot("arm_back", a * 0.4)
 			_rot("leg_front", -6.0)
 			_rot("leg_back", 8.0)
 			_rot("head", -a * 0.04)
 			_rot("tail", sin(t * 6.0) * 10.0)
 			body_rot = lerpf(6.0, -12.0, a / 165.0)
+		Defs.CState.WORK:
+			var w := sin(t * 8.0)
+			_rot("arm_front", 55.0 + w * 28.0)
+			_rot("arm_back", 35.0 - w * 15.0)
+			_rot("tool", -20.0)
+			_rot("head", -8.0 + sin(t * 2.0) * 3.0)
+			_rot("leg_front", 0.0)
+			_rot("leg_back", 0.0)
+			_rot("tail", sin(t * 5.0) * 12.0)
+			body_y = absf(w) * 3.0
+			body_rot = -4.0
+		Defs.CState.FIGHT:
+			var f := fmod(t * 3.2, 1.0)
+			var a := lerpf(150.0, -10.0, _ease(clampf(f * 3.0, 0.0, 1.0))) if f < 0.5 else lerpf(-10.0, 150.0, (f - 0.5) * 2.0)
+			_rot("arm_front", a)
+			_rot("arm_back", 120.0 - a * 0.5)
+			_rot("leg_front", 20.0)
+			_rot("leg_back", -18.0)
+			_rot("head", sin(t * 14.0) * 6.0)
+			_rot("tail", sin(t * 16.0) * 30.0)
+			body_rot = -14.0 + sin(t * 20.0) * 3.0
+			body_y = absf(sin(t * 10.0)) * 6.0
+		Defs.CState.STRIKE:
+			var m := t * 6.0
+			_rot("arm_front", 165.0 + sin(m) * 6.0)
+			_rot("arm_back", 20.0 + sin(m) * 10.0)
+			_rot("leg_front", sin(m) * 22.0)
+			_rot("leg_back", -sin(m) * 22.0)
+			_rot("head", sin(m * 0.5) * 12.0)
+			body_y = absf(sin(m)) * 6.0
 		Defs.CState.CLAIM:
 			_rot("arm_front", 150.0 + sin(t * 12.0) * 22.0)
 			_rot("arm_back", 150.0 - sin(t * 12.0) * 22.0)
@@ -355,7 +435,7 @@ func _animate_biped(delta: float) -> void:
 			_rot("leg_back", -sin(t * 12.0) * 8.0)
 			_rot("head", sin(t * 6.0) * 8.0)
 			_rot("tail", sin(t * 10.0) * 25.0)
-			_rot("pickaxe", 0.0)
+			_rot("tool", 0.0)
 			body_y = absf(sin(t * 6.0)) * 10.0
 			body_rot = sin(t * 6.0) * 5.0
 		Defs.CState.HELD:
@@ -382,7 +462,7 @@ func _animate_biped(delta: float) -> void:
 			_rot("arm_back", -4.0 - sin(t * 2.0) * 4.0)
 			_rot("head", sin(t * 1.5) * 4.0)
 			_rot("tail", sin(t * 4.0) * 14.0)
-			_rot("pickaxe", 10.0)
+			_rot("tool", 10.0)
 			body_y = sin(t * 3.0) * 2.0
 	_bob(body_y)
 	# Lying down (sleep) tips the whole puppet onto its back.
@@ -413,6 +493,16 @@ func _animate_quad(delta: float) -> void:
 			_rot("leg_ff", -8.0)
 			body_rot = -5.0
 			body_y = -4.0
+		Defs.CState.FIGHT:
+			var bite := sin(t * 14.0)
+			_rot("head", -10.0 + bite * 18.0)
+			_rot("leg_fn", -25.0 + bite * 10.0)
+			_rot("leg_ff", -25.0 - bite * 10.0)
+			_rot("leg_hn", 15.0)
+			_rot("leg_hf", 15.0)
+			_rot("tail", 30.0 + sin(t * 20.0) * 20.0)
+			body_rot = -6.0 + bite * 3.0
+			body_y = absf(bite) * 6.0
 		Defs.CState.HELD:
 			_rot("leg_fn", sin(t * 16.0) * 40.0)
 			_rot("leg_ff", -sin(t * 16.0) * 40.0)
@@ -448,7 +538,7 @@ func _animate_quad(delta: float) -> void:
 	if _lie > 0.0:
 		for leg in ["leg_fn", "leg_ff", "leg_hn", "leg_hf"]:
 			if _pivots.has(leg):
-				_pivots[leg].position.y = _base_pos[leg].y - 40.0 * UNIT * _lie
+				_pivots[leg].position.y = _base_pos[leg].y - 40.0 * _unit * _lie
 	_body_root.rotation.z = deg_to_rad(body_rot)
 
 

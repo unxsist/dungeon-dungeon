@@ -2,6 +2,25 @@ class_name FxLayer
 extends Node3D
 ## Cosmetic one-shot effects driven by FX events.
 
+## What staff grumble about, per complaint reason. Creature-specific lines win.
+const GRIPES := {
+	"unpaid": ["Where's my paycheck?!", "No pay, no play.", "I have bills too, you know!"],
+	"hungry": ["Is there no snack in this hellhole?", "I'm STARVING.", "Feed me or else."],
+	"tired": ["I need a nap. NOW.", "*yawn* This job...", "Can't... keep... eyes open..."],
+	"no_bed": ["I slept on the FLOOR!", "Where's my bed?!", "My back is killing me."],
+	"no_work": ["There's nothing for me to do here!", "Where's my office?", "I was promised a career."],
+	"grumpy": ["Hmph.", "I hate Mondays.", "This place is the worst."],
+	"strike": ["STRIKE! STRIKE!", "Pay up or shut down!", "Union says NO!"],
+}
+const KIND_GRIPES := {
+	Defs.Creature.HELLHOUND: {"hungry": ["GRRR... *stomach growls*", "WOOF! (feed me)"], "grumpy": ["Grrrr...", "*growls*"]},
+	Defs.Creature.SUCCUBUS: {"unpaid": ["I'm filing a formal complaint.", "This is a hostile workplace."],
+		"no_work": ["Where am I supposed to do paperwork?"], "grumpy": ["Per my last memo...", "Let's circle back. Never."]},
+	Defs.Creature.TROLL: {"unpaid": ["Where's my overtime?!", "Union rules: pay first!"], "grumpy": ["Grievance filed.", "Break time. Union rules."]},
+	Defs.Creature.GOBLIN: {"unpaid": ["The numbers don't add up!", "I audited my own salary: zero!"],
+		"no_work": ["No treasury? What do I count?!"], "grumpy": ["*nervous sweating*", "This is fiscally irresponsible."]},
+}
+
 var client: Client
 var creatures: CreatureLayer
 var _coin_tex: Texture2D
@@ -56,6 +75,33 @@ func on_event(ev: Dictionary) -> void:
 			_burst(at + Vector3(0, 1.5, 0), Color(0.7, 0.68, 0.65), 18, 0.2, 3.0, 0.7)
 		"drop":
 			_burst(at + Vector3(0, 0.1, 0), Color(0.6, 0.45, 0.35), 14, 0.2, 2.5, 0.5)
+		"complain":
+			var cr := client.state.get_creature(ev.get("id", -1))
+			var puppet := creatures.get_puppet(ev.get("id", -1))
+			if cr and puppet:
+				var line := _gripe(cr.kind, String(ev.get("why", "grumpy")))
+				_float_text(puppet.global_position + Vector3(0, 3.2 if cr.kind == Defs.Creature.TROLL else 2.6, 0),
+					line, Color(1, 1, 1), Color(0.25, 0.05, 0.1), 3.0, 1.5)
+		"paid":
+			var puppet := creatures.get_puppet(ev.get("id", -1))
+			var pos := puppet.global_position if puppet else at
+			_textured_burst(pos + Vector3(0, 1.6, 0), _coin_tex, 8, 0.3, 4.0, 0.8)
+			_float_text(pos + Vector3(0, 2.4, 0), "+%d paid" % int(ev.get("amount", 0)), Color(1.0, 0.85, 0.3), Color(0.3, 0.15, 0.0), 1.4, 0.8)
+		"audit":
+			_textured_burst(at + Vector3(0, 1.2, 0), _coin_tex, 3, 0.25, 2.5, 0.6)
+		"fight":
+			var victim := creatures.get_puppet(ev.get("victim", -1))
+			var pos := victim.global_position if victim else at
+			if victim:
+				victim.play_slap()
+			_textured_burst(pos + Vector3(0, 1.3, 0), _star_tex, 5, 0.22, 4.0, 0.5)
+		"quit":
+			_burst(at + Vector3(0, 1.0, 0), Color(0.75, 0.35, 1.0), 50, 0.22, 5.0, 1.0, true)
+			_float_text(at + Vector3(0, 2.6, 0), "I QUIT!", Color(1.0, 0.4, 0.35), Color(0.2, 0.0, 0.05), 2.0, 1.2)
+		"ko":
+			_burst(at + Vector3(0, 0.8, 0), Color(0.8, 0.8, 0.85), 30, 0.25, 4.0, 0.8)
+			_textured_burst(at + Vector3(0, 1.2, 0), _star_tex, 8, 0.25, 5.0, 0.8)
+			_float_text(at + Vector3(0, 2.2, 0), "K.O.!", Color(1.0, 0.9, 0.3), Color(0.3, 0.0, 0.0), 1.6, 1.2)
 		"slap":
 			var puppet := creatures.get_puppet(ev.get("id", -1))
 			var pos := puppet.global_position if puppet else at
@@ -119,6 +165,32 @@ func _textured_burst(at: Vector3, tex: Texture2D, amount: int, size: float, spee
 	add_child(p)
 	p.emitting = true
 	get_tree().create_timer(life + 0.2).timeout.connect(p.queue_free)
+
+
+func _gripe(kind: int, why: String) -> String:
+	var lines: Array = KIND_GRIPES.get(kind, {}).get(why, GRIPES.get(why, GRIPES["grumpy"]))
+	return lines[randi() % lines.size()]
+
+
+## Floating comic text that rises and fades.
+func _float_text(at: Vector3, text: String, color: Color, outline: Color, life: float, scale: float) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = 64
+	l.outline_size = 18
+	l.modulate = color
+	l.outline_modulate = outline
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.pixel_size = 0.006 * scale
+	l.position = at
+	add_child(l)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(l, "position:y", at.y + 1.2, life)
+	tw.tween_property(l, "modulate:a", 0.0, life * 0.4).set_delay(life * 0.6)
+	tw.tween_property(l, "outline_modulate:a", 0.0, life * 0.4).set_delay(life * 0.6)
+	tw.chain().tween_callback(l.queue_free)
 
 
 ## A sprite that pops in and fades (comic "SLAP!").

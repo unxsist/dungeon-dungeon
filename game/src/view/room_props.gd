@@ -8,6 +8,8 @@ const PROPS := {
 	Defs.Room.TREASURY: {"tex": "res://assets/props/coins.svg", "width": 3.0},
 	Defs.Room.LAIR: {"tex": "res://assets/props/cot.svg", "width": 3.4},
 	Defs.Room.BREAK_ROOM: {"tex": "res://assets/props/vending.svg", "width": 2.1},
+	Defs.Room.LIBRARY: {"tex": "res://assets/props/bookshelf.svg", "width": 2.2},
+	Defs.Room.WORKSHOP: {"tex": "res://assets/props/workbench.svg", "width": 3.2},
 }
 const FILL_UPDATE_SEC := 0.4
 
@@ -42,7 +44,7 @@ func _refresh(i: int) -> void:
 	var p := g.pos(i)
 	var want := PROPS.has(room)
 	# Break Rooms get a machine on every other tile so they don't look like a wall of steel.
-	if room == Defs.Room.BREAK_ROOM and (p.x + p.y) % 2 != 0:
+	if (room == Defs.Room.BREAK_ROOM or room == Defs.Room.LIBRARY or room == Defs.Room.WORKSHOP) and (p.x + p.y) % 2 != 0:
 		want = false
 	var s: Sprite3D = _sprites.get(i)
 	if s and (not want or s.get_meta("room") != room):

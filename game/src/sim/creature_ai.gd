@@ -3,12 +3,13 @@ extends RefCounted
 ## Host-only creature behaviour.
 ##
 ## Workers (imps): dig marked walls > deliver gold > claim floor > reinforce walls > wander.
-## Creatures with needs: sleep in their Lair bed when tired, eat at the Break Room
-## when hungry, otherwise mill about the territory.
+## Creatures with needs: quit when furious for too long > sleep when tired > eat when
+## hungry > brawl when angry > strike when owed wages > work a shift in their room > wander.
 ##
-## Brains hold host-only data per creature id: {job, path, pi, wait, work, energy, food}.
+## Brains hold host-only data per creature id: job, path, exact needs and mood, owed
+## wages, rage (seconds spent furious) and complaint cooldowns.
 
-enum Job { DIG, CLAIM, DELIVER, REINFORCE, WANDER, SLEEP, EAT }
+enum Job { DIG, CLAIM, DELIVER, REINFORCE, WANDER, SLEEP, EAT, WORK, FIGHT, STRIKE, QUIT }
 
 const NO_TILE := Vector2i(-1, -1)
 
@@ -21,6 +22,9 @@ var dig_slots: Dictionary = {}
 var claim_reserved: Dictionary = {}
 var reinforce_reserved: Dictionary = {}
 var eat_reserved: Dictionary = {}
+var work_reserved: Dictionary = {}
+## Per faction: tiles of awake charming creatures (succubi), rebuilt every second.
+var _charmers: Array = []
 
 
 func _init(simulation: Simulation) -> void:
@@ -30,6 +34,8 @@ func _init(simulation: Simulation) -> void:
 
 func tick_all() -> void:
 	var needs_tick := state.tick % Defs.TICK_RATE == 0
+	if needs_tick:
+		_collect_charmers()
 	for id in state.creatures.keys():
 		var c: Creature = state.creatures.get(id)
 		if not c:
@@ -43,7 +49,8 @@ func brain(c: Creature) -> Dictionary:
 	var b: Dictionary = brains.get(c.id, {})
 	if b.is_empty():
 		b = {"job": {}, "path": [], "pi": 0, "wait": c.id % 5, "work": 0,
-			"energy": float(c.energy), "food": float(c.food)}
+			"energy": float(c.energy), "food": float(c.food), "mood": float(c.mood), "owed": c.owed,
+			"rage": 0, "no_bed": 0, "complain_cd": 5 + c.id % 7, "quit": false, "hits": 0}
 		brains[c.id] = b
 	return b
 
@@ -62,6 +69,9 @@ func on_dropped(c: Creature) -> void:
 
 func on_slapped(c: Creature) -> void:
 	var b := brain(c)
+	if Defs.creature_prop(c.kind, "needs"):
+		b["mood"] = clampf(b["mood"] + Defs.MOOD_SLAP, 0.0, 100.0)
+		_sync_needs(c, b)
 	var job: Dictionary = b["job"]
 	# A slap wakes sleepers and interrupts idling.
 	if not job.is_empty() and (job["type"] == Job.WANDER or job["type"] == Job.SLEEP):
@@ -130,6 +140,14 @@ func _tick_creature(c: Creature) -> void:
 			_work_sleep(c, b, job)
 		Job.EAT:
 			_work_eat(c, b, job)
+		Job.WORK:
+			_work_shift(c, b, job)
+		Job.FIGHT:
+			_work_fight(c, b, job)
+		Job.STRIKE:
+			_work_strike(c, b)
+		Job.QUIT:
+			sim.despawn_creature(c, "quit")
 		Job.WANDER:
 			drop_job(c, b)
 			_set_state(c, Defs.CState.IDLE)
@@ -342,27 +360,139 @@ func _work_deliver(c: Creature, b: Dictionary) -> void:
 
 # --- Creatures with needs -----------------------------------------------------
 
+## Add wages owed (payday).
+func add_owed(c: Creature, amount: int) -> void:
+	var b := brain(c)
+	b["owed"] += amount
+	_sync_needs(c, b)
+
+
+func on_paid(c: Creature) -> void:
+	var b := brain(c)
+	b["owed"] = 0
+	b["mood"] = minf(100.0, b["mood"] + Defs.MOOD_PAID)
+	_sync_needs(c, b)
+
+
+func forget(c: Creature) -> void:
+	drop_job(c, brain(c))
+	brains.erase(c.id)
+
+
+func _collect_charmers() -> void:
+	_charmers.clear()
+	for f in state.factions.size():
+		_charmers.append([])
+	for c: Creature in state.creatures.values():
+		if Defs.cprop(c.kind, "charm", false) and c.state != Defs.CState.SLEEP and c.state != Defs.CState.HELD:
+			_charmers[c.faction].append(c.tile)
+
+
 func _tick_needs(c: Creature) -> void:
 	var b := brain(c)
-	if c.state != Defs.CState.SLEEP:
-		b["energy"] = maxf(0.0, b["energy"] - Defs.creature_prop(c.kind, "tire_per_sec"))
+	var working := c.state == Defs.CState.WORK
+	var sleeping := c.state == Defs.CState.SLEEP
+	if not sleeping:
+		var tire: float = Defs.creature_prop(c.kind, "tire_per_sec") * (1.5 if working else 1.0)
+		b["energy"] = maxf(0.0, b["energy"] - tire)
 	b["food"] = maxf(0.0, b["food"] - Defs.creature_prop(c.kind, "hunger_per_sec"))
+	if b["no_bed"] > 0:
+		b["no_bed"] -= 1
+
+	# Mood drifts with how the creature is treated.
+	var r: Dictionary = Defs.MOOD_RATES
+	var delta := 0.0
+	var gripe := ""
+	if b["owed"] > 0:
+		delta += r["unpaid"]
+		gripe = "unpaid"
+	if b["food"] < Defs.FOOD_LOW:
+		delta += r["hungry"]
+		if gripe == "":
+			gripe = "hungry"
+	if b["energy"] < 10.0:
+		delta += r["exhausted"]
+		if gripe == "":
+			gripe = "tired"
+	if b["no_bed"] > 0:
+		delta += r["no_bed"]
+		if gripe == "":
+			gripe = "no_bed"
+	var room: int = Defs.cprop(c.kind, "work_room", Defs.Room.NONE)
+	if room != Defs.Room.NONE and sim.rooms_of(c.faction, room) == 0:
+		delta += r["no_work"]
+		if gripe == "":
+			gripe = "no_work"
+	if working:
+		delta += r["working"]
+	if gripe == "":
+		delta += r["content"]
+	if not Defs.cprop(c.kind, "charm", false):
+		for t: Vector2i in _charmers[c.faction]:
+			if absi(t.x - c.tile.x) <= Defs.CHARM_RADIUS and absi(t.y - c.tile.y) <= Defs.CHARM_RADIUS:
+				delta += r["charmed"]
+				break
+	b["mood"] = clampf(b["mood"] + delta, 0.0, 100.0)
+
+	# Complaints, rage, quitting.
+	b["complain_cd"] -= 1
+	if b["mood"] < Defs.MOOD_COMPLAIN and b["complain_cd"] <= 0 and c.state != Defs.CState.HELD:
+		b["complain_cd"] = 12 + sim.rng.randi_range(0, 8)
+		var why := gripe if gripe != "" else "grumpy"
+		sim.emit({"t": GameState.Ev.FX, "fx": "complain", "id": c.id, "p": c.tile, "why": why})
+		sim.notice(c.faction, "Your %s is unhappy (%s)." % [Defs.creature_title(c.kind), _gripe_text(why)], "complain")
+	if b["mood"] < Defs.MOOD_QUIT:
+		b["rage"] += 1
+	else:
+		b["rage"] = maxi(0, b["rage"] - 2)
+	if b["rage"] >= Defs.QUIT_AFTER_SEC and not b["quit"]:
+		b["quit"] = true
+		if c.state != Defs.CState.HELD:
+			drop_job(c, b)
+			b["wait"] = 0
+
+	if sleeping and c.hp < int(Defs.creature_prop(c.kind, "hp")):
+		var hp := mini(int(Defs.creature_prop(c.kind, "hp")), c.hp + Defs.SLEEP_HEAL_PER_SEC)
+		sim.emit({"t": GameState.Ev.HP, "id": c.id, "hp": hp})
 	_sync_needs(c, b)
+
+
+static func _gripe_text(why: String) -> String:
+	match why:
+		"unpaid": return "wages unpaid"
+		"hungry": return "hungry"
+		"tired": return "exhausted"
+		"no_bed": return "no bed"
+		"no_work": return "nowhere to work"
+	return "grumpy"
 
 
 func _sync_needs(c: Creature, b: Dictionary) -> void:
 	var e := clampi(roundi(b["energy"]), 0, 100)
 	var fo := clampi(roundi(b["food"]), 0, 100)
-	if e != c.energy or fo != c.food:
-		sim.emit({"t": GameState.Ev.NEEDS, "id": c.id, "e": e, "f": fo})
+	var m := clampi(roundi(b["mood"]), 0, 100)
+	var o: int = b["owed"]
+	if e != c.energy or fo != c.food or m != c.mood or o != c.owed:
+		sim.emit({"t": GameState.Ev.NEEDS, "id": c.id, "e": e, "f": fo, "m": m, "o": o})
 
 
 func _decide_needs(c: Creature, b: Dictionary) -> void:
+	var f := c.faction
+	if b["quit"]:
+		var exit := _find(c, func(p: Vector2i, i: int) -> bool:
+			return state.grid.kind[i] == Defs.Tile.PORTAL and state.grid.owner[i] == f + 1)
+		if exit.is_empty():
+			sim.despawn_creature(c, "quit")
+			return
+		exit["type"] = Job.QUIT
+		_assign(b, exit)
+		return
 	if b["energy"] < Defs.ENERGY_LOW:
 		var bed := _find_bed(c)
 		if bed.is_empty():
-			# No bed: curl up wherever (and resent it, once mood exists).
-			sim.notice(c.faction, "Your staff have nowhere to sleep. Build a Lair!", "no_bed")
+			# No bed: curl up wherever, and resent it.
+			sim.notice(f, "Your staff have nowhere to sleep. Build a Lair!", "no_bed")
+			b["no_bed"] = 60
 			_assign(b, {"type": Job.SLEEP, "stand": c.tile, "path": []})
 		else:
 			_assign(b, bed)
@@ -370,15 +500,49 @@ func _decide_needs(c: Creature, b: Dictionary) -> void:
 	if b["food"] < Defs.FOOD_LOW:
 		var snack := _find(c, func(p: Vector2i, i: int) -> bool:
 			var g := state.grid
-			return g.room[i] == Defs.Room.BREAK_ROOM and g.owner[i] == c.faction + 1 \
+			return g.room[i] == Defs.Room.BREAK_ROOM and g.owner[i] == f + 1 \
 				and g.room_val[i] > 0 and not eat_reserved.has(i))
 		if not snack.is_empty():
 			eat_reserved[state.grid.idx(snack["stand"])] = c.id
 			snack["type"] = Job.EAT
 			_assign(b, snack)
 			return
-		sim.notice(c.faction, "Your staff are hungry. Build or expand a Break Room!", "no_food")
-	_start_wander(c, b, 6)
+		sim.notice(f, "Your staff are hungry. Build or expand a Break Room!", "no_food")
+	if b["mood"] < Defs.MOOD_FIGHT and Defs.cprop(c.kind, "brave", false) and sim.rng.randf() < 0.35:
+		var fight := _find_victim(c)
+		if not fight.is_empty():
+			_assign(b, fight)
+			b["hits"] = 0
+			return
+	if b["owed"] > 0 and Defs.cprop(c.kind, "strikes", false):
+		_assign(b, {"type": Job.STRIKE, "path": []})
+		return
+	var room: int = Defs.cprop(c.kind, "work_room", Defs.Room.NONE)
+	# Furious staff refuse to work: they sulk (or brawl, above).
+	if room != Defs.Room.NONE and b["mood"] >= Defs.MOOD_FIGHT \
+			and sim.rng.randf() >= float(Defs.cprop(c.kind, "lazy", 0.0)):
+		var spot := _find(c, func(p: Vector2i, i: int) -> bool:
+			var g := state.grid
+			return g.room[i] == room and g.owner[i] == f + 1 and not work_reserved.has(i))
+		if not spot.is_empty():
+			work_reserved[state.grid.idx(spot["stand"])] = c.id
+			spot["type"] = Job.WORK
+			_assign(b, spot)
+			return
+	_start_wander(c, b, 8 if room == Defs.Room.NONE else 5)
+
+
+## Knocked out: lies dazed for a while, wakes up hurt and sulking. Brawls never kill.
+func _knock_out(c: Creature) -> void:
+	var b := brain(c)
+	drop_job(c, b)
+	sim.emit({"t": GameState.Ev.HP, "id": c.id, "hp": maxi(1, int(Defs.creature_prop(c.kind, "hp")) / 4)})
+	sim.emit({"t": GameState.Ev.FX, "fx": "ko", "id": c.id, "p": c.tile})
+	_set_state(c, Defs.CState.DAZED)
+	b["wait"] = Defs.KO_TICKS
+	if Defs.creature_prop(c.kind, "needs"):
+		b["mood"] = maxf(0.0, b["mood"] - 10.0)
+		_sync_needs(c, b)
 
 
 ## Path to the creature's own bed, or claim the nearest free one. {} when there is none.
@@ -399,6 +563,27 @@ func _find_bed(c: Creature) -> Dictionary:
 	if own < 0:
 		sim.emit({"t": GameState.Ev.ROOM, "p": stand, "r": Defs.Room.LAIR, "v": c.id})
 	job["type"] = Job.SLEEP
+	return job
+
+
+## The nearest colleague (other staff, never imps) to take it out on.
+func _find_victim(c: Creature) -> Dictionary:
+	var g := state.grid
+	var at := {}
+	for o: Creature in state.creatures.values():
+		if o.id != c.id and o.faction == c.faction and o.state != Defs.CState.HELD \
+				and o.state != Defs.CState.DAZED and not Defs.creature_prop(o.kind, "worker"):
+			at[g.idx(o.tile)] = o.id
+	if at.is_empty():
+		return {}
+	var job := _find(c, func(p: Vector2i, i: int) -> bool: return at.has(i))
+	if job.is_empty() or job["path"].size() > 12:
+		return {}
+	job["type"] = Job.FIGHT
+	job["target"] = at[g.idx(job["stand"])]
+	# Stop one tile short of the victim.
+	if job["path"].size() > 0:
+		job["path"].pop_back()
 	return job
 
 
@@ -429,6 +614,74 @@ func _work_eat(c: Creature, b: Dictionary, job: Dictionary) -> void:
 	b["food"] = minf(100.0, b["food"] + Defs.creature_prop(c.kind, "snack_food"))
 	_sync_needs(c, b)
 	_finish_job(c, b)
+
+
+func _work_shift(c: Creature, b: Dictionary, job: Dictionary) -> void:
+	var g := state.grid
+	var p: Vector2i = job["stand"]
+	var room: int = Defs.cprop(c.kind, "work_room", Defs.Room.NONE)
+	if c.tile != p or g.get_room(p) != room or not g.is_owned_by(p, c.faction):
+		_finish_job(c, b)
+		return
+	if c.state != Defs.CState.WORK:
+		_set_state(c, Defs.CState.WORK, p)
+		b["work"] = 0
+	b["work"] += 1
+	if b["work"] % Defs.TICK_RATE == 0:
+		var rate: int = Defs.cprop(c.kind, "rate", 1)
+		var fac := state.factions[c.faction]
+		match Defs.cprop(c.kind, "output", ""):
+			"research":
+				sim.add_stock(c.faction, fac.research + rate, fac.craft)
+			"craft":
+				sim.add_stock(c.faction, fac.research, fac.craft + rate)
+			"gold":
+				if sim.deposit_gold(c.faction, rate) > 0 and b["work"] % (Defs.TICK_RATE * 4) == 0:
+					sim.emit({"t": GameState.Ev.FX, "fx": "audit", "id": c.id, "p": p})
+	if b["work"] >= Defs.WORK_SHIFT_TICKS:
+		_finish_job(c, b)
+
+
+func _work_strike(c: Creature, b: Dictionary) -> void:
+	if c.state != Defs.CState.STRIKE:
+		_set_state(c, Defs.CState.STRIKE, c.tile)
+		b["work"] = 0
+		sim.emit({"t": GameState.Ev.FX, "fx": "complain", "id": c.id, "p": c.tile, "why": "strike"})
+		sim.notice(c.faction, "Your %s is on strike until wages are paid!" % Defs.creature_title(c.kind), "strike")
+	b["work"] += 1
+	if b["work"] >= 200 or b["owed"] == 0:
+		_finish_job(c, b)
+
+
+func _work_fight(c: Creature, b: Dictionary, job: Dictionary) -> void:
+	var victim := state.get_creature(job["target"])
+	if not victim or victim.state == Defs.CState.HELD \
+			or maxi(absi(victim.tile.x - c.tile.x), absi(victim.tile.y - c.tile.y)) > 1:
+		_finish_job(c, b)
+		return
+	if c.state != Defs.CState.FIGHT:
+		_set_state(c, Defs.CState.FIGHT, victim.tile)
+		b["work"] = 0
+	b["work"] += 1
+	if b["work"] % Defs.FIGHT_HIT_TICKS != 0:
+		return
+	var hp := victim.hp - int(Defs.creature_prop(c.kind, "attack"))
+	sim.emit({"t": GameState.Ev.FX, "fx": "fight", "id": c.id, "victim": victim.id, "p": victim.tile})
+	if Defs.creature_prop(victim.kind, "needs"):
+		var vb := brain(victim)
+		vb["mood"] = maxf(0.0, vb["mood"] - 4.0)
+		_sync_needs(victim, vb)
+	if hp <= 0:
+		sim.notice(c.faction, "Your %s knocked out %s in a brawl!" % [Defs.creature_title(c.kind), Defs.with_article(Defs.creature_title(victim.kind))])
+		_knock_out(victim)
+		_finish_job(c, b)
+		return
+	sim.emit({"t": GameState.Ev.HP, "id": victim.id, "hp": hp})
+	b["hits"] += 1
+	if b["hits"] >= Defs.FIGHT_HITS:
+		# Letting off steam helps a little.
+		b["mood"] = minf(100.0, b["mood"] + 5.0)
+		_finish_job(c, b)
 
 
 # --- Shared helpers -----------------------------------------------------------
@@ -504,7 +757,7 @@ func _finish_job(c: Creature, b: Dictionary) -> void:
 	drop_job(c, b)
 	match c.state:
 		Defs.CState.DIG, Defs.CState.CLAIM, Defs.CState.WALK, Defs.CState.REINFORCE, \
-				Defs.CState.SLEEP, Defs.CState.EAT:
+				Defs.CState.SLEEP, Defs.CState.EAT, Defs.CState.WORK, Defs.CState.FIGHT, Defs.CState.STRIKE:
 			_set_state(c, Defs.CState.IDLE)
 
 
@@ -525,6 +778,8 @@ func drop_job(c: Creature, b: Dictionary) -> void:
 				_release(reinforce_reserved, g.idx(job["wall"]), c.id)
 			Job.EAT:
 				_release(eat_reserved, g.idx(job["stand"]), c.id)
+			Job.WORK:
+				_release(work_reserved, g.idx(job["stand"]), c.id)
 	b["job"] = {}
 	b["path"] = []
 	b["pi"] = 0

@@ -70,8 +70,9 @@ Win condition: destroy the enemy Heart (campaign levels may add objectives).
 - **M1 – Core loop (single player):**
   - Chunk 1 (done): rooms (build/sell), Treasury with gold capacity, Lair beds, Break Room
     snacks, reinforced walls, starter portal recruiting, Hellhound with sleep and hunger.
-  - Chunk 2: Succubus, Union Rep Troll, Accountant Goblin; mood; payday; complaining,
-    fighting and quitting.
+  - Chunk 2 (done): Succubus (Library, research), Union Rep Troll (Workshop, crafting, strikes),
+    Accountant Goblin (Treasury, audits gold); mood; payday; complaining, brawling
+    (knock-outs, never deaths, staff only) and quitting.
   - Chunk 3: first art pass from `ART_SPEC.md`.
 - **M2 – Multiplayer:** Steam (GodotSteam) transport, lobby, 2-4 players, visibility /
   fog of war filtering per faction.

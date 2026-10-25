@@ -8,6 +8,8 @@ static func apply(scenario: String, sim: Simulation, f: int) -> void:
 	match scenario:
 		"rooms":
 			_rooms(sim, f)
+		"staff":
+			_staff(sim, f)
 		_:
 			push_warning("Unknown scenario: " + scenario)
 
@@ -41,3 +43,50 @@ static func _rooms(sim: Simulation, f: int) -> void:
 			sim.ai.brain(hound)["energy"] = 8.0
 		elif n == 1:
 			sim.ai.brain(hound)["food"] = 8.0
+
+
+## Every room and one of each recruit. The budget covers the rooms exactly, so payday
+## leaves everyone unpaid: expect strikes, grumbling and, eventually, brawls and quitting.
+static func _staff(sim: Simulation, f: int) -> void:
+	var s := sim.state
+	var g := s.grid
+	var h := s.factions[f].heart
+	var level := g.get_elev(h)
+	var dir := Vector2i(signi(g.width / 2 - h.x), signi(g.height / 2 - h.y))
+	var o := func(dx: int, dy: int) -> Vector2i: return h + Vector2i(dx * dir.x, dy * dir.y)
+	var a: Vector2i = o.call(3, -3)
+	var b: Vector2i = o.call(10, 10)
+	for y in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
+		for x in range(mini(a.x, b.x), maxi(a.x, b.x) + 1):
+			var p := Vector2i(x, y)
+			var i := g.idx(p)
+			if g.room[i] == Defs.Room.HEART or g.kind[i] == Defs.Tile.HEART:
+				continue
+			var k := Defs.Tile.PORTAL if g.kind[i] == Defs.Tile.PORTAL else Defs.Tile.FLOOR
+			sim.emit({"t": GameState.Ev.TILE, "p": p, "k": k, "o": f, "h": 0, "e": level})
+	var plan := [
+		[Defs.Room.TREASURY, Vector2i(3, -3), Vector2i(5, -1)],
+		[Defs.Room.LAIR, Vector2i(7, -3), Vector2i(9, -1)],
+		[Defs.Room.BREAK_ROOM, Vector2i(3, 1), Vector2i(6, 3)],
+		[Defs.Room.LIBRARY, Vector2i(8, 1), Vector2i(10, 3)],
+		[Defs.Room.WORKSHOP, Vector2i(3, 5), Vector2i(5, 7)],
+	]
+	var budget := 0
+	for r in plan:
+		var size: Vector2i = (r[2] - r[1]).abs() + Vector2i.ONE
+		budget += size.x * size.y * int(Defs.room_prop(r[0], "cost"))
+		sim.queue_command(f, {"c": Simulation.Cmd.BUILD_ROOM, "a": o.call(r[1].x, r[1].y), "b": o.call(r[2].x, r[2].y), "r": r[0]})
+	sim.set_resources(f, budget, s.factions[f].souls + 300)
+	var cast := [
+		[Defs.Creature.SUCCUBUS, Vector2i(9, 2), 60.0, 0],
+		[Defs.Creature.TROLL, Vector2i(4, 6), 30.0, 80],
+		[Defs.Creature.GOBLIN, Vector2i(4, -2), 24.0, 60],
+		[Defs.Creature.HELLHOUND, Vector2i(7, 5), 40.0, 0],
+		[Defs.Creature.HELLHOUND, Vector2i(8, 6), 70.0, 0],
+	]
+	for entry in cast:
+		var c := sim.spawn_creature(entry[0], f, o.call(entry[1].x, entry[1].y))
+		var br := sim.ai.brain(c)
+		br["mood"] = entry[2]
+		if entry[3] > 0:
+			sim.ai.add_owed(c, entry[3])

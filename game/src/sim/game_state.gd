@@ -21,7 +21,9 @@ enum Ev {
 	HAND,      ## {f, hand}
 	FX,        ## {fx, ...} cosmetic only, no state change
 	ROOM,      ## {p, r, v} room type and room value of a tile
-	NEEDS,     ## {id, e, f} energy and food
+	NEEDS,     ## {id, e, f, m, o} energy, food, mood, owed wages
+	HP,        ## {id, hp}
+	STOCK,     ## {f, research, craft}
 }
 
 var tick := 0
@@ -90,6 +92,14 @@ func apply(ev: Dictionary) -> void:
 			var c: Creature = creatures[ev["id"]]
 			c.energy = ev["e"]
 			c.food = ev["f"]
+			c.mood = ev["m"]
+			c.owed = ev["o"]
+		Ev.HP:
+			creatures[ev["id"]].hp = ev["hp"]
+		Ev.STOCK:
+			var fac := factions[ev["f"]]
+			fac.research = ev["research"]
+			fac.craft = ev["craft"]
 		Ev.FX:
 			pass
 

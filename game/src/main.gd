@@ -13,6 +13,7 @@ extends Node
 ##   --hand-demo            pick up two imps; the pointer sits mid-screen (shows the hand)
 ##   --scenario=NAME        host-side setup from DevScenarios (e.g. rooms)
 ##   --build-demo=X,Y,X2,Y2 show a Lair build drag from tile X,Y to X2,Y2
+##   --hover-kind=N         keep the pointer on your first creature of kind N (Defs.Creature)
 
 var _world: WorldView
 var _root: Node
@@ -73,6 +74,8 @@ func _on_started(client: Client) -> void:
 				n += 1
 		var vp := _shot_viewport if _shot_viewport else get_viewport()
 		_world.hand.pointer_override = Vector2(vp.size) * Vector2(0.55, 0.5)
+	if args.has("hover-kind"):
+		_hover_kind.call_deferred(int(args["hover-kind"]))
 	if args.has("build-demo"):
 		_build_demo.call_deferred(String(args["build-demo"]).split(","))
 	if args.has("screenshot"):
@@ -110,3 +113,16 @@ func _build_demo(xy: PackedStringArray) -> void:
 		await get_tree().process_frame
 		var cam := _world.rig.camera
 		hand.pointer_override = cam.unproject_position(TerrainMesher.tile_center(Session.client.state.grid, target))
+
+
+func _hover_kind(kind: int) -> void:
+	while true:
+		await get_tree().process_frame
+		for c: Creature in Session.client.state.creatures.values():
+			if c.faction == Session.client.faction and c.kind == kind:
+				var p := _world.creatures.get_puppet(c.id)
+				if p:
+					_world.hand.pointer_override = _world.rig.camera.unproject_position(p.global_position + Vector3(0, 0.8, 0))
+					if kind == Defs.Creature.TROLL or kind == Defs.Creature.SUCCUBUS:
+						_world.rig.focus(p.global_position)
+				break

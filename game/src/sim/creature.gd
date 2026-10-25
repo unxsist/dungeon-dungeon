@@ -21,6 +21,9 @@ var slapped_until := 0
 ## Needs, 0..100 (only creatures with "needs")
 var energy := 100
 var food := 100
+var mood := Defs.MOOD_START
+## Wages owed (unpaid payday)
+var owed := 0
 
 
 func is_moving(tick: int) -> bool:
@@ -33,6 +36,7 @@ func to_dict() -> Dictionary:
 		"tile": tile, "from": from_tile, "t0": t0, "t1": t1,
 		"state": state, "target": target, "level": level, "hp": hp,
 		"carry": carry, "slapped": slapped_until, "energy": energy, "food": food,
+		"mood": mood, "owed": owed,
 	}
 
 
@@ -53,4 +57,6 @@ static func from_dict(d: Dictionary) -> Creature:
 	c.slapped_until = d["slapped"]
 	c.energy = d["energy"]
 	c.food = d["food"]
+	c.mood = d["mood"]
+	c.owed = d["owed"]
 	return c

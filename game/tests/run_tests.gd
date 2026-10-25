@@ -10,6 +10,8 @@ func _initialize() -> void:
 	var tests := [
 		"test_mapgen", "test_snapshot_roundtrip", "test_dig_mine_claim", "test_hand",
 		"test_height_rules", "test_rooms", "test_treasury", "test_reinforce", "test_hellhound",
+		"test_payday", "test_work_outputs", "test_strike", "test_charm", "test_quit", "test_brawl",
+		"test_recruit_kinds", "test_replication_staff",
 		"test_replication_local", "test_replication_rooms_needs", "test_replication_enet", "test_perf",
 	]
 	for t in tests:
@@ -317,13 +319,224 @@ func test_hellhound() -> bool:
 			break
 	check(ate, "hungry hellhound eats")
 	check(after < snacks, "eating used up a snack")
-	for i in Defs.SNACK_RESTOCK_TICKS + 5:
+	# Restocking, on a fresh base where nobody is hungry yet.
+	var sim2 := _staffed_base(25)
+	sim2.step()
+	var g2 := sim2.state.grid
+	var empty := -1
+	for i in g2.room.size():
+		if g2.room[i] == Defs.Room.BREAK_ROOM:
+			empty = i
+			break
+	sim2.emit({"t": GameState.Ev.ROOM, "p": g2.pos(empty), "r": Defs.Room.BREAK_ROOM, "v": 0})
+	for i in Defs.SNACK_RESTOCK_TICKS + 2:
+		sim2.step()
+	check(g2.room_val[empty] == 1, "vending machines restock one snack per interval")
+	return true
+
+
+## Staffed base plus Library, Workshop and a 4-tile Treasury.
+func _full_base(map_seed: int) -> Simulation:
+	var sim := _staffed_base(map_seed)
+	var h := sim.state.factions[0].heart
+	sim.set_resources(0, 20000, sim.state.factions[0].souls)
+	sim.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": h + Vector2i(3, 3), "b": h + Vector2i(5, 5), "r": Defs.Room.LIBRARY})
+	sim.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": h + Vector2i(7, 3), "b": h + Vector2i(9, 5), "r": Defs.Room.WORKSHOP})
+	sim.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": h + Vector2i(3, 7), "b": h + Vector2i(4, 8), "r": Defs.Room.TREASURY})
+	sim.step()
+	return sim
+
+
+## Turn the starter portal into plain floor, so nobody else joins during a test.
+func _close_portal(sim: Simulation) -> void:
+	var h := sim.state.factions[0].heart
+	var portal := h + Vector2i(1, 1) * MapGen.STARTER_PORTAL_DISTANCE
+	sim.emit({"t": GameState.Ev.TILE, "p": portal, "k": Defs.Tile.FLOOR, "o": 0, "h": 0, "e": sim.state.grid.get_elev(portal)})
+
+
+func _spawn_at_heart(sim: Simulation, kind: int) -> Creature:
+	var h := sim.state.factions[0].heart
+	return sim.spawn_creature(kind, 0, h + Vector2i(4, 4))
+
+
+func _run_until_payday(sim: Simulation) -> void:
+	while sim.state.tick % Defs.PAYDAY_TICKS != 0 or sim.state.tick == 0:
 		sim.step()
-	var restocked := 0
-	for i in g.room.size():
-		if g.room[i] == Defs.Room.BREAK_ROOM:
-			restocked += g.room_val[i]
-	check(restocked > after, "vending machines restock")
+	sim.step()
+
+
+func test_payday() -> bool:
+	var sim := _full_base(31)
+	_close_portal(sim)
+	var s := sim.state
+	var hound := _spawn_at_heart(sim, Defs.Creature.HELLHOUND)
+	var troll := _spawn_at_heart(sim, Defs.Creature.TROLL)
+	sim.set_resources(0, 1000, s.factions[0].souls)
+	var wages: int = Defs.creature_prop(Defs.Creature.HELLHOUND, "wage") + Defs.creature_prop(Defs.Creature.TROLL, "wage")
+	var recruits := 0
+	for c: Creature in s.creatures.values():
+		if c.faction == 0 and int(Defs.cprop(c.kind, "wage", 0)) > 0 and c != hound and c != troll:
+			recruits += Defs.cprop(c.kind, "wage", 0)
+	_run_until_payday(sim)
+	check(hound.owed == 0 and troll.owed == 0, "staff got paid on payday")
+	check(s.factions[0].gold <= 1000 - wages, "wages came out of the treasury (%d)" % s.factions[0].gold)
+	# Broke: wages stay owed and mood suffers.
+	sim.set_resources(0, 0, s.factions[0].souls)
+	var mood := float(hound.mood)
+	_run_until_payday(sim)
+	check(hound.owed == Defs.creature_prop(Defs.Creature.HELLHOUND, "wage"), "unpaid wages are owed")
+	for i in 200:
+		sim.step()
+	check(hound.mood < mood, "being owed wages hurts mood (%d -> %d)" % [mood, hound.mood])
+	var unhappy := hound.mood
+	sim.set_resources(0, 5000, s.factions[0].souls)
+	for i in Defs.PAY_RETRY_TICKS + 2:
+		sim.step()
+	check(hound.owed == 0, "owed wages get paid once gold is back")
+	check(hound.mood > unhappy, "getting paid lifts mood")
+	return true
+
+
+func test_work_outputs() -> bool:
+	var sim := _full_base(32)
+	var s := sim.state
+	sim.set_resources(0, 2000, s.factions[0].souls)
+	for kind in [Defs.Creature.SUCCUBUS, Defs.Creature.TROLL, Defs.Creature.GOBLIN]:
+		for n in 2:
+			_spawn_at_heart(sim, kind)
+	for i in 900:
+		sim.step()
+	check(s.factions[0].research > 0, "succubi research in the library (%d)" % s.factions[0].research)
+	check(s.factions[0].craft > 0, "trolls craft in the workshop (%d)" % s.factions[0].craft)
+	check(s.factions[0].gold > 2000, "goblins audit extra gold into the treasury (%d)" % s.factions[0].gold)
+	return true
+
+
+func test_strike() -> bool:
+	var sim := _full_base(33)
+	_close_portal(sim)
+	var troll := _spawn_at_heart(sim, Defs.Creature.TROLL)
+	sim.ai.add_owed(troll, 80)
+	sim.set_resources(0, 0, sim.state.factions[0].souls)
+	var struck := false
+	var craft := sim.state.factions[0].craft
+	for i in 300:
+		sim.step()
+		if troll.state == Defs.CState.STRIKE:
+			struck = true
+	check(struck, "an owed troll goes on strike")
+	check(sim.state.factions[0].craft == craft, "a striking troll crafts nothing")
+	return true
+
+
+func test_charm() -> bool:
+	var moods := []
+	for with_succubus in [false, true]:
+		var sim := _full_base(34)
+		var h := sim.state.factions[0].heart
+		var hound := sim.spawn_creature(Defs.Creature.HELLHOUND, 0, h + Vector2i(1, 1))
+		sim.ai.brain(hound)["mood"] = 50.0
+		if with_succubus:
+			var suc := sim.spawn_creature(Defs.Creature.SUCCUBUS, 0, h + Vector2i(-1, 1))
+			sim.ai.brain(suc)["energy"] = 100.0
+		for i in 200:
+			sim.step()
+		moods.append(sim.ai.brain(hound)["mood"])
+	check(moods[1] > moods[0], "a nearby succubus lifts mood (%.1f vs %.1f)" % [moods[1], moods[0]])
+	return true
+
+
+func test_quit() -> bool:
+	var sim := _full_base(35)
+	var s := sim.state
+	var hound := _spawn_at_heart(sim, Defs.Creature.HELLHOUND)
+	var b := sim.ai.brain(hound)
+	b["mood"] = 0.0
+	b["owed"] = 40
+	sim.set_resources(0, 0, s.factions[0].souls)
+	# Give it a bed first so we can check the bed is freed.
+	b["energy"] = 5.0
+	var id := hound.id
+	var gone := false
+	for i in (Defs.QUIT_AFTER_SEC + 60) * Defs.TICK_RATE:
+		sim.step()
+		if not s.creatures.has(id):
+			gone = true
+			break
+	check(gone, "a furious, unpaid creature quits")
+	var bed_left := false
+	for i in s.grid.room.size():
+		if s.grid.room[i] == Defs.Room.LAIR and s.grid.room_val[i] == id:
+			bed_left = true
+	check(not bed_left, "its bed is freed")
+	return true
+
+
+func test_brawl() -> bool:
+	var sim := _full_base(36)
+	var s := sim.state
+	var h := s.factions[0].heart
+	var troll := sim.spawn_creature(Defs.Creature.TROLL, 0, h + Vector2i(3, 3))
+	sim.ai.brain(troll)["mood"] = 13.0
+	var victims: Array[Creature] = []
+	for n in 3:
+		victims.append(sim.spawn_creature(Defs.Creature.GOBLIN, 0, h + Vector2i(4, 3 + n)))
+	var hurt := false
+	for i in 600:
+		sim.step()
+		for v in victims:
+			if v.hp < int(Defs.creature_prop(Defs.Creature.GOBLIN, "hp")):
+				hurt = true
+		if hurt:
+			break
+	check(hurt, "an angry troll brawls with colleagues")
+	for i in 1200:
+		sim.step()
+	for v in victims:
+		check(s.creatures.has(v.id) and v.hp > 0, "brawl victims are knocked out, not killed")
+	var imps_hurt := false
+	for c: Creature in s.creatures.values():
+		if c.kind == Defs.Creature.IMP and c.hp < int(Defs.creature_prop(Defs.Creature.IMP, "hp")):
+			imps_hurt = true
+	check(not imps_hurt, "imps are never dragged into brawls")
+	return true
+
+
+func test_recruit_kinds() -> bool:
+	var sim := _full_base(37)
+	var h := sim.state.factions[0].heart
+	# More beds so the portal keeps recruiting.
+	_claim_area(sim, 0, h + Vector2i(-6, -6), h + Vector2i(-3, -3), sim.state.grid.get_elev(h))
+	sim.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": h + Vector2i(-6, -6), "b": h + Vector2i(-3, -3), "r": Defs.Room.LAIR})
+	sim.set_resources(0, 3000, sim.state.factions[0].souls)
+	for i in Defs.PORTAL_INTERVAL_TICKS * 16:
+		sim.step()
+	var kinds := {}
+	for c: Creature in sim.state.creatures.values():
+		if c.faction == 0 and not Defs.creature_prop(c.kind, "worker"):
+			kinds[c.kind] = true
+	check(kinds.size() >= 3, "rooms attract different creature types (%s)" % [kinds.keys()])
+	return true
+
+
+func test_replication_staff() -> bool:
+	var host := Host.new()
+	host.auto_tick = false
+	var sim_setup := _full_base(38)
+	host.setup(sim_setup.state, [0])
+	var sim := host.sim
+	for kind in [Defs.Creature.SUCCUBUS, Defs.Creature.TROLL, Defs.Creature.GOBLIN, Defs.Creature.HELLHOUND]:
+		var c := _spawn_at_heart(sim, kind)
+		sim.ai.brain(c)["mood"] = 12.0
+	sim.set_resources(0, 100, sim.state.factions[0].souls)
+	var client := Client.new()
+	var _link := LocalLink.new(host, client)
+	for i in Defs.PAYDAY_TICKS + 600:
+		host.step_once()
+	check(client.state.compute_hash() == host.sim.state.compute_hash(), "mood, wages, brawls and quits replicate exactly")
+	check(client.desync_count == 0, "no desyncs with staff")
+	host.free()
+	client.free()
 	return true
 
 

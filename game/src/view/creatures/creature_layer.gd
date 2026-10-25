@@ -41,9 +41,9 @@ func on_event(ev: Dictionary) -> void:
 			if not p:
 				return
 			match ev["fx"]:
-				"hit":
+				"hit", "fight":
 					p.play_hit()
-				"slap":
+				"slap", "ko":
 					p.play_slap()
 				"drop", "summon", "portal_spawn":
 					p.land()
@@ -118,6 +118,12 @@ func _process(_delta: float) -> void:
 			continue
 		p.anim_state = cr.state
 		p.carrying = cr.carry > 0
+		if cr.owed > 0:
+			p.mood_icon = "unpaid"
+		elif Defs.creature_prop(cr.kind, "needs") and cr.mood < Defs.MOOD_COMPLAIN:
+			p.mood_icon = "angry"
+		else:
+			p.mood_icon = ""
 		p.slapped = client.state.tick < cr.slapped_until
 
 		if cr.state == Defs.CState.HELD:
@@ -140,7 +146,8 @@ func _process(_delta: float) -> void:
 			hop = sin(PI * f) * (STEP_HOP + absf(to.y - from.y) * 0.6)
 			var move := to - from
 			p.set_facing(move.dot(cam_right))
-		elif (cr.state == Defs.CState.DIG or cr.state == Defs.CState.REINFORCE) and g.in_bounds(cr.target):
+		elif (cr.state == Defs.CState.DIG or cr.state == Defs.CState.REINFORCE or cr.state == Defs.CState.FIGHT) \
+				and g.in_bounds(cr.target) and cr.target != cr.tile:
 			var dir := Vector3(cr.target.x - cr.tile.x, 0, cr.target.y - cr.tile.y)
 			pos += dir * Defs.TILE_SIZE * DIG_OFFSET
 			p.set_facing(dir.dot(cam_right))

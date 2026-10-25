@@ -52,6 +52,8 @@ enum Room {
 	TREASURY,
 	LAIR,
 	BREAK_ROOM,
+	LIBRARY,
+	WORKSHOP,
 }
 
 const ROOM_PROPS := {
@@ -60,8 +62,10 @@ const ROOM_PROPS := {
 	Room.TREASURY:   {"name": "Treasury",   "cost": 60, "color": Color(1.0, 0.78, 0.2)},
 	Room.LAIR:       {"name": "Lair",       "cost": 50, "color": Color(0.62, 0.42, 0.95)},
 	Room.BREAK_ROOM: {"name": "Break Room", "cost": 80, "color": Color(0.2, 0.85, 0.72)},
+	Room.LIBRARY:    {"name": "Library",    "cost": 120, "color": Color(0.35, 0.55, 1.0)},
+	Room.WORKSHOP:   {"name": "Workshop",   "cost": 100, "color": Color(1.0, 0.5, 0.2)},
 }
-const BUILDABLE_ROOMS: Array[int] = [Room.TREASURY, Room.LAIR, Room.BREAK_ROOM]
+const BUILDABLE_ROOMS: Array[int] = [Room.TREASURY, Room.LAIR, Room.BREAK_ROOM, Room.LIBRARY, Room.WORKSHOP]
 const SELL_REFUND := 0.5
 const MAX_BUILD_AREA := 400
 
@@ -81,14 +85,52 @@ const MAX_RECRUITS := 30
 const ENERGY_LOW := 25
 const FOOD_LOW := 30
 
+## Mood (0..100) and its consequences, DK-harsh.
+const MOOD_START := 80
+const MOOD_COMPLAIN := 35   ## below: complains now and then
+const MOOD_FIGHT := 20      ## below: brave creatures pick fights
+const MOOD_QUIT := 10       ## below for QUIT_AFTER_SEC: walks out through the portal
+const QUIT_AFTER_SEC := 30
+const MOOD_SLAP := -8.0
+const MOOD_PAID := 12.0
+## Mood change per second for each condition.
+const MOOD_RATES := {
+	"content": 0.25,     ## fed, rested and paid
+	"hungry": -0.7,
+	"exhausted": -0.6,
+	"no_bed": -0.4,      ## slept on the floor recently
+	"unpaid": -1.0,
+	"working": 0.35,     ## working in its favourite room
+	"no_work": -0.25,    ## its room doesn't exist
+	"charmed": 0.5,      ## near a succubus
+}
+const CHARM_RADIUS := 3
+
+## Payday: every this many ticks each recruit is owed its wage.
+const PAYDAY_TICKS := 2400
+const PAY_RETRY_TICKS := 100
+## A work shift in the creature's room, and brawls.
+const WORK_SHIFT_TICKS := 240
+const FIGHT_HIT_TICKS := 16
+const FIGHT_HITS := 3
+## Ticks a knocked-out creature lies dazed.
+const KO_TICKS := 200
+const SLEEP_HEAL_PER_SEC := 3
+
 enum Creature {
 	IMP,
 	HELLHOUND,
+	SUCCUBUS,
+	TROLL,
+	GOBLIN,
 }
 
 ## worker: does imp jobs (dig, claim, carry, reinforce).
 ## needs: has energy/food needs and uses Lair and Break Room.
 ## attract: rooms (type -> min tiles) a claimed portal needs before this creature comes.
+## work_room / output / rate: where it works and what one second of work yields.
+## lazy: chance to skip a shift. brave: picks fights when furious. strikes: refuses work when owed.
+## charm: lifts the mood of colleagues nearby.
 const CREATURE_PROPS := {
 	Creature.IMP: {
 		"name": "Imp",
@@ -100,6 +142,8 @@ const CREATURE_PROPS := {
 		"worker": true,
 		"needs": false,
 		"attract": {},
+		"attack": 3,
+		"wage": 0,
 	},
 	Creature.HELLHOUND: {
 		"name": "Hellhound",
@@ -116,6 +160,40 @@ const CREATURE_PROPS := {
 		"snack_food": 50,
 		"eat_ticks": 40,
 		"attract": {Room.LAIR: 1, Room.BREAK_ROOM: 1},
+		"attack": 12,
+		"wage": 40,
+		"work_room": Room.NONE,
+		"brave": true,
+	},
+	Creature.SUCCUBUS: {
+		"name": "Succubus", "title": "Succubus from HR",
+		"hp": 80, "speed": 2.0, "dig_power": 0, "claim_ticks": 0, "carry_capacity": 0,
+		"worker": false, "needs": true,
+		"tire_per_sec": 0.5, "hunger_per_sec": 0.5, "sleep_per_sec": 4.0, "snack_food": 40, "eat_ticks": 50,
+		"attract": {Room.LAIR: 1, Room.LIBRARY: 1},
+		"attack": 8, "wage": 150,
+		"work_room": Room.LIBRARY, "output": "research", "rate": 1,
+		"lazy": 0.4, "brave": true, "charm": true,
+	},
+	Creature.TROLL: {
+		"name": "Troll", "title": "Union Rep Troll",
+		"hp": 200, "speed": 1.5, "dig_power": 0, "claim_ticks": 0, "carry_capacity": 0,
+		"worker": false, "needs": true,
+		"tire_per_sec": 0.45, "hunger_per_sec": 0.9, "sleep_per_sec": 4.0, "snack_food": 35, "eat_ticks": 50,
+		"attract": {Room.LAIR: 1, Room.WORKSHOP: 1},
+		"attack": 18, "wage": 80,
+		"work_room": Room.WORKSHOP, "output": "craft", "rate": 1,
+		"lazy": 0.1, "brave": true, "strikes": true,
+	},
+	Creature.GOBLIN: {
+		"name": "Goblin", "title": "Accountant Goblin",
+		"hp": 50, "speed": 2.3, "dig_power": 0, "claim_ticks": 0, "carry_capacity": 0,
+		"worker": false, "needs": true,
+		"tire_per_sec": 0.6, "hunger_per_sec": 0.6, "sleep_per_sec": 5.0, "snack_food": 50, "eat_ticks": 40,
+		"attract": {Room.LAIR: 1, Room.TREASURY: 4},
+		"attack": 4, "wage": 60,
+		"work_room": Room.TREASURY, "output": "gold", "rate": 3,
+		"lazy": 0.15, "brave": false,
 	},
 }
 
@@ -130,6 +208,9 @@ enum CState {
 	SLEEP,
 	EAT,
 	REINFORCE,
+	WORK,
+	FIGHT,
+	STRIKE,
 }
 
 ## Ticks between two pickaxe hits.
@@ -173,6 +254,20 @@ static func is_diggable(kind: int) -> bool:
 
 static func creature_prop(kind: int, prop: String) -> Variant:
 	return CREATURE_PROPS[kind][prop]
+
+
+## Optional creature property with a default.
+static func cprop(kind: int, prop: String, default: Variant = null) -> Variant:
+	return CREATURE_PROPS[kind].get(prop, default)
+
+
+static func creature_title(kind: int) -> String:
+	return CREATURE_PROPS[kind].get("title", CREATURE_PROPS[kind]["name"])
+
+
+## "a Troll" / "an Imp"
+static func with_article(word: String) -> String:
+	return ("an " if word.substr(0, 1).to_lower() in ["a", "e", "i", "o", "u"] else "a ") + word
 
 
 static func room_prop(room: int, prop: String) -> Variant:
