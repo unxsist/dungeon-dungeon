@@ -1,0 +1,102 @@
+class_name WorldView
+extends Node3D
+## Root of the 3D presentation. Reads the client mirror, never the host.
+
+var client: Client
+var terrain: TerrainView
+var creatures: CreatureLayer
+var fx: FxLayer
+var props: Props
+var rig: CameraRig
+var hand: HandController
+
+
+func _ready() -> void:
+	_build_environment()
+	terrain = TerrainView.new()
+	terrain.name = "Terrain"
+	add_child(terrain)
+	props = Props.new()
+	props.name = "Props"
+	add_child(props)
+	creatures = CreatureLayer.new()
+	creatures.name = "Creatures"
+	add_child(creatures)
+	fx = FxLayer.new()
+	fx.name = "Fx"
+	add_child(fx)
+	rig = CameraRig.new()
+	rig.name = "CameraRig"
+	add_child(rig)
+	hand = HandController.new()
+	hand.name = "Hand"
+	add_child(hand)
+
+
+func bind(c: Client) -> void:
+	client = c
+	client.snapshot_loaded.connect(_on_snapshot)
+	client.events_applied.connect(_on_events)
+
+
+func _on_snapshot() -> void:
+	var s := client.state
+	terrain.setup(s.grid, client.faction, s.factions)
+	props.setup(client)
+	creatures.setup(client)
+	fx.setup(client, creatures)
+	rig.setup(s.grid)
+	hand.setup(client, rig, creatures)
+	var me := client.my_faction()
+	var focus := Vector2i(s.grid.width / 2, s.grid.height / 2)
+	if me:
+		focus = me.heart
+	rig.focus(TerrainMesher.tile_center(s.grid, focus) + Vector3(0, 0, 6), true)
+
+
+func _on_events(events: Array) -> void:
+	for ev in events:
+		match ev["t"]:
+			GameState.Ev.TILE, GameState.Ev.MARK:
+				terrain.mark_dirty(ev["p"])
+				props.on_event(ev)
+			GameState.Ev.SPAWN, GameState.Ev.DESPAWN:
+				creatures.on_event(ev)
+			GameState.Ev.FX:
+				creatures.on_event(ev)
+				fx.on_event(ev)
+
+
+func _build_environment() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.09, 0.04, 0.035)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.58, 0.48, 0.47)
+	env.ambient_light_energy = 0.38
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.9
+	env.glow_enabled = true
+	env.glow_intensity = 0.7
+	env.glow_bloom = 0.08
+	env.glow_hdr_threshold = 0.9
+	env.ssao_enabled = true
+	env.ssao_radius = 1.6
+	env.ssao_intensity = 1.6
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.32, 0.12, 0.08)
+	env.fog_density = 0.0035
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 0.95
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.light_color = Color(1.0, 0.9, 0.8)
+	sun.light_energy = 0.75
+	sun.rotation = Vector3(deg_to_rad(-58), deg_to_rad(28), 0)
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 140.0
+	add_child(sun)

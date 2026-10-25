@@ -1,0 +1,126 @@
+class_name GameState
+extends RefCounted
+## The replicated game state. Host and every client hold one.
+##
+## Golden rule: replicated state is ONLY mutated through apply(event). The host
+## simulation produces events and applies them locally; clients receive the very
+## same events and apply them to their mirror. That keeps both in lockstep.
+
+enum Ev {
+	TILE,      ## {p, k, o, h, e} full tile update (kind, owner, hp, elevation); clears marks
+	TILE_HP,   ## {p, h}
+	MARK,      ## {p, m} dig mark bitmask
+	SPAWN,     ## {c} creature dict
+	DESPAWN,   ## {id}
+	MOVE,      ## {id, from, to, t0, t1}
+	PLACE,     ## {id, p} teleport (drop from hand)
+	STATE,     ## {id, s, tg}
+	CARRY,     ## {id, g}
+	SLAPPED,   ## {id, u} slapped until tick
+	FACTION,   ## {f, gold, souls}
+	HAND,      ## {f, hand}
+	FX,        ## {fx, ...} cosmetic only, no state change
+}
+
+var tick := 0
+var map_seed := 0
+var grid: Grid
+var factions: Array[Faction] = []
+## id -> Creature
+var creatures: Dictionary = {}
+var next_id := 1
+
+
+func apply(ev: Dictionary) -> void:
+	match ev["t"]:
+		Ev.TILE:
+			var i := grid.idx(ev["p"])
+			grid.kind[i] = ev["k"]
+			grid.owner[i] = ev["o"] + 1
+			grid.hp[i] = ev["h"]
+			grid.elev[i] = ev["e"]
+			grid.marks[i] = 0
+		Ev.TILE_HP:
+			grid.hp[grid.idx(ev["p"])] = ev["h"]
+		Ev.MARK:
+			grid.marks[grid.idx(ev["p"])] = ev["m"]
+		Ev.SPAWN:
+			var c := Creature.from_dict(ev["c"])
+			creatures[c.id] = c
+			next_id = maxi(next_id, c.id + 1)
+		Ev.DESPAWN:
+			creatures.erase(ev["id"])
+		Ev.MOVE:
+			var c: Creature = creatures[ev["id"]]
+			c.from_tile = ev["from"]
+			c.tile = ev["to"]
+			c.t0 = ev["t0"]
+			c.t1 = ev["t1"]
+		Ev.PLACE:
+			var c: Creature = creatures[ev["id"]]
+			c.tile = ev["p"]
+			c.from_tile = ev["p"]
+			c.t0 = tick
+			c.t1 = tick
+		Ev.STATE:
+			var c: Creature = creatures[ev["id"]]
+			c.state = ev["s"]
+			c.target = ev["tg"]
+		Ev.CARRY:
+			creatures[ev["id"]].carry = ev["g"]
+		Ev.SLAPPED:
+			creatures[ev["id"]].slapped_until = ev["u"]
+		Ev.FACTION:
+			var f := factions[ev["f"]]
+			f.gold = ev["gold"]
+			f.souls = ev["souls"]
+		Ev.HAND:
+			factions[ev["f"]].hand.assign(ev["hand"])
+		Ev.FX:
+			pass
+
+
+func get_creature(id: int) -> Creature:
+	return creatures.get(id)
+
+
+func count_creatures(faction: int, kind: int) -> int:
+	var n := 0
+	for c: Creature in creatures.values():
+		if c.faction == faction and c.kind == kind:
+			n += 1
+	return n
+
+
+func to_dict() -> Dictionary:
+	var ids := creatures.keys()
+	ids.sort()
+	var cs := []
+	for id in ids:
+		cs.append(creatures[id].to_dict())
+	var fs := []
+	for f in factions:
+		fs.append(f.to_dict())
+	return {
+		"tick": tick, "seed": map_seed, "next_id": next_id,
+		"grid": grid.to_dict(), "factions": fs, "creatures": cs,
+	}
+
+
+static func from_dict(d: Dictionary) -> GameState:
+	var s := GameState.new()
+	s.tick = d["tick"]
+	s.map_seed = d["seed"]
+	s.next_id = d["next_id"]
+	s.grid = Grid.from_dict(d["grid"])
+	for fd in d["factions"]:
+		s.factions.append(Faction.from_dict(fd))
+	for cd in d["creatures"]:
+		var c := Creature.from_dict(cd)
+		s.creatures[c.id] = c
+	return s
+
+
+## Hash of the full replicated state, used for desync detection.
+func compute_hash() -> int:
+	return hash(var_to_bytes(to_dict()))

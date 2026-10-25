@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="420" viewBox="0 0 220 210">
+  <g fill="#fff" stroke="#fff" stroke-width="16" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M72 72 C 56 44 52 22 64 6 C 74 26 88 46 98 62 Z"/>
+    <path d="M138 62 C 150 40 166 22 180 12 C 180 36 172 56 156 76 Z"/>
+    <path d="M50 104 L 6 76 L 42 130 Z"/>
+    <path d="M170 104 L 214 76 L 178 130 Z"/>
+    <ellipse cx="110" cy="116" rx="68" ry="62"/>
+  </g>
+  <g stroke="#2a1212" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M72 72 C 56 44 52 22 64 6 C 74 26 88 46 98 62 Z" fill="#4a2e2e"/>
+    <path d="M138 62 C 150 40 166 22 180 12 C 180 36 172 56 156 76 Z" fill="#4a2e2e"/>
+    <path d="M50 104 L 6 76 L 42 130 Z" fill="#c9372d"/>
+    <path d="M170 104 L 214 76 L 178 130 Z" fill="#c9372d"/>
+    <ellipse cx="110" cy="116" rx="68" ry="62" fill="#e2483b"/>
+  </g>
+  <path d="M66 30 C 70 40 78 50 86 58" stroke="#7a5252" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <path d="M166 30 C 162 42 156 52 148 62" stroke="#7a5252" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <ellipse cx="78" cy="96" rx="30" ry="18" fill="#f06a58" opacity="0.6"/>
+  <ellipse cx="74" cy="140" rx="13" ry="7" fill="#ff8b7b" opacity="0.8"/>
+  <ellipse cx="152" cy="140" rx="13" ry="7" fill="#ff8b7b" opacity="0.8"/>
+  <ellipse cx="90" cy="110" rx="14" ry="18" fill="#1c1010"/>
+  <ellipse cx="138" cy="110" rx="14" ry="18" fill="#1c1010"/>
+  <circle cx="95" cy="102" r="5.5" fill="#fff"/>
+  <circle cx="143" cy="102" r="5.5" fill="#fff"/>
+  <circle cx="86" cy="117" r="2.5" fill="#fff" opacity="0.7"/>
+  <circle cx="134" cy="117" r="2.5" fill="#fff" opacity="0.7"/>
+  <path d="M74 84 L 102 92" stroke="#2a1212" stroke-width="5" stroke-linecap="round"/>
+  <path d="M154 84 L 126 92" stroke="#2a1212" stroke-width="5" stroke-linecap="round"/>
+  <path d="M84 140 Q 113 176 144 140 Q 113 152 84 140 Z" fill="#5a1414" stroke="#2a1212" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M95 143 L 100 155 L 105 145 Z" fill="#fff"/>
+  <path d="M122 145 L 127 155 L 132 143 Z" fill="#fff"/>
+</svg>
