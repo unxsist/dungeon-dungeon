@@ -40,17 +40,26 @@ Win condition: destroy the enemy Heart (campaign levels may add objectives).
 |---|---|
 | Control | Indirect, DK style. Hand: pick up & drop, slap. Spells. Traps & doors. |
 | Economy | Two resources. **Gold**: mined from veins, carried to the treasury; pays rooms and wages. **Souls**: trickle in from claimed territory; pays spells and hand powers (Summon Imp, etc.). Name/flavor of souls still open. |
-| Creatures | DK-sized roster (12-16 types for release). Needs: pay (payday), food, sleep, mood. Unhappy creatures complain, fight and leave. |
-| Rooms | Lair, Hatchery ("Break Room"?), Treasury, Training, Library and more. Rooms attract creature types. |
+| Creatures | DK-sized roster (12-16 types for release). Needs: pay (payday), food, sleep, mood. DK-harsh: unpaid or unhappy creatures complain, fight each other and eventually quit through the portal. |
+| Rooms | Lair, **Break Room** (food: vending machines dispensing sinner-flavored snacks), Treasury, Training, Library, Workshop and more. Rooms attract creature types. |
 | Heroes | Holy auditors, angels, paladins invading as PvE pressure (roster TBD). |
 | World | Tile grid, 4 m tiles, elevation levels of 1 m, walls 3 m. Walking allowed across a height difference of at most 1 level; bigger is a cliff. |
+
+## M1 roster
+
+| Creature | Role | Personality | Attracted by |
+|---|---|---|---|
+| Imp (intern) | Worker | Digs, claims, carries. Summoned, never recruited. | Summon Imp spell |
+| Hellhound | Fighter | Overworked guard dog. Cheap, loyal, eats a lot. | Lair + Break Room |
+| Succubus from HR | Caster | Lifts others' mood, demands high pay, lazy. | Library |
+| Union Rep Troll | Worker / tank | Strong; builds traps later; strikes if payday is late. | Workshop |
+| Accountant Goblin | Support | Boosts treasury income, terrified of combat. | Treasury |
 
 ## Art pipeline
 
 - Characters are **cut-out puppets**: separate paper parts (head, body, arms, legs, tail,
   props) animated in Godot. Only front/back art needed; turning is a paper flip.
-- Art is AI-generated and curated. Each part is a PNG/SVG with a baked white paper
-  border; a per-creature rig file defines pivots and layering.
+- The art is generated, then cut up and rigged with the scripts in `art/tools/`. Each part is a PNG/SVG with a baked white paper border; a per-creature rig defines pivots and layering.
 - Current imp parts are programmer-art SVGs that define the rig layout.
 
 ## Roadmap
@@ -70,4 +79,3 @@ Win condition: destroy the enemy Heart (campaign levels may add objectives).
 
 - Final title; flavor name for souls.
 - Creature roster and hero roster.
-- Hatchery equivalent in Hell (what do demons eat?).
