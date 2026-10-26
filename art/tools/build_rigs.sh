@@ -16,3 +16,7 @@ $P build hellhound quad 300 "0=head,1=body,4=tail,2=leg,3=hind_leg"
 for n in imp goblin succubus troll; do
 	[ -f inbox/$n/back_parts.png ] && $P back $n || true
 done
+# Expression heads (head_angry/head_sleep), when faces.png exists.
+for n in imp goblin succubus troll hellhound; do
+	[ -f inbox/$n/faces.png ] && $P faces $n || true
+done

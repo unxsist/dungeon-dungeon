@@ -20,6 +20,9 @@
       left to right) and writes head_back.png / body_back.png (+ _sil) fitted to exactly the
       size of the front head/body textures, so the front pivots stay valid.
 
+  art_pipeline.py faces NAME
+      Same for art/inbox/NAME/faces.png (angry head, sleeping head) -> head_angry / head_sleep.
+
   art_pipeline.py prop NAME SRC
       Trims a prop image and copies it to game/assets/props/NAME.png.
 
@@ -392,9 +395,12 @@ def _layout_quad(info: dict) -> list:
     return out
 
 
-def back(name: str) -> None:
-    src = os.path.join(INBOX, name, "back_parts.png")
-    out = os.path.join(WORK, name + "_back")
+def fit_variants(name: str, sheet: str, targets: list) -> None:
+    """Split art/inbox/NAME/SHEET into pieces (left to right) and fit each onto an existing
+    part texture: targets is [(front_part, out_name), ...] in the same order. Variants get
+    exactly the front texture's size, standing on its bottom edge, so front pivots stay valid."""
+    src = os.path.join(INBOX, name, sheet)
+    out = os.path.join(WORK, name + "_" + os.path.splitext(sheet)[0])
     os.makedirs(out, exist_ok=True)
     mask = os.path.join(out, "_mask.png")
     run(src, "-alpha", "extract", "-threshold", "40%", mask)
@@ -406,21 +412,28 @@ def back(name: str) -> None:
         m = re.match(r"\s*(\d+): (\d+)x(\d+)\+(\d+)\+(\d+) [\d.]+,[\d.]+ (\d+) (\S+)", line)
         if m and ("255" in m.group(7) or "white" in m.group(7)):
             comps.append(tuple(int(v) for v in m.groups()[:6]))
-    comps.sort(key=lambda c: c[3])  # left to right: head, torso
-    if len(comps) != 2:
-        raise SystemExit(f"{name}: expected 2 back pieces, found {len(comps)}")
+    comps.sort(key=lambda c: c[3])
+    if len(comps) != len(targets):
+        raise SystemExit(f"{name}/{sheet}: expected {len(targets)} pieces, found {len(comps)}")
     dest = os.path.join(PUPPETS, name)
-    for (cid, w, h, x, y, _), part in zip(comps, ["head", "body"]):
-        piece = os.path.join(out, f"{part}.png")
+    for (cid, w, h, x, y, _), (front, out_name) in zip(comps, targets):
+        piece = os.path.join(out, f"{out_name}.png")
         run(src, "-crop", f"{w + 16}x{h + 16}+{max(0, x - 8)}+{max(0, y - 8)}", "+repage", "-trim", "+repage", piece)
-        fw, fh = size_of(os.path.join(dest, f"{part}.png"))
-        target = os.path.join(dest, f"{part}_back.png")
-        # Fit inside the front texture's box, standing on the same bottom edge.
+        fw, fh = size_of(os.path.join(dest, f"{front}.png"))
+        target = os.path.join(dest, f"{out_name}.png")
         run(piece, "-filter", "Lanczos", "-resize", f"{fw}x{fh}", "-background", "none", "-gravity", "south",
             "-extent", f"{fw}x{fh}", target)
-        strip_border(target, target, os.path.join(dest, f"{part}_back_sil.png"))
+        strip_border(target, target, os.path.join(dest, f"{out_name}_sil.png"))
     os.remove(mask)
-    print(f"{name}: back view written")
+    print(f"{name}: {sheet} -> {', '.join(t[1] for t in targets)}")
+
+
+def back(name: str) -> None:
+    fit_variants(name, "back_parts.png", [("head", "head_back"), ("body", "body_back")])
+
+
+def faces(name: str) -> None:
+    fit_variants(name, "faces.png", [("head", "head_angry"), ("head", "head_sleep")])
 
 
 def prop(name: str, src: str) -> None:
@@ -439,6 +452,8 @@ if __name__ == "__main__":
               json.loads(sys.argv[6]) if len(sys.argv) > 6 else None)
     elif cmd == "back":
         back(sys.argv[2])
+    elif cmd == "faces":
+        faces(sys.argv[2])
     elif cmd == "prop":
         prop(sys.argv[2], sys.argv[3])
     else:

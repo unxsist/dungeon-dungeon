@@ -257,7 +257,7 @@ func _make_part(dir: String, part: Array) -> void:
 	_pivots[name_] = pivot
 	_sprites.append(s)
 	var info := {"sprite": s, "sil": null, "front_tex": tex, "back_tex": null, "front_sil": null,
-		"back_sil": null, "layer": layer}
+		"back_sil": null, "layer": layer, "variants": {}, "shown": ""}
 	# Generated rigs ship a white silhouette per part: draw it far behind every part.
 	var sil_path: String = dir + part[1] + "_sil" + ext
 	if ext == ".png" and ResourceLoader.exists(sil_path):
@@ -278,6 +278,13 @@ func _make_part(dir: String, part: Array) -> void:
 		var back_sil: String = dir + part[1] + "_back_sil" + ext
 		if ResourceLoader.exists(back_sil):
 			info["back_sil"] = _texture(back_sil)
+	# Expression variants (head_angry, head_sleep) with their silhouettes.
+	if ext == ".png":
+		for v in ["angry", "sleep"]:
+			var vp: String = dir + part[1] + "_" + v + ext
+			if ResourceLoader.exists(vp):
+				var vs: String = dir + part[1] + "_" + v + "_sil" + ext
+				info["variants"][v] = [_texture(vp), _texture(vs) if ResourceLoader.exists(vs) else null]
 	_parts[name_] = info
 
 
@@ -295,16 +302,6 @@ func set_back_view(on: bool) -> void:
 	_back = on
 	for name_: String in _parts:
 		var info: Dictionary = _parts[name_]
-		var s: Sprite3D = info["sprite"]
-		if info["back_tex"]:
-			var t: Texture2D = info["back_tex"] if on else info["front_tex"]
-			s.texture = t
-			s.material_override = paper_material(t)
-			if info["sil"] and info["back_sil"]:
-				var st: Texture2D = info["back_sil"] if on else info["front_sil"]
-				var sil_sprite: Sprite3D = info["sil"]
-				sil_sprite.texture = st
-				sil_sprite.material_override = silhouette_material(st)
 		var layer: float = BACK_LAYERS.get(name_, info["layer"]) if on else info["layer"]
 		var pivot: Node3D = _pivots[name_]
 		var z: float = (layer - float(pivot.get_meta("parent_layer", 0.0))) * LAYER_GAP
@@ -312,6 +309,40 @@ func set_back_view(on: bool) -> void:
 		_base_pos[name_] = Vector3(_base_pos[name_].x, _base_pos[name_].y, z)
 		if info["sil"]:
 			(info["sil"] as Sprite3D).position.z = (SIL_LAYER - layer) * LAYER_GAP
+
+
+## Pick each part's texture: back view > sleeping face > angry face > normal.
+func _apply_textures() -> void:
+	var mood := ""
+	if anim_state == Defs.CState.SLEEP:
+		mood = "sleep"
+	elif mood_icon == "angry" or anim_state == Defs.CState.FIGHT or anim_state == Defs.CState.STRIKE:
+		mood = "angry"
+	for info: Dictionary in _parts.values():
+		var want := "front"
+		if _back and info["back_tex"]:
+			want = "back"
+		elif mood != "" and info["variants"].has(mood):
+			want = mood
+		if want == info["shown"]:
+			continue
+		info["shown"] = want
+		var tex: Texture2D = info["front_tex"]
+		var sil_tex: Texture2D = info["front_sil"]
+		if want == "back":
+			tex = info["back_tex"]
+			sil_tex = info["back_sil"] if info["back_sil"] else sil_tex
+		elif want != "front":
+			tex = info["variants"][want][0]
+			if info["variants"][want][1]:
+				sil_tex = info["variants"][want][1]
+		var s: Sprite3D = info["sprite"]
+		s.texture = tex
+		s.material_override = paper_material(tex)
+		if info["sil"] and sil_tex:
+			var sil: Sprite3D = info["sil"]
+			sil.texture = sil_tex
+			sil.material_override = silhouette_material(sil_tex)
 
 
 static func silhouette_material(tex: Texture2D) -> StandardMaterial3D:
@@ -445,6 +476,7 @@ func _process(delta: float) -> void:
 		_pivots["sign"].scale.x = signf(_flip.scale.x)
 		_pivots["tool"].visible = anim_state != Defs.CState.STRIKE
 	_stars.visible = anim_state == Defs.CState.DAZED
+	_apply_textures()
 	_icon.visible = mood_icon != "" and anim_state != Defs.CState.SLEEP
 	if _icon.visible:
 		_icon.text = "$?" if mood_icon == "unpaid" else "!!"
