@@ -127,7 +127,7 @@ func _build_materials() -> void:
 	_materials.clear()
 
 	# Bedrock: dark, cool and glowing in its cracks, clearly not diggable.
-	var rock := _wall("rock", "rock", Color(0.62, 0.56, 0.68), Color(0.4, 0.36, 0.45))
+	var rock := _wall("rock", "rock", Color(0.72, 0.66, 0.8), Color(0.6, 0.55, 0.68))
 	rock.set_shader_parameter("crack_glow", 0.9)
 	rock.set_shader_parameter("saturation", 0.8)
 	rock.set_shader_parameter("top_saturation", 0.8)
@@ -138,8 +138,10 @@ func _build_materials() -> void:
 	_materials["rock"] = rock
 
 	# Diggable earth: warm strata on the faces, a darker soil cap.
-	var earth := _wall("earth_face", "earth_top", Color(0.95, 0.86, 0.8), Color(0.62, 0.52, 0.5))
-	earth.set_shader_parameter("saturation", 0.78)
+	var earth := _wall("earth_face", "earth_top", Color(1.0, 0.9, 0.82), Color(0.85, 0.7, 0.62))
+	earth.set_shader_parameter("saturation", 0.95)
+	earth.set_shader_parameter("top_saturation", 1.1)
+	earth.set_shader_parameter("block_seam", 1.0)
 	_materials["earth"] = earth
 	var earth_marked: ShaderMaterial = earth.duplicate()
 	earth_marked.set_shader_parameter("mark_strength", 1.0)
@@ -148,6 +150,7 @@ func _build_materials() -> void:
 	var gold := _wall("gold_vein", "gold_vein", Color(1.0, 0.95, 0.9), Color(0.8, 0.7, 0.65))
 	gold.set_shader_parameter("gold_amount", 1.0)
 	gold.set_shader_parameter("top_repeat", 0.9)
+	gold.set_shader_parameter("block_seam", 1.0)
 	_materials["gold"] = gold
 	var gold_marked: ShaderMaterial = gold.duplicate()
 	gold_marked.set_shader_parameter("mark_strength", 1.0)
@@ -159,7 +162,7 @@ func _build_materials() -> void:
 	_materials["cliff"] = cliff
 	var bank := _wall("rock", "rock", Color(0.55, 0.45, 0.5), Color(0.4, 0.36, 0.45))
 	bank.set_shader_parameter("crack_glow", 1.4)
-	bank.set_shader_parameter("heat_glow", 2.2)
+	bank.set_shader_parameter("heat_glow", 1.0)
 	_materials["bank"] = bank
 
 	var floor_mat := ShaderMaterial.new()
@@ -179,13 +182,12 @@ func _build_materials() -> void:
 
 ## Reinforced walls: renovated office brick with the owner's colour on a trim band.
 func _reinforced_material(color: Color) -> ShaderMaterial:
-	# The cap is clean pale sandstone: renovated walls stand out from raw earth from above too.
-	var m := _wall("brick", "rock", Color(0.92, 0.8, 0.78), Color(1.05, 0.88, 0.74))
+	# The cap is clean office capstone: renovated walls stand out from raw earth from above too.
+	var m := _wall("brick", "capstone", Color(0.92, 0.8, 0.78), Color(0.92, 0.86, 0.88))
 	m.set_shader_parameter("trim_amount", 1.0)
 	m.set_shader_parameter("trim_color", color)
 	m.set_shader_parameter("saturation", 0.85)
-	m.set_shader_parameter("top_saturation", 0.0)
-	m.set_shader_parameter("top_repeat", 1.5)
+	m.set_shader_parameter("tile_variation", 0.03)
 	m.set_shader_parameter("rim_strength", 0.5)
 	m.set_shader_parameter("rim_color", Color(0.9, 0.88, 0.85))
 	return m
@@ -300,7 +302,7 @@ func _place_lava_lights() -> void:
 		center /= tiles.size()
 		var light := OmniLight3D.new()
 		light.light_color = Color(1.0, 0.45, 0.15)
-		light.light_energy = 2.5
+		light.light_energy = 1.3
 		light.omni_range = 8.0 + sqrt(tiles.size()) * 4.0
 		light.omni_attenuation = 1.2
 		light.position = center + Vector3(0, 1.5, 0)

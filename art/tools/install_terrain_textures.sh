@@ -19,6 +19,7 @@ specs=(
 	"claimed_floor|terrain/claimed_floor/claimed_floor.png||luma|3|1.5"
 	"brick|terrain/reinforced_brick/reinforced_brick.png|-modulate 100,85,100|sat|4|2"
 	"lava|terrain/lava/lava.png||inv|3|2"
+	"capstone|terrain/capstone/capstone.png||luma|3|1.5"
 )
 
 want=" $* "

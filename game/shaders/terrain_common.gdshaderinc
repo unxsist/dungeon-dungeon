@@ -73,5 +73,5 @@ vec3 t_saturate(vec3 c, float s) {
 
 // Lava heat glow colour for a given heat (0..1).
 vec3 t_heat_color(float h) {
-	return mix(vec3(1.0, 0.25, 0.04), vec3(1.0, 0.62, 0.18), h * h);
+	return mix(vec3(0.9, 0.12, 0.02), vec3(1.0, 0.42, 0.08), h * h);
 }

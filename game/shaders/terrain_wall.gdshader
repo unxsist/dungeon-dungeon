@@ -20,7 +20,11 @@ uniform vec3 face_tint : source_color = vec3(1.0);
 uniform vec3 top_tint : source_color = vec3(0.6);
 uniform float saturation = 1.0;
 uniform float top_saturation = 1.0;
-uniform float macro_variation : hint_range(0.0, 0.5) = 0.12;
+uniform float macro_variation : hint_range(0.0, 0.5) = 0.22;
+// Per-tile brightness step on caps, so each block reads from afar
+uniform float tile_variation : hint_range(0.0, 0.3) = 0.09;
+// Soft dark seam between neighbouring caps (diggable blocks read as a grid)
+uniform float block_seam : hint_range(0.0, 1.0) = 0.0;
 uniform float roughness : hint_range(0.0, 1.0) = 0.85;
 uniform float normal_depth : hint_range(0.0, 3.0) = 1.0;
 
@@ -50,7 +54,7 @@ uniform float mark_strength : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 mark_color : source_color = vec3(1.0, 0.7, 0.15);
 
 // Lava heat on faces (from COLOR.a)
-uniform float heat_glow : hint_range(0.0, 4.0) = 1.6;
+uniform float heat_glow : hint_range(0.0, 4.0) = 0.7;
 
 varying vec3 world_pos;
 varying float side_f;
@@ -84,6 +88,10 @@ void fragment() {
 		NoTile s = t_sample_notile(top_texture, top_normal, uv, world_pos.xz * 0.08);
 		tex = s.albedo.rgb;
 		col = t_saturate(tex, top_saturation) * top_tint;
+		col *= 1.0 + (UV2.x - 0.5) * 2.0 * tile_variation;
+		vec2 tl = abs(fract(UV + 0.5) - 0.5);  // distance to the tile edge, in tiles
+		float seam = 1.0 - smoothstep(0.0, 0.045, min(tl.x, tl.y));
+		col *= 1.0 - seam * block_seam * 0.25;
 		nrm = s.normal;
 	}
 	col = t_macro(col, world_pos.xz, macro_variation);
@@ -127,7 +135,8 @@ void fragment() {
 		// Ink crease where the face meets the cap
 		col = mix(col, ink_color, (1.0 - aa_step(ink_width / 3.0, f)) * 0.85);
 		// Lava heat glow creeping up from below
-		float heat = COLOR.a * smoothstep(0.1, 1.0, f);
+		float heat = COLOR.a * smoothstep(0.35, 1.0, f);
+		heat *= heat;
 		emission += t_heat_color(COLOR.a) * heat * heat_glow;
 		col = mix(col, col * vec3(1.2, 0.75, 0.6), heat * 0.6);
 	} else {
@@ -152,12 +161,12 @@ void fragment() {
 		if (!is_side) {
 			vec2 tl = fract(UV);
 			float d = min(min(tl.x, 1.0 - tl.x), min(tl.y, 1.0 - tl.y)) * 4.0;
-			float frame = aa_step(0.12, d) * (1.0 - aa_step(0.32, d));
+			float frame = aa_step(0.14, d) * (1.0 - aa_step(0.27, d));
 			float stripe = aa_step(0.75, fract((world_pos.x + world_pos.z) * 0.5));
-			col = mix(col, col * 1.35 + mark_color * 0.06, m);
-			col = mix(col, mark_color * 0.8, m * stripe * 0.18);
-			col = mix(col, mark_color, m * frame);
-			emission += mark_color * m * (0.03 + frame * 0.55 * pulse);
+			col = mix(col, col * 1.25 + mark_color * 0.05, m);
+			col = mix(col, mark_color * 0.8, m * stripe * 0.15);
+			col = mix(col, mark_color, m * frame * 0.9);
+			emission += mark_color * m * (0.02 + frame * 0.4 * pulse);
 		} else {
 			col = mix(col, col * 1.2 + mark_color * 0.05, m);
 			emission += mark_color * m * 0.05 * pulse * (1.0 - f);
