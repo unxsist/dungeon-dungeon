@@ -2,6 +2,10 @@ class_name AudioDirector
 extends Node3D
 ## Sound for the whole game: listens to the client mirror (FX events, hand, rooms, notices) and
 ## plays positional sounds at the event tile, plus music, ambience and UI clicks.
+## Music: a calm playlist (SoundBank.MUSIC) that crossfades to the battle loop while fights,
+## raids, audits or hits on your Boss involve you (narrator keys, alerts, FX), then back; a
+## victory or defeat stinger ends the match. The Boss snores, wakes up grumbling (and his phone
+## rings) when hit, and sobs when his branch closes; his office ticks and hums.
 ## A child of WorldView; it only reads Session.client state, like the rest of the view.
 ##
 ## Mixer API for settings screens (static, works without an instance):
@@ -24,15 +28,23 @@ const POOL_2D := 8
 const LAVA_EMITTERS := 5
 ## Nearby lava emitters keep at least this many world units apart.
 const LAVA_SPACING := 14.0
+## Short calm tracks play twice before the next one.
 const MUSIC_LOOPS := 2
 const MUSIC_FADE := 4.0
+const BATTLE_FADE := 1.5
+## Battle music holds this long after the last fight, raid or audit that involves you.
+const BATTLE_HOLD := 25.0
+## Narrator keys (Client.announce) that mean trouble for you: battle music.
+const BATTLE_KEYS := ["fight", "intruders", "heart", "raided", "boss_awake", "wave", "killed", "alarm", "down"]
+## Alert keys (Client.alert, with a tile) that also sound the 2D "enemy spotted" alarm.
+const ALARM_KEYS := ["fight", "intruders"]
 ## 3D attenuation: full volume within UNIT_SIZE of the listener, silent beyond the max distance.
 const UNIT_SIZE := 14.0
 const MAX_DISTANCE := 75.0
-## The heart model's pulse (props.gd): pow(max(sin(t * 2.6), 0), 8). Its loop holds two beats
-## with the "lub" at 0.02 s, which should land just before the visual peak at t = PI / 2 / 2.6.
-const HEART_PERIOD := TAU / 2.6
-const HEART_PHASE := PI / 2.0 / 2.6 - 0.07
+## The Boss snores every few seconds while he sleeps (and you are near his office).
+const SNORE_EVERY := Vector2(4.5, 7.0)
+## He dozes off this long after the last hit (BossView.SLEEP_AFTER).
+const BOSS_SLEEP_AFTER := 14.0
 
 var bank := SoundBank.new()
 var client: Client
@@ -52,16 +64,26 @@ var _room_val_cache := PackedInt32Array()
 var _hand_size := 0
 
 var _music: Array[AudioStreamPlayer] = []
+var _music_cur := 0
+var _music_tween: Tween
 var _music_streams: Array[AudioStream] = []
 var _music_idx := 0
 var _music_until := 0.0
+## "calm" (the playlist), "battle" or "stinger" (victory / defeat, then calm again).
+var music_mode := "calm"
+var _battle_stream: AudioStream
+var _battle_until := 0.0
+var _resume_at := 0.0
+var _game_over := false
+var _stinger: AudioStreamPlayer
 var _ambience: AudioStreamPlayer
 var _lava: Array[AudioStreamPlayer3D] = []
 var _lava_tiles: Array[Vector3] = []
 var _lava_targets: Array = []
 var _lava_timer := 0.0
-var _hearts: Array[AudioStreamPlayer3D] = []
-var _heart_sync_timer := 0.0
+var _offices: Array[AudioStreamPlayer3D] = []
+var _boss_awake_until: Dictionary = {}  # faction -> seconds
+var _snore_timer := 3.0
 var _life_timer := 2.0
 
 
@@ -109,6 +131,10 @@ func _ready() -> void:
 		var s := SoundBank.load_loop(path)
 		if s:
 			_music_streams.append(s)
+	_battle_stream = SoundBank.load_loop(SoundBank.MUSIC_BATTLE)
+	_stinger = AudioStreamPlayer.new()
+	_stinger.bus = "Music"
+	add_child(_stinger)
 	_ambience = AudioStreamPlayer.new()
 	_ambience.bus = "Ambience"
 	_ambience.volume_db = DRONE_DB
@@ -332,10 +358,10 @@ func _process(delta: float) -> void:
 		_lava_timer = 0.5
 		_pick_lava_targets()
 	_move_lava(delta)
-	_heart_sync_timer -= delta
-	if _heart_sync_timer <= 0.0:
-		_heart_sync_timer = 4.0
-		_sync_hearts()
+	_snore_timer -= delta
+	if _snore_timer <= 0.0:
+		_snore_timer = randf_range(SNORE_EVERY.x, SNORE_EVERY.y)
+		_boss_snores()
 	_life_timer -= delta
 	if _life_timer <= 0.0:
 		_life_timer = randf_range(1.5, 3.0)
@@ -348,6 +374,8 @@ func _bind(c: Client) -> void:
 	client.snapshot_loaded.connect(_on_snapshot)
 	client.events_applied.connect(_on_events)
 	client.notice.connect(_on_notice)
+	client.announce.connect(_on_announce)
+	client.alert.connect(_on_alert)
 
 
 func _run_delayed() -> void:
@@ -370,7 +398,7 @@ func _on_snapshot() -> void:
 	var me := client.my_faction()
 	_hand_size = me.hand.size() if me else 0
 	_collect_lava()
-	_build_hearts()
+	_build_offices()
 	_update_listener()
 	if _ambience.stream and not _ambience.playing:
 		_ambience.play()
@@ -399,6 +427,11 @@ func _on_events(events: Array) -> void:
 				var i := client.state.grid.idx(ev["p"])
 				if i < _room_cache.size():
 					_room_cache[i] = client.state.grid.room[i]
+			GameState.Ev.DEFEAT:
+				if ev["f"] == client.faction:
+					stinger(false)
+			GameState.Ev.GAME_OVER:
+				stinger(ev["w"] == client.faction)
 
 
 func _tile_pos(p: Vector2i, up: float = 1.0) -> Vector3:
@@ -436,7 +469,11 @@ const MAPPED_FX := {
 	"trap_installed": [["trap_installed", 0.0, 1.0]], "crafted": [["crafted", 0.0, 1.0]],
 	"blueprint": [["blueprint", 0.0, 1.0]], "trap_pickup": [["trap_pickup", 0.0, 1.0]],
 	"bounty": [["bounty", 0.0, 1.0]], "level_up": [["level_up", 0.0, 1.0]], "down": [["ko", -2.0, 0.9]],
-	"heart_hit": [["heart_hit", 0.0, 1.0]], "hero_arrive": [["hero_arrive", 0.0, 1.0]],
+	"hero_arrive": [["hero_arrive", 0.0, 1.0]], "death": [["death", 0.0, 1.0]],
+	"defeated": [["hero_defeated", 0.0, 1.0]], "hero_leave": [["hero_leave", 0.0, 1.0]],
+	"rescue_pickup": [["rescue_pickup", 0.0, 1.0]], "rescue_drop": [["rescue_drop", 0.0, 1.0]],
+	"headhunt_start": [["headhunt_start", 0.0, 1.0]], "headhunted": [["headhunted", 0.0, 1.0]],
+	"rally": [["rally", 0.0, 1.0]],
 }
 ## The sound a firing trap makes, per Defs.Trap.
 const TRAP_FIRE := {
@@ -450,13 +487,25 @@ func _on_fx(ev: Dictionary) -> void:
 	if GLOBAL_FX.has(fx_name):
 		var gl: Array = GLOBAL_FX[fx_name]
 		play_2d(gl[0], gl[1], gl[2])
+		if fx_name == "keeper_defeated" and int(ev.get("f", -1)) >= 0:
+			_on_boss_fx(fx_name, ev, ev.get("p", Vector2i(-1, -1)))
 		return
+	if fx_name == "wave":
+		battle(BATTLE_HOLD + 15.0)
 	if fx_name == "raid":
 		if client.faction in [int(ev.get("f", -1)), int(ev.get("target", -1))]:
 			play_2d("raid")
+			battle()
 		return
 	var p: Vector2i = ev.get("p", Vector2i(-1, -1))
 	if not g.in_bounds(p):
+		# Rescue and headhunting FX may only name the creature: use its tile.
+		var who := client.state.get_creature(ev.get("id", -1))
+		if not who:
+			return
+		p = who.tile
+	if fx_name in ["heart_hit", "boss_wake"]:
+		_on_boss_fx(fx_name, ev, p)
 		return
 	if fx_name == "trap_fire":
 		play_at(String(TRAP_FIRE.get(int(ev.get("k", -1)), "trap_shredder")), _tile_pos(p))
@@ -517,6 +566,14 @@ func _on_fx(ev: Dictionary) -> void:
 			play_at("coin", _creature_pos(id, at))
 		"audit":
 			play_at("audit", _creature_pos(id, at))
+		"strike":
+			var victim := client.state.get_creature(ev.get("victim", -1))
+			var pos := _creature_pos(ev.get("victim", -1), at)
+			play_at(String(SoundBank.STRIKE_OF.get(cr.kind if cr else -1, "punch")), pos)
+			if victim and randf() < 0.3:
+				later(0.08, play_at.bind("hurt_" + _voice(victim.kind), pos, -2.0, 1.0, false))
+			if victim and (victim.faction == client.faction or g.get_owner(p) == client.faction):
+				battle()
 		"fight":
 			var victim := client.state.get_creature(ev.get("victim", -1))
 			var pos := _creature_pos(ev.get("victim", -1), at)
@@ -572,6 +629,8 @@ func _on_move(ev: Dictionary) -> void:
 	var pos := _creature_pos(cr.id, _tile_pos(ev["to"])) + Vector3(0, -0.9, 0)
 	if cr.kind == Defs.Creature.TROLL:
 		play_at("step_heavy", pos)
+	elif cr.kind == Defs.Creature.PALADIN:
+		play_at("step_armor", pos)
 	elif cr.kind == Defs.Creature.HELLHOUND:
 		play_at("step", pos, 1.0, 0.8)
 	else:
@@ -589,6 +648,19 @@ func _on_notice(text: String) -> void:
 		play_2d("ui_error")
 	else:
 		play_2d("ui_notify")
+
+
+## A narrator line was triggered for you: trouble means battle music.
+func _on_announce(key: String) -> void:
+	if _ready_state and key in BATTLE_KEYS:
+		battle()
+
+
+## Enemy staff spotted fighting yours or inside your territory: a short 2D alarm stinger.
+func _on_alert(key: String, _at: int) -> void:
+	if _ready_state and key in ALARM_KEYS:
+		play_2d("enemy_alarm")
+		battle()
 
 
 ## Notices that answer a player command with "no".
@@ -622,25 +694,81 @@ func _update_listener() -> void:
 # --- Music -----------------------------------------------------------------------------
 
 
-func _start_music(idx: int) -> void:
-	_music_idx = idx % _music_streams.size()
-	var stream := _music_streams[_music_idx]
-	var incoming := _music[0] if not _music[0].playing else _music[1]
-	var outgoing := _music[1] if incoming == _music[0] else _music[0]
+## Crossfade the two music players to `stream`.
+func _crossfade(stream: AudioStream, fade: float) -> void:
+	if _music_tween:
+		_music_tween.kill()
+	var outgoing := _music[_music_cur]
+	_music_cur = 1 - _music_cur
+	var incoming := _music[_music_cur]
+	incoming.stop()
 	incoming.stream = stream
 	incoming.volume_db = -60.0
 	incoming.play()
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(incoming, "volume_db", MUSIC_DB, MUSIC_FADE).set_trans(Tween.TRANS_SINE)
+	_music_tween = create_tween().set_parallel(true)
+	_music_tween.tween_property(incoming, "volume_db", MUSIC_DB, fade).set_trans(Tween.TRANS_SINE)
 	if outgoing.playing:
-		tw.tween_property(outgoing, "volume_db", -60.0, MUSIC_FADE).set_trans(Tween.TRANS_SINE)
-		tw.chain().tween_callback(outgoing.stop)
-	_music_until = _now + stream.get_length() * MUSIC_LOOPS
+		_music_tween.tween_property(outgoing, "volume_db", -60.0, fade).set_trans(Tween.TRANS_SINE)
+		_music_tween.chain().tween_callback(outgoing.stop)
+
+
+func _start_music(idx: int) -> void:
+	music_mode = "calm"
+	_music_idx = idx % _music_streams.size()
+	var stream := _music_streams[_music_idx]
+	_crossfade(stream, MUSIC_FADE)
+	var length := stream.get_length()
+	_music_until = _now + length * (MUSIC_LOOPS if length < 90.0 else 1) - MUSIC_FADE
+
+
+## Something is happening to you (a fight, a raid, an audit, the Boss under attack): switch to
+## the battle loop, or keep it going `hold` seconds longer.
+func battle(hold: float = BATTLE_HOLD) -> void:
+	if _game_over or not _battle_stream:
+		return
+	_battle_until = maxf(_battle_until, _now + hold)
+	if music_mode == "calm":
+		music_mode = "battle"
+		_crossfade(_battle_stream, BATTLE_FADE)
+
+
+## The match is over for you: the victory or defeat stinger, then the playlist resumes.
+func stinger(won: bool) -> void:
+	if _game_over:
+		return
+	_game_over = true
+	var stream := SoundBank.load_loop(SoundBank.MUSIC_VICTORY if won else SoundBank.MUSIC_DEFEAT, false)
+	if not stream:
+		return
+	music_mode = "stinger"
+	if _music_tween:
+		_music_tween.kill()
+	_music_tween = create_tween().set_parallel(true)
+	for m in _music:
+		if m.playing:
+			_music_tween.tween_property(m, "volume_db", -60.0, 0.8)
+	_music_tween.chain().tween_callback(func() -> void:
+		for m in _music:
+			m.stop())
+	_stinger.stream = stream
+	_stinger.volume_db = MUSIC_DB + 3.0
+	_stinger.play()
+	_resume_at = _now + stream.get_length() + 3.0
 
 
 func _update_music(_delta: float) -> void:
-	if _music_streams.size() > 1 and _now >= _music_until and _music_until > 0.0:
-		_start_music(_music_idx + 1)
+	if _music_streams.is_empty():
+		return
+	match music_mode:
+		"calm":
+			if _now >= _music_until and _music_until > 0.0:
+				_start_music(_music_idx + 1)
+		"battle":
+			if _now >= _battle_until:
+				_start_music(_music_idx + 1)
+		"stinger":
+			if _now >= _resume_at:
+				_start_music(_music_idx + 1)
 
 
 # --- Ambience: lava and hearts ----------------------------------------------------------
@@ -695,43 +823,77 @@ func _move_lava(delta: float) -> void:
 			p.stop()
 
 
-func _build_hearts() -> void:
-	for h in _hearts:
+## The Boss's corner office hums and ticks at every Heart tile (it replaced the heartbeat).
+func _build_offices() -> void:
+	for h in _offices:
 		h.queue_free()
-	_hearts.clear()
-	var stream := SoundBank.load_loop(SoundBank.AMB_HEART)
+	_offices.clear()
+	var stream := SoundBank.load_loop(SoundBank.AMB_OFFICE)
 	if not stream:
 		return
 	for f in client.state.factions:
 		var p := AudioStreamPlayer3D.new()
 		p.bus = "Ambience"
 		p.stream = stream
-		p.unit_size = 9.0
-		p.max_distance = 55.0
-		p.volume_db = -7.0 if f.id == client.faction else -11.0
+		p.unit_size = 8.0
+		p.max_distance = 45.0
+		p.volume_db = -6.0 if f.id == client.faction else -10.0
 		p.panning_strength = 0.6
 		add_child(p)
 		p.global_position = _tile_pos(f.heart, 2.0)
-		_hearts.append(p)
-	_sync_hearts()
+		p.play(randf() * stream.get_length())
+		_offices.append(p)
 
 
-## Keep the heartbeat on the heart model's visual pulse (re-seeks if it drifted).
-func _sync_hearts() -> void:
-	if _hearts.is_empty():
-		return
-	var t: Variant = world.props.get("_t") if world and world.props else null
-	var vt: float = float(t) if t != null else _now
-	var loop_len := _hearts[0].stream.get_length()
-	var want := fposmod(vt - HEART_PHASE + 0.02, loop_len)
-	for h in _hearts:
-		if not h.playing:
-			h.play(want)
+# --- The Boss ---------------------------------------------------------------------------
+
+
+func _boss_awake(f: int) -> bool:
+	return _now < float(_boss_awake_until.get(f, -100.0))
+
+
+## The Boss hit (FX heart_hit), woken (boss_wake, from the sim) or fired (keeper_defeated).
+func _on_boss_fx(fx_name: String, ev: Dictionary, p: Vector2i) -> void:
+	var f: int = ev.get("f", -1)
+	var fac := client.state.factions[f] if f >= 0 and f < client.state.factions.size() else null
+	var desk := _tile_pos(fac.heart if fac else p, 3.0)
+	match fx_name:
+		"heart_hit":
+			play_at("heart_hit", desk)
+			if not _boss_awake(f):
+				play_at("boss_wake", desk)
+				later(0.5, play_at.bind("phone_ring", desk + Vector3(1.5, -1.0, 0), 0.0, 1.0, false))
+			elif randf() < 0.35:
+				play_at("boss_hurt", desk)
+			_boss_awake_until[f] = _now + BOSS_SLEEP_AFTER
+			if f == client.faction:
+				battle()
+		"boss_wake":
+			if not _boss_awake(f):
+				play_at("boss_wake", desk)
+				later(0.5, play_at.bind("phone_ring", desk + Vector3(1.5, -1.0, 0), 0.0, 1.0, false))
+			_boss_awake_until[f] = _now + BOSS_SLEEP_AFTER
+		"keeper_defeated":
+			later(0.4, play_at.bind("boss_defeated", desk, 0.0, 1.0, false))
+
+
+## The nearest sleeping Boss snores.
+func _boss_snores() -> void:
+	var best := INF
+	var at := Vector3.ZERO
+	for f in client.state.factions:
+		if not f.alive or _boss_awake(f.id):
 			continue
-		var at := h.get_playback_position()
-		var drift := absf(at - want)
-		if minf(drift, loop_len - drift) > 0.06:
-			h.seek(want)
+		var boss: BossView = world.props.boss_of(f.id) if world and world.props else null
+		if boss and not boss.is_asleep():
+			continue
+		var pos := _tile_pos(f.heart, 3.5)
+		var d := pos.distance_to(listener.global_position)
+		if d < best:
+			best = d
+			at = pos
+	if best < INF:
+		play_at("boss_snore", at)
 
 
 # --- A living office ------------------------------------------------------------------------

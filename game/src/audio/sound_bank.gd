@@ -2,7 +2,7 @@ class_name SoundBank
 extends RefCounted
 ## Every sound the game can play, with its mixing rules. Sound effects and ambience loops are
 ## generated with ElevenLabs (sfx/<id>_<n>.ogg, one per variation);
-## music and the heartbeat are synthesised by art/audio/*.py.
+## the music by the generated set (and two synthesised loops from art/audio/music.py).
 ##
 ## vol: volume_db. pitch: random pitch spread (+-). cd: cooldown in seconds between two plays of
 ## the same id. max: voices of this id playing at once. dist: max hearing distance (3D only).
@@ -20,6 +20,7 @@ const SOUNDS := {
 	"coin": {"vol": -10.0, "pitch": 0.1, "cd": 0.06, "max": 3},
 	"step": {"vol": -21.0, "pitch": 0.15, "cd": 0.09, "max": 2, "dist": 30.0},
 	"step_heavy": {"vol": -13.0, "pitch": 0.08, "cd": 0.15, "max": 2, "dist": 40.0},
+	"step_armor": {"vol": -17.0, "pitch": 0.1, "cd": 0.12, "max": 2, "dist": 35.0},
 	"reinforce_tap": {"vol": -9.0, "pitch": 0.1, "cd": 0.06, "max": 3},
 	"reinforce_done": {"vol": -5.0, "pitch": 0.05, "cd": 0.15, "max": 2},
 	# The hand
@@ -49,7 +50,7 @@ const SOUNDS := {
 	"hound_growl": {"vol": -12.0, "pitch": 0.06, "cd": 0.8, "max": 1},
 	"snore": {"vol": -13.0, "pitch": 0.08, "cd": 0.8, "max": 2, "dist": 35.0},
 	"munch": {"vol": -8.0, "pitch": 0.08, "cd": 0.2, "max": 2},
-	"punch": {"vol": -4.0, "pitch": 0.08, "cd": 0.08, "max": 3},
+	"punch": {"vol": -4.0, "pitch": 0.08, "cd": 0.08, "max": 3, "dist": 95.0},
 	"ko": {"vol": -3.0, "pitch": 0.03, "cd": 0.3, "max": 2},
 	"quit": {"vol": -2.0, "pitch": 0.03, "cd": 0.3, "max": 2},
 	"portal_spawn": {"vol": -3.0, "pitch": 0.03, "cd": 0.3, "max": 2},
@@ -76,7 +77,30 @@ const SOUNDS := {
 	"dismantle": {"vol": -7.0, "pitch": 0.04, "cd": 0.3, "max": 1},
 	# Conflict
 	"bounty": {"vol": -5.0, "pitch": 0.04, "cd": 0.3, "max": 2},
-	"heart_hit": {"vol": -3.0, "pitch": 0.06, "cd": 0.25, "max": 2, "dist": 60.0},
+	"heart_hit": {"vol": -3.0, "pitch": 0.06, "cd": 0.25, "max": 2, "dist": 95.0},
+	# Combat hits carry far: a fight is worth hearing from across the dungeon.
+	"strike_blade": {"vol": -5.0, "pitch": 0.08, "cd": 0.06, "max": 3, "dist": 95.0},
+	"strike_holy": {"vol": -6.0, "pitch": 0.08, "cd": 0.06, "max": 3, "dist": 95.0},
+	"strike_claw": {"vol": -5.0, "pitch": 0.08, "cd": 0.06, "max": 3, "dist": 95.0},
+	"strike_blunt": {"vol": -4.0, "pitch": 0.08, "cd": 0.06, "max": 3, "dist": 95.0},
+	"strike_whip": {"vol": -6.0, "pitch": 0.08, "cd": 0.06, "max": 3, "dist": 95.0},
+	"strike_paper": {"vol": -5.0, "pitch": 0.08, "cd": 0.06, "max": 3, "dist": 95.0},
+	"death": {"vol": -4.0, "pitch": 0.05, "cd": 0.3, "max": 2, "dist": 90.0},
+	"hero_defeated": {"vol": -4.0, "pitch": 0.05, "cd": 0.3, "max": 2, "dist": 90.0},
+	"hero_leave": {"vol": -7.0, "pitch": 0.04, "cd": 0.5, "max": 1},
+	"enemy_alarm": {"vol": -5.0, "pitch": 0.0, "cd": 20.0, "max": 1, "bus": "UI"},
+	# Rescues, headhunting, rallies
+	"rescue_pickup": {"vol": -5.0, "pitch": 0.06, "cd": 0.3, "max": 2},
+	"rescue_drop": {"vol": -5.0, "pitch": 0.06, "cd": 0.3, "max": 2},
+	"headhunt_start": {"vol": -5.0, "pitch": 0.04, "cd": 0.5, "max": 1},
+	"headhunted": {"vol": -3.0, "pitch": 0.0, "cd": 1.0, "max": 1, "dist": 95.0},
+	"rally": {"vol": -3.0, "pitch": 0.02, "cd": 0.5, "max": 1, "dist": 95.0},
+	# The Boss at his desk
+	"boss_snore": {"vol": -10.0, "pitch": 0.05, "cd": 3.0, "max": 2, "dist": 50.0},
+	"boss_wake": {"vol": -2.0, "pitch": 0.04, "cd": 2.0, "max": 1, "dist": 95.0},
+	"boss_hurt": {"vol": -4.0, "pitch": 0.06, "cd": 1.5, "max": 1, "dist": 95.0},
+	"boss_defeated": {"vol": -1.0, "pitch": 0.0, "cd": 3.0, "max": 1, "dist": 120.0},
+	"phone_ring": {"vol": -7.0, "pitch": 0.03, "cd": 4.0, "max": 1, "dist": 60.0},
 	"hero_arrive": {"vol": -6.0, "pitch": 0.04, "cd": 0.4, "max": 2},
 	"wave_warning": {"vol": -3.0, "pitch": 0.0, "cd": 3.0, "max": 1, "bus": "UI"},
 	"wave": {"vol": -3.0, "pitch": 0.0, "cd": 3.0, "max": 1, "bus": "UI"},
@@ -116,10 +140,29 @@ static func _static_init() -> void:
 		for mood in ["chat", "grumble", "happy"]:
 			sounds["babble_%s_%s" % [v, mood]] = {"vol": BABBLE_VOL[v], "pitch": 0.04, "cd": 0.25, "max": 3}
 
-const MUSIC := ["res://assets/audio/music/hold_music.ogg", "res://assets/audio/music/overtime.ogg"]
+## The calm playlist, in order (the AudioDirector rotates it, crossfading between tracks).
+const MUSIC := ["res://assets/audio/music/lounge.ogg", "res://assets/audio/music/hold_music.ogg",
+	"res://assets/audio/music/office_hours.ogg", "res://assets/audio/music/quarterly.ogg",
+	"res://assets/audio/music/overtime.ogg"]
+## Fights, raids and audits that involve you crossfade to this loop.
+const MUSIC_BATTLE := "res://assets/audio/music/battle.ogg"
+const MUSIC_VICTORY := "res://assets/audio/music/victory.ogg"
+const MUSIC_DEFEAT := "res://assets/audio/music/defeat.ogg"
 const AMB_DUNGEON := "res://assets/audio/ambience/amb_dungeon.ogg"
 const AMB_LAVA := "res://assets/audio/ambience/amb_lava.ogg"
-const AMB_HEART := "res://assets/audio/ambience/amb_heartbeat.ogg"
+## The Boss's corner office: a ticking clock and a faint hum at every Heart tile.
+const AMB_OFFICE := "res://assets/audio/ambience/amb_office.ogg"
+## The combat hit sound per attacker kind (FX strike).
+const STRIKE_OF := {
+	Defs.Creature.IMP: "strike_claw",
+	Defs.Creature.HELLHOUND: "strike_claw",
+	Defs.Creature.SUCCUBUS: "strike_whip",
+	Defs.Creature.TROLL: "strike_blunt",
+	Defs.Creature.GOBLIN: "strike_paper",
+	Defs.Creature.ANGEL: "strike_holy",
+	Defs.Creature.PALADIN: "strike_blade",
+	Defs.Creature.CHERUB: "strike_holy",
+}
 
 var _variants := {}  # id -> Array[AudioStream]
 
@@ -148,10 +191,10 @@ func variants(id: String) -> Array:
 	return out
 
 
-static func load_loop(path: String) -> AudioStream:
+static func load_loop(path: String, loop: bool = true) -> AudioStream:
 	if not ResourceLoader.exists(path):
 		return null
 	var s: AudioStream = load(path)
 	if s is AudioStreamOggVorbis:
-		(s as AudioStreamOggVorbis).loop = true
+		(s as AudioStreamOggVorbis).loop = loop
 	return s

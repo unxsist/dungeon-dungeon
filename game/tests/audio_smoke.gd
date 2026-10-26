@@ -50,10 +50,17 @@ func _run() -> void:
 	for id in AudioDirector.GLOBAL_FX.values().map(func(g: Array) -> String: return g[0]) + AudioDirector.TRAP_FIRE.values():
 		if SoundBank.def(id).is_empty():
 			unknown.append(id)
+	for id in SoundBank.STRIKE_OF.values():
+		if SoundBank.def(id).is_empty():
+			unknown.append(id)
 	for v in SoundBank.VOICE_OF.values():
 		if SoundBank.def("hurt_" + v).is_empty() or (v != "hound" and SoundBank.def("babble_%s_chat" % v).is_empty()):
 			unknown.append(v)
 	check(unknown.is_empty(), "every FX mapping and creature voice has a SoundBank entry %s" % [unknown])
+	var unmapped: Array = ["rescue_pickup", "rescue_drop", "headhunt_start", "headhunted", "rally", "death", "defeated",
+		"hero_leave"].filter(func(f: String) -> bool: return not AudioDirector.MAPPED_FX.has(f))
+	check(unmapped.is_empty(), "rescue, headhunting, rally and despawn FX have sounds %s" % [unmapped])
+	check(SoundBank.STRIKE_OF.size() == SoundBank.VOICE_OF.size(), "every creature kind has a combat hit sound")
 
 	# The narrator: every line key has takes, and a notice's say key gets spoken.
 	var narrator: Narrator = main.get_node_or_null("Narrator")
@@ -68,13 +75,17 @@ func _run() -> void:
 	client.announce.emit("heart")
 	await _wait(0.1)
 	check(narrator.said.count("heart") == 1, "a key does not repeat within its cooldown")
-	for path in SoundBank.MUSIC + [SoundBank.AMB_DUNGEON, SoundBank.AMB_LAVA, SoundBank.AMB_HEART]:
+	for path in SoundBank.MUSIC + [SoundBank.MUSIC_BATTLE, SoundBank.AMB_DUNGEON, SoundBank.AMB_LAVA, SoundBank.AMB_OFFICE]:
 		var s := SoundBank.load_loop(path)
 		check(s != null and (s as AudioStreamOggVorbis).loop, "%s loads and loops" % path.get_file())
+	check(SoundBank.MUSIC.size() >= 4, "the calm playlist has %d tracks" % SoundBank.MUSIC.size())
+	for path in [SoundBank.MUSIC_VICTORY, SoundBank.MUSIC_DEFEAT]:
+		var s := SoundBank.load_loop(path, false)
+		check(s != null and s.get_length() > 3.0, "%s stinger loads" % path.get_file())
 
 	check(audio._music[0].playing or audio._music[1].playing, "music is playing")
 	check(audio._ambience.playing, "dungeon ambience is playing")
-	check(audio._hearts.size() == client.state.factions.size(), "one heartbeat emitter per heart")
+	check(audio._offices.size() == client.state.factions.size(), "one office ambience emitter per Boss")
 
 	# Every FX type the sim emits, at the player's heart.
 	var me := client.my_faction()
@@ -110,6 +121,58 @@ func _run() -> void:
 		if v.playing and v.get_meta("sid", "") == "dig_earth":
 			digs += 1
 	check(digs <= int(SoundBank.def("dig_earth")["max"]), "dig_earth capped at its max voices (%d)" % digs)
+
+	# Combat hits, despawns, rescues, headhunting and rallies. Rescue FX may only name the creature.
+	var foe_kind := Defs.Creature.PALADIN
+	for f in ["strike", "death", "defeated", "hero_leave", "headhunt_start", "headhunted", "rally"]:
+		audio._on_fx({"t": GameState.Ev.FX, "fx": f, "id": imp_id, "victim": imp_id, "p": p, "kind": foe_kind,
+			"f": client.faction})
+	for f in ["rescue_pickup", "rescue_drop"]:
+		audio._on_fx({"t": GameState.Ev.FX, "fx": f, "id": imp_id, "v": imp_id})
+	await _wait(0.2)
+	var silent_fx: Array = ["strike_claw", "death", "hero_defeated", "hero_leave", "headhunt_start", "headhunted", "rally",
+		"rescue_pickup", "rescue_drop"].filter(func(id: String) -> bool: return not audio._last_play.has(id))
+	check(silent_fx.is_empty(), "new FX play their sounds %s" % [silent_fx])
+
+	# The Boss: snores while asleep, wakes up grumbling (phone rings) when hit, sobs when fired.
+	world.rig.focus(TerrainMesher.tile_center(client.state.grid, me.heart), true)
+	await _wait(0.3)
+	audio._boss_snores()
+	check(audio._last_play.has("boss_snore"), "a sleeping Boss snores")
+	var hit := {"t": GameState.Ev.FX, "fx": "heart_hit", "id": imp_id, "p": me.heart, "f": client.faction, "dmg": 5}
+	audio._on_fx(hit)
+	world.props._on_events([hit])
+	await _wait(0.7)
+	check(audio._last_play.has("boss_wake") and audio._last_play.has("phone_ring"), "a hit wakes the Boss and the phone rings")
+	check(world.props.boss_of(client.faction) != null and not world.props.boss_of(client.faction).is_asleep(),
+		"the Boss puppet is awake after a hit")
+	var t_snore: float = audio._last_play.get("boss_snore", -1.0)
+	audio._boss_snores()
+	check(float(audio._last_play.get("boss_snore", -1.0)) == t_snore, "an awake Boss does not snore")
+	audio._on_fx({"t": GameState.Ev.FX, "fx": "keeper_defeated", "p": me.heart, "f": client.faction, "by": -1})
+	await _wait(0.6)
+	check(audio._last_play.has("boss_defeated"), "a closed branch's Boss sobs")
+
+	# Music: trouble crossfades to the battle loop, quiet brings the playlist back, the end plays a stinger.
+	audio._battle_until = 0.0
+	audio._start_music(0)
+	check(audio.music_mode == "calm", "the calm playlist plays")
+	client.alert.emit("intruders", client.state.grid.idx(p))
+	await _wait(0.1)
+	check(audio._last_play.has("enemy_alarm"), "intruders sound the enemy-spotted alarm")
+	check(audio.music_mode == "battle" and audio._music[audio._music_cur].stream == audio._battle_stream,
+		"a fight switches to the battle music")
+	audio._battle_until = audio._now - 1.0
+	await _wait(0.1)
+	check(audio.music_mode == "calm" and audio._music[audio._music_cur].stream != audio._battle_stream,
+		"the playlist returns when it is quiet")
+	audio.stinger(true)
+	check(audio.music_mode == "stinger" and audio._stinger.playing, "the victory stinger plays")
+	audio._resume_at = audio._now
+	await _wait(0.1)
+	check(audio.music_mode == "calm", "the playlist resumes after the stinger")
+	audio.battle()
+	check(audio.music_mode == "calm", "no battle music once the match is over")
 
 	for n in ["Not enough gold. A Lair tile costs 50.", "Payday! Everyone got paid. Morale is up.",
 			"Payday! 2 staff could not be paid. Mine more gold!", "A Troll has joined your branch!"]:
