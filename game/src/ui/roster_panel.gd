@@ -99,7 +99,6 @@ func set_collapsed(on: bool) -> void:
 	_collapsed = on
 	_list.visible = not on
 	_toggle.text = "+" if on else "–"
-	reset_size()
 
 
 func _process(delta: float) -> void:
@@ -254,7 +253,6 @@ func _refresh() -> void:
 	for i in order.size():
 		_list.move_child(order[i], i)
 	_grab_all.disabled = grab_candidates(-1).is_empty()
-	reset_size()
 
 
 func _fill_row(row: Dictionary, kind: int, list: Array) -> void:

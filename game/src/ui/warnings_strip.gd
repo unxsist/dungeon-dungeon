@@ -130,8 +130,8 @@ static func compute(client: Client, boss_hit: bool = false) -> Array:
 			"at": down[0].tile})
 	var staff := RoomInfo.recruits(st, f)
 	var lair := RoomInfo.tiles_of(g, f, Defs.Room.LAIR)
-	var homeless := RoomInfo.homeless(st, f).size()
-	if not staff.is_empty() and (homeless > 0 or staff.size() >= lair.size()):
+	var homeless := RoomInfo.bedless(st, f)
+	if not staff.is_empty() and (homeless > 0 or staff.size() >= mini(lair.size(), Defs.MAX_RECRUITS)):
 		out.append({"key": "lair", "icon": "bed_full",
 			"text": "Lair full" if homeless == 0 else "%d without a bed" % homeless,
 			"tip": "Every Lair tile is one bed and one recruit. Staff without a bed sleep on the floor and get grumpy, and the portal lets nobody new in. Build more Lair tiles.",

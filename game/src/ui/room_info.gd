@@ -58,7 +58,17 @@ static func recruits(st: GameState, f: int) -> Array[Creature]:
 	return out
 
 
-## Staff of faction f with no Lair bed of their own.
+## How many of faction f's staff the Lair can't give a bed (staff claim a free bed the first
+## time they sleep, so only those the free beds can't cover count).
+static func bedless(st: GameState, f: int) -> int:
+	var free := 0
+	for i in tiles_of(st.grid, f, Defs.Room.LAIR):
+		if st.grid.room_val[i] == 0:
+			free += 1
+	return maxi(0, homeless(st, f).size() - free)
+
+
+## Staff of faction f with no Lair bed of their own (yet).
 static func homeless(st: GameState, f: int) -> Array[Creature]:
 	var g := st.grid
 	var beds := {}
@@ -115,7 +125,7 @@ static func describe(client: Client, p: Vector2i) -> Dictionary:
 			d["bar"] = [float(used) / tiles.size(), Color("9b6bf2"), "%d / %d beds taken" % [used, tiles.size()]]
 			var all_beds := tiles_of(g, f, Defs.Room.LAIR).size()
 			var staff := recruits(st, f).size()
-			var no_bed := homeless(st, f).size()
+			var no_bed := bedless(st, f)
 			if no_bed > 0:
 				lines.append(["bed_full", "%d staff have no bed: they sleep on the floor and sulk" % no_bed, UiTheme.BAD])
 			var room_left := mini(all_beds, Defs.MAX_RECRUITS) - staff

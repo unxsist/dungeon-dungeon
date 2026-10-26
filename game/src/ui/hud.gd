@@ -663,6 +663,7 @@ func _process(delta: float) -> void:
 		room_card.show_info(room, room["pinned"])
 		_hug_corner(room_card)
 	_hug_corner(notices)
+	_hug_corner(roster)
 	if _debug.visible:
 		_debug.text = "FPS %d\ntick %d (render %.1f)\nfaction %d  creatures %d\ndesyncs %d" % [
 			Engine.get_frames_per_second(), client.state.tick, client.render_tick(),

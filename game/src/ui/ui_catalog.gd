@@ -20,7 +20,8 @@ const ROOM_BLURBS := {
 ## Spells for the Spells tab, keyed by Defs.Spell (the rules, cost, cooldown and unlock
 ## threshold are in Defs.SPELL_PROPS; the tab lists every spell there, in order). spell_text()
 ## builds the plain "what it does" from those numbers; flavour is the joke underneath.
-## icon: res://assets/ui/icons/<icon>.png. key: optional hotkey. short: card label if the name is long.
+## icon: res://assets/ui/icons/<icon>.png. key: optional hotkey. short: card label if the name is
+## long (else long names show their last word).
 const SPELL_INFO := {
 	Defs.Spell.SUMMON_IMP: {"icon": "spell_summon_imp", "key": KEY_1,
 		"flavour": "Another unpaid intern, fresh from the pit."},
@@ -30,7 +31,7 @@ const SPELL_INFO := {
 		"flavour": "Upper management drops a bolt of red tape."},
 	Defs.Spell.COFFEE: {"icon": "spell_coffee_break",
 		"flavour": "Free coffee and donuts. Perks everyone right up."},
-	Defs.Spell.MEETING: {"icon": "spell_rally", "short": "Rally",
+	Defs.Spell.MEETING: {"icon": "spell_rally",
 		"flavour": "Attendance is mandatory. Snacks are not provided."},
 	Defs.Spell.SICK_DAY: {"icon": "spell_sick_day",
 		"flavour": "Doctor's note included."},
@@ -133,7 +134,10 @@ static func spell_name(spell: int) -> String:
 
 
 static func spell_label(spell: int) -> String:
-	return String(SPELL_INFO.get(spell, {}).get("short", spell_name(spell)))
+	var n := spell_name(spell)
+	if n.length() > 12:
+		n = n.get_slice(" ", n.get_slice_count(" ") - 1)
+	return String(SPELL_INFO.get(spell, {}).get("short", n))
 
 
 static func trap_label(kind: int) -> String:

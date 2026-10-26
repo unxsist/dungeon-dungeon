@@ -206,6 +206,19 @@ func _run() -> void:
 	check(marked == 6, "drag marks a 2x3 block for digging (%d/6)" % marked)
 	await _drag_checks(client, hand, cam, g, me)
 
+	# Cursors: one per tool, all of them on disk.
+	for n: String in HandController.CURSORS:
+		check(ResourceLoader.exists(HandController.CURSORS[n][0]), "cursor art for %s" % n)
+	var rock := _earth_run(g, me.heart, 1)
+	hand.pointer_override = _screen(cam, g, rock)
+	await process_frame
+	await process_frame
+	check(hand.cursor_name() == "dig", "the pickaxe over rock (%s)" % hand.cursor_name())
+	hand.set_mode(HandController.Mode.BUILD, Defs.Room.LAIR)
+	await process_frame
+	check(hand.cursor_name() == "no", "build mode over rock says no (%s)" % hand.cursor_name())
+	hand.set_mode(HandController.Mode.HAND)
+
 	# Summon an imp.
 	var imps := client.state.count_creatures(client.faction, Defs.Creature.IMP)
 	var key := InputEventKey.new()
