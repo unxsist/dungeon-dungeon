@@ -3,7 +3,7 @@ extends Node3D
 ## Wall-mounted decoration that makes claimed territory feel inhabited: torches and braziers
 ## on raw earth, office touches (banners in the owner's colour, lava lamps, clocks, the
 ## "days without incident" board) on reinforced walls. Placement is procedural and stable:
-## every wall face bordering claimed floor is a candidate, roughly one in three gets a piece.
+## every wall face bordering claimed floor is a candidate, two in five along a wall get a piece.
 ## Flames are emissive meshes with a flicker shader; only the MAX_LIGHTS flames nearest the
 ## camera focus get a real (flickering) OmniLight.
 
@@ -132,11 +132,12 @@ func _desired() -> Dictionary:
 					continue
 				if TerrainMesher.base_y(g, p) - TerrainMesher.base_y(g, q) < Defs.WALL_HEIGHT - 0.5:
 					continue
-				# Spacing: about one face in three along a wall line.
+				# Spacing: two faces in five along a wall line (never two side by side).
 				var along := p.x if d.y != 0 else p.y
 				var line := p.y if d.y != 0 else p.x
-				var offset := int(TerrainMesher.tile_seed(Vector2i(line * 4 + di, 977)) * 3.0)
-				if posmod(along + offset, 3) != 0:
+				var offset := int(TerrainMesher.tile_seed(Vector2i(line * 4 + di, 977)) * 5.0)
+				var slot := posmod(along + offset, 5)
+				if slot != 0 and slot != 2:
 					continue
 				var reinforced := g.kind[i] == Defs.Tile.EARTH and g.owner[i] > 0
 				var kinds: Array = OFFICE_KINDS if reinforced else RAW_KINDS
@@ -182,9 +183,9 @@ func _set_flames(node: Node3D) -> void:
 		_flame_outer.shader = sh
 		_flame_core = ShaderMaterial.new()
 		_flame_core.shader = sh
-		_flame_core.set_shader_parameter("base_color", Color(1.0, 0.7, 0.2))
-		_flame_core.set_shader_parameter("tip_color", Color(1.0, 0.95, 0.7))
-		_flame_core.set_shader_parameter("energy", 3.2)
+		_flame_core.set_shader_parameter("base_color", Color(1.0, 0.85, 0.35))
+		_flame_core.set_shader_parameter("tip_color", Color(1.0, 0.6, 0.12))
+		_flame_core.set_shader_parameter("energy", 1.6)
 	for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 		for s in mi.mesh.get_surface_count():
 			var m := mi.get_active_material(s)

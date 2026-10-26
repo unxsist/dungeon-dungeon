@@ -183,7 +183,7 @@ func _build_materials() -> void:
 ## Reinforced walls: renovated office brick with the owner's colour on a trim band.
 func _reinforced_material(color: Color) -> ShaderMaterial:
 	# The cap is clean office capstone: renovated walls stand out from raw earth from above too.
-	var m := _wall("brick", "capstone", Color(0.92, 0.8, 0.78), Color(0.92, 0.86, 0.88))
+	var m := _wall("brick", "capstone", Color(0.92, 0.8, 0.78), Color(0.7, 0.62, 0.68))
 	m.set_shader_parameter("trim_amount", 1.0)
 	m.set_shader_parameter("trim_color", color)
 	m.set_shader_parameter("saturation", 0.85)

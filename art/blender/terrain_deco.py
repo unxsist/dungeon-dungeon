@@ -50,9 +50,9 @@ PALETTE = {
 EMISSIVE = {
     "flame": ((1.0, 0.42, 0.06), 5.0),
     "flame_core": ((1.0, 0.85, 0.35), 6.0),
-    "ember": ((1.0, 0.3, 0.05), 3.0),
-    "lava_glass": ((1.0, 0.35, 0.45), 1.5),
-    "lava_blob": ((1.0, 0.75, 0.15), 4.0),
+    "ember": ((1.0, 0.3, 0.05), 1.6),
+    "lava_glass": ((0.95, 0.25, 0.4), 0.5),
+    "lava_blob": ((1.0, 0.6, 0.1), 1.4),
 }
 
 _mats: dict = {}
@@ -144,18 +144,37 @@ def text(body, size, loc, material, rot=(math.radians(90), 0, 0), depth=0.02):
     return _finish(bpy.context.active_object, material, 0)
 
 
+def flame_tongue(r, h, loc, material, lean=(0.0, 0.0), curl=0.0):
+    """A teardrop tongue of flame: a sphere whose upper half is drawn up into a curved tip."""
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=1.0, location=(0, 0, 0), segments=14, ring_count=10)
+    o = bpy.context.active_object
+    for v in o.data.vertices:
+        x, y, z = v.co
+        if z > 0:
+            t = z  # 0 at the equator, 1 at the pole
+            k = (1.0 - t) ** 0.9 * (1.0 + 0.35 * t)  # narrows towards the tip
+            x, y = x * k, y * k
+            zz = t * (h / r)
+            # lean and an S-curl near the tip
+            x += (lean[0] * t * t + curl * math.sin(t * math.pi) * t) * (h / r)
+            y += lean[1] * t * t * (h / r)
+            z = zz
+        else:
+            z = z * 0.85
+        v.co = (x * r + loc[0], y * r + loc[1], z * r + loc[2])
+    return _finish(o, material, 0)
+
+
 def flame(loc, s=1.0):
-    """A chunky cartoon flame: an outer teardrop, an inner core and two licks, joined into one
-    object whose origin is the flame's base (the game's flicker shader sways it from there)."""
+    """A chunky cartoon flame: a curling main tongue, a bright core and side licks, joined into
+    one object whose origin is the flame's base (the game's flicker shader sways it from there)."""
     x, y, z = loc
     first = len(_parts)
-    ball(0.15 * s, (x, y, z + 0.12 * s), "flame", scale=(1, 1, 0.8))
-    cyl(0.15 * s, 0.5 * s, (x, y, z + 0.37 * s), "flame", verts=12, bevel=0, r2=0.0)
-    ball(0.09 * s, (x, y - 0.08 * s, z + 0.1 * s), "flame_core", scale=(1, 1, 0.9))
-    cyl(0.09 * s, 0.28 * s, (x, y - 0.08 * s, z + 0.24 * s), "flame_core", verts=10, bevel=0, r2=0.0)
-    for sx, h in ((-1, 0.26), (1, 0.2)):
-        cyl(0.055 * s, h * s, (x + sx * 0.11 * s, y, z + 0.22 * s), "flame", verts=8, bevel=0, r2=0.0,
-            rot=(0, sx * 0.4, 0))
+    flame_tongue(0.16 * s, 0.5 * s, (x, y, z + 0.13 * s), "flame", lean=(0.04, 0), curl=0.05)
+    flame_tongue(0.1 * s, 0.32 * s, (x + 0.01 * s, y - 0.07 * s, z + 0.1 * s), "flame_core", lean=(0.02, 0), curl=0.03)
+    flame_tongue(0.08 * s, 0.3 * s, (x - 0.1 * s, y + 0.01 * s, z + 0.12 * s), "flame", lean=(-0.12, 0), curl=-0.04)
+    flame_tongue(0.07 * s, 0.24 * s, (x + 0.11 * s, y + 0.02 * s, z + 0.11 * s), "flame", lean=(0.12, 0), curl=0.04)
+    flame_tongue(0.06 * s, 0.18 * s, (x, y + 0.1 * s, z + 0.12 * s), "flame", lean=(0, 0.08), curl=0.0)
     pieces = _parts[first:]
     del _parts[first:]
     bpy.ops.object.select_all(action="DESELECT")
@@ -233,7 +252,7 @@ def brazier():
         box((0.06, 0.5, 0.06), (sx * 0.16, -0.25, -0.3), "iron", bevel=0.012, rot=(math.radians(-28), 0, 0))
     # Basket bowl: a squat frustum with a rim and bars.
     cyl(0.18, 0.24, (0, -0.48, 0.0), "iron", verts=16, bevel=0.02, r2=0.32)
-    ring(0.32, 0.035, (0, -0.48, 0.12), "iron_light")
+    ring(0.32, 0.035, (0, -0.48, 0.12), "iron")
     rnd = random.Random(4)
     for i in range(9):  # coals
         a = rnd.random() * math.tau
