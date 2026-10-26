@@ -37,6 +37,7 @@ func _ready() -> void:
 	hand = HandController.new()
 	hand.name = "Hand"
 	add_child(hand)
+	add_child(AudioDirector.new())
 
 
 func bind(c: Client) -> void:
