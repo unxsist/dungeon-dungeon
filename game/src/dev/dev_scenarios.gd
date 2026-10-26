@@ -523,7 +523,7 @@ static func _rescue(sim: Simulation, f: int) -> void:
 	_fresh(sim, Defs.Creature.SUCCUBUS, f, _off(g, h, 9, 2), 2)
 	for n in 3:
 		sim.spawn_creature(Defs.Creature.IMP, f, _off(g, h, 3 + n, 8))
-	_say_focus("rescue", _off(g, h, 6, 6))
+	_say_focus("rescue", _off(g, h, 6, 8))
 
 
 ## A rival's Succubus lies knocked out next to your Lair; your imps drag it in and headhunt it.
@@ -577,20 +577,29 @@ static func _corridor_to(sim: Simulation, f: int, rival: int) -> Array[Vector2i]
 	return line
 
 
-## Your fighters and a rival's run into each other in the middle of the map.
+## Your fighters and a rival's run into each other in an open hall in the middle of the map.
 static func _clash(sim: Simulation, f: int) -> void:
 	var s := sim.state
+	var g := s.grid
 	var rival := (f + 1) % s.factions.size()
 	if rival == f:
 		return
-	var line := _corridor_to(sim, f, rival)
-	var mid := line.size() / 2
+	# Just off the centre, where MapGen puts a neutral portal.
+	var mid := Vector2i(g.width / 2, g.height / 2 + 6)
+	var level := g.get_elev(mid)
+	for y in range(mid.y - 3, mid.y + 4):
+		for x in range(mid.x - 6, mid.x + 7):
+			var p := Vector2i(x, y)
+			var k := g.get_kind(p)
+			if k == Defs.Tile.HEART or k == Defs.Tile.PORTAL or k == Defs.Tile.GATE or g.get_room(p) != Defs.Room.NONE:
+				continue
+			sim.emit({"t": GameState.Ev.TILE, "p": p, "k": Defs.Tile.FLOOR, "o": Defs.NO_FACTION, "h": 0, "e": level})
 	var mine := [Defs.Creature.HELLHOUND, Defs.Creature.TROLL, Defs.Creature.HELLHOUND]
 	var theirs := [Defs.Creature.HELLHOUND, Defs.Creature.SUCCUBUS, Defs.Creature.TROLL]
 	for n in 3:
-		_fresh(sim, mine[n], f, line[maxi(0, mid - 3 - n)], 3)
-		_fresh(sim, theirs[n], rival, line[mini(line.size() - 1, mid + 3 + n)], 3)
-	_say_focus("clash", line[mid])
+		_fresh(sim, mine[n], f, mid + Vector2i(-3 - n % 2, n - 1), 3)
+		_fresh(sim, theirs[n], rival, mid + Vector2i(2 + n % 2, n - 1), 3)
+	_say_focus("clash", mid)
 
 
 ## A rally flag planted deep in a rival's branch, near its Boss, with your fighters walking there.

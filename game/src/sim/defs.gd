@@ -243,12 +243,12 @@ static func side_color(side: int) -> Color:
 
 ## Combat. Melee reach is one tile (8-neighbourhood); hits land every attack_ticks.
 const ATTACK_TICKS := 20
-const ENGAGE_RADIUS := 4     ## staff notice enemies this close (tiles, Chebyshev)
+const ENGAGE_RADIUS := 6     ## staff notice enemies this close (tiles, Chebyshev): they fight on sight
 const SLEEP_ENGAGE_RADIUS := 1
 const FLEE_RADIUS := 3       ## imps and cowards run from enemies this close
 const HERO_AGGRO := 3        ## heroes pick fights with creatures this close
 const RALLY_RADIUS := 7      ## staff hit by an enemy call colleagues this close for backup
-const CHASE_GIVE_UP := 7
+const CHASE_GIVE_UP := 8
 ## Knocked out in combat: lies down this long; a hit while down kills.
 const DOWN_TICKS := 600
 const COMBAT_SCAN_TICKS := 5
