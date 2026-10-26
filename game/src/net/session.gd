@@ -32,6 +32,21 @@ func start_from_cmdline() -> void:
 		start_singleplayer(map_seed, size)
 
 
+## Tear down the running session (host, client, LAN link), e.g. to go back to the menu.
+func shutdown() -> void:
+	if enet:
+		enet.close()
+		enet.queue_free()
+		enet = null
+	if host:
+		host.queue_free()
+		host = null
+	if client:
+		client.queue_free()
+		client = null
+	local_link = null
+
+
 func start_singleplayer(map_seed: int, size: int = 72) -> void:
 	# Faction 1 is a rival keeper that does nothing yet (AI arrives in M3).
 	_start_host(MapGen.generate(map_seed, size, 2), [0])

@@ -1,31 +1,36 @@
 class_name Hud
-extends Control
-## Paper-style HUD: resources, spell and room bar, hand, notices, debug overlay (F3).
+extends UiRoot
+## In-game HUD: resource bar, tabbed command panel, mode banner, minimap, staff directory,
+## creature card, memo log, tooltips, help (F1), debug overlay (F3) and the pause menu (Esc).
+## Reads the client mirror only; tools go through the HandController.
 
-const PAPER := Color(0.96, 0.93, 0.86)
-const INK := Color(0.16, 0.07, 0.07)
+signal quit_to_menu
 
 var client: Client
 var hand: HandController
+## Creature picked in the staff directory (or the Staff tab); the card shows it when nothing
+## is hovered.
+var selected_id := -1
 
-var _gold: Label
-var _souls: Label
-var _imps: Label
-var _staff: Label
-var _research: Label
-var _craft: Label
-var _payday: Label
-var _card: PanelContainer
-var _card_title: Label
-var _card_state: Label
-var _card_bars: Dictionary = {}
-var _card_wage: Label
-var _room_btns: Dictionary = {}  # Defs.Room (or -1 for sell) -> Button
-var _hand_label: Label
-var _summon_btn: Button
-var _notice: Label
+var tooltip: UiTooltip
+var resources: ResourceBar
+var commands: CommandPanel
+var minimap: Minimap
+var roster: RosterPanel
+var card: CreatureCard
+var notices: NoticeLog
+var pause_menu: PauseMenu
+
+var _banner: PanelContainer
+var _banner_icon: TextureRect
+var _banner_title: Label
+var _banner_hint: Label
+var _branch: Label
+var _help: Control
 var _debug: Label
-var _notice_tween: Tween
+var _connecting: PanelContainer
+var _connect_label: Label
+var _not_ready_time := 0.0
 
 
 func setup(c: Client, hand_controller: HandController) -> void:
@@ -33,319 +38,394 @@ func setup(c: Client, hand_controller: HandController) -> void:
 	hand = hand_controller
 	client.notice.connect(show_notice)
 	client.desync.connect(func(t: int) -> void: show_notice("Desync at tick %d!" % t))
-	hand.mode_changed.connect(_on_mode_changed)
+	hand.mode_changed.connect(func(_m: int, _r: int) -> void: _update_banner())
+	resources.setup(client, tooltip)
+	commands.setup(client, hand, tooltip)
+	commands.creature_requested.connect(select_creature)
+	minimap.setup(client, hand)
+	roster.client = client
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Top left: franchise badge.
+	var badge := HBoxContainer.new()
+	badge.position = Vector2(14, 8)
+	badge.add_theme_constant_override("separation", -14)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(badge)
+	var logo := TextureRect.new()
+	logo.texture = UiTheme.texture("res://assets/ui/logo_small.png")
+	logo.custom_minimum_size = Vector2(74, 78)
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.z_index = 1
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(logo)
+	var ribbon := PanelContainer.new()
+	ribbon.theme_type_variation = "Ribbon"
+	ribbon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(ribbon)
+	_branch = Label.new()
+	_branch.theme_type_variation = "TitleLight"
+	_branch.add_theme_font_size_override("font_size", 24)
+	_branch.add_theme_constant_override("outline_size", 6)
+	_branch.text = "Branch"
+	ribbon.add_child(_branch)
 
-	var top := HBoxContainer.new()
-	top.position = Vector2(20, 16)
-	top.add_theme_constant_override("separation", 14)
-	add_child(top)
-	_gold = _tag(top, "Gold", Color(0.85, 0.62, 0.1))
-	_souls = _tag(top, "Souls", Color(0.55, 0.3, 0.85))
-	_imps = _tag(top, "Imps", Color(0.85, 0.25, 0.2))
-	_staff = _tag(top, "Staff", Color(0.3, 0.3, 0.35))
-	_research = _tag(top, "Research", Color(0.35, 0.55, 1.0))
-	_craft = _tag(top, "Crafting", Color(1.0, 0.5, 0.2))
-	_payday = _tag(top, "Payday", Color(0.2, 0.6, 0.3))
-	_build_card()
+	resources = ResourceBar.new()
+	_place(resources, Control.PRESET_CENTER_TOP, Vector2(0, 8), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
+	add_child(resources)
 
-	var bar := HBoxContainer.new()
-	_anchor(bar, Control.PRESET_CENTER_BOTTOM, Rect2(-760, -92, 1520, 64))
-	bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	bar.add_theme_constant_override("separation", 12)
-	add_child(bar)
-	_summon_btn = Button.new()
-	_summon_btn.text = "[1] Summon Imp"
-	_summon_btn.custom_minimum_size = Vector2(270, 60)
-	_summon_btn.toggle_mode = true
-	_summon_btn.focus_mode = Control.FOCUS_NONE
-	_style_button(_summon_btn)
-	_summon_btn.toggled.connect(func(on: bool) -> void:
-		hand.set_mode(HandController.Mode.SUMMON if on else HandController.Mode.HAND))
-	bar.add_child(_summon_btn)
-	var keys := {Defs.Room.TREASURY: 2, Defs.Room.LAIR: 3, Defs.Room.BREAK_ROOM: 4, Defs.Room.LIBRARY: 5, Defs.Room.WORKSHOP: 6}
-	for room: int in Defs.BUILDABLE_ROOMS:
-		var b := _tool_button(bar, "[%d] %s\n%d gold/tile" % [keys[room], Defs.room_prop(room, "name"), Defs.room_prop(room, "cost")],
-			Defs.room_prop(room, "color"))
-		b.toggled.connect(func(on: bool) -> void:
-			hand.set_mode(HandController.Mode.BUILD if on else HandController.Mode.HAND, room if on else Defs.Room.NONE))
-		_room_btns[room] = b
-	var sell := _tool_button(bar, "[7] Sell\nhalf back", Color(1.0, 0.3, 0.25))
-	sell.toggled.connect(func(on: bool) -> void:
-		hand.set_mode(HandController.Mode.SELL if on else HandController.Mode.HAND))
-	_room_btns[-1] = sell
+	_build_banner()
 
-	_hand_label = Label.new()
-	_anchor(_hand_label, Control.PRESET_BOTTOM_RIGHT, Rect2(-240, -84, 210, 50))
-	_style_label(_hand_label, 22)
-	add_child(_hand_label)
+	notices = NoticeLog.new()
+	notices.position = Vector2(18, 104)
+	add_child(notices)
 
-	_notice = Label.new()
-	_anchor(_notice, Control.PRESET_CENTER_TOP, Rect2(-360, 90, 720, 48))
-	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_label(_notice, 24)
-	_notice.modulate.a = 0.0
-	add_child(_notice)
+	# Bottom left: the map.
+	var map_panel := PanelContainer.new()
+	map_panel.add_theme_stylebox_override("panel", UiTheme.paper_panel(14))
+	_place(map_panel, Control.PRESET_BOTTOM_LEFT, Vector2(14, -14), Control.GROW_DIRECTION_END, Control.GROW_DIRECTION_BEGIN)
+	add_child(map_panel)
+	minimap = Minimap.new()
+	minimap.custom_minimum_size = Vector2(250, 250)
+	map_panel.add_child(minimap)
+
+	commands = CommandPanel.new()
+	_place(commands, Control.PRESET_CENTER_BOTTOM, Vector2(0, -10), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BEGIN)
+	add_child(commands)
+
+	# Right column: menu buttons, staff directory, creature card.
+	var corner := HBoxContainer.new()
+	corner.add_theme_constant_override("separation", 8)
+	_place(corner, Control.PRESET_TOP_RIGHT, Vector2(-14, 12), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_END)
+	add_child(corner)
+	corner.add_child(_corner_button("?", "Employee handbook (F1)", toggle_help))
+	corner.add_child(_corner_button("II", "Coffee break (Esc)", open_pause))
+
+	roster = RosterPanel.new()
+	_place(roster, Control.PRESET_TOP_RIGHT, Vector2(-14, 92), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_END)
+	roster.creature_clicked.connect(select_creature)
+	add_child(roster)
+
+	card = CreatureCard.new()
+	_place(card, Control.PRESET_BOTTOM_RIGHT, Vector2(-14, -14), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_BEGIN)
+	card.visible = false
+	card.closed.connect(func() -> void: selected_id = -1)
+	add_child(card)
+
+	_help = _build_help()
+	_help.visible = false
+	add_child(_help)
 
 	_debug = Label.new()
-	_anchor(_debug, Control.PRESET_TOP_RIGHT, Rect2(-330, 16, 310, 120))
-	_debug.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+	_debug.position = Vector2(20, 640)
+	_debug.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
 	_debug.add_theme_color_override("font_outline_color", Color.BLACK)
 	_debug.add_theme_constant_override("outline_size", 6)
+	_debug.add_theme_font_size_override("font_size", 16)
 	_debug.visible = false
 	add_child(_debug)
 
-	var help := Label.new()
-	_anchor(help, Control.PRESET_BOTTOM_LEFT, Rect2(20, -180, 620, 80))
-	help.text = "LMB drag: mark digging   LMB creature: pick up   RMB: drop / slap   hover: info\n2-6: build rooms (drag on claimed floor)   7: sell   Esc/RMB: back to hand\nWASD/MMB: pan   Wheel: zoom   Q/E: rotate   Space: heart   F3: debug   F8: cheat"
-	help.add_theme_color_override("font_color", Color(1, 0.92, 0.85, 0.75))
-	help.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	help.add_theme_constant_override("outline_size", 5)
-	help.add_theme_font_size_override("font_size", 15)
-	add_child(help)
+	_connecting = PanelContainer.new()
+	_place(_connecting, Control.PRESET_CENTER, Vector2.ZERO, Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BOTH)
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 14)
+	_connecting.add_child(cv)
+	_connect_label = Label.new()
+	_connect_label.theme_type_variation = "Title"
+	_connect_label.text = "Connecting to head office..."
+	cv.add_child(_connect_label)
+	var cancel := Button.new()
+	cancel.text = "Back to the main menu"
+	cancel.pressed.connect(func() -> void: quit_to_menu.emit())
+	cv.add_child(cancel)
+	_connecting.visible = false
+	add_child(_connecting)
+
+	tooltip = UiTooltip.new()
+	add_child(tooltip)
+
+	pause_menu = PauseMenu.new()
+	pause_menu.visible = false
+	pause_menu.quit_to_menu.connect(func() -> void: quit_to_menu.emit())
+	pause_menu.settings_changed.connect(_on_settings_changed)
+	add_child(pause_menu)
 
 
-## Anchor a control to a preset and place it with offsets from that anchor.
-func _anchor(c: Control, preset: Control.LayoutPreset, r: Rect2) -> void:
+## Anchor a control at a preset with an offset, growing in the given directions.
+func _place(c: Control, preset: Control.LayoutPreset, at: Vector2, grow_h: int, grow_v: int) -> void:
 	c.set_anchors_preset(preset)
-	c.offset_left = r.position.x
-	c.offset_top = r.position.y
-	c.offset_right = r.position.x + r.size.x
-	c.offset_bottom = r.position.y + r.size.y
+	c.grow_horizontal = grow_h
+	c.grow_vertical = grow_v
+	c.offset_left = at.x
+	c.offset_right = at.x
+	c.offset_top = at.y
+	c.offset_bottom = at.y
 
 
-func _tag(parent: Control, title: String, accent: Color) -> Label:
-	var panel := PanelContainer.new()
-	var sb := _paper_box()
-	sb.border_color = accent.darkened(0.35)
-	panel.add_theme_stylebox_override("panel", sb)
-	parent.add_child(panel)
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 10)
-	panel.add_child(hb)
-	var t := Label.new()
-	t.text = title
-	t.add_theme_color_override("font_color", accent.darkened(0.3))
-	t.add_theme_font_size_override("font_size", 18)
-	hb.add_child(t)
-	var v := Label.new()
-	v.add_theme_color_override("font_color", INK)
-	v.add_theme_font_size_override("font_size", 26)
-	v.custom_minimum_size = Vector2(70, 0)
-	hb.add_child(v)
-	return v
-
-
-func _paper_box() -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = PAPER
-	sb.border_color = INK
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(10)
-	sb.content_margin_left = 16
-	sb.content_margin_right = 16
-	sb.content_margin_top = 6
-	sb.content_margin_bottom = 6
-	sb.shadow_color = Color(0, 0, 0, 0.45)
-	sb.shadow_size = 6
-	sb.shadow_offset = Vector2(3, 4)
-	return sb
-
-
-func _style_button(b: Button) -> void:
-	var normal := _paper_box()
-	var hover := _paper_box()
-	hover.bg_color = Color(1.0, 0.97, 0.9)
-	var pressed := _paper_box()
-	pressed.bg_color = Color(0.92, 0.78, 1.0)
-	pressed.border_color = Color(0.45, 0.15, 0.6)
-	for s in ["normal", "focus"]:
-		b.add_theme_stylebox_override(s, normal)
-	b.add_theme_stylebox_override("hover", hover)
-	b.add_theme_stylebox_override("pressed", pressed)
-	b.add_theme_stylebox_override("hover_pressed", pressed)
-	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
-		b.add_theme_color_override(c, INK)
-	b.add_theme_font_size_override("font_size", 20)
-
-
-const STATE_TEXT := {
-	Defs.CState.IDLE: "Loitering", Defs.CState.WALK: "Walking", Defs.CState.DIG: "Digging",
-	Defs.CState.CLAIM: "Claiming", Defs.CState.HELD: "In your hand", Defs.CState.DAZED: "Dazed",
-	Defs.CState.SLEEP: "Sleeping", Defs.CState.EAT: "Snacking", Defs.CState.REINFORCE: "Reinforcing walls",
-	Defs.CState.WORK: "Working", Defs.CState.FIGHT: "Brawling!", Defs.CState.STRIKE: "On strike!",
-}
-const WORK_TEXT := {
-	Defs.Creature.SUCCUBUS: "Doing HR paperwork", Defs.Creature.TROLL: "Crafting in the workshop",
-	Defs.Creature.GOBLIN: "Auditing the treasury",
-}
-
-
-## Paper card with details of the creature under the cursor.
-func _build_card() -> void:
-	_card = PanelContainer.new()
-	_card.add_theme_stylebox_override("panel", _paper_box())
-	_anchor(_card, Control.PRESET_BOTTOM_RIGHT, Rect2(-330, -360, 300, 250))
-	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_card.visible = false
-	add_child(_card)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 4)
-	_card.add_child(vb)
-	_card_title = Label.new()
-	_card_title.add_theme_color_override("font_color", INK)
-	_card_title.add_theme_font_size_override("font_size", 22)
-	vb.add_child(_card_title)
-	_card_state = Label.new()
-	_card_state.add_theme_color_override("font_color", INK.lightened(0.3))
-	_card_state.add_theme_font_size_override("font_size", 16)
-	vb.add_child(_card_state)
-	for bar_name in ["HP", "Mood", "Energy", "Food"]:
-		var hb := HBoxContainer.new()
-		var l := Label.new()
-		l.text = bar_name
-		l.custom_minimum_size = Vector2(70, 0)
-		l.add_theme_color_override("font_color", INK)
-		l.add_theme_font_size_override("font_size", 15)
-		hb.add_child(l)
-		var pb := ProgressBar.new()
-		pb.custom_minimum_size = Vector2(190, 18)
-		pb.show_percentage = false
-		var bg := StyleBoxFlat.new()
-		bg.bg_color = Color(0.85, 0.8, 0.72)
-		bg.set_corner_radius_all(6)
-		var fill := StyleBoxFlat.new()
-		fill.set_corner_radius_all(6)
-		pb.add_theme_stylebox_override("background", bg)
-		pb.add_theme_stylebox_override("fill", fill)
-		pb.set_meta("fill", fill)
-		hb.add_child(pb)
-		vb.add_child(hb)
-		_card_bars[bar_name] = pb
-	_card_wage = Label.new()
-	_card_wage.add_theme_color_override("font_color", INK)
-	_card_wage.add_theme_font_size_override("font_size", 15)
-	vb.add_child(_card_wage)
-
-
-func _update_card() -> void:
-	var c := client.state.get_creature(hand.hover_creature) if hand.hover_creature >= 0 else null
-	_card.visible = c != null
-	if not c:
-		return
-	_card_title.text = Defs.creature_title(c.kind)
-	var verb: String = STATE_TEXT.get(c.state, "")
-	if c.state == Defs.CState.WORK:
-		verb = WORK_TEXT.get(c.kind, verb)
-	_card_state.text = "Level %d  ·  %s" % [c.level, verb]
-	var needs: bool = Defs.creature_prop(c.kind, "needs")
-	_set_bar("HP", float(c.hp) / float(Defs.creature_prop(c.kind, "hp")), Color(0.85, 0.25, 0.2))
-	for bar_name in ["Mood", "Energy", "Food"]:
-		_card_bars[bar_name].get_parent().visible = needs
-	if needs:
-		var mood_col := Color(0.3, 0.75, 0.3) if c.mood >= Defs.MOOD_COMPLAIN else (Color(0.95, 0.6, 0.1) if c.mood >= Defs.MOOD_FIGHT else Color(0.9, 0.15, 0.15))
-		_set_bar("Mood", c.mood / 100.0, mood_col)
-		_set_bar("Energy", c.energy / 100.0, Color(0.35, 0.55, 1.0))
-		_set_bar("Food", c.food / 100.0, Color(1.0, 0.6, 0.2))
-	var wage: int = Defs.cprop(c.kind, "wage", 0)
-	_card_wage.visible = wage > 0
-	_card_wage.text = "Wage %d gold%s" % [wage, ("   OWED %d!" % c.owed) if c.owed > 0 else ""]
-	_card_wage.add_theme_color_override("font_color", Color(0.75, 0.1, 0.05) if c.owed > 0 else INK)
-
-
-func _set_bar(bar_name: String, value: float, color: Color) -> void:
-	var pb: ProgressBar = _card_bars[bar_name]
-	pb.value = clampf(value, 0.0, 1.0) * 100.0
-	(pb.get_meta("fill") as StyleBoxFlat).bg_color = color
-
-
-func _tool_button(parent: Control, text: String, accent: Color) -> Button:
+func _corner_button(text: String, tip: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(170, 60)
-	b.clip_text = false
-	b.toggle_mode = true
 	b.focus_mode = Control.FOCUS_NONE
-	_style_button(b)
-	b.add_theme_font_size_override("font_size", 16)
-	var pressed := _paper_box()
-	pressed.bg_color = PAPER.lerp(accent, 0.45)
-	pressed.border_color = accent.darkened(0.45)
-	b.add_theme_stylebox_override("pressed", pressed)
-	b.add_theme_stylebox_override("hover_pressed", pressed)
-	var normal := _paper_box()
-	normal.border_color = accent.darkened(0.3)
-	b.add_theme_stylebox_override("normal", normal)
-	parent.add_child(b)
+	b.theme_type_variation = "BigButton"
+	b.add_theme_font_size_override("font_size", 26)
+	b.custom_minimum_size = Vector2(64, 62)
+	b.pressed.connect(action)
+	tooltip_later(b, tip)
 	return b
 
 
-func _style_label(l: Label, size: int) -> void:
-	l.add_theme_stylebox_override("normal", _paper_box())
-	l.add_theme_color_override("font_color", INK)
-	l.add_theme_font_size_override("font_size", size)
+func tooltip_later(b: Control, text: String) -> void:
+	# Tooltip is created after the corner buttons; hook up on the next frame.
+	(func() -> void: tooltip.attach(b, func() -> Dictionary: return {"title": text})).call_deferred()
+
+
+func _build_banner() -> void:
+	_banner = PanelContainer.new()
+	_banner.theme_type_variation = "Ribbon"
+	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(_banner, Control.PRESET_CENTER_TOP, Vector2(0, 98), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
+	add_child(_banner)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner.add_child(hb)
+	_banner_icon = TextureRect.new()
+	_banner_icon.custom_minimum_size = Vector2(54, 54)
+	_banner_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_banner_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_banner_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(_banner_icon)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", -4)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(vb)
+	_banner_title = Label.new()
+	_banner_title.theme_type_variation = "TitleLight"
+	_banner_title.add_theme_font_size_override("font_size", 28)
+	_banner_title.add_theme_constant_override("outline_size", 7)
+	vb.add_child(_banner_title)
+	_banner_hint = Label.new()
+	_banner_hint.add_theme_color_override("font_color", UiTheme.CREAM)
+	_banner_hint.add_theme_font_override("font", UiTheme.font(600))
+	_banner_hint.add_theme_font_size_override("font_size", 16)
+	vb.add_child(_banner_hint)
+	_banner.visible = false
+
+
+func _update_banner() -> void:
+	if not hand or not client or not client.is_ready():
+		return
+	var me := client.my_faction()
+	var held := me.hand.size() if me else 0
+	var show := true
+	match hand.mode:
+		HandController.Mode.BUILD:
+			_banner_icon.texture = UiCatalog.room_icon(hand.build_room)
+			_banner_title.text = "Build " + UiCatalog.room_name(hand.build_room)
+			_banner_hint.text = "Drag on your claimed floor  ·  %d gold per tile  ·  Right-click to stop" % int(Defs.room_prop(hand.build_room, "cost"))
+		HandController.Mode.SELL:
+			_banner_icon.texture = UiTheme.icon("sell")
+			_banner_title.text = "Sell Rooms"
+			_banner_hint.text = "Drag over your rooms  ·  %d%% refund  ·  Right-click to stop" % int(Defs.SELL_REFUND * 100)
+		HandController.Mode.SUMMON:
+			var cost := Defs.summon_imp_cost(client.state.count_creatures(client.faction, Defs.Creature.IMP))
+			_banner_icon.texture = UiTheme.icon("spell_summon_imp")
+			_banner_title.text = "Summon Imp"
+			_banner_hint.text = "Click on your territory  ·  %d souls  ·  Right-click to stop" % cost
+		_:
+			show = held > 0
+			_banner_icon.texture = UiTheme.icon("hand")
+			_banner_title.text = "Holding %d / %d" % [held, Defs.HAND_CAPACITY]
+			_banner_hint.text = "Right-click on your territory to drop  ·  Left-click to grab more"
+	_banner.visible = show
+	_banner.reset_size()
+	_banner.offset_left = 0
+	_banner.offset_right = 0
+
+
+func _build_help() -> Control:
+	var memo := TextureRect.new()
+	memo.texture = UiTheme.texture("res://assets/ui/memo.png")
+	memo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	memo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+	memo.custom_minimum_size = Vector2(520, 578)
+	_place(memo, Control.PRESET_CENTER, Vector2(-260, -300), Control.GROW_DIRECTION_END, Control.GROW_DIRECTION_END)
+	memo.size = Vector2(520, 578)
+	memo.mouse_filter = Control.MOUSE_FILTER_STOP
+	memo.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed:
+			memo.visible = false)
+	var vb := VBoxContainer.new()
+	vb.position = Vector2(56, 92)
+	vb.size = Vector2(410, 440)
+	vb.add_theme_constant_override("separation", 6)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	memo.add_child(vb)
+	var title := Label.new()
+	title.theme_type_variation = "Title"
+	title.text = "Employee Handbook"
+	title.add_theme_font_size_override("font_size", 30)
+	vb.add_child(title)
+	var rows := [
+		["Left drag", "mark earth and gold for digging"],
+		["Left click", "pick up your creature"],
+		["Right click", "drop / slap a creature"],
+		["1", "Summon Imp"],
+		["2 - 6", "build rooms (drag on floor)"],
+		["7", "sell rooms"],
+		["Tab", "switch command tab"],
+		["WASD / middle drag", "move the camera"],
+		["Wheel / Q E", "zoom / rotate"],
+		["Space", "back to the heart"],
+		["Esc", "cancel tool / coffee break"],
+		["F1  F3", "this memo / debug"],
+	]
+	for r: Array in rows:
+		var hb := HBoxContainer.new()
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var k := Label.new()
+		k.theme_type_variation = "Bold"
+		k.text = r[0]
+		k.add_theme_color_override("font_color", UiTheme.DEEP_RED)
+		k.add_theme_font_size_override("font_size", 17)
+		k.custom_minimum_size = Vector2(170, 0)
+		hb.add_child(k)
+		var d := Label.new()
+		d.theme_type_variation = "Body"
+		d.text = r[1]
+		d.add_theme_font_size_override("font_size", 17)
+		hb.add_child(d)
+		vb.add_child(hb)
+	var foot := Label.new()
+	foot.theme_type_variation = "Small"
+	foot.text = "Click to close. Failure to comply will be noted on your record."
+	foot.add_theme_font_size_override("font_size", 14)
+	foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(foot)
+	return memo
+
+
+func toggle_help() -> void:
+	_help.visible = not _help.visible
+
+
+func open_pause() -> void:
+	if pause_menu.visible:
+		return
+	pause_menu.open(Session.enet == null)
+
+
+func select_creature(id: int) -> void:
+	selected_id = id
+	roster.selected_id = id
+	var c := client.state.get_creature(id)
+	if c:
+		hand.rig.focus(TerrainMesher.tile_center(client.state.grid, c.tile))
 
 
 func show_notice(text: String) -> void:
-	_notice.text = text
-	if _notice_tween:
-		_notice_tween.kill()
-	_notice.modulate.a = 1.0
-	_notice_tween = create_tween()
-	_notice_tween.tween_interval(2.2)
-	_notice_tween.tween_property(_notice, "modulate:a", 0.0, 0.6)
+	notices.push(text)
 
 
-func _on_mode_changed(m: int, room: int) -> void:
-	_summon_btn.set_pressed_no_signal(m == HandController.Mode.SUMMON)
-	for key: int in _room_btns:
-		var on := (m == HandController.Mode.BUILD and key == room) or (m == HandController.Mode.SELL and key == -1)
-		_room_btns[key].set_pressed_no_signal(on)
+func _on_settings_changed() -> void:
+	if hand and hand.rig and not get_viewport() is SubViewport:
+		hand.rig.edge_pan = GameSettings.edge_pan
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and event.physical_keycode == KEY_F3:
-		_debug.visible = not _debug.visible
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	match event.physical_keycode:
+		KEY_F3:
+			_debug.visible = not _debug.visible
+		KEY_F1:
+			toggle_help()
+		KEY_TAB:
+			commands.cycle_tab()
+			get_viewport().set_input_as_handled()
+		KEY_ESCAPE:
+			# Esc first cancels a tool (the hand handles that), then opens the pause menu.
+			if _help.visible:
+				_help.visible = false
+				get_viewport().set_input_as_handled()
+			elif hand and hand.mode == HandController.Mode.HAND:
+				open_pause()
+				get_viewport().set_input_as_handled()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not client or not client.is_ready():
+		_not_ready_time += delta
+		_connecting.visible = _not_ready_time > 0.6
+		_connecting.reset_size()
+		_connecting.offset_left = 0
+		_connecting.offset_right = 0
 		return
+	_connecting.visible = false
 	var me := client.my_faction()
-	if not me:
-		_gold.text = "-"
-		return
-	var imps := client.state.count_creatures(client.faction, Defs.Creature.IMP)
-	var treasury := 0
-	var staff := 0
-	var g := client.state.grid
-	for i in g.room.size():
-		if g.room[i] == Defs.Room.TREASURY and g.owner[i] == client.faction + 1:
-			treasury += 1
-	for c: Creature in client.state.creatures.values():
-		if c.faction == client.faction and not Defs.creature_prop(c.kind, "worker"):
-			staff += 1
-	var cap := Defs.HEART_GOLD_CAPACITY + treasury * Defs.TREASURY_TILE_CAPACITY
-	_gold.text = "%d / %d" % [me.gold, cap]
-	_gold.add_theme_color_override("font_color", Color(0.75, 0.1, 0.05) if me.gold >= cap else INK)
-	_souls.text = str(me.souls)
-	_imps.text = str(imps)
-	_staff.text = str(staff)
-	_research.text = str(me.research)
-	_craft.text = str(me.craft)
-	var secs := ceili(Simulation.ticks_to_payday(client.state.tick) / float(Defs.TICK_RATE))
-	_payday.text = "%d:%02d" % [secs / 60, secs % 60]
-	_update_card()
-	var cost := Defs.summon_imp_cost(imps)
-	_summon_btn.text = "[1] Summon Imp  (%d souls)" % cost
-	_summon_btn.modulate = Color.WHITE if me.souls >= cost else Color(1, 1, 1, 0.6)
-	_hand_label.visible = not me.hand.is_empty()
-	_hand_label.text = "Hand: %d / %d" % [me.hand.size(), Defs.HAND_CAPACITY]
+	if me:
+		_branch.text = me.display_name
+	_update_banner()
+	# Card: the hovered creature, else the selected one.
+	var shown: Creature = null
+	var pinned := false
+	if hand.hover_creature >= 0:
+		shown = client.state.get_creature(hand.hover_creature)
+	if not shown and selected_id >= 0:
+		shown = client.state.get_creature(selected_id)
+		pinned = shown != null
+		if not shown:
+			selected_id = -1
+			roster.selected_id = -1
+	card.visible = shown != null
+	if shown:
+		card.show_creature(shown, pinned)
 	if _debug.visible:
 		_debug.text = "FPS %d\ntick %d (render %.1f)\nfaction %d  creatures %d\ndesyncs %d" % [
 			Engine.get_frames_per_second(), client.state.tick, client.render_tick(),
 			client.faction, client.state.creatures.size(), client.desync_count]
+
+
+## Dev flags for screenshots: --ui-tip=room:N|spell|sell|staff:N|gold|payday,
+## --ui-select=KIND, --ui-pause, --ui-settings, --ui-help, --ui-memos, --ui-tab=N
+func dev(args: Dictionary) -> void:
+	# Scenario creatures arrive with the next ticks.
+	await get_tree().create_timer(0.5).timeout
+	if args.has("ui-tab"):
+		commands.show_tab(int(args["ui-tab"]))
+	if args.has("ui-select"):
+		for c: Creature in client.state.creatures.values():
+			if c.faction == client.faction and c.kind == int(args["ui-select"]):
+				select_creature(c.id)
+				break
+	if args.has("ui-help"):
+		_help.visible = true
+	if args.has("ui-memos"):
+		notices.set_expanded(true)
+	if args.has("ui-pause") or args.has("ui-settings"):
+		open_pause()
+		if args.has("ui-settings"):
+			pause_menu.show_settings()
+	if args.has("ui-tip"):
+		await get_tree().process_frame
+		var spec := String(args["ui-tip"]).split(":")
+		var target: Control = null
+		match spec[0]:
+			"room":
+				target = commands._room_btns.get(int(spec[1]) if spec.size() > 1 else Defs.Room.LAIR)
+			"sell":
+				target = commands._room_btns.get(-1)
+			"spell":
+				commands.show_tab(CommandPanel.Tab.SPELLS)
+				target = commands._spell_btns[0]
+			"staff":
+				commands.show_tab(CommandPanel.Tab.STAFF)
+				target = commands._staff_btns.get(int(spec[1]) if spec.size() > 1 else 0)
+			"gold", "payday", "souls":
+				target = resources._items[spec[0]]["box"]
+		if target:
+			target.mouse_entered.emit()
