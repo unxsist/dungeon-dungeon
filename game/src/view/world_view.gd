@@ -7,7 +7,7 @@ var terrain: TerrainView
 var creatures: CreatureLayer
 var fx: FxLayer
 var props: Props
-var room_props: RoomProps
+var room_decor: RoomDecor
 ## Last seen room type per tile, so snack/bed changes don't rebuild terrain.
 var _room_cache := PackedByteArray()
 var rig: CameraRig
@@ -22,9 +22,9 @@ func _ready() -> void:
 	props = Props.new()
 	props.name = "Props"
 	add_child(props)
-	room_props = RoomProps.new()
-	room_props.name = "RoomProps"
-	add_child(room_props)
+	room_decor = RoomDecor.new()
+	room_decor.name = "RoomDecor"
+	add_child(room_decor)
 	creatures = CreatureLayer.new()
 	creatures.name = "Creatures"
 	add_child(creatures)
@@ -49,9 +49,10 @@ func _on_snapshot() -> void:
 	var s := client.state
 	terrain.setup(s.grid, client.faction, s.factions)
 	props.setup(client)
-	room_props.setup(client)
+	room_decor.setup(client)
 	_room_cache = s.grid.room.duplicate()
 	creatures.setup(client)
+	creatures.decor = room_decor
 	fx.setup(client, creatures)
 	rig.setup(s.grid)
 	hand.setup(client, rig, creatures)
@@ -85,7 +86,7 @@ func _sync_room(p: Vector2i) -> void:
 	if _room_cache[i] != g.room[i]:
 		_room_cache[i] = g.room[i]
 		terrain.mark_dirty(p)
-	room_props.refresh_tile(p)
+	room_decor.refresh_tile(p)
 
 
 func _build_environment() -> void:

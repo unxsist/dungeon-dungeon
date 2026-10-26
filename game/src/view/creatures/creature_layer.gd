@@ -8,6 +8,8 @@ const DIG_OFFSET := 0.1     ## fraction of a tile towards the wall being dug
 const CROWD_JITTER := 0.14  ## fraction of a tile
 
 var client: Client
+## Room furniture, for where creatures stand (or lie) while using a room tile.
+var decor: RoomDecor
 ## Screen/world position of the keeper's hand, set by the HandController.
 var hand_world := Vector3.ZERO
 var hand_visible := false
@@ -146,13 +148,29 @@ func _process(_delta: float) -> void:
 			hop = sin(PI * f) * (STEP_HOP + absf(to.y - from.y) * 0.6)
 			var move := to - from
 			p.set_facing(move.dot(cam_right))
+		elif decor and _uses_room(cr) and g.get_room(cr.tile) != Defs.Room.NONE:
+			# Using (or just standing on) a furnished tile: stand in front of the furniture,
+			# lie on it only when sleeping.
+			var spot := decor.use_spot(cr.tile)
+			pos = spot["pos"]
+			p.lying_on_furniture = spot["lie"] and cr.state == Defs.CState.SLEEP
+			if not p.lying_on_furniture and spot["lie"]:
+				pos = TerrainMesher.tile_center(g, cr.tile) + Vector3(0, 0, 1.3)
+			var to_center := TerrainMesher.tile_center(g, cr.tile) - pos
+			p.set_facing(to_center.dot(cam_right))
 		elif (cr.state == Defs.CState.DIG or cr.state == Defs.CState.REINFORCE or cr.state == Defs.CState.FIGHT) \
 				and g.in_bounds(cr.target) and cr.target != cr.tile:
 			var dir := Vector3(cr.target.x - cr.tile.x, 0, cr.target.y - cr.tile.y)
 			pos += dir * Defs.TILE_SIZE * DIG_OFFSET
 			p.set_facing(dir.dot(cam_right))
+		if not (decor and _uses_room(cr)):
+			p.lying_on_furniture = false
 		p.position = pos
 		p.hop = hop
+
+
+static func _uses_room(cr: Creature) -> bool:
+	return cr.state != Defs.CState.HELD and cr.state != Defs.CState.WALK
 
 
 func _tile_pos(t: Vector2i, id: int) -> Vector3:

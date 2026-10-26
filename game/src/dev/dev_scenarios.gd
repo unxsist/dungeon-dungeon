@@ -10,6 +10,8 @@ static func apply(scenario: String, sim: Simulation, f: int) -> void:
 			_rooms(sim, f)
 		"staff":
 			_staff(sim, f)
+		"gallery":
+			_gallery(sim, f)
 		_:
 			push_warning("Unknown scenario: " + scenario)
 
@@ -90,3 +92,22 @@ static func _staff(sim: Simulation, f: int) -> void:
 		br["mood"] = entry[2]
 		if entry[3] > 0:
 			sim.ai.add_owed(c, entry[3])
+
+
+## Art review: one of each creature in a row on open floor, frozen in place.
+static func _gallery(sim: Simulation, f: int) -> void:
+	var s := sim.state
+	var g := s.grid
+	var h := s.factions[f].heart
+	var level := g.get_elev(h)
+	for y in range(h.y + 3, h.y + 7):
+		for x in range(h.x - 3, h.x + 9):
+			var p := Vector2i(x, y)
+			sim.emit({"t": GameState.Ev.TILE, "p": p, "k": Defs.Tile.FLOOR, "o": f, "h": 0, "e": level})
+	var kinds := [Defs.Creature.IMP, Defs.Creature.GOBLIN, Defs.Creature.SUCCUBUS, Defs.Creature.TROLL, Defs.Creature.HELLHOUND]
+	for n in kinds.size():
+		var c := sim.spawn_creature(kinds[n], f, h + Vector2i(-2 + n * 2, 5))
+		sim.ai.brain(c)["wait"] = 1000000
+	for c: Creature in s.creatures.values():
+		if c.kind == Defs.Creature.IMP and c.faction == f:
+			sim.ai.brain(c)["wait"] = 1000000

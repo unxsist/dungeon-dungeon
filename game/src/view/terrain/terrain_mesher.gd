@@ -143,6 +143,7 @@ func _emit_tile(p: Vector2i) -> void:
 	ao.resize(top.size())
 	for i in top.size():
 		ao[i] = 1.0 if solid else _floor_ao(p, top[i])
+	var border := _room_border(p, top)
 	var st := _tool(key)
 	st.set_smooth_group(0)
 	for z in SUB:
@@ -150,7 +151,8 @@ func _emit_tile(p: Vector2i) -> void:
 			var i := z * (SUB + 1) + x
 			var j := [i, i + 1, i + SUB + 2, i + SUB + 1]
 			_quad(st, top[j[0]], top[j[1]], top[j[2]], top[j[3]], UP, seed_uv, true,
-				[ao[j[0]], ao[j[1]], ao[j[2]], ao[j[3]]])
+				[ao[j[0]], ao[j[1]], ao[j[2]], ao[j[3]]],
+				[border[j[0]], border[j[1]], border[j[2]], border[j[3]]])
 
 	# Side faces towards lower neighbours
 	for di in 4:
@@ -225,10 +227,47 @@ func _side(st: SurfaceTool, edge: Array[Vector3], bottom: Array[Vector3], normal
 				[a0, a0, a1, a1])
 
 
+## Distance (world units) from each top vertex of a room tile to the room's outline,
+## stored in UV2.y so room floors can draw a border trim. 9 = no room / far away.
+func _room_border(p: Vector2i, top: Array[Vector3]) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(top.size())
+	out.fill(9.0)
+	var i := grid.idx(p)
+	var room := grid.room[i]
+	if room == Defs.Room.NONE or room == Defs.Room.HEART:
+		return out
+	var ts := Defs.TILE_SIZE
+	var open := []  # directions whose neighbour is not the same room
+	for d in Grid.DIRS8:
+		var q := p + d
+		if not grid.in_bounds(q):
+			open.append(d)
+			continue
+		var qi := grid.idx(q)
+		if grid.room[qi] != room or grid.owner[qi] != grid.owner[i]:
+			open.append(d)
+	for v in top.size():
+		var lx := top[v].x / ts - p.x
+		var lz := top[v].z / ts - p.y
+		var dist := 9.0
+		for d: Vector2i in open:
+			var dx := 0.0
+			var dz := 0.0
+			if d.x != 0:
+				dx = (lx if d.x < 0 else 1.0 - lx)
+			if d.y != 0:
+				dz = (lz if d.y < 0 else 1.0 - lz)
+			var e := maxf(dx, dz) if (d.x != 0 and d.y != 0) else (dx if d.x != 0 else dz)
+			dist = minf(dist, e * ts)
+		out[v] = dist
+	return out
+
+
 ## Add a quad (a, b, c, d in loop order), flipping winding to face `facing`.
-## ao holds one occlusion factor per corner.
+## ao holds one occlusion factor per corner; border the distance to a room outline (UV2.y).
 func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, facing: Vector3,
-		seed_uv: Vector2, is_top: bool, ao: Array) -> void:
+		seed_uv: Vector2, is_top: bool, ao: Array, border: Array = [9.0, 9.0, 9.0, 9.0]) -> void:
 	var vs := [a, b, c, d]
 	var order := [0, 1, 2, 0, 2, 3]
 	if (d - a).cross(b - a).dot(facing) < 0.0:
@@ -238,7 +277,7 @@ func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, faci
 		var o: float = ao[k]
 		st.set_color(Color(o, o, o))
 		st.set_uv(_uv(v, facing, is_top))
-		st.set_uv2(seed_uv)
+		st.set_uv2(Vector2(seed_uv.x, border[k]))
 		st.add_vertex(v)
 
 

@@ -1,6 +1,6 @@
 # Hell, Inc.
 
-![Hell, Inc.](docs/progress/2026-10-25-m1-staff/01_staff_overview.jpg)
+![Hell, Inc.](docs/progress/2026-10-26-art-pass/01_rooms_3d.jpg)
 
 A Dungeon Keeper-inspired dungeon builder: you are a junior demon running a franchise
 branch of Hell. 3D dungeon with height, Paper Mario-style cut-out characters, multiplayer

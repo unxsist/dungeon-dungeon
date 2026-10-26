@@ -123,6 +123,5 @@ func _hover_kind(kind: int) -> void:
 				var p := _world.creatures.get_puppet(c.id)
 				if p:
 					_world.hand.pointer_override = _world.rig.camera.unproject_position(p.global_position + Vector3(0, 0.8, 0))
-					if kind == Defs.Creature.TROLL or kind == Defs.Creature.SUCCUBUS:
-						_world.rig.focus(p.global_position)
+					_world.rig.focus(p.global_position)
 				break

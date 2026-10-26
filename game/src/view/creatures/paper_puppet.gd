@@ -21,34 +21,72 @@ static var _rigs: Dictionary = {}
 
 static func rig_for(kind: int) -> Dictionary:
 	if _rigs.is_empty():
-		_rigs[Defs.Creature.IMP] = _biped("res://assets/puppets/imp/", 1.0, "pickaxe", Vector2(75, 118), true, [
-			["sack", "sack", Vector2(55, 60), Vector2(-46, 128), 2.5, "", false],
-		])
-		_rigs[Defs.Creature.SUCCUBUS] = _biped("res://assets/puppets/succubus/", 1.3, "tool", Vector2(50, 104), true, [
-			["wings", "wings", Vector2(156, 70), Vector2(-8, 140), 0.2, "", true],
-		])
-		_rigs[Defs.Creature.TROLL] = _biped("res://assets/puppets/troll/", 1.75, "tool", Vector2(50, 128), false, [
-			["sign", "sign", Vector2(65, 160), Vector2(0, -84), 5.7, "arm_front", false],
-		])
-		_rigs[Defs.Creature.GOBLIN] = _biped("res://assets/puppets/goblin/", 0.95, "tool", Vector2(50, 90), false, [])
-		_rigs[Defs.Creature.HELLHOUND] = {
-			"dir": "res://assets/puppets/hellhound/",
-			"style": "quad",
-			"scale": 1.0,
-			"shadow": Vector2(2.6, 1.0),
-			"height": 300.0,
-			"bob": ["head", "tail"],
-			"parts": [
-				["leg_ff", "leg", Vector2(35, 12), Vector2(78, 106), 0, "", true],
-				["leg_hf", "leg", Vector2(35, 12), Vector2(-62, 106), 0.5, "", true],
-				["tail", "tail", Vector2(130, 110), Vector2(-112, 150), 1, "", false],
-				["body", "body", Vector2(166, 106), Vector2(0, 128), 2, "", false],
-				["leg_fn", "leg", Vector2(35, 12), Vector2(62, 104), 3, "", false],
-				["leg_hn", "leg", Vector2(35, 12), Vector2(-80, 104), 3.5, "", false],
-				["head", "head", Vector2(62, 150), Vector2(98, 165), 4, "", false],
-			],
-		}
+		_build_rigs()
 	return _rigs[kind]
+
+
+## Generated art (art/tools/art_pipeline.py) ships a rig.json next to its PNG parts;
+## it replaces the hand-made SVG rig for that creature.
+static func _load_json_rig(dir: String) -> Dictionary:
+	var path := dir + "rig.json"
+	if not FileAccess.file_exists(path):
+		return {}
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var parts := []
+	for p: Dictionary in d["parts"]:
+		parts.append([p["name"], p["tex"], Vector2(p["pivot"][0], p["pivot"][1]), Vector2(p["pos"][0], p["pos"][1]),
+			float(p["layer"]), p["parent"], p["back"]])
+	var biped: bool = d["style"] == "biped"
+	return {
+		"dir": dir,
+		"ext": ".png",
+		"style": d["style"],
+		"scale": 1.0,
+		"shadow": Vector2(1.3, 0.8) if biped else Vector2(2.6, 1.0),
+		"height": float(d["height"]),
+		"bob": ["head", "arm_front", "arm_back", "sack", "tail", "wings"] if biped else ["head", "tail"],
+		"parts": parts,
+	}
+
+
+static func _build_rigs() -> void:
+	_rigs[Defs.Creature.IMP] = _biped("res://assets/puppets/imp/", 1.0, "pickaxe", Vector2(75, 118), true, [
+		["sack", "sack", Vector2(55, 60), Vector2(-46, 128), 2.5, "", false],
+	])
+	_rigs[Defs.Creature.SUCCUBUS] = _biped("res://assets/puppets/succubus/", 1.3, "tool", Vector2(50, 104), true, [
+		["wings", "wings", Vector2(156, 70), Vector2(-8, 140), 0.2, "", true],
+	])
+	_rigs[Defs.Creature.TROLL] = _biped("res://assets/puppets/troll/", 1.75, "tool", Vector2(50, 128), false, [
+		["sign", "sign", Vector2(65, 160), Vector2(0, -84), 4.3, "arm_front", false],
+	])
+	_rigs[Defs.Creature.GOBLIN] = _biped("res://assets/puppets/goblin/", 0.95, "tool", Vector2(50, 90), false, [])
+	_rigs[Defs.Creature.HELLHOUND] = {
+		"dir": "res://assets/puppets/hellhound/",
+		"style": "quad",
+		"scale": 1.0,
+		"shadow": Vector2(2.6, 1.0),
+		"height": 300.0,
+		"bob": ["head", "tail"],
+		"parts": [
+			["leg_ff", "leg", Vector2(35, 12), Vector2(78, 106), 0, "", true],
+			["leg_hf", "leg", Vector2(35, 12), Vector2(-62, 106), 0.5, "", true],
+			["tail", "tail", Vector2(130, 110), Vector2(-112, 150), 1, "", false],
+			["body", "body", Vector2(166, 106), Vector2(0, 128), 2, "", false],
+			["leg_fn", "leg", Vector2(35, 12), Vector2(62, 104), 3, "", false],
+			["leg_hn", "leg", Vector2(35, 12), Vector2(-80, 104), 3.5, "", false],
+			["head", "head", Vector2(62, 150), Vector2(98, 165), 4, "", false],
+		],
+	}
+	var dirs := {
+		Defs.Creature.IMP: "imp", Defs.Creature.HELLHOUND: "hellhound", Defs.Creature.SUCCUBUS: "succubus",
+		Defs.Creature.TROLL: "troll", Defs.Creature.GOBLIN: "goblin",
+	}
+	for kind: int in dirs:
+		var generated := _load_json_rig("res://assets/puppets/%s/" % dirs[kind])
+		if not generated.is_empty():
+			# Creature scale is baked into generated rigs; keep relative size via "height".
+			generated["shadow"] = generated["shadow"] * float(_rigs[kind]["scale"])
+			_rigs[kind] = generated
 
 
 ## Humanoid layout shared by all bipeds (same canvas sizes and pivots as the imp's parts):
@@ -63,9 +101,9 @@ static func _biped(dir: String, scale: float, tool_tex: String, tool_pivot: Vect
 		["arm_back", "arm", Vector2(30, 12), Vector2(-24, 150), 2, "", true],
 		["body", "body", Vector2(70, 118), Vector2(0, 72), 3, "", false],
 		["leg_front", "leg", Vector2(33, 10), Vector2(10, 72), 4, "", false],
+		["tool", tool_tex, tool_pivot, Vector2(0, -84), 4.2, "arm_front", false],
+		["arm_front", "arm", Vector2(30, 12), Vector2(26, 148), 4.5, "", false],
 		["head", "head", Vector2(112, 172), Vector2(4, 160), 5, "", false],
-		["tool", tool_tex, tool_pivot, Vector2(0, -84), 5.6, "arm_front", false],
-		["arm_front", "arm", Vector2(30, 12), Vector2(26, 148), 6, "", false],
 	])
 	parts.append_array(extras)
 	return {
@@ -92,6 +130,8 @@ var slapped := false
 var highlighted := false
 ## Additional vertical offset (hops), world units
 var hop := 0.0
+## Lying on a bed: hides the ground shadow (the bed is the shadow).
+var lying_on_furniture := false
 
 var _rig: Dictionary
 ## World units per viewBox unit for this creature (UNIT * rig scale)
@@ -179,7 +219,7 @@ func _make_part(dir: String, part: Array) -> void:
 	var layer: float = part[4]
 	var parent_name: String = part[5]
 	var back: bool = part[6]
-	var tex := _texture(dir + part[1] + ".svg")
+	var tex := _texture(dir + part[1] + String(_rig.get("ext", ".svg")))
 	var pivot := Node3D.new()
 	pivot.name = name_
 	var parent: Node3D = _pivots[parent_name] if parent_name != "" else _body_root
@@ -332,6 +372,7 @@ func _process(delta: float) -> void:
 		_zzz.position.y = _rig["height"] * _unit * 0.75 + sin(_t * 2.0) * 0.12
 		_zzz.modulate.a = 0.6 + 0.4 * sin(_t * 3.0)
 	_lie = move_toward(_lie, 1.0 if sleeping else 0.0, delta * 3.0)
+	_shadow.visible = not lying_on_furniture
 
 	for p in _pivots:
 		_pivots[p].position = _base_pos[p]
