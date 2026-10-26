@@ -2,7 +2,13 @@ class_name GameSettings
 extends RefCounted
 ## Player settings, saved to user://settings.cfg. Static so any UI can read them.
 
-const PATH := "user://settings.cfg"
+## Test scripts (godot -s ...) keep their own file, so they never overwrite the player's choices.
+static var PATH := "user://test_settings.cfg" if GameSettings.under_test() else "user://settings.cfg"
+
+
+static func under_test() -> bool:
+	var args := OS.get_cmdline_args()
+	return "-s" in args or "--script" in args
 
 static var master_volume := 0.8
 static var fullscreen := false
