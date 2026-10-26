@@ -41,6 +41,8 @@ var _cam_set := false
 var _cam_wait := 1.5
 var _down_ids := {}
 var _payday_hooked := false
+## A new step glides the camera to its spot in the dungeon if that is off screen.
+var _look_pending := false
 var _started := false
 
 
@@ -118,6 +120,7 @@ func _first_open() -> int:
 func _enter(i: int) -> void:
 	var prev := step
 	step = i
+	_look_pending = true
 	var s: Dictionary = Tutorial.STEPS[i]
 	if host:
 		# Steps passed over on the way were all done already.
@@ -144,7 +147,7 @@ func _refresh_panel() -> void:
 	var last := step == Tutorial.STEPS.size() - 1
 	panel.set_header("Orientation Day", ObjectivesPanel.art("orientation"),
 		"" if last else "%d / %d" % [step + 1, Tutorial.STEPS.size() - 1])
-	var rows: Array = [{"text": s["title"], "icon": ObjectivesPanel.art("objective")}]
+	var rows: Array = [{"text": s["title"], "icon": ObjectivesPanel.art("objective"), "title": true}]
 	for g: Array in s["goals"]:
 		rows.append({"text": g[1], "hint": g[2], "done": bool(done.get(g[0], false)) and not last})
 	if last:
@@ -353,8 +356,7 @@ func _point_tile(p: Vector2i, label: String) -> void:
 	if not g.in_bounds(p):
 		pointer.clear()
 		return
-	pointer.camera = world.rig.camera
-	pointer.point_world(TerrainMesher.tile_center(g, p) + Vector3(0, 1.0, 0), label)
+	_point_world(TerrainMesher.tile_center(g, p) + Vector3(0, 1.0, 0), label)
 
 
 func _point_creature(c: Creature, label: String) -> void:
@@ -362,15 +364,26 @@ func _point_creature(c: Creature, label: String) -> void:
 		pointer.clear()
 		return
 	var puppet := world.creatures.get_puppet(c.id) if world.creatures else null
-	pointer.camera = world.rig.camera
 	if puppet:
-		pointer.point_world(puppet.global_position + Vector3(0, 2.2, 0), label)
+		_point_world(puppet.global_position + Vector3(0, 2.2, 0), label)
 	else:
 		_point_tile(c.tile, label)
 
 
+func _point_world(pos: Vector3, label: String) -> void:
+	pointer.camera = world.rig.camera
+	pointer.point_world(pos, label)
+	if _look_pending:
+		_look_pending = false
+		var cam := world.rig.camera
+		var vp := cam.get_viewport().get_visible_rect().grow(-80.0)
+		if cam.is_position_behind(pos) or not vp.has_point(cam.unproject_position(pos)):
+			world.rig.focus(pos)
+
+
 ## A room button on the Rooms tab (or the tab itself while another tab is open).
 func _point_room(room: int) -> void:
+	_look_pending = false
 	if hud.hand.mode == HandController.Mode.BUILD and hud.hand.build_room == room:
 		pointer.clear()
 		return

@@ -202,8 +202,8 @@ func _unlock(spell: int) -> void:
 	var need := int(Defs.spell_prop(spell, "research", 0))
 	var fac := state.factions[f]
 	if fac.research < need:
+		# A research grant (Spells announces the unlock).
 		sim.add_stock(f, need, fac.craft)
-		sim.notice(f, "Head Office approved a research grant: %s is cleared for use." % Defs.spell_prop(spell, "name"))
 
 
 func _souls(n: int) -> void:

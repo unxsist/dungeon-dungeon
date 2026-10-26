@@ -91,7 +91,8 @@ func set_expanded(on: bool) -> void:
 	toggled.emit(on)
 
 
-## Rows: [{text, hint (optional), done (bool), icon (Texture2D, optional), at (tile index, optional)}].
+## Rows: [{text, hint (optional), done (bool), icon (Texture2D, optional), at (tile index, optional),
+## title (bool: a heading row)}].
 func set_items(items: Array) -> void:
 	var sig := JSON.stringify(items.map(func(r: Dictionary) -> Array:
 		return [r.get("text", ""), r.get("hint", ""), r.get("done", false), r.get("at", -1)]))
@@ -152,8 +153,10 @@ func _row(r: Dictionary) -> Control:
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(vb)
 	var t := Label.new()
-	t.theme_type_variation = "Bold"
-	t.add_theme_font_size_override("font_size", 18)
+	t.theme_type_variation = "Title" if r.get("title", false) else "Bold"
+	t.add_theme_font_size_override("font_size", 20 if r.get("title", false) else 18)
+	if r.get("title", false):
+		t.add_theme_color_override("font_color", UiTheme.DEEP_RED)
 	t.text = String(r.get("text", ""))
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.custom_minimum_size = Vector2(WIDTH - 80, 0)
