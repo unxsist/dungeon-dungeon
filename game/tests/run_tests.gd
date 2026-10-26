@@ -12,6 +12,9 @@ func _initialize() -> void:
 		"test_height_rules", "test_rooms", "test_treasury", "test_reinforce", "test_hellhound",
 		"test_payday", "test_work_outputs", "test_strike", "test_charm", "test_quit", "test_brawl",
 		"test_recruit_kinds", "test_replication_staff",
+		"test_gates_and_waves", "test_hero_pathing", "test_combat_heroes", "test_knockdown_and_death",
+		"test_imps_flee", "test_heart_damage_and_defeat", "test_training_levels", "test_replication_invasion",
+		"test_perf_invasion",
 		"test_replication_local", "test_replication_rooms_needs", "test_replication_enet", "test_perf",
 	]
 	for t in tests:
@@ -652,4 +655,296 @@ func test_perf() -> bool:
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0 / ticks
 	print("    %.2f ms per tick with %d creatures" % [ms, s.creatures.size()])
 	check(ms < 10.0, "tick under 10 ms with 56 imps")
+	return true
+
+
+# --- Conflict: heroes, combat, heart, training -------------------------------------
+
+func _heroes_of(s: GameState) -> Array[Creature]:
+	var out: Array[Creature] = []
+	for c: Creature in s.creatures.values():
+		if Defs.is_hero(c.kind):
+			out.append(c)
+	return out
+
+
+## Remove a faction's creatures (so tests control who fights).
+func _clear_creatures(sim: Simulation, f: int) -> void:
+	for c: Creature in sim.state.creatures.values().duplicate():
+		if c.faction == f:
+			sim.despawn_creature(c, "quit")
+
+
+func test_gates_and_waves() -> bool:
+	var s := MapGen.generate(42, 64, 4)
+	var gates := _count_kind(s, Defs.Tile.GATE)
+	check(gates == 4, "one Pearly Gate per keeper (%d)" % gates)
+	var sim := Simulation.new(s)
+	check(s.next_wave == Defs.FIRST_WAVE_TICKS, "first wave scheduled")
+	for f in 4:
+		var gate := sim.heroes.gate_for(f)
+		check(gate.x >= 0 and (gate - s.factions[f].heart).length() < 20.0, "faction %d has a gate nearby (%s)" % [f, gate])
+	check(sim.heroes.wave_kinds(1).size() >= 2, "wave 1 has a few heroes")
+	var w5 := sim.heroes.wave_kinds(5)
+	var w1 := sim.heroes.wave_kinds(1)
+	var cost := func(ks: Array[int]) -> int:
+		var n := 0
+		for k in ks:
+			n += int(Defs.cprop(k, "wave_cost", 1))
+		return n
+	check(cost.call(w5) > cost.call(w1), "later waves are stronger")
+	check(not Defs.Creature.PALADIN in w1, "paladins only from wave 2")
+	# The schedule: warning, then the wave arrives at FIRST_WAVE_TICKS.
+	var s2 := MapGen.generate(43, 48, 2)
+	var sim2 := Simulation.new(s2)
+	sim2.heroes.targets = [0]
+	var warned := false
+	while s2.tick < Defs.FIRST_WAVE_TICKS + Defs.WAVE_SPAWN_GAP * 3:
+		sim2.step()
+		for n in sim2.take_notices():
+			if "WAVE INCOMING" in n["text"]:
+				warned = true
+				check(s2.tick >= Defs.FIRST_WAVE_TICKS - Defs.WAVE_WARNING_TICKS and s2.tick < Defs.FIRST_WAVE_TICKS, "warning comes shortly before")
+	check(warned, "players get a WAVE INCOMING notice")
+	check(s2.wave == 1, "wave 1 arrived")
+	check(s2.next_wave == Defs.FIRST_WAVE_TICKS + Defs.WAVE_INTERVAL_TICKS, "next wave scheduled")
+	var hs := _heroes_of(s2)
+	check(hs.size() >= 2, "heroes came through the gate (%d)" % hs.size())
+	var gate2 := sim2.heroes.gate_for(0)
+	for hc in hs:
+		check(hc.faction == Defs.HEROES and (hc.tile - gate2).length() <= 3.0, "hero spawned at the gate")
+	return true
+
+
+func test_hero_pathing() -> bool:
+	var s := MapGen.generate(44, 48, 2)
+	var sim := Simulation.new(s)
+	sim.heroes.targets = [0]
+	_clear_creatures(sim, 0)
+	sim.heroes.start_wave()
+	var dug_before := _count_kind(s, Defs.Tile.FLOOR)
+	var reached := -1
+	for i in 9000:
+		sim.step()
+		if s.factions[0].heart_hp < Defs.HEART_HP:
+			reached = i
+			break
+	print("    heroes reached the heart after %d ticks, dug %d tiles" % [reached, _count_kind(s, Defs.Tile.FLOOR) - dug_before])
+	check(reached > 0, "heroes dig their way to the heart and attack it")
+	check(_count_kind(s, Defs.Tile.FLOOR) > dug_before, "heroes tunnelled through earth")
+	# Reinforced walls slow them down but do not stop them.
+	var field_ok := sim.heroes.field[s.grid.idx(sim.heroes.gate_for(0))] < HeroAI.UNREACHED
+	check(field_ok, "the gate is connected to the heart in the path field")
+	return true
+
+
+func test_combat_heroes() -> bool:
+	var sim := _full_base(51)
+	_close_portal(sim)
+	var s := sim.state
+	var h := s.factions[0].heart
+	var hound := sim.spawn_creature(Defs.Creature.HELLHOUND, 0, h + Vector2i(4, 4))
+	sim.ai.brain(hound)["energy"] = 100.0
+	sim.ai.brain(hound)["food"] = 100.0
+	var angel := sim.spawn_creature(Defs.Creature.ANGEL, Defs.HEROES, h + Vector2i(7, 4))
+	var souls := s.factions[0].souls
+	var engaged := false
+	var won := false
+	for i in 1200:
+		sim.step()
+		if hound.state == Defs.CState.FIGHT:
+			engaged = true
+		if not s.creatures.has(angel.id):
+			won = true
+			break
+	check(engaged, "a hellhound engages a hero nearby")
+	check(won, "the hellhound defeats the angel")
+	check(s.factions[0].souls >= souls + int(Defs.cprop(Defs.Creature.ANGEL, "bounty", 0)), "defeating a hero pays a soul bounty")
+	check(hound.xp > 0 or hound.level > 1, "combat gives experience")
+	check(hound.hp < Defs.max_hp(Defs.Creature.HELLHOUND, hound.level), "the angel hit back")
+	return true
+
+
+func test_knockdown_and_death() -> bool:
+	var sim := _full_base(52)
+	_close_portal(sim)
+	var s := sim.state
+	var h := s.factions[0].heart
+	_clear_creatures(sim, 0)
+	var goblin := sim.spawn_creature(Defs.Creature.GOBLIN, 0, h + Vector2i(4, 4))
+	var paladin := sim.spawn_creature(Defs.Creature.PALADIN, Defs.HEROES, h + Vector2i(5, 4))
+	var paladin2 := sim.spawn_creature(Defs.Creature.PALADIN, Defs.HEROES, h + Vector2i(3, 3))
+	# Corner the goblin: it can't outrun two paladins forever, and staff get knocked down at 0 HP.
+	sim.emit({"t": GameState.Ev.HP, "id": goblin.id, "hp": 5})
+	var went_down := false
+	for i in 400:
+		sim.step()
+		if goblin.state == Defs.CState.DOWN:
+			went_down = true
+			check(goblin.hp == 0, "a knocked-down creature has 0 HP")
+			break
+	check(went_down, "staff at 0 HP are knocked down, not killed")
+	# Rescue: pick it up, it stays down when dropped.
+	sim.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": goblin.id})
+	sim.step()
+	check(goblin.state == Defs.CState.HELD, "you can pick up a downed creature")
+	sim.queue_command(0, {"c": Simulation.Cmd.DROP, "p": h + Vector2i(-1, -2)})
+	sim.step()
+	check(goblin.state == Defs.CState.DOWN, "dropped, it is still knocked out")
+	# A downed creature left next to a hero is finished off.
+	sim.emit({"t": GameState.Ev.PLACE, "id": paladin.id, "p": h + Vector2i(-2, -2)})
+	var id := goblin.id
+	for i in 200:
+		sim.step()
+		if not s.creatures.has(id):
+			break
+	check(not s.creatures.has(id), "hit while down: it dies")
+	# Left alone, a downed creature gets up again.
+	var troll := sim.spawn_creature(Defs.Creature.TROLL, 0, h + Vector2i(8, 8))
+	sim.despawn_creature(paladin, "quit")
+	sim.despawn_creature(paladin2, "quit")
+	sim.ai.knock_down(troll)
+	for i in Defs.DOWN_TICKS + 5:
+		sim.step()
+	check(troll.state != Defs.CState.DOWN and troll.hp > 0, "a knocked-down creature recovers in time")
+	return true
+
+
+func test_imps_flee() -> bool:
+	var s := MapGen.generate(53, 48, 2)
+	var sim := Simulation.new(s)
+	var h := s.factions[0].heart
+	var imp: Creature = null
+	for c: Creature in s.creatures.values():
+		if c.faction == 0 and imp == null:
+			imp = c
+		elif c.faction == 0:
+			sim.despawn_creature(c, "quit")
+	sim.emit({"t": GameState.Ev.PLACE, "id": imp.id, "p": h + Vector2i(-2, 0)})
+	var cherub := sim.spawn_creature(Defs.Creature.CHERUB, Defs.HEROES, h + Vector2i(1, 2))
+	sim.ai.brain(cherub)["wait"] = 60
+	var start := CreatureAI.cheb(imp.tile, cherub.tile)
+	var fled := false
+	for i in 50:
+		sim.step()
+		if CreatureAI.cheb(imp.tile, cherub.tile) > start:
+			fled = true
+	check(fled, "an imp runs from a hero")
+	# Cornered and attacked, an imp dies.
+	var paladin := sim.spawn_creature(Defs.Creature.PALADIN, Defs.HEROES, imp.tile)
+	var id := imp.id
+	for i in 600:
+		sim.step()
+		if not s.creatures.has(id):
+			break
+	check(not s.creatures.has(id), "imps can be killed")
+	check(paladin.hp > 0, "the paladin survives an imp")
+	return true
+
+
+func test_heart_damage_and_defeat() -> bool:
+	var s := MapGen.generate(54, 48, 2)
+	var sim := Simulation.new(s)
+	sim.heroes.targets = [0, 1]
+	var h := s.factions[0].heart
+	_clear_creatures(sim, 1)
+	# Regeneration.
+	sim.emit({"t": GameState.Ev.HEART, "f": 1, "hp": 1000})
+	for i in Defs.HEART_REGEN_DELAY_TICKS + Defs.TICK_RATE * 5:
+		sim.step()
+	check(s.factions[1].heart_hp > 1000, "the heart regenerates when left alone (%d)" % s.factions[1].heart_hp)
+	# Heroes next to the heart damage it; at 0 the keeper is out.
+	_clear_creatures(sim, 0)
+	for n in 3:
+		sim.spawn_creature(Defs.Creature.PALADIN, Defs.HEROES, h + Vector2i(1, n - 1), 5)
+	sim.emit({"t": GameState.Ev.HEART, "f": 0, "hp": 300})
+	sim.spawn_creature(Defs.Creature.IMP, 0, h + Vector2i(-2, -2))
+	var hit := false
+	for i in 1200:
+		sim.step()
+		if s.factions[0].heart_hp < 300:
+			hit = true
+		if not s.factions[0].alive:
+			break
+	check(hit, "heroes damage the heart")
+	check(not s.factions[0].alive, "heart at 0 HP: the keeper is defeated")
+	check(s.count_creatures(0, Defs.Creature.IMP) == 0, "a defeated keeper's creatures leave")
+	check(s.factions[0].heart_hp == 0, "heart HP is replicated state")
+	sim.queue_command(0, {"c": Simulation.Cmd.SUMMON_IMP, "p": h + Vector2i(1, 1)})
+	sim.step()
+	check(s.count_creatures(0, Defs.Creature.IMP) == 0, "a defeated keeper can't act")
+	check(s.factions[1].alive, "the other keeper is still in the game")
+	return true
+
+
+func test_training_levels() -> bool:
+	var sim := _full_base(55)
+	_close_portal(sim)
+	var s := sim.state
+	var h := s.factions[0].heart
+	_claim_area(sim, 0, h + Vector2i(-6, -2), h + Vector2i(-3, 2), s.grid.get_elev(h))
+	sim.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": h + Vector2i(-6, -2), "b": h + Vector2i(-3, 2), "r": Defs.Room.TRAINING})
+	sim.step()
+	check(_room_tiles(s, 0, Defs.Room.TRAINING) == 20, "built a training room")
+	var hound := sim.spawn_creature(Defs.Creature.HELLHOUND, 0, h + Vector2i(-2, -2))
+	var trained := false
+	for i in 900:
+		sim.step()
+		if hound.state == Defs.CState.TRAIN:
+			trained = true
+	check(trained, "a hellhound trains in the training room")
+	check(hound.xp > 0 or hound.level > 1, "training gives XP (%d, level %d)" % [hound.xp, hound.level])
+	# Levels: XP thresholds, stats scale, HP grows with max HP.
+	var troll := sim.spawn_creature(Defs.Creature.TROLL, 0, h + Vector2i(4, 4))
+	var hp1 := troll.hp
+	sim.combat.gain_xp(troll, Defs.xp_to_next(1) + Defs.xp_to_next(2) + 5)
+	check(troll.level == 3 and troll.xp == 5, "XP levels a creature up (level %d, xp %d)" % [troll.level, troll.xp])
+	check(troll.hp == hp1 + Defs.max_hp(Defs.Creature.TROLL, 3) - Defs.max_hp(Defs.Creature.TROLL, 1), "levelling raises HP")
+	check(Defs.attack_damage(Defs.Creature.TROLL, 3) > Defs.attack_damage(Defs.Creature.TROLL, 1), "levels raise attack")
+	check(sim.ai.step_ticks(troll, troll.tile, troll.tile + Vector2i(1, 0)) <= 
+		roundi(1.0 / Defs.creature_prop(Defs.Creature.TROLL, "speed") * Defs.TICK_RATE), "levels raise speed")
+	sim.combat.gain_xp(troll, 100000)
+	check(troll.level == Defs.MAX_LEVEL, "levels cap at %d" % Defs.MAX_LEVEL)
+	return true
+
+
+func test_replication_invasion() -> bool:
+	var host := Host.new()
+	host.auto_tick = false
+	host.setup(MapGen.generate(56, 64, 2), [0])
+	var client := Client.new()
+	var _link := LocalLink.new(host, client)
+	DevScenarios.apply("invasion", host.sim, 0)
+	for i in 2400:
+		host.step_once()
+	print("    after the invasion: %d heroes left, wave %d, heart %d, %d creatures" % [_heroes_of(host.sim.state).size(),
+		host.sim.state.wave, host.sim.state.factions[0].heart_hp, host.sim.state.creatures.size()])
+	check(host.sim.state.wave == 4, "the invasion wave was sent")
+	check(client.state.compute_hash() == host.sim.state.compute_hash(), "an invasion (combat, XP, heart) replicates exactly")
+	check(client.desync_count == 0, "no desyncs during an invasion")
+	host.free()
+	client.free()
+	return true
+
+
+func test_perf_invasion() -> bool:
+	var s := MapGen.generate(9, 80, 4)
+	var sim := Simulation.new(s)
+	for f in 4:
+		for n in 10:
+			sim.spawn_creature(Defs.Creature.IMP, f, s.factions[f].heart + Vector2i(1, 1))
+		for n in 4:
+			sim.spawn_creature(Defs.Creature.HELLHOUND, f, s.factions[f].heart + Vector2i(-1, 1))
+		_dig_around_heart(sim, f, 6)
+	sim.emit({"t": GameState.Ev.WAVE, "n": 6, "next": 0})
+	sim.heroes.start_wave()
+	for i in 200:
+		sim.step()
+	var t0 := Time.get_ticks_usec()
+	var ticks := 400
+	for i in ticks:
+		sim.step()
+	var ms := (Time.get_ticks_usec() - t0) / 1000.0 / ticks
+	print("    %.2f ms per tick with %d creatures (%d heroes)" % [ms, s.creatures.size(), _heroes_of(s).size()])
+	check(ms < 10.0, "tick under 10 ms during a 4-keeper invasion")
 	return true

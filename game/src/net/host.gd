@@ -25,6 +25,8 @@ var _free_factions: Array[int] = []
 
 func setup(initial_state: GameState, human_slots: Array[int]) -> void:
 	sim = Simulation.new(initial_state)
+	# Heroes invade the players' branches, not idle placeholder keepers.
+	sim.heroes.targets = human_slots.duplicate()
 	_free_factions = human_slots.duplicate()
 
 

@@ -5,7 +5,8 @@ extends RefCounted
 ## Input: commands queued per faction. Output: a list of events per tick.
 ## All replicated state changes go through emit(), which applies the event to
 ## the host state and records it for broadcasting. Creature behaviour lives in
-## CreatureAI; this class owns commands, economy, rooms and portals.
+## CreatureAI, heroes and their waves in HeroAI, hits and XP in Combat; this class owns
+## commands, economy, rooms and portals.
 
 enum Cmd {
 	MARK_DIG,    ## {a: Vector2i, b: Vector2i, on: bool}
@@ -28,6 +29,8 @@ var out_events: Array = []
 var notices: Array = []
 var allow_cheats := true
 var ai: CreatureAI
+var heroes: HeroAI
+var combat: Combat
 
 ## Number of tiles marked for digging, per faction
 var mark_count: Array[int] = []
@@ -60,6 +63,8 @@ func _init(initial_state: GameState) -> void:
 			if m & (1 << f):
 				mark_count[f] += 1
 	ai = CreatureAI.new(self)
+	heroes = HeroAI.new(self)
+	combat = Combat.new(self)
 	_count_owned()
 
 
@@ -74,6 +79,8 @@ func step() -> Array:
 		_apply_command(pc[0], pc[1])
 	_pending.clear()
 	ai.tick_all()
+	heroes.tick()
+	combat.tick()
 	_tick_economy()
 	_tick_rooms()
 	_tick_portals()
@@ -97,6 +104,10 @@ func emit(ev: Dictionary) -> void:
 		var i := state.grid.idx(ev["p"])
 		if t == GameState.Ev.TILE:
 			_rooms_dirty = true
+			# The heroes' path field only cares about walls opening up or getting reinforced.
+			var k: int = ev["k"]
+			if heroes and (state.grid.kind[i] != k or (k == Defs.Tile.EARTH and state.grid.owner[i] != ev["o"] + 1)):
+				heroes.field_dirty = true
 		elif state.grid.room[i] != ev["r"]:
 			_rooms_dirty = true
 	state.apply(ev)
@@ -112,12 +123,13 @@ func notice(faction: int, text: String, key: String = "") -> void:
 	notices.append({"f": faction, "text": text})
 
 
-func spawn_creature(kind: int, faction: int, p: Vector2i) -> Creature:
+func spawn_creature(kind: int, faction: int, p: Vector2i, level: int = 1) -> Creature:
 	var c := Creature.new()
 	c.id = state.next_id
 	c.kind = kind
 	c.faction = faction
-	c.hp = Defs.creature_prop(kind, "hp")
+	c.level = clampi(level, 1, Defs.MAX_LEVEL)
+	c.hp = Defs.max_hp(kind, c.level)
 	c.tile = p
 	c.from_tile = p
 	c.t0 = state.tick
@@ -135,7 +147,8 @@ func add_stock(f: int, research: int, craft: int) -> void:
 
 
 ## Remove a creature: frees its bed, takes it out of hands, plays an exit effect.
-## reason: "quit" (walked out) or "ko" (knocked out in a brawl).
+## reason (also the FX name): "quit" (walked out), "death" (killed), "defeated" (a hero beaten),
+## "hero_leave" (a hero going home).
 func despawn_creature(c: Creature, reason: String) -> void:
 	var g := state.grid
 	for i in tiles_of_room(Defs.Room.LAIR):
@@ -234,7 +247,7 @@ func _tick_portals() -> void:
 		var candidates: Array[int] = []
 		for kind: int in Defs.CREATURE_PROPS:
 			var attract: Dictionary = Defs.creature_prop(kind, "attract")
-			if attract.is_empty():
+			if attract.is_empty() or Defs.is_hero(kind):
 				continue
 			var ok := true
 			for room: int in attract:

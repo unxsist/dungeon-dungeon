@@ -9,6 +9,8 @@ const START_IMPS := 4
 const START_GOLD := 3000
 const START_SOULS := 200
 const STARTER_PORTAL_DISTANCE := 9
+## Each keeper gets a Pearly Gate this far from its heart, along a map edge.
+const GATE_DISTANCE := 17
 
 
 static func generate(map_seed: int, size: int, faction_count: int) -> GameState:
@@ -52,6 +54,7 @@ static func generate(map_seed: int, size: int, faction_count: int) -> GameState:
 		_build_start(s, f, starts[f])
 
 	_place_portals(s, starts)
+	_place_gates(s, starts)
 	return s
 
 
@@ -157,3 +160,23 @@ static func _place_portals(s: GameState, starts: Array[Vector2i]) -> void:
 				g.elev[g.idx(q)] = level
 				_put(g, q, Defs.Tile.FLOOR)
 		_put(g, p, Defs.Tile.PORTAL)
+
+
+## Pearly Gates: a small cave of holy ground per keeper where hero waves arrive. Factions
+## 0 and 1 get theirs along the top/bottom edge, 2 and 3 along the left/right edge.
+static func _place_gates(s: GameState, starts: Array[Vector2i]) -> void:
+	var g := s.grid
+	for f in starts.size():
+		var h := starts[f]
+		var toward := Vector2i(signi(g.width / 2 - h.x), signi(g.height / 2 - h.y))
+		var p := h + (Vector2i(toward.x, 0) if f < 2 else Vector2i(0, toward.y)) * GATE_DISTANCE
+		var level := g.get_elev(p)
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var q := p + Vector2i(dx, dy)
+				var i := g.idx(q)
+				if g.room[i] != Defs.Room.NONE or g.kind[i] == Defs.Tile.PORTAL:
+					continue
+				g.elev[i] = level
+				_put(g, q, Defs.Tile.FLOOR)
+		_put(g, p, Defs.Tile.GATE)

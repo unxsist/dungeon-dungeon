@@ -24,6 +24,10 @@ enum Ev {
 	NEEDS,     ## {id, e, f, m, o} energy, food, mood, owed wages
 	HP,        ## {id, hp}
 	STOCK,     ## {f, research, craft}
+	XP,        ## {id, xp, lv}
+	HEART,     ## {f, hp} heart hit points
+	DEFEAT,    ## {f} the faction's heart fell: it is out of the game
+	WAVE,      ## {n, next} hero waves sent so far and the tick of the next one
 }
 
 var tick := 0
@@ -33,6 +37,9 @@ var factions: Array[Faction] = []
 ## id -> Creature
 var creatures: Dictionary = {}
 var next_id := 1
+## Hero waves: how many arrived so far and when the next one is due.
+var wave := 0
+var next_wave := Defs.FIRST_WAVE_TICKS
 
 
 func apply(ev: Dictionary) -> void:
@@ -100,6 +107,19 @@ func apply(ev: Dictionary) -> void:
 			var fac := factions[ev["f"]]
 			fac.research = ev["research"]
 			fac.craft = ev["craft"]
+		Ev.XP:
+			var c: Creature = creatures[ev["id"]]
+			c.xp = ev["xp"]
+			c.level = ev["lv"]
+		Ev.HEART:
+			factions[ev["f"]].heart_hp = ev["hp"]
+		Ev.DEFEAT:
+			var fac := factions[ev["f"]]
+			fac.alive = false
+			fac.hand.clear()
+		Ev.WAVE:
+			wave = ev["n"]
+			next_wave = ev["next"]
 		Ev.FX:
 			pass
 
@@ -126,7 +146,7 @@ func to_dict() -> Dictionary:
 	for f in factions:
 		fs.append(f.to_dict())
 	return {
-		"tick": tick, "seed": map_seed, "next_id": next_id,
+		"tick": tick, "seed": map_seed, "next_id": next_id, "wave": wave, "next_wave": next_wave,
 		"grid": grid.to_dict(), "factions": fs, "creatures": cs,
 	}
 
@@ -136,6 +156,8 @@ static func from_dict(d: Dictionary) -> GameState:
 	s.tick = d["tick"]
 	s.map_seed = d["seed"]
 	s.next_id = d["next_id"]
+	s.wave = d["wave"]
+	s.next_wave = d["next_wave"]
 	s.grid = Grid.from_dict(d["grid"])
 	for fd in d["factions"]:
 		s.factions.append(Faction.from_dict(fd))

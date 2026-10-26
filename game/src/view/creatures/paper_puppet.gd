@@ -86,12 +86,13 @@ static func _build_rigs() -> void:
 	var dirs := {
 		Defs.Creature.IMP: "imp", Defs.Creature.HELLHOUND: "hellhound", Defs.Creature.SUCCUBUS: "succubus",
 		Defs.Creature.TROLL: "troll", Defs.Creature.GOBLIN: "goblin",
+		Defs.Creature.ANGEL: "angel", Defs.Creature.PALADIN: "paladin", Defs.Creature.CHERUB: "cherub",
 	}
 	for kind: int in dirs:
 		var generated := _load_json_rig("res://assets/puppets/%s/" % dirs[kind])
 		if not generated.is_empty():
 			# Creature scale is baked into generated rigs; keep relative size via "height".
-			generated["shadow"] = generated["shadow"] * float(_rigs[kind]["scale"])
+			generated["shadow"] = generated["shadow"] * float(_rigs[kind]["scale"] if _rigs.has(kind) else 1.0)
 			_rigs[kind] = generated
 
 
@@ -605,6 +606,31 @@ func _animate_biped(delta: float) -> void:
 			_rot("tool", 0.0)
 			body_y = absf(sin(t * 6.0)) * 10.0
 			body_rot = sin(t * 6.0) * 5.0
+		Defs.CState.TRAIN:
+			# Shadow boxing: quick jabs, bouncing on the toes.
+			var jab := fmod(t * 2.6, 1.0)
+			var punch := sin(clampf(jab * 2.0, 0.0, 1.0) * PI)
+			var left := fmod(t * 1.3, 1.0) < 0.5
+			_rot("arm_front", 75.0 + (punch * 30.0 if left else -10.0))
+			_rot("arm_back", 70.0 + (punch * 30.0 if not left else -10.0))
+			_rot("tool", -70.0)
+			_rot("leg_front", 12.0 + sin(t * 9.0) * 6.0)
+			_rot("leg_back", -12.0 - sin(t * 9.0) * 6.0)
+			_rot("head", -6.0 + punch * 4.0)
+			_rot("tail", sin(t * 9.0) * 20.0)
+			body_y = absf(sin(t * 9.0)) * 8.0
+			body_rot = -8.0 - punch * 6.0
+		Defs.CState.DOWN:
+			# Knocked out flat on the back, limbs splayed, stars circling.
+			_rot("leg_front", 20.0)
+			_rot("leg_back", -14.0)
+			_rot("arm_front", 120.0 + sin(t * 2.0) * 6.0)
+			_rot("arm_back", 150.0)
+			_rot("head", 14.0 + sin(t * 1.5) * 4.0)
+			_rot("tail", -40.0)
+			_rot("tool", 40.0)
+			body_rot = 76.0 + sin(t * 1.5) * 2.0
+			_spin_stars(t)
 		Defs.CState.HELD:
 			_rot("leg_front", sin(t * 18.0) * 40.0)
 			_rot("leg_back", -sin(t * 18.0) * 40.0)
@@ -670,6 +696,27 @@ func _animate_quad(delta: float) -> void:
 			_rot("tail", 30.0 + sin(t * 20.0) * 20.0)
 			body_rot = -6.0 + bite * 3.0
 			body_y = absf(bite) * 6.0
+		Defs.CState.TRAIN:
+			# Tug-of-war with a chew toy: braced front legs, head yanking side to side.
+			var yank := sin(t * 7.0)
+			_rot("head", -12.0 + yank * 16.0)
+			_rot("leg_fn", -22.0)
+			_rot("leg_ff", -18.0)
+			_rot("leg_hn", 14.0 + yank * 4.0)
+			_rot("leg_hf", 14.0 - yank * 4.0)
+			_rot("tail", 25.0 + sin(t * 14.0) * 25.0)
+			body_rot = -8.0 + yank * 3.0
+			body_y = absf(yank) * 4.0
+		Defs.CState.DOWN:
+			# Splat: belly on the floor, legs splayed out, chin down.
+			_rot("leg_fn", 82.0)
+			_rot("leg_ff", 70.0)
+			_rot("leg_hn", -82.0)
+			_rot("leg_hf", -70.0)
+			_rot("head", -26.0 + sin(t * 1.5) * 3.0)
+			_rot("tail", -40.0)
+			body_y = -50.0
+			_spin_stars(t)
 		Defs.CState.HELD:
 			_rot("leg_fn", sin(t * 16.0) * 40.0)
 			_rot("leg_ff", -sin(t * 16.0) * 40.0)

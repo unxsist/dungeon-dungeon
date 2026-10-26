@@ -12,6 +12,7 @@ var research := 0
 var craft := 0
 ## Center tile of the faction's heart.
 var heart := Vector2i(-1, -1)
+var heart_hp := Defs.HEART_HP
 ## Creature ids held in the keeper's hand, last picked up is last.
 var hand: Array[int] = []
 var alive := true
@@ -20,7 +21,7 @@ var alive := true
 func to_dict() -> Dictionary:
 	return {
 		"id": id, "name": display_name, "color": color, "gold": gold, "souls": souls, "research": research, "craft": craft,
-		"heart": heart, "hand": hand.duplicate(), "alive": alive,
+		"heart": heart, "heart_hp": heart_hp, "hand": hand.duplicate(), "alive": alive,
 	}
 
 
@@ -34,6 +35,7 @@ static func from_dict(d: Dictionary) -> Faction:
 	f.research = d["research"]
 	f.craft = d["craft"]
 	f.heart = d["heart"]
+	f.heart_hp = d["heart_hp"]
 	f.hand.assign(d["hand"])
 	f.alive = d["alive"]
 	return f

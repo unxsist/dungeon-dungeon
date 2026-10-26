@@ -62,6 +62,10 @@ PALETTE = {
     "pink": ((1.0, 0.45, 0.65), 0.6, 0.0),
     "yellow": ((1.0, 0.82, 0.12), 0.6, 0.0),
     "faction": ((0.0, 1.0, 1.0), 0.4, 0.0),
+    "pearl": ((0.86, 0.85, 0.9), 0.25, 0.0),
+    "sky": ((0.56, 0.83, 1.0), 0.6, 0.0),
+    "burlap": ((0.8, 0.66, 0.44), 0.95, 0.0),
+    "leather": ((0.55, 0.3, 0.16), 0.55, 0.0),
 }
 EMISSIVE = {
     "glow": ((1.0, 0.45, 0.08), 6.0),
@@ -69,6 +73,7 @@ EMISSIVE = {
     "snack_window": ((0.75, 0.92, 1.0), 1.6),
     "lamp": ((1.0, 0.8, 0.45), 4.0),
     "screen": ((0.35, 0.95, 0.6), 2.0),
+    "holy_glow": ((0.55, 0.8, 1.0), 0.9),
 }
 BOOK_COLORS = ["red", "blue", "green", "purple", "orange", "yellow", "teal", "red_dark", "pink"]
 
@@ -454,6 +459,91 @@ def portal():
     for x in (-0.5, 0.5):
         cyl(0.015, 0.35, (x, -0.4, 2.77), "iron", verts=6, bevel=0)
     box((1.6, 1.2, 0.08), (0, 0, 0.04), "stone_dark", bevel=0.03)
+
+
+@prop
+def training_dummy():
+    # A burlap practice dummy dressed up as a hero: halo, tie and a target on the chest.
+    cyl(0.55, 0.18, (0, 0, 0), "wood_dark", verts=16, bevel=0.04)
+    cyl(0.09, 1.9, (0, 0, 0.18), "wood", verts=10, bevel=0.02)
+    cyl(0.42, 1.0, (0, 0, 0.75), "burlap", verts=16, bevel=0.08, r2=0.36)
+    ball(0.36, (0, 0, 2.08), "burlap")
+    box((1.5, 0.14, 0.14), (0, 0, 1.55), "wood", bevel=0.03)
+    for x in (-0.78, 0.78):
+        ball(0.15, (x, 0, 1.55), "burlap")
+    ring(0.3, 0.05, (0, 0, 2.62), "gold")
+    box((0.12, 0.05, 0.5), (0, -0.39, 1.35), "sky", bevel=0.02)
+    for r, m in ((0.28, "red"), (0.19, "cloth_white"), (0.1, "red")):
+        cyl(r, 0.03, (0, -0.38 - (0.3 - r) * 0.05, 1.05), m, verts=20, bevel=0, rot=(math.radians(90), 0, 0))
+    # Painted-on cross eyes.
+    for x in (-0.12, 0.12):
+        box((0.12, 0.03, 0.03), (x, -0.34, 2.15), "black", bevel=0, rot=(0, math.radians(45), 0))
+        box((0.12, 0.03, 0.03), (x, -0.34, 2.15), "black", bevel=0, rot=(0, math.radians(-45), 0))
+
+
+@prop
+def punching_bag():
+    # An iron frame with a heavy red bag on a chain.
+    box((1.2, 1.0, 0.12), (0, 0, 0.06), "iron", bevel=0.03)
+    box((0.14, 0.14, 2.9), (-0.5, 0.35, 1.5), "iron", bevel=0.03)
+    box((0.9, 0.14, 0.14), (-0.1, 0.35, 2.9), "iron", bevel=0.03)
+    for k in range(2):
+        ring(0.06, 0.02, (0.2, 0.35, 2.78 - k * 0.1), "steel", rot=(0, math.radians(90 * (k % 2)), 0))
+    # A fat, slightly tapered leather bag with red bands, hanging from straps.
+    cyl(0.44, 1.5, (0.2, 0.35, 0.8), "leather", verts=20, bevel=0.14, r2=0.4)
+    for z in (0.9, 2.1):
+        cyl(0.455 if z < 1.5 else 0.415, 0.12, (0.2, 0.35, z), "red", verts=20, bevel=0.03)
+    for a in range(3):
+        ang = a * math.tau / 3
+        box((0.05, 0.05, 0.42), (0.2 + math.cos(ang) * 0.16, 0.35 + math.sin(ang) * 0.16, 2.45), "black", bevel=0,
+            rot=(math.sin(ang) * 0.5, -math.cos(ang) * 0.5, 0))
+    # A pair of boxing gloves on the floor.
+    for x in (-0.25, 0.1):
+        ball(0.17, (x, -0.3, 0.27), "red", scale=(1, 1.2, 0.9))
+
+
+@prop
+def pearly_gate():
+    # Heaven's service entrance: pearl pillars, a golden arch, open golden gates, clouds
+    # and a sign. The doorway glows with holy light.
+    rnd = random.Random(11)
+    for x in (-1.45, 1.45):
+        cyl(0.42, 0.3, (x, 0, 0), "pearl", verts=20, bevel=0.06)
+        cyl(0.3, 2.4, (x, 0, 0.3), "pearl", verts=20, bevel=0.05)
+        cyl(0.4, 0.25, (x, 0, 2.7), "gold", verts=20, bevel=0.05)
+        ball(0.3, (x, 0, 3.15), "pearl")
+    n = 11
+    for i in range(n + 1):
+        a = math.pi * i / n
+        ball(0.2, (math.cos(a) * 1.45, 0, math.sin(a) * 1.0 + 2.95), "pearl")
+    for i in range(n):
+        a = math.pi * (i + 0.5) / n
+        ball(0.09, (math.cos(a) * 1.45, -0.12, math.sin(a) * 1.0 + 2.95), "gold")
+    box((2.6, 0.06, 2.75), (0, 0.05, 1.42), "holy_glow", bevel=0)
+    # Golden gates, swung open towards the viewer.
+    for side in (-1, 1):
+        hinge_x = side * 1.2
+        ang = side * math.radians(55)
+        for k in range(5):
+            off = 0.12 + k * 0.22
+            x = hinge_x - side * off * math.cos(math.radians(55))
+            y = -off * math.sin(math.radians(55))
+            cyl(0.035, 2.3, (x, y, 0.2), "gold", verts=8, bevel=0)
+            ball(0.06, (x, y, 2.55), "gold")
+        for z in (0.45, 2.3):
+            box((1.05, 0.06, 0.08), (hinge_x - side * 0.56 * math.cos(math.radians(55)), -0.56 * math.sin(math.radians(55)), z),
+                "gold", bevel=0.02, rot=(0, 0, ang))
+    # Clouds around the base.
+    for i in range(14):
+        a = rnd.uniform(0, math.tau)
+        r = rnd.uniform(1.0, 1.9)
+        ball(rnd.uniform(0.25, 0.45), (math.cos(a) * r, math.sin(a) * r * 0.6 + 0.25, rnd.uniform(0.05, 0.25)),
+             "cloth_white", scale=(1.2, 1, 0.7))
+    # Sign over the arch.
+    box((1.9, 0.08, 0.42), (0, -0.25, 4.15), "sky", bevel=0.03)
+    text("COMPLIANCE", 0.2, (0, -0.31, 4.15), "gold")
+    for x in (-0.6, 0.6):
+        cyl(0.02, 0.3, (x, -0.25, 3.95 + 0.42), "gold", verts=6, bevel=0)
 
 
 # --- build / export / preview --------------------------------------------------------

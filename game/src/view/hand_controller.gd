@@ -17,7 +17,7 @@ enum Mode { HAND, SUMMON, BUILD, SELL }
 
 const ROOM_KEYS := {
 	KEY_2: Defs.Room.TREASURY, KEY_3: Defs.Room.LAIR, KEY_4: Defs.Room.BREAK_ROOM,
-	KEY_5: Defs.Room.LIBRARY, KEY_6: Defs.Room.WORKSHOP,
+	KEY_5: Defs.Room.LIBRARY, KEY_6: Defs.Room.WORKSHOP, KEY_8: Defs.Room.TRAINING,
 }
 
 const CURSORS := {
@@ -217,7 +217,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.physical_keycode:
 			KEY_1:
 				set_mode(Mode.SUMMON)
-			KEY_2, KEY_3, KEY_4, KEY_5, KEY_6:
+			KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_8:
 				set_mode(Mode.BUILD, ROOM_KEYS[event.physical_keycode])
 			KEY_7:
 				set_mode(Mode.SELL)

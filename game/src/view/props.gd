@@ -37,6 +37,8 @@ func setup(c: Client) -> void:
 			var p := g.pos(i)
 			_portals[p] = _make_portal(p)
 			_color_portal(p, g.get_owner(p))
+		elif g.kind[i] == Defs.Tile.GATE:
+			_make_gate(g.pos(i))
 
 
 ## Called by WorldView for tile changes (a portal changing owner).
@@ -74,7 +76,14 @@ func _process(delta: float) -> void:
 	var beat := heartbeat(_t)
 	var wave := fposmod(_t, BEAT_PERIOD) / BEAT_PERIOD * 1.5
 	for h in _hearts:
-		_animate_heart(h, beat, wave)
+		var fac: Faction = client.state.factions[h["faction"]]
+		# Heroes wear the heart down; a closed branch's furnace goes cold.
+		var dmg := 1.0 - clampf(float(fac.heart_hp) / Defs.HEART_HP, 0.0, 1.0)
+		if absf(dmg - float(h["damage"])) > 0.01:
+			set_heart_damage(h["faction"], dmg)
+		_animate_heart(h, beat if fac.alive else 0.0, wave if fac.alive else 0.0)
+		if not fac.alive:
+			(h["light"] as OmniLight3D).light_energy = 0.15
 	for p: Dictionary in _portals.values():
 		_animate_portal(p, delta)
 
@@ -430,3 +439,24 @@ func _smoke(at: Node3D) -> CPUParticles3D:
 	p.emitting = false
 	at.add_child(p)
 	return p
+
+
+# --- heroes' Pearly Gate -----------------------------------------------------------------
+
+const GATE_SCALE := 1.1
+
+
+func _make_gate(p: Vector2i) -> void:
+	var root := Node3D.new()
+	root.name = "Gate_%d_%d" % [p.x, p.y]
+	root.position = TerrainMesher.tile_center(client.state.grid, p)
+	add_child(root)
+	var model := Models.instance("pearly_gate")
+	model.scale = Vector3.ONE * GATE_SCALE
+	root.add_child(model)
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.85, 0.92, 1.0)
+	light.light_energy = 1.4
+	light.omni_range = 10.0
+	light.position = Vector3(0, 2.5, 1.6)
+	root.add_child(light)
