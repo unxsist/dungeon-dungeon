@@ -227,6 +227,14 @@ const CREATURE_PROPS := {
 
 ## Faction id of the hero side. Heroes own no tiles and have no Faction entry.
 const HEROES := 7
+## Colour of a side (keeper faction or the heroes) for UI and FX.
+const HERO_COLOR := Color(0.95, 0.9, 0.55)
+
+
+static func side_color(side: int) -> Color:
+	if side >= 0 and side < FACTION_COLORS.size():
+		return FACTION_COLORS[side]
+	return HERO_COLOR
 
 ## Combat. Melee reach is one tile (8-neighbourhood); hits land every attack_ticks.
 const ATTACK_TICKS := 20

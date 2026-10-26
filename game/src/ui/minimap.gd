@@ -107,7 +107,7 @@ func _draw() -> void:
 	for cr: Creature in client.state.creatures.values():
 		var p := _tile_to_local(Vector2(cr.tile) + Vector2(0.5, 0.5))
 		var mine := cr.faction == client.faction
-		var col: Color = Color("fff3dc") if mine else Defs.FACTION_COLORS[cr.faction]
+		var col: Color = Color("fff3dc") if mine else Defs.side_color(cr.faction)
 		if mine and Defs.creature_prop(cr.kind, "worker"):
 			col = Color("ff5a40")
 		var r := px * (0.62 if Defs.creature_prop(cr.kind, "worker") else 0.85)
