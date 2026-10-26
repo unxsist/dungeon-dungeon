@@ -11,6 +11,8 @@ var sim: Simulation
 var state: GameState
 ## Per faction: tick of the last hit on its heart (regeneration waits a little).
 var _heart_hit_at: Array[int] = []
+## Per faction: the side that hit its heart last (a keeper faction or Defs.HEROES).
+var _heart_hit_by: Array[int] = []
 
 
 func _init(simulation: Simulation) -> void:
@@ -18,6 +20,7 @@ func _init(simulation: Simulation) -> void:
 	state = sim.state
 	for f in state.factions:
 		_heart_hit_at.append(-100000)
+		_heart_hit_by.append(Defs.HEROES)
 
 
 func tick() -> void:
@@ -53,6 +56,7 @@ func hit(attacker: Creature, victim: Creature) -> void:
 
 
 func _knock_down(c: Creature, by: Creature) -> void:
+	sim.rules.on_creature_beaten(c, by)
 	sim.ai.knock_down(c)
 	sim.emit({"t": GameState.Ev.FX, "fx": "down", "id": c.id, "p": c.tile})
 	sim.notice(c.faction, "Your %s was knocked out by %s! Get it out of there before they finish the job." % [
@@ -60,6 +64,8 @@ func _knock_down(c: Creature, by: Creature) -> void:
 
 
 func _kill(c: Creature, by: Creature) -> void:
+	if c.state != Defs.CState.DOWN:
+		sim.rules.on_creature_beaten(c, by)
 	sim.notice(c.faction, "Your %s was killed by %s." % [Defs.creature_title(c.kind), Defs.with_article(Defs.creature_title(by.kind))])
 	sim.despawn_creature(c, "death")
 
@@ -67,6 +73,7 @@ func _kill(c: Creature, by: Creature) -> void:
 func _defeat_hero(h: Creature, by: Creature) -> void:
 	var f := by.faction
 	if f >= 0 and f < state.factions.size() and state.factions[f].alive:
+		sim.rules.add(f, "heroes")
 		var bounty := int(int(Defs.cprop(h.kind, "bounty", 0)) * Defs.level_mult(h.level, 0.25))
 		var fac := state.factions[f]
 		sim.set_resources(f, fac.gold, fac.souls + bounty)
@@ -98,41 +105,42 @@ func gain_xp(c: Creature, amount: int) -> void:
 	sim.notice(c.faction, "Your %s reached level %d!" % [Defs.creature_title(c.kind), lv])
 
 
-## A hero hits a keeper's Heart.
-func hit_heart(hero: Creature, f: int) -> void:
+## A hero, or an enemy keeper's creature, hits a keeper's Heart.
+func hit_heart(attacker: Creature, f: int) -> void:
 	var fac := state.factions[f]
-	if not fac.alive:
+	if not fac.alive or attacker.faction == f:
 		return
-	var dmg := Defs.attack_damage(hero.kind, hero.level)
+	var dmg := Defs.attack_damage(attacker.kind, attacker.level)
 	var hp := maxi(0, fac.heart_hp - dmg)
 	_heart_hit_at[f] = state.tick
+	_heart_hit_by[f] = attacker.faction
+	gain_xp(attacker, 1)
 	sim.emit({"t": GameState.Ev.HEART, "f": f, "hp": hp})
-	sim.emit({"t": GameState.Ev.FX, "fx": "heart_hit", "id": hero.id, "p": fac.heart, "f": f, "dmg": dmg})
+	sim.emit({"t": GameState.Ev.FX, "fx": "heart_hit", "id": attacker.id, "p": fac.heart, "f": f, "dmg": dmg})
 	sim.notice(f, "Your Heart is under attack! (%d%%)" % (100 * hp / Defs.HEART_HP), "heart")
 	if hp <= 0:
-		defeat_keeper(f)
+		defeat_keeper(f, _heart_hit_by[f])
 
 
 ## The Heart fell: the branch closes. Staff and imps walk out, the keeper is out of the game.
-func defeat_keeper(f: int) -> void:
+## by: the keeper whose creatures did it, or Defs.HEROES.
+func defeat_keeper(f: int, by: int = Defs.HEROES) -> void:
 	var fac := state.factions[f]
+	if not fac.alive:
+		return
 	var ids := state.creatures.keys()
 	ids.sort()
 	for id in ids:
 		var c: Creature = state.creatures[id]
 		if c.faction == f:
 			sim.despawn_creature(c, "quit" if int(Defs.cprop(c.kind, "wage", 0)) > 0 else "death")
-	sim.emit({"t": GameState.Ev.DEFEAT, "f": f})
-	sim.emit({"t": GameState.Ev.FX, "fx": "keeper_defeated", "p": fac.heart, "f": f})
-	# TODO(ui): show a proper defeat / victory screen from these notices and FX.
-	sim.notice(f, "DEFEAT! The Heavenly Compliance Department has shut down %s." % fac.display_name)
-	var alive: Array[int] = []
+	sim.emit({"t": GameState.Ev.DEFEAT, "f": f, "by": by, "at": state.tick})
+	sim.emit({"t": GameState.Ev.FX, "fx": "keeper_defeated", "p": fac.heart, "f": f, "by": by})
+	var who := "the Heavenly Compliance Department"
+	if by >= 0 and by < state.factions.size():
+		who = state.factions[by].display_name
+	sim.notice(f, "DEFEAT! %s has been shut down by %s." % [fac.display_name, who])
 	for o in state.factions:
 		if o.alive:
-			alive.append(o.id)
-			sim.notice(o.id, "%s has been shut down by Heavenly Compliance." % fac.display_name)
-	var contenders := sim.heroes.targets.filter(func(t: int) -> bool: return state.factions[t].alive)
-	if sim.heroes.targets.size() > 1 and contenders.size() == 1:
-		var w: int = contenders[0]
-		sim.emit({"t": GameState.Ev.FX, "fx": "victory", "p": state.factions[w].heart, "f": w})
-		sim.notice(w, "VICTORY! Yours is the last branch standing.")
+			sim.notice(o.id, "%s has been shut down by %s." % [fac.display_name, who])
+	sim.rules.on_keeper_defeated(f)

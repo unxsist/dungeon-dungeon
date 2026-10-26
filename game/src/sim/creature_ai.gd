@@ -6,12 +6,13 @@ extends RefCounted
 ## Creatures with needs: quit when furious for too long > sleep when tired > eat when
 ## hungry > brawl when angry > strike when owed wages > train > work a shift in their room > wander.
 ## Everyone checks for enemies nearby first: staff engage them, imps and cowards flee
-## (and fight back when cornered). Heroes run on HeroAI; hits and XP go through Combat.
+## (and fight back when cornered). Heroes run on HeroAI; hits and XP go through Combat;
+## raids on enemy hearts (Job.RAID, Job.HEART) are decided in Raids.
 ##
 ## Brains hold host-only data per creature id: job, path, exact needs and mood, owed
 ## wages, rage (seconds spent furious) and complaint cooldowns.
 
-enum Job { DIG, CLAIM, DELIVER, REINFORCE, WANDER, SLEEP, EAT, WORK, FIGHT, STRIKE, QUIT, COMBAT, FLEE, TRAIN }
+enum Job { DIG, CLAIM, DELIVER, REINFORCE, WANDER, SLEEP, EAT, WORK, FIGHT, STRIKE, QUIT, COMBAT, FLEE, TRAIN, RAID, HEART }
 
 const NO_TILE := Vector2i(-1, -1)
 
@@ -79,6 +80,7 @@ func on_dropped(c: Creature) -> void:
 		return
 	_set_state(c, Defs.CState.DAZED)
 	b["wait"] = Defs.DAZED_TICKS
+	sim.raids.on_dropped(c, b)
 
 
 func on_slapped(c: Creature) -> void:
@@ -177,6 +179,10 @@ func _tick_creature(c: Creature) -> void:
 			b["wait"] = 4
 		Job.TRAIN:
 			_work_train(c, b, job)
+		Job.RAID:
+			_finish_job(c, b)
+		Job.HEART:
+			sim.raids.work_heart(c, b, job)
 		Job.WANDER:
 			drop_job(c, b)
 			_set_state(c, Defs.CState.IDLE)
@@ -290,10 +296,13 @@ func _is_drop_off(p: Vector2i, f: int, heart: Vector2i) -> bool:
 	return heart.x >= 0 and p != heart and absi(p.x - heart.x) <= 1 and absi(p.y - heart.y) <= 1
 
 
+## A tile the faction's imps may claim: claimable floor next to its territory. Another keeper's
+## heart room can't be taken.
 func claimable_by(p: Vector2i, f: int) -> bool:
 	var g := state.grid
 	var i := g.idx(p)
-	return Defs.tile_prop(g.kind[i], "claimable") and g.owner[i] != f + 1 and g.touches_faction(p, f)
+	return Defs.tile_prop(g.kind[i], "claimable") and g.owner[i] != f + 1 and g.touches_faction(p, f) \
+		and (g.room[i] != Defs.Room.HEART or g.owner[i] == 0)
 
 
 func _work_dig(c: Creature, b: Dictionary, job: Dictionary) -> void:
@@ -322,6 +331,7 @@ func _work_dig(c: Creature, b: Dictionary, job: Dictionary) -> void:
 	sim.emit({"t": GameState.Ev.FX, "fx": "hit", "id": c.id, "p": w})
 	if k == Defs.Tile.GOLD:
 		var gain := mini(dmg * Defs.GOLD_PER_DAMAGE, cap - c.carry)
+		sim.rules.add(c.faction, "gold", gain)
 		sim.emit({"t": GameState.Ev.CARRY, "id": c.id, "g": c.carry + gain})
 	if hp > 0:
 		sim.emit({"t": GameState.Ev.TILE_HP, "p": w, "h": hp})
@@ -353,10 +363,12 @@ func _work_claim(c: Creature, b: Dictionary, job: Dictionary) -> void:
 		_set_state(c, Defs.CState.CLAIM, p)
 		b["work"] = 0
 	b["work"] += 1
-	if b["work"] < int(Defs.creature_prop(c.kind, "claim_ticks")):
-		return
 	var g := state.grid
 	var i := g.idx(p)
+	# Taking over another keeper's floor takes longer.
+	var slow := Defs.ENEMY_CLAIM_FACTOR if g.owner[i] != 0 else 1
+	if b["work"] < int(Defs.creature_prop(c.kind, "claim_ticks")) * slow:
+		return
 	sim.emit({"t": GameState.Ev.TILE, "p": p, "k": g.kind[i], "o": c.faction, "h": g.hp[i], "e": g.elev[i]})
 	sim.emit({"t": GameState.Ev.FX, "fx": "claim", "p": p, "f": c.faction})
 	_finish_job(c, b)
@@ -524,7 +536,10 @@ func _decide_needs(c: Creature, b: Dictionary) -> void:
 		exit["type"] = Job.QUIT
 		_assign(b, exit)
 		return
-	if b["energy"] < Defs.ENERGY_LOW:
+	if sim.raids.decide(c, b):
+		return
+	var hurt := c.hp < Defs.max_hp(c.kind, c.level) * Defs.HEAL_BELOW
+	if b["energy"] < Defs.ENERGY_LOW or hurt:
 		var bed := _find_bed(c)
 		if bed.is_empty():
 			# No bed: curl up wherever, and resent it.
@@ -639,7 +654,8 @@ func _work_sleep(c: Creature, b: Dictionary, job: Dictionary) -> void:
 	if c.state != Defs.CState.SLEEP:
 		_set_state(c, Defs.CState.SLEEP, job["stand"])
 	b["energy"] = minf(100.0, b["energy"] + Defs.creature_prop(c.kind, "sleep_per_sec") / Defs.TICK_RATE)
-	if b["energy"] >= 100.0:
+	# Sleep until rested, and (in a bed) until the wounds have healed.
+	if b["energy"] >= 100.0 and c.hp >= Defs.max_hp(c.kind, c.level) * Defs.HEALED_AT:
 		_sync_needs(c, b)
 		_finish_job(c, b)
 
@@ -753,7 +769,8 @@ func _collect_combatants() -> void:
 
 
 ## Nearest creature of another side within radius (Chebyshev), skipping ignored ones.
-func nearest_enemy(c: Creature, radius: int, b: Dictionary = {}) -> Creature:
+## dangerous_only: skip imps and cowards (what imps and cowards are afraid of).
+func nearest_enemy(c: Creature, radius: int, b: Dictionary = {}, dangerous_only := false) -> Creature:
 	if _combatants.size() < 2:
 		return null
 	var ignore: Dictionary = b.get("ignore", {})
@@ -765,7 +782,8 @@ func nearest_enemy(c: Creature, radius: int, b: Dictionary = {}) -> Creature:
 		for o: Creature in _combatants[f]:
 			var d := cheb(c.tile, o.tile)
 			if d < best_d and int(ignore.get(o.id, -1)) < state.tick and o.state != Defs.CState.DOWN \
-					and o.state != Defs.CState.HELD and state.creatures.has(o.id):
+					and o.state != Defs.CState.HELD and state.creatures.has(o.id) \
+					and not (dangerous_only and is_coward(o.kind)):
 				best_d = d
 				best = o
 	return best
@@ -777,7 +795,8 @@ func _react_to_threats(c: Creature, b: Dictionary) -> bool:
 	var radius := Defs.FLEE_RADIUS if coward else Defs.ENGAGE_RADIUS
 	if c.state == Defs.CState.SLEEP:
 		radius = Defs.SLEEP_ENGAGE_RADIUS
-	var foe := nearest_enemy(c, radius, b)
+	# Cowards fear only fighters; raiders don't chase imps, they want the Heart.
+	var foe := nearest_enemy(c, radius, b, coward or b.has("raid"))
 	if not foe:
 		return false
 	if coward:

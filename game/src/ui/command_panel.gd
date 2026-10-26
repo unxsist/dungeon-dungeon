@@ -159,7 +159,7 @@ func _divider() -> Control:
 
 
 func _sell_key() -> String:
-	return "7"
+	return OS.get_keycode_string(HandController.SELL_KEY)
 
 
 func _souls() -> int:

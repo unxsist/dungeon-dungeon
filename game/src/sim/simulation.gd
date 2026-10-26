@@ -5,8 +5,10 @@ extends RefCounted
 ## Input: commands queued per faction. Output: a list of events per tick.
 ## All replicated state changes go through emit(), which applies the event to
 ## the host state and records it for broadcasting. Creature behaviour lives in
-## CreatureAI, heroes and their waves in HeroAI, hits and XP in Combat; this class owns
-## commands, economy, rooms and portals.
+## CreatureAI, heroes and their waves in HeroAI, hits and XP in Combat, raids on enemy hearts
+## in Raids, statistics and the win/lose rules in MatchRules, and AI keepers (KeeperAI, which
+## only issue commands like a human would) in `keepers`; this class owns commands, economy,
+## rooms and portals.
 
 enum Cmd {
 	MARK_DIG,    ## {a: Vector2i, b: Vector2i, on: bool}
@@ -31,6 +33,12 @@ var allow_cheats := true
 var ai: CreatureAI
 var heroes: HeroAI
 var combat: Combat
+var raids: Raids
+var rules: MatchRules
+## faction -> KeeperAI for keepers run by the computer.
+var keepers: Dictionary = {}
+## Per faction: commands that changed nothing (invalid, unaffordable or no-ops).
+var rejected: Array[int] = []
 
 ## Number of tiles marked for digging, per faction
 var mark_count: Array[int] = []
@@ -56,6 +64,7 @@ func _init(initial_state: GameState) -> void:
 		mark_count.append(0)
 		soul_accum.append(0.0)
 		owned_count.append(0)
+		rejected.append(0)
 	var g := state.grid
 	for i in g.marks.size():
 		var m := g.marks[i]
@@ -65,6 +74,8 @@ func _init(initial_state: GameState) -> void:
 	ai = CreatureAI.new(self)
 	heroes = HeroAI.new(self)
 	combat = Combat.new(self)
+	raids = Raids.new(self)
+	rules = MatchRules.new(self)
 	_count_owned()
 
 
@@ -85,6 +96,11 @@ func step() -> Array:
 	_tick_rooms()
 	_tick_portals()
 	_tick_payday()
+	rules.tick()
+	# AI keepers decide last: their commands apply at the start of the next step, against
+	# exactly the state they looked at.
+	for f: int in keepers:
+		keepers[f].tick()
 	state.tick += 1
 	var events := out_events
 	out_events = []
@@ -144,6 +160,16 @@ func set_resources(f: int, gold: int, souls: int) -> void:
 
 func add_stock(f: int, research: int, craft: int) -> void:
 	emit({"t": GameState.Ev.STOCK, "f": f, "research": research, "craft": craft})
+
+
+## Let the computer run a keeper (level: KeeperAI.Level), or hand it back to a human (-1).
+func set_keeper_ai(f: int, level: int) -> void:
+	if level < 0:
+		keepers.erase(f)
+	else:
+		keepers[f] = KeeperAI.new(self, f, level)
+	if state.factions[f].ai != level:
+		emit({"t": GameState.Ev.KEEPER, "f": f, "ai": level})
 
 
 ## Remove a creature: frees its bed, takes it out of hands, plays an exit effect.
@@ -261,6 +287,7 @@ func _tick_portals() -> void:
 		var kind := candidates[rng.randi_range(0, candidates.size() - 1)]
 		var at: Vector2i = portals[f][rng.randi_range(0, portals[f].size() - 1)]
 		var c := spawn_creature(kind, f, at)
+		rules.add(f, "hired")
 		emit({"t": GameState.Ev.FX, "fx": "portal_spawn", "id": c.id, "p": at})
 		var who := Defs.with_article(Defs.creature_title(kind))
 		notice(f, "%s has joined your branch!" % (who.substr(0, 1).to_upper() + who.substr(1)))
@@ -318,6 +345,13 @@ func _has_staff(f: int) -> bool:
 func _apply_command(f: int, cmd: Dictionary) -> void:
 	if f < 0 or f >= state.factions.size() or not state.factions[f].alive:
 		return
+	var before := out_events.size()
+	_run_command(f, cmd)
+	if out_events.size() == before:
+		rejected[f] += 1
+
+
+func _run_command(f: int, cmd: Dictionary) -> void:
 	match cmd.get("c", -1):
 		Cmd.MARK_DIG:
 			_cmd_mark_dig(f, cmd)
@@ -407,6 +441,7 @@ func _cmd_build_room(f: int, cmd: Dictionary) -> void:
 			var v := Defs.SNACKS_PER_TILE if room == Defs.Room.BREAK_ROOM else 0
 			emit({"t": GameState.Ev.ROOM, "p": p, "r": room, "v": v})
 	if built > 0:
+		rules.add(f, "rooms", built)
 		set_resources(f, gold, fac.souls)
 		emit({"t": GameState.Ev.FX, "fx": "build", "p": (r[0] + r[1]) / 2, "r": room})
 	if broke:
@@ -449,6 +484,7 @@ func _cmd_summon_imp(f: int, cmd: Dictionary) -> void:
 		return
 	set_resources(f, fac.gold, fac.souls - cost)
 	var c := spawn_creature(Defs.Creature.IMP, f, p)
+	rules.add(f, "imps")
 	emit({"t": GameState.Ev.FX, "fx": "summon", "id": c.id, "p": p})
 
 

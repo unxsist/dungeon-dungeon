@@ -19,6 +19,7 @@ const ROOM_KEYS := {
 	KEY_2: Defs.Room.TREASURY, KEY_3: Defs.Room.LAIR, KEY_4: Defs.Room.BREAK_ROOM,
 	KEY_5: Defs.Room.LIBRARY, KEY_6: Defs.Room.WORKSHOP, KEY_8: Defs.Room.TRAINING,
 }
+const SELL_KEY := KEY_7
 
 const CURSORS := {
 	"point": ["res://assets/cursors/cursor.png", Vector2(22, 52)],
@@ -219,7 +220,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				set_mode(Mode.SUMMON)
 			KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_8:
 				set_mode(Mode.BUILD, ROOM_KEYS[event.physical_keycode])
-			KEY_7:
+			SELL_KEY:
 				set_mode(Mode.SELL)
 			KEY_ESCAPE:
 				set_mode(Mode.HAND)

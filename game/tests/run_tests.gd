@@ -1,6 +1,6 @@
 extends SceneTree
 ## Headless test runner:
-##   godot --headless --path game -s res://tests/run_tests.gd
+##   godot --headless --path game -s res://tests/run_tests.gd [-- --only=test_a,test_b]
 
 var _failures := 0
 var _checks := 0
@@ -15,8 +15,14 @@ func _initialize() -> void:
 		"test_gates_and_waves", "test_hero_pathing", "test_combat_heroes", "test_knockdown_and_death",
 		"test_imps_flee", "test_heart_damage_and_defeat", "test_training_levels", "test_replication_invasion",
 		"test_perf_invasion",
+		"test_mapgen_setups", "test_heal_in_bed", "test_raid_rule", "test_win_lose", "test_ai_progress",
+		"test_ai_defends", "test_ai_vs_ai", "test_lan_ai_fill", "test_replication_ai", "test_perf_ai",
 		"test_replication_local", "test_replication_rooms_needs", "test_replication_enet", "test_perf",
 	]
+	# -- --only=test_a,test_b runs a subset.
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			tests = Array(a.trim_prefix("--only=").split(","))
 	for t in tests:
 		print("--- ", t)
 		var t0 := Time.get_ticks_msec()
@@ -947,4 +953,352 @@ func test_perf_invasion() -> bool:
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0 / ticks
 	print("    %.2f ms per tick with %d creatures (%d heroes)" % [ms, s.creatures.size(), _heroes_of(s).size()])
 	check(ms < 10.0, "tick under 10 ms during a 4-keeper invasion")
+	return true
+
+
+
+# --- Rival keepers: map setups, raids, win/lose, KeeperAI ---------------------------
+
+func test_mapgen_setups() -> bool:
+	for size_name in ["small", "medium", "large"]:
+		for n in [2, 3, 4]:
+			var s := MapGen.generate(31 + n, MatchConfig.map_size(size_name), n)
+			var tag := "%s/%d" % [size_name, n]
+			check(s.factions.size() == n, "%s: %d keepers" % [tag, n])
+			var dists: Array[float] = []
+			for f in s.factions:
+				var g := s.grid
+				check(g.get_kind(f.heart) == Defs.Tile.HEART, "%s: heart of %d" % [tag, f.id])
+				check(g.in_bounds(f.gate) and g.get_kind(f.gate) == Defs.Tile.GATE, "%s: keeper %d has its own Pearly Gate" % [tag, f.id])
+				var own := (f.gate - f.heart).length()
+				var nearest := INF
+				for o in s.factions:
+					if o.id != f.id:
+						nearest = minf(nearest, (o.gate - f.heart).length())
+						nearest = minf(nearest, (o.heart - f.gate).length() + 0.5)
+						dists.append((o.heart - f.heart).length())
+				check(own < nearest, "%s: keeper %d's gate is closest to it (%.1f vs %.1f)" % [tag, f.id, own, nearest])
+				check(own >= 12.0 and own <= 18.0, "%s: gate %.1f tiles from the heart" % [tag, own])
+			# Fair spacing: the nearest rival is about equally far for everyone.
+			var near: Array[float] = []
+			for f in s.factions:
+				var m := INF
+				for o in s.factions:
+					if o.id != f.id:
+						m = minf(m, (o.heart - f.heart).length())
+				near.append(m)
+			check(near.max() - near.min() <= near.min() * 0.12, "%s: fair spacing (%s)" % [tag, near])
+	var cfg := MatchConfig.from_args({"size": "small", "players": "3", "ai": "hard", "seed": "12", "no-heroes": true})
+	var s2 := MatchConfig.generate(cfg, MatchConfig.pick_seed(cfg))
+	check(s2.grid.width == 56 and s2.factions.size() == 3 and s2.map_seed == 12 and s2.next_wave < 0, "command-line match settings")
+	check(MatchConfig.ai_level(cfg) == KeeperAI.Level.HARD, "AI level from the settings")
+	return true
+
+
+func test_heal_in_bed() -> bool:
+	var sim := _full_base(61)
+	_close_portal(sim)
+	var s := sim.state
+	var h := s.factions[0].heart
+	var hound := sim.spawn_creature(Defs.Creature.HELLHOUND, 0, h + Vector2i(8, 8), 3)
+	var b := sim.ai.brain(hound)
+	b["energy"] = 100.0
+	b["food"] = 100.0
+	sim.emit({"t": GameState.Ev.HP, "id": hound.id, "hp": Defs.max_hp(hound.kind, hound.level) / 5})
+	var slept := false
+	for i in 1800:
+		sim.step()
+		if hound.state == Defs.CState.SLEEP:
+			slept = true
+		if slept and hound.state != Defs.CState.SLEEP:
+			break
+	check(slept, "a badly hurt creature goes to bed although it isn't tired")
+	check(hound.hp >= Defs.max_hp(hound.kind, hound.level) * Defs.HEALED_AT, "it sleeps until healed (%d)" % hound.hp)
+	return true
+
+
+## Two keepers next to each other on a small map with the walls between them dug out.
+func _neighbours(map_seed: int) -> Simulation:
+	var s := MapGen.generate(map_seed, 48, 2)
+	s.next_wave = -1
+	var sim := Simulation.new(s)
+	var h0 := s.factions[0].heart
+	var h1 := s.factions[1].heart
+	var level := s.grid.get_elev(h0)
+	# A level corridor from one heart room to the other, half claimed by each keeper.
+	var p := h0
+	var n := 0
+	while p != h1:
+		p += Vector2i(signi(h1.x - p.x), signi(h1.y - p.y))
+		n += 1
+		for side in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1)]:
+			var q: Vector2i = p + side
+			var i := s.grid.idx(q)
+			if s.grid.room[i] == Defs.Room.HEART or s.grid.kind[i] == Defs.Tile.HEART:
+				continue
+			sim.emit({"t": GameState.Ev.TILE, "p": q, "k": Defs.Tile.FLOOR, "o": 0 if (q - h0).length() < (q - h1).length() else 1, "h": 0, "e": level})
+	for f in 2:
+		var hp := s.factions[f].heart
+		for dy in range(-2, 3):
+			for dx in range(-2, 3):
+				sim.emit({"t": GameState.Ev.TILE, "p": hp + Vector2i(dx, dy), "k": s.grid.get_kind(hp + Vector2i(dx, dy)), "o": f, "h": 0, "e": level})
+	return sim
+
+
+func test_raid_rule() -> bool:
+	var sim := _neighbours(62)
+	var s := sim.state
+	var h0 := s.factions[0].heart
+	var h1 := s.factions[1].heart
+	_clear_creatures(sim, 1)
+	# A hound picked up at home and dropped near the enemy goes for its heart.
+	var hound := sim.spawn_creature(Defs.Creature.HELLHOUND, 0, h0 + Vector2i(2, 2), 4)
+	var b := sim.ai.brain(hound)
+	b["energy"] = 100.0
+	b["food"] = 100.0
+	var mid := h0 + (h1 - h0) / 2
+	var drop := mid
+	for i in 30:
+		if s.grid.is_owned_by(drop, 0) and s.grid.is_walkable(drop):
+			break
+		drop -= Vector2i(signi(h1.x - h0.x), signi(h1.y - h0.y))
+	check(s.grid.is_owned_by(drop, 0), "a drop tile on our side of the corridor")
+	sim.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": hound.id})
+	sim.step()
+	sim.queue_command(0, {"c": Simulation.Cmd.DROP, "p": drop})
+	var raid_fx := false
+	for ev in sim.step():
+		if ev["t"] == GameState.Ev.FX and ev["fx"] == "raid" and int(ev["target"]) == 1:
+			raid_fx = true
+	check(int(b.get("raid", -1)) == 1, "dropped near enemy territory: the hound raids keeper 1")
+	var hit := false
+	var t0 := s.tick
+	for i in 1500:
+		sim.step()
+		if s.factions[1].heart_hp < Defs.HEART_HP:
+			hit = true
+			break
+	print("    raid: dropped at %s, heart hit after %d ticks" % [drop, s.tick - t0])
+	check(hit, "the raider reaches the enemy heart and hits it")
+	check(raid_fx, "a raid is announced (FX)")
+	check(sim.rejected[0] == 0, "valid commands (%d rejected)" % sim.rejected[0])
+	# A creature next to an enemy heart attacks it even without a raid; the heart room can't be taken.
+	var troll := sim.spawn_creature(Defs.Creature.TROLL, 0, h1 + Vector2i(-1, -1), 2)
+	sim.ai.brain(troll)["energy"] = 100.0
+	sim.ai.brain(troll)["food"] = 100.0
+	var hp := s.factions[1].heart_hp
+	for i in 200:
+		sim.step()
+	check(s.factions[1].heart_hp < hp - 20, "staff next to an enemy heart attack it")
+	check(not sim.ai.claimable_by(h1 + Vector2i(-2, -2), 0), "another keeper's heart room can't be claimed")
+	# Finish it: our creatures close branch 1, which decides the match.
+	sim.emit({"t": GameState.Ev.HEART, "f": 1, "hp": 30})
+	for i in 400:
+		sim.step()
+		if not s.factions[1].alive:
+			break
+	check(not s.factions[1].alive and s.factions[1].defeated_by == 0, "keeper 1 was shut down by keeper 0")
+	check(s.winner == 0 and s.ended_at >= 0, "keeper 0 wins")
+	return true
+
+
+func test_win_lose() -> bool:
+	var s := MapGen.generate(63, 56, 3)
+	var sim := Simulation.new(s)
+	var events: Array = []
+	sim.rules.add(0, "gold", 500)
+	sim.rules.add(0, "heroes", 2)
+	sim.combat.defeat_keeper(1, 0)
+	events.append_array(sim.step())
+	check(not s.factions[1].alive and s.factions[1].defeated_by == 0, "keeper 1 is out, closed by keeper 0")
+	check(s.factions[1].defeated_at >= 0, "the defeat is timed")
+	check(s.ended_at < 0 and s.winner == Defs.NO_FACTION, "two keepers left: the match goes on")
+	check(int(s.factions[0].stats.get("gold", 0)) == 500 and int(s.factions[0].stats.get("heroes", 0)) == 2,
+		"statistics replicate when a keeper falls")
+	# Heroes take out keeper 2: keeper 0 is the last one standing.
+	sim.combat.defeat_keeper(2, Defs.HEROES)
+	events.append_array(sim.step())
+	check(s.ended_at >= 0 and s.winner == 0, "last keeper standing wins (heroes don't count)")
+	var over := 0
+	var victory := false
+	for ev in events:
+		if ev["t"] == GameState.Ev.GAME_OVER:
+			over += 1
+		if ev["t"] == GameState.Ev.FX and ev["fx"] == "victory" and int(ev["f"]) == 0:
+			victory = true
+	check(over == 1 and victory, "one GAME_OVER event and a victory FX")
+	# Losing: your heart falls in a 2-keeper game, the other keeper wins.
+	var s2 := MapGen.generate(64, 48, 2)
+	var sim2 := Simulation.new(s2)
+	_clear_creatures(sim2, 0)
+	sim2.emit({"t": GameState.Ev.HEART, "f": 0, "hp": 5})
+	for n in 3:
+		sim2.spawn_creature(Defs.Creature.PALADIN, Defs.HEROES, s2.factions[0].heart + Vector2i(1, n - 1), 3)
+	for i in 600:
+		sim2.step()
+		if s2.ended_at >= 0:
+			break
+	check(not s2.factions[0].alive and s2.factions[0].defeated_by == Defs.HEROES, "your heart falls to heroes: defeat")
+	check(s2.winner == 1, "...and the rival wins")
+	var snap := GameState.from_dict(bytes_to_var(var_to_bytes(s2.to_dict())))
+	check(snap.compute_hash() == s2.compute_hash() and snap.winner == 1, "the result survives a snapshot")
+	return true
+
+
+## Run a headless match; returns the simulation. levels: per faction (-1: idle keeper).
+func _ai_match(map_seed: int, size: int, levels: Array, ticks: int, heroes: bool) -> Simulation:
+	var s := MapGen.generate(map_seed, size, levels.size())
+	if not heroes:
+		s.next_wave = -1
+	var sim := Simulation.new(s)
+	for f in levels.size():
+		if levels[f] >= 0:
+			sim.set_keeper_ai(f, levels[f])
+	for i in ticks:
+		sim.step()
+		sim.take_notices()
+		if s.ended_at >= 0:
+			break
+	return sim
+
+
+func test_ai_progress() -> bool:
+	var sim := _ai_match(71, 64, [KeeperAI.Level.NORMAL, -1], 10 * 60 * Defs.TICK_RATE, false)
+	var s := sim.state
+	var k: KeeperAI = sim.keepers[0]
+	print("    ", k.summary())
+	print("    stats ", s.factions[0].stats)
+	check(sim.owned_count[0] > 150, "the AI dug and claimed territory (%d tiles)" % sim.owned_count[0])
+	for room in [Defs.Room.TREASURY, Defs.Room.LAIR, Defs.Room.BREAK_ROOM, Defs.Room.TRAINING]:
+		check(sim.rooms_of(0, room) >= 8, "the AI built a %s (%d tiles)" % [Defs.room_prop(room, "name"), sim.rooms_of(0, room)])
+	check(sim.rooms_of(0, Defs.Room.LIBRARY) > 0 and sim.rooms_of(0, Defs.Room.WORKSHOP) > 0, "...and a Library and a Workshop")
+	var staff := 0
+	for c: Creature in s.creatures.values():
+		if c.faction == 0 and int(Defs.cprop(c.kind, "wage", 0)) > 0:
+			staff += 1
+	check(staff >= 6, "the AI recruited staff (%d)" % staff)
+	check(s.count_creatures(0, Defs.Creature.IMP) >= 6, "the AI summoned imps")
+	check(int(s.factions[0].stats.get("gold", 0)) > 4000, "the AI mined gold (%d)" % int(s.factions[0].stats.get("gold", 0)))
+	check(sim.rejected[0] == 0, "the AI never issued an invalid command (%d rejected)" % sim.rejected[0])
+	check(s.factions[1].alive, "...and hasn't attacked within 10 minutes on Normal")
+	return true
+
+
+func test_ai_defends() -> bool:
+	var sim := _ai_match(72, 56, [KeeperAI.Level.HARD, -1], 8 * 60 * Defs.TICK_RATE, false)
+	var s := sim.state
+	var h := s.factions[0].heart
+	# Heroes walk into the far corner of the base: the AI drops fighters onto them.
+	var k: KeeperAI = sim.keepers[0]
+	var far := Vector2i(-1, -1)
+	for c: Creature in s.creatures.values():
+		if c.faction == 0 and Raids.is_fighter(c.kind):
+			far = c.tile
+	var target := Vector2i(-1, -1)
+	var best := 0
+	for i in s.grid.owner.size():
+		var p := s.grid.pos(i)
+		if s.grid.owner[i] == 1 and s.grid.is_walkable(p) and CreatureAI.cheb(p, h) <= KeeperAI.HEART_GUARD + 6:
+			var d := CreatureAI.cheb(p, far) if far.x >= 0 else 0
+			if d > best:
+				best = d
+				target = p
+	check(target.x >= 0, "a spot in the AI's base")
+	var heroes: Array[Creature] = []
+	for n in 2:
+		heroes.append(sim.spawn_creature(Defs.Creature.ANGEL, Defs.HEROES, target, 2))
+	var dropped := false
+	for i in 600:
+		for ev in sim.step():
+			if ev["t"] == GameState.Ev.FX and ev["fx"] == "drop":
+				var c := s.get_creature(ev["id"])
+				if c and c.faction == 0 and CreatureAI.cheb(c.tile, target) <= 4:
+					dropped = true
+		if dropped:
+			break
+	check(dropped, "the AI drops fighters onto heroes in its base")
+	check(sim.rejected[0] == 0, "...with valid commands")
+	check(k.drop_plan.is_empty() or not s.factions[0].hand.is_empty(), "drop plans are for creatures in the hand")
+	return true
+
+
+func test_ai_vs_ai() -> bool:
+	var t0 := Time.get_ticks_msec()
+	var sim := _ai_match(1, MatchConfig.map_size("small"), [KeeperAI.Level.HARD, KeeperAI.Level.HARD], 30 * 60 * Defs.TICK_RATE, false)
+	var s := sim.state
+	print("    winner %d after %d:%02d (%d ms)" % [s.winner, s.ended_at / 1200, s.ended_at / 20 % 60, Time.get_ticks_msec() - t0])
+	for f: int in sim.keepers:
+		print("    ", sim.keepers[f].summary())
+	check(s.ended_at >= 0 and s.winner >= 0, "hard vs hard on a small map has a winner within 30 minutes")
+	var loser := 1 - s.winner if s.winner >= 0 else 0
+	check(s.factions[loser].defeated_by == s.winner, "won by the AI's own raid, not heroes")
+	check(sim.keepers[s.winner].attacks > 0 if s.winner >= 0 else false, "the winner launched attack waves")
+	check(sim.rejected[0] == 0 and sim.rejected[1] == 0, "no invalid AI commands (%d, %d)" % [sim.rejected[0], sim.rejected[1]])
+	return true
+
+
+func test_lan_ai_fill() -> bool:
+	var host := Host.new()
+	host.auto_tick = false
+	host.setup(MapGen.generate(73, 48, 3), [0, 1, 2], KeeperAI.Level.EASY)
+	check(host.sim.keepers.size() == 3, "before anyone joins the AI minds every desk")
+	var me := Client.new()
+	var _l1 := LocalLink.new(host, me, 1)
+	var other := Client.new()
+	var _l2 := LocalLink.new(host, other, 2)
+	check(not host.sim.keepers.has(0) and not host.sim.keepers.has(1) and host.sim.keepers.has(2), "players take over their keepers")
+	host.step_once()
+	check(me.state.factions[1].ai == -1 and me.state.factions[2].ai == KeeperAI.Level.EASY, "clients see who is AI")
+	check(host.sim.heroes.targets.size() == 3, "heroes invade AI keepers too")
+	host.remove_peer(2)
+	check(host.sim.keepers.has(1), "the AI takes over when a colleague leaves")
+	for i in 200:
+		host.step_once()
+	check(me.state.compute_hash() == host.sim.state.compute_hash(), "replication stays exact")
+	for n in [host, me, other]:
+		n.free()
+	return true
+
+
+func test_replication_ai() -> bool:
+	var host := Host.new()
+	host.auto_tick = false
+	var st := MapGen.generate(74, 56, 3)
+	st.next_wave = 3000
+	host.setup(st, [0], KeeperAI.Level.HARD)
+	var client := Client.new()
+	var _link := LocalLink.new(host, client)
+	check(host.sim.keepers.size() == 2, "two AI rivals")
+	for i in 7000:
+		host.step_once()
+	var s := host.sim.state
+	print("    tick %d: wave %d, %d creatures, %d heroes" % [s.tick, s.wave, s.creatures.size(), _heroes_of(s).size()])
+	for f: int in host.sim.keepers:
+		print("    ", host.sim.keepers[f].summary())
+	check(s.wave >= 2, "hero waves came")
+	check(client.state.compute_hash() == s.compute_hash(), "AI keepers and heroes replicate exactly")
+	check(client.desync_count == 0, "no desyncs with AI keepers")
+	check(client.state.factions[1].stats.get("gold", 0) == s.factions[1].stats.get("gold", 0), "statistics replicate")
+	host.free()
+	client.free()
+	return true
+
+
+func test_perf_ai() -> bool:
+	var s := MapGen.generate(75, 96, 4)
+	var sim := Simulation.new(s)
+	for f in 4:
+		sim.set_keeper_ai(f, KeeperAI.Level.HARD)
+	for i in 5400:
+		sim.step()
+	var t0 := Time.get_ticks_usec()
+	var ticks := 600
+	var worst := 0
+	for i in ticks:
+		var a := Time.get_ticks_usec()
+		sim.step()
+		worst = maxi(worst, Time.get_ticks_usec() - a)
+	var ms := (Time.get_ticks_usec() - t0) / 1000.0 / ticks
+	print("    %.2f ms per tick (worst %.1f ms) with 4 hard AI keepers, %d creatures" % [ms, worst / 1000.0, s.creatures.size()])
+	check(ms < 10.0, "tick under 10 ms with 4 AI keepers on a large map")
 	return true

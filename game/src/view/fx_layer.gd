@@ -31,11 +31,6 @@ const DEFEAT_LINES := ["Case closed!", "Audit failed!", "Filed under 'Oops'.", "
 
 var client: Client
 var creatures: CreatureLayer
-## Screen-space banner for big moments (waves, defeat, victory).
-## TODO(ui): the UI part may replace these with proper HUD banners.
-var _banner_layer: CanvasLayer
-var _banner: Label
-var _banner_tw: Tween
 ## Per faction: floating Heart HP bar {root, fg}
 var _heart_bars: Array = []
 var _coin_tex: Texture2D
@@ -54,22 +49,6 @@ func setup(c: Client, creature_layer: CreatureLayer) -> void:
 	_heart_bars.clear()
 	for f in client.state.factions:
 		_heart_bars.append(_make_heart_bar(f))
-	if not _banner_layer:
-		_banner_layer = CanvasLayer.new()
-		_banner_layer.layer = 5
-		add_child(_banner_layer)
-		_banner = Label.new()
-		_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_banner.set_anchors_preset(Control.PRESET_TOP_WIDE)
-		_banner.offset_top = 110
-		_banner.offset_bottom = 230
-		_banner.add_theme_font_size_override("font_size", 64)
-		_banner.add_theme_constant_override("outline_size", 22)
-		_banner.add_theme_color_override("font_outline_color", Color(0.15, 0.02, 0.05))
-		_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_banner.visible = false
-		_banner_layer.add_child(_banner)
 
 
 func on_event(ev: Dictionary) -> void:
@@ -150,7 +129,6 @@ func on_event(ev: Dictionary) -> void:
 # --- Combat, heroes and waves ---------------------------------------------------
 
 func _combat_fx(ev: Dictionary, at: Vector3) -> void:
-	var mine: bool = int(ev.get("f", -99)) == client.faction
 	match ev["fx"]:
 		"strike":
 			var victim := creatures.get_puppet(ev.get("victim", -1))
@@ -201,30 +179,24 @@ func _combat_fx(ev: Dictionary, at: Vector3) -> void:
 			_flash_light(pos + Vector3(0, 1.5, 0), Color(1.0, 0.8, 0.3), 4.0, 0.6)
 			_float_text(pos + Vector3(0, 2.8, 0), "LEVEL %d!" % int(ev.get("lv", 2)), Color(1.0, 0.88, 0.3),
 				Color(0.35, 0.1, 0.0), 2.2, 1.4)
+		# The HUD shows the banners for these (Hud._on_events).
 		"wave_warning":
 			_pillar(at, 6.0)
-			if mine:
-				_show_banner("WAVE INCOMING!", Color(0.6, 0.88, 1.0), 4.0)
 		"wave":
 			_pillar(at, 3.0)
 			_burst(at + Vector3(0, 2.0, 0), Color(1.0, 0.95, 0.7), 90, 0.25, 7.0, 1.4, true)
-			if mine:
-				_show_banner("WAVE %d: HEAVENLY AUDIT!" % int(ev.get("n", 1)), Color(1.0, 0.92, 0.55), 3.5)
-		"wave_cleared":
-			if mine:
-				_show_banner("WAVE %d REPELLED!" % int(ev.get("n", 1)), Color(1.0, 0.55, 0.25), 3.5)
 		"keeper_defeated":
 			_burst(at + Vector3(0, 2.0, 0), Color(1.0, 0.95, 0.75), 160, 0.35, 9.0, 2.0, true)
 			_burst(at + Vector3(0, 1.0, 0), Color(0.3, 0.25, 0.25), 80, 0.4, 5.0, 2.5)
 			_flash_light(at + Vector3(0, 3.0, 0), Color(1.0, 0.95, 0.8), 12.0, 1.5)
-			var f: int = ev.get("f", 0)
-			if mine:
-				_show_banner("DEFEAT: BRANCH CLOSED", Color(1.0, 0.35, 0.3), 8.0)
-			elif f < client.state.factions.size():
-				_show_banner("%s SHUT DOWN" % client.state.factions[f].display_name.to_upper(), Color(1.0, 0.9, 0.6), 4.0)
 		"victory":
-			if mine:
-				_show_banner("VICTORY!", Color(1.0, 0.85, 0.3), 8.0)
+			_burst(at + Vector3(0, 3.0, 0), Color(1.0, 0.85, 0.3), 140, 0.3, 8.0, 2.0, true)
+			_flash_light(at + Vector3(0, 3.0, 0), Color(1.0, 0.85, 0.4), 10.0, 1.5)
+		"raid":
+			var raider: int = ev.get("f", 0)
+			var col: Color = Defs.side_color(raider)
+			_burst(at + Vector3(0, 0.4, 0), col.lightened(0.2), 50, 0.22, 5.0, 0.9, true)
+			_float_text(at + Vector3(0, 3.0, 0), "CHARGE!", col.lightened(0.4), Color(0.2, 0.02, 0.02), 2.0, 1.4)
 
 
 func _process(_delta: float) -> void:
@@ -325,22 +297,6 @@ func _pillar(at: Vector3, life: float) -> void:
 	tw.tween_callback(mi.queue_free)
 
 
-func _show_banner(text: String, color: Color, life: float) -> void:
-	if not _banner:
-		return
-	_banner.text = text
-	_banner.add_theme_color_override("font_color", color)
-	_banner.visible = true
-	_banner.modulate.a = 1.0
-	_banner.pivot_offset = _banner.size * 0.5
-	_banner.scale = Vector2(0.6, 0.6)
-	if _banner_tw:
-		_banner_tw.kill()
-	_banner_tw = create_tween()
-	_banner_tw.tween_property(_banner, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_banner_tw.tween_interval(life)
-	_banner_tw.tween_property(_banner, "modulate:a", 0.0, 0.6)
-	_banner_tw.tween_callback(func() -> void: _banner.visible = false)
 
 
 func _burst(at: Vector3, color: Color, amount: int, size: float, speed: float, life: float,

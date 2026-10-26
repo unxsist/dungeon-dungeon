@@ -55,7 +55,19 @@ func _run() -> void:
 	menu.start.connect(func(b: Dictionary) -> void: started.append(b))
 	var new_game: Button = menu._menu.get_child(0)
 	new_game.pressed.emit()
-	check(started.size() == 1 and started[0]["mode"] == "single", "New Game asks for a single player boot")
+	check(menu._new_dialog.visible and started.is_empty(), "New Game opens the setup dialog")
+	# Small site, 3 keepers, hard rivals, no heroes, seed 77.
+	for b: Button in menu._new_dialog.find_children("*", "Button", true, false):
+		if b is CheckButton:
+			b.button_pressed = false
+		elif b.has_meta("value") and str(b.get_meta("value")) in ["small", "3", "hard"]:
+			b.pressed.emit()
+	menu._seed_edit.text = "77"
+	menu._start_single()
+	check(started.size() == 1 and started[0]["mode"] == "single", "the dialog asks for a single player boot")
+	var cfg: Dictionary = started[0] if not started.is_empty() else {}
+	check(cfg.get("size") == "small" and int(cfg.get("keepers", 0)) == 3 and cfg.get("ai") == "hard" \
+		and cfg.get("heroes") == false and int(cfg.get("seed", -1)) == 77, "the setup reaches the boot dictionary (%s)" % cfg)
 
 	# The menu restarts the scene into a game.
 	await _wait(1.0)
@@ -64,6 +76,12 @@ func _run() -> void:
 	var hud: Node = main.get_node("UI/Hud")
 	var client: Client = session.client
 	check(client.is_ready() and client.my_faction() != null, "single player session started")
+	var st: GameState = client.state
+	check(st.factions.size() == 3 and st.grid.width == MatchConfig.SIZES["small"] and st.map_seed == 77 and st.next_wave < 0,
+		"the match uses the dialog's settings")
+	check(st.factions[1].ai == KeeperAI.Level.HARD and st.factions[2].ai == KeeperAI.Level.HARD and st.factions[0].ai == -1,
+		"the rivals are hard AI keepers, you are not")
+	check(hud.status.visible, "the Heart / audit status shows")
 
 	# Data-driven rooms tab: one button per buildable room plus Sell.
 	check(hud.commands._room_btns.size() == Defs.BUILDABLE_ROOMS.size() + 1, "rooms tab lists every buildable room + sell")
@@ -90,6 +108,15 @@ func _run() -> void:
 	hud.select_creature(imp_id)
 	await process_frame
 	check(hud.card.visible, "selected creature shows the card")
+
+	# Results: when your heart falls, the review shows after a moment and pauses the game.
+	session.host.sim.combat.defeat_keeper(client.faction, 1)
+	await _wait(3.4)
+	check(hud.results.visible and paused, "defeat shows the results screen")
+	check(hud.results._ribbon_title.text == "DEFEAT", "it says DEFEAT")
+	hud.results.close()
+	await process_frame
+	check(not paused, "keep watching closes it and resumes")
 
 	# Esc in hand mode opens the coffee break and pauses single player.
 	_key(KEY_ESCAPE)

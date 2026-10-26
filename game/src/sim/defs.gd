@@ -120,6 +120,11 @@ const FIGHT_HITS := 3
 ## Ticks a knocked-out creature lies dazed.
 const KO_TICKS := 200
 const SLEEP_HEAL_PER_SEC := 3
+## Staff below this fraction of max HP go to bed to heal, and sleep until HEALED_AT.
+const HEAL_BELOW := 0.5
+const HEALED_AT := 0.9
+## Claiming another keeper's floor takes this many times longer than neutral floor.
+const ENEMY_CLAIM_FACTOR := 3
 
 enum Creature {
 	IMP,

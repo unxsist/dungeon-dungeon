@@ -65,9 +65,10 @@ Win condition: destroy the enemy Heart (campaign levels may add objectives).
 
 - **Waves:** the first wave comes after 4 minutes, then every 3 minutes, announced 15 s ahead
   ("WAVE INCOMING"). Wave n spends a points budget (2 + 2n; cherub 1, angel 2, paladin 5) and
-  its heroes are level 1 + (n - 1) / 2. Heroes invade player keepers only (not idle placeholder
-  keepers); each wave comes through the Pearly Gate nearest to that keeper's heart, which
-  MapGen carves 17 tiles away along a map edge.
+  its heroes are level 1 + (n - 1) / 2. Heroes invade every keeper, human or AI (only idle
+  placeholder keepers in tests are left alone); each wave comes through that keeper's own Pearly
+  Gate, which MapGen carves about 17 tiles from its heart, away from its rivals. The HUD shows
+  them as "audits" with a countdown.
 - **Hero pathing:** one shared Dijkstra field from every invaded heart. Walls cost extra, so
   heroes prefer the player's tunnels but dig through earth, gold and, slowly, reinforced walls
   when they must: they always arrive. Heroes float over cliffs (holy levitation).
@@ -78,6 +79,28 @@ Win condition: destroy the enemy Heart (campaign levels may add objectives).
   and die only if hit again while down; pick them up to rescue them. Brawls stay non-lethal.
 - **The Heart** has 2000 HP and regenerates when not hit for 10 s. At 0 the branch is closed:
   its creatures walk out and the keeper is out of the game (last keeper standing: victory).
+  Hurt staff (below half HP) go to bed and sleep until they're healed.
+
+## Rival keepers (M3 chunk 5A)
+
+- **Skirmish setup:** map size (small 56, medium 72, large 96 tiles), 2-4 keepers (you plus AI
+  rivals; in LAN the AI minds empty slots until colleagues join), AI difficulty, seed, hero waves
+  on/off. Starts are fair: opposite corners (2), a triangle around the centre (3), the corners (4).
+  Each keeper has its own Pearly Gate, as far from its rivals as possible; neutral portals sit in
+  the centre and between neighbours.
+- **The AI keeper** plays by the same commands as a player: it digs to its starter portal and gold
+  veins, digs room plots in a ring around the heart and builds Treasury, Lair, Break Room, then
+  Training Room, Library and Workshop, grows them with its staff and gold, summons imps, slaps
+  loafers, drops fighters onto heroes and intruders, rescues knocked-out staff, and once its strike
+  force is ready tunnels towards a rival and drops it near the enemy. Easy / Normal / Hard differ in
+  reaction time, room sizes, imp count, how early (16 / 10 / 7 min) and how hard it attacks.
+- **Raids (all keepers):** fighters dropped within 10 tiles of an enemy's territory charge its
+  Heart, fighting whoever stands in the way, and hit the Heart when nobody defends it. Raiders turn
+  back when exhausted, starving, hurt or fed up. Imps claim enemy floor three times slower than
+  neutral floor, and nobody can claim another keeper's heart room.
+- **Winning:** close every rival branch (heroes are a third party: they invade AI keepers too and
+  don't count). Victory or defeat opens a performance review: time, gold mined, staff hired, heroes
+  and enemy staff defeated, staff lost, how every branch fared.
 - **Training Room** (150 gold/tile): staff train in shifts for XP (Hellhounds love it, Trolls
   like it, Goblins avoid it). Combat gives XP too. Levels 1-10, each +12% HP and attack and +5%
   speed; level-ups heal the HP difference.
@@ -106,8 +129,8 @@ Win condition: destroy the enemy Heart (campaign levels may add objectives).
     and defeat, Training Room with XP and levels 1-10.
 - **M2 – Multiplayer:** Steam (GodotSteam) transport, lobby, 2-4 players, visibility /
   fog of war filtering per faction.
-- **M3 – Conflict:** enemy keeper AI, traps & doors, spells, ranged combat, hero classes
-  with abilities, a proper defeat/victory flow (combat and heroes landed in M1 chunk 4).
+- **M3 – Conflict:** enemy keeper AI, skirmish setup and the victory/defeat flow (chunk 5A, done),
+  traps & doors, spells, ranged combat, hero classes with abilities.
 - **Later:** campaign framing, possession, more creatures and rooms.
 
 ## Open questions

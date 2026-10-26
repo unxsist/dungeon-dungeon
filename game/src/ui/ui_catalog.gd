@@ -36,13 +36,17 @@ const CREATURE_BLURBS := {
 	Defs.Creature.SUCCUBUS: "Lifts everyone's mood. Expensive, and a little lazy.",
 	Defs.Creature.TROLL: "Strong union man. Strikes the minute payday is late.",
 	Defs.Creature.GOBLIN: "Audits the treasury for extra gold. Terrified of conflict.",
+	Defs.Creature.ANGEL: "Heavenly auditor. Fast, smug, and here to inspect your Heart.",
+	Defs.Creature.PALADIN: "HR Compliance enforcer. Slow, armoured, hits like a rubber stamp.",
+	Defs.Creature.CHERUB: "First day on the job. Weak, lost, still dangerous in numbers.",
 }
 
 const STATE_TEXT := {
 	Defs.CState.IDLE: "Loitering", Defs.CState.WALK: "Walking", Defs.CState.DIG: "Digging",
 	Defs.CState.CLAIM: "Claiming floor", Defs.CState.HELD: "In your hand", Defs.CState.DAZED: "Dazed",
 	Defs.CState.SLEEP: "Sleeping", Defs.CState.EAT: "Snacking", Defs.CState.REINFORCE: "Reinforcing walls",
-	Defs.CState.WORK: "Working", Defs.CState.FIGHT: "Brawling!", Defs.CState.STRIKE: "On strike!",
+	Defs.CState.WORK: "Working", Defs.CState.FIGHT: "Fighting!", Defs.CState.STRIKE: "On strike!",
+	Defs.CState.TRAIN: "Training", Defs.CState.DOWN: "Knocked out!",
 }
 const WORK_TEXT := {
 	Defs.Creature.SUCCUBUS: "Doing HR paperwork", Defs.Creature.TROLL: "Crafting",

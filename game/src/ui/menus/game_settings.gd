@@ -8,6 +8,8 @@ static var master_volume := 0.8
 static var fullscreen := false
 static var ui_scale := 1.0
 static var edge_pan := true
+## The last New Game / Host LAN settings (MatchConfig keys), offered again next time.
+static var last_match: Dictionary = {}
 
 
 static func load_settings() -> void:
@@ -18,6 +20,8 @@ static func load_settings() -> void:
 	fullscreen = bool(cfg.get_value("video", "fullscreen", fullscreen))
 	ui_scale = clampf(float(cfg.get_value("video", "ui_scale", ui_scale)), 0.75, 1.25)
 	edge_pan = bool(cfg.get_value("controls", "edge_pan", edge_pan))
+	var m: Variant = cfg.get_value("game", "last_match", {})
+	last_match = m if m is Dictionary else {}
 
 
 static func save_settings() -> void:
@@ -26,6 +30,7 @@ static func save_settings() -> void:
 	cfg.set_value("video", "fullscreen", fullscreen)
 	cfg.set_value("video", "ui_scale", ui_scale)
 	cfg.set_value("controls", "edge_pan", edge_pan)
+	cfg.set_value("game", "last_match", last_match)
 	cfg.save(PATH)
 
 

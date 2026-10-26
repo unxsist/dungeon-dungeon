@@ -1,7 +1,8 @@
 class_name CreatureCard
 extends PanelContainer
-## Personnel file for one creature: portrait, title, level, activity, HP / mood / energy /
-## food bars, wage and wages owed.
+## Personnel file for one creature: portrait, title, level, activity, HP (level-scaled) and
+## experience bars, mood / energy / food bars, wage and wages owed. Works for heroes and
+## rival keepers' creatures too (no needs, no wage; the side shows in the subtitle).
 
 signal closed
 
@@ -71,7 +72,7 @@ func _ready() -> void:
 	line.custom_minimum_size = Vector2(0, 2)
 	vb.add_child(line)
 
-	for bar_name in ["HP", "Mood", "Energy", "Food"]:
+	for bar_name in ["HP", "XP", "Mood", "Energy", "Food"]:
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 8)
 		var l := Label.new()
@@ -125,14 +126,27 @@ func show_creature(c: Creature, pinned: bool) -> void:
 	_close.visible = pinned
 	_portrait.texture = UiTheme.portrait(c.kind)
 	_title.text = Defs.creature_title(c.kind)
-	_sub.text = "Level %d  ·  %s" % [c.level, Defs.creature_prop(c.kind, "name")]
+	var side := ""
+	if Defs.is_hero(c.kind):
+		side = "  ·  Heaven"
+	elif Session.client and c.faction != Session.client.faction and c.faction < Session.client.state.factions.size():
+		side = "  ·  " + Session.client.state.factions[c.faction].display_name
+	_sub.text = "Level %d  ·  %s%s" % [c.level, Defs.creature_prop(c.kind, "name"), side]
 	var verb := UiCatalog.activity(c)
 	_activity.text = "● " + verb
-	var alarming := c.state in [Defs.CState.FIGHT, Defs.CState.STRIKE, Defs.CState.DAZED]
+	var alarming := c.state in [Defs.CState.FIGHT, Defs.CState.STRIKE, Defs.CState.DAZED, Defs.CState.DOWN]
 	_activity.add_theme_color_override("font_color", UiTheme.BAD if alarming else UiTheme.GOOD.darkened(0.1))
 	_blurb.text = UiCatalog.CREATURE_BLURBS.get(c.kind, "")
-	var max_hp := float(Defs.creature_prop(c.kind, "hp"))
-	_set_bar("HP", c.hp / max_hp, Color("e0483b"), "%d / %d" % [c.hp, int(max_hp)])
+	var max_hp := float(Defs.max_hp(c.kind, c.level))
+	_set_bar("HP", c.hp / max_hp, Color("e0483b") if c.hp > 0 else Color("7a5a4a"), "%d / %d" % [c.hp, int(max_hp)] if c.hp > 0 else "Knocked out")
+	var xp_row: bool = not Defs.is_hero(c.kind) and not Defs.creature_prop(c.kind, "worker")
+	(_bars["XP"][0] as Control).visible = xp_row
+	if xp_row:
+		if c.level >= Defs.MAX_LEVEL:
+			_set_bar("XP", 1.0, UiTheme.GOLD, "Max level")
+		else:
+			var need := Defs.xp_to_next(c.level)
+			_set_bar("XP", float(c.xp) / need, Color("f2b320"), "%d / %d" % [c.xp, need])
 	var needs: bool = Defs.creature_prop(c.kind, "needs")
 	for bar_name in ["Mood", "Energy", "Food"]:
 		(_bars[bar_name][0] as Control).visible = needs

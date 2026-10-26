@@ -1,0 +1,800 @@
+class_name KeeperAI
+extends RefCounted
+## Host-only: a rival keeper run by the computer.
+##
+## It plays by the same rules as a human: it reads the host state and only ever issues
+## Simulation commands (queue_command), which the simulation validates like any other. It runs
+## at the end of a simulation step, so its commands apply at the start of the next one against
+## exactly the state it looked at (sim.rejected counts any that change nothing).
+##
+## What it does:
+##  - Digging: a tunnel to its starter portal, room plots in a ring around the heart, then the
+##    nearest gold veins one after the other (a Dijkstra "dig search" that prefers open floor
+##    and gold, avoids rock, lava and cliffs). It keeps only a few marks per imp outstanding,
+##    so imps also get round to claiming.
+##  - Rooms: Treasury, Lair, Break Room, then Training Room, Library and Workshop, built row by
+##    row on claimed plot tiles, then grown (Lair with the staff, Treasury when gold piles up).
+##    It keeps the next wage bill in reserve.
+##  - Imps: summoned whenever it has the souls, up to a target that grows with its territory.
+##  - Defence: heroes or enemy creatures in or next to its territory are threats; it picks up
+##    healthy fighters from elsewhere and drops them next to the threat, and rescues knocked-out
+##    staff (picks them up and drops them by the heart).
+##  - War: once it has enough fit, trained fighters it digs a tunnel towards the nearest (Hard:
+##    the weakest) enemy keeper; when its claimed territory reaches close to the enemy, it drops
+##    a strike force there. Dropped near enemy territory, fighters raid the enemy Heart (Raids).
+##  - Now and then it slaps an idle imp or a loafing, happy recruit.
+## Difficulty (Level) sets the reaction time, how big and how quickly it builds, how many imps
+## it keeps, when and how hard it attacks, and how sloppy its planning is.
+
+enum Level { EASY, NORMAL, HARD }
+const LEVEL_NAMES: Array[String] = ["easy", "normal", "hard"]
+const LEVEL_TITLES: Array[String] = ["Easy", "Normal", "Hard"]
+
+const MIN := 60 * Defs.TICK_RATE
+
+## react: ticks between looks at threats (also the pick-up to drop delay)
+## plan: ticks between economy and war decisions; sloppy: chance a planning step is skipped
+## imps / max_imps: imps it keeps (one more per IMP_TILES owned tiles); marks: dig marks per imp
+## order: rooms it builds, in order, as [room, tiles]
+## attack_at: earliest attack; prep: how much earlier it starts tunnelling
+## attack_size / attack_level: the strike force it waits for (the level demand lapses after
+## patience); regroup: time between attack waves; defend: defenders sent per threat
+## rescue: picks up knocked-out staff; slap: ticks between slaps; weakest: targets the weakest keeper
+const TUNING := {
+	Level.EASY: {
+		"react": 70, "plan": 120, "sloppy": 0.3, "imps": 5, "max_imps": 8, "marks": 2,
+		"order": [[Defs.Room.TREASURY, 6], [Defs.Room.LAIR, 5], [Defs.Room.BREAK_ROOM, 5], [Defs.Room.LIBRARY, 5],
+			[Defs.Room.WORKSHOP, 5], [Defs.Room.TRAINING, 5], [Defs.Room.LAIR, 10], [Defs.Room.TREASURY, 12]],
+		"attack_at": 16 * MIN, "prep": 3 * MIN, "attack_size": 6, "attack_level": 3, "patience": 6 * MIN,
+		"regroup": 6 * MIN, "defend": 0.6, "rescue": false, "slap": 90 * Defs.TICK_RATE, "weakest": false,
+	},
+	Level.NORMAL: {
+		"react": 30, "plan": 60, "sloppy": 0.1, "imps": 8, "max_imps": 12, "marks": 3,
+		"order": [[Defs.Room.TREASURY, 9], [Defs.Room.LAIR, 10], [Defs.Room.BREAK_ROOM, 8], [Defs.Room.TRAINING, 10],
+			[Defs.Room.LIBRARY, 8], [Defs.Room.WORKSHOP, 8], [Defs.Room.LAIR, 16], [Defs.Room.TREASURY, 16],
+			[Defs.Room.BREAK_ROOM, 12], [Defs.Room.TRAINING, 16]],
+		"attack_at": 10 * MIN, "prep": 3 * MIN, "attack_size": 6, "attack_level": 2, "patience": 4 * MIN,
+		"regroup": 4 * MIN, "defend": 1.0, "rescue": true, "slap": 45 * Defs.TICK_RATE, "weakest": false,
+	},
+	Level.HARD: {
+		"react": 12, "plan": 30, "sloppy": 0.0, "imps": 10, "max_imps": 16, "marks": 3,
+		"order": [[Defs.Room.TREASURY, 10], [Defs.Room.LAIR, 10], [Defs.Room.BREAK_ROOM, 10], [Defs.Room.TRAINING, 10],
+			[Defs.Room.WORKSHOP, 8], [Defs.Room.LIBRARY, 8], [Defs.Room.LAIR, 20], [Defs.Room.TRAINING, 20],
+			[Defs.Room.TREASURY, 20], [Defs.Room.BREAK_ROOM, 16]],
+		"attack_at": 7 * MIN, "prep": 3 * MIN, "attack_size": 5, "attack_level": 2, "patience": 3 * MIN,
+		"regroup": 150 * Defs.TICK_RATE, "defend": 1.5, "rescue": true, "slap": 25 * Defs.TICK_RATE, "weakest": true,
+	},
+}
+
+const IMP_TILES := 40
+## Threats: enemies standing on the keeper's territory, or this close (Chebyshev) to its heart.
+## Enemy imps only count near the heart (border squabbles over floor tiles don't).
+const HEART_GUARD := 6
+const IMP_GUARD := 9
+const CLUSTER_RADIUS := 6
+## Gold veins this close to an enemy heart are left alone.
+const ENEMY_KEEP_OUT := 14
+const NO_GOLD_RETRY := 60 * Defs.TICK_RATE
+const INF := 0x3fffffff
+## Dig search costs per tile entered.
+const COST_OPEN := 1
+const COST_EARTH := 3
+const COST_GOLD := 2
+const COST_OWN_WALL := 6
+const COST_ENEMY_WALL := 14
+
+var sim: Simulation
+var state: GameState
+var f := 0
+var level := Level.NORMAL
+var tune: Dictionary
+
+## Room plots around the heart: {rows: [[a, b], ...] (inner to outer), room: Defs.Room}
+var plots: Array[Dictionary] = []
+## Dig projects: {kind: String, tiles: Array[Vector2i]} in priority order.
+var projects: Array[Dictionary] = []
+## Creature id -> tile to drop it on once it is in the hand.
+var drop_plan: Dictionary = {}
+## Keeper it is at war with, and the tick of its next attack wave.
+var war_target := -1
+var next_attack := 0
+var attacks := 0
+var _next_react := 0
+var _next_plan := 0
+var _next_slap := 0
+var _no_gold_until := 0
+var _portal_done := false
+var _war_tunnel_at := -INF
+
+
+func _init(simulation: Simulation, faction: int, lvl: int) -> void:
+	sim = simulation
+	state = sim.state
+	f = faction
+	level = clampi(lvl, Level.EASY, Level.HARD) as Level
+	tune = TUNING[level]
+	next_attack = tune["attack_at"]
+	_next_react = state.tick + 1 + f * 3
+	_next_plan = state.tick + 2 + f * 7
+	_next_slap = state.tick + int(tune["slap"])
+	_make_plots()
+
+
+static func level_from_name(n: String) -> int:
+	var i := LEVEL_NAMES.find(n.to_lower())
+	return i if i >= 0 else Level.NORMAL
+
+
+func tick() -> void:
+	var me := state.factions[f]
+	if not me.alive:
+		return
+	var t := state.tick
+	if t >= _next_react:
+		_next_react = t + int(tune["react"])
+		_react()
+	if t >= _next_plan:
+		_next_plan = t + int(tune["plan"])
+		if sim.rng.randf() >= float(tune["sloppy"]):
+			_plan()
+
+
+func _cmd(cmd: Dictionary) -> void:
+	sim.queue_command(f, cmd)
+
+
+# --- Reacting: drops, threats, rescues -----------------------------------------------
+
+func _react() -> void:
+	var me := state.factions[f]
+	if not me.hand.is_empty():
+		_drop_all()
+		return
+	var threats := _threats()
+	if threats.is_empty():
+		return
+	# Deal with the threat closest to the heart first.
+	var heart := me.heart
+	threats.sort_custom(func(a: Creature, b: Creature) -> bool:
+		var da := CreatureAI.cheb(a.tile, heart)
+		var db := CreatureAI.cheb(b.tile, heart)
+		return da < db or (da == db and a.id < b.id))
+	var lead: Creature = threats[0]
+	var power := 0.0
+	for c in threats:
+		if CreatureAI.cheb(c.tile, lead.tile) <= CLUSTER_RADIUS:
+			power += _threat_power(c)
+	var near := 0
+	var free: Array[Creature] = []
+	var downed: Array[Creature] = []
+	for c: Creature in state.creatures.values():
+		if c.faction != f:
+			continue
+		var d := CreatureAI.cheb(c.tile, lead.tile)
+		if c.state == Defs.CState.DOWN:
+			if d <= CLUSTER_RADIUS + 2 and int(Defs.cprop(c.kind, "wage", 0)) > 0:
+				downed.append(c)
+			continue
+		if c.state == Defs.CState.HELD or not Raids.is_fighter(c.kind):
+			continue
+		if d <= CLUSTER_RADIUS:
+			near += 1
+		elif c.hp * 10 >= Defs.max_hp(c.kind, c.level) * 6 and c.state != Defs.CState.FIGHT:
+			free.append(c)
+	var room_in_hand := Defs.HAND_CAPACITY
+	if tune["rescue"]:
+		var safe := _safe_spot()
+		for c in downed:
+			if room_in_hand <= 0 or safe.x < 0:
+				break
+			if CreatureAI.cheb(c.tile, safe) <= 3:
+				continue
+			_pick(c, safe)
+			room_in_hand -= 1
+	var want := ceili(power * float(tune["defend"])) - near
+	if want <= 0 or free.is_empty():
+		return
+	var spots := _spots_near(lead.tile, 1, 3)
+	if spots.is_empty():
+		return
+	free.sort_custom(func(a: Creature, b: Creature) -> bool:
+		return a.level > b.level or (a.level == b.level and a.id < b.id))
+	var n := 0
+	for c in free:
+		if n >= want or room_in_hand <= 0:
+			break
+		_pick(c, spots[n % spots.size()])
+		n += 1
+		room_in_hand -= 1
+
+
+func _pick(c: Creature, to: Vector2i) -> void:
+	drop_plan[c.id] = to
+	_cmd({"c": Simulation.Cmd.PICKUP, "id": c.id})
+
+
+## Drop everything in the hand where it was meant to go (last picked up first).
+func _drop_all() -> void:
+	var me := state.factions[f]
+	var fallback := _safe_spot()
+	if not _droppable(fallback):
+		var any := _spots_near(me.heart, 1, 12)
+		fallback = any[0] if not any.is_empty() else fallback
+	for k in range(me.hand.size() - 1, -1, -1):
+		var id := me.hand[k]
+		var to: Vector2i = drop_plan.get(id, fallback)
+		if not _droppable(to):
+			to = fallback
+		if not _droppable(to):
+			return
+		_cmd({"c": Simulation.Cmd.DROP, "p": to})
+	drop_plan.clear()
+
+
+func _droppable(p: Vector2i) -> bool:
+	var g := state.grid
+	return g.in_bounds(p) and g.is_walkable(p) and g.is_owned_by(p, f)
+
+
+func _threat_power(c: Creature) -> float:
+	if Defs.is_hero(c.kind):
+		return 2.0 if c.kind == Defs.Creature.PALADIN else (0.5 if c.kind == Defs.Creature.CHERUB else 1.0)
+	if Defs.creature_prop(c.kind, "worker"):
+		return 0.5
+	return 1.0 + 0.15 * (c.level - 1)
+
+
+## Enemy creatures (heroes or other keepers') in this keeper's territory or near its heart.
+func _threats() -> Array[Creature]:
+	var out: Array[Creature] = []
+	var g := state.grid
+	var heart := state.factions[f].heart
+	for c: Creature in state.creatures.values():
+		if c.faction == f or c.state == Defs.CState.HELD or c.state == Defs.CState.DOWN:
+			continue
+		var d := CreatureAI.cheb(c.tile, heart)
+		if CreatureAI.is_coward(c.kind) and not Defs.is_hero(c.kind):
+			if d <= IMP_GUARD:
+				out.append(c)
+		elif d <= HEART_GUARD or g.owner[g.idx(c.tile)] == f + 1:
+			out.append(c)
+	return out
+
+
+## Own walkable tiles between rmin and rmax (Chebyshev) of p, nearest to (rmin + rmax) / 2 first.
+func _spots_near(p: Vector2i, rmin: int, rmax: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var mid := (rmin + rmax) / 2
+	for k in rmax - rmin + 1:
+		# mid, mid - 1, mid + 1, ...
+		var r := mid + (k + 1) / 2 * (1 if k % 2 == 0 else -1)
+		if r < rmin or r > rmax:
+			continue
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var q := p + Vector2i(dx, dy)
+				if _droppable(q):
+					out.append(q)
+	return out
+
+
+## A tile next to the heart to put rescued staff on.
+func _safe_spot() -> Vector2i:
+	var h := state.factions[f].heart
+	for d in [Vector2i(0, 2), Vector2i(2, 0), Vector2i(0, -2), Vector2i(-2, 0), Vector2i(1, 1), Vector2i(-1, -1)]:
+		if _droppable(h + d):
+			return h + d
+	var s := _spots_near(h, 1, 4)
+	return s[0] if not s.is_empty() else Vector2i(-1, -1)
+
+
+# --- Planning: imps, digging, rooms, war, slaps --------------------------------------
+
+func _plan() -> void:
+	_summon()
+	_war()
+	_dig()
+	_build()
+	_slap()
+
+
+func _my_creatures() -> Array[Creature]:
+	var out: Array[Creature] = []
+	for c: Creature in state.creatures.values():
+		if c.faction == f:
+			out.append(c)
+	return out
+
+
+func _summon() -> void:
+	var me := state.factions[f]
+	var imps := state.count_creatures(f, Defs.Creature.IMP)
+	var want := mini(int(tune["imps"]) + sim.owned_count[f] / IMP_TILES, int(tune["max_imps"]))
+	if imps >= want or me.souls < Defs.summon_imp_cost(imps):
+		return
+	var h := me.heart
+	for d in Grid.DIRS8:
+		if _droppable(h + d):
+			_cmd({"c": Simulation.Cmd.SUMMON_IMP, "p": h + d})
+			return
+
+
+func _slap() -> void:
+	var every := int(tune["slap"])
+	if every <= 0 or state.tick < _next_slap:
+		return
+	_next_slap = state.tick + every
+	var options: Array[Creature] = []
+	for c in _my_creatures():
+		if c.state != Defs.CState.IDLE or state.tick < c.slapped_until:
+			continue
+		if Defs.creature_prop(c.kind, "worker") or (Defs.creature_prop(c.kind, "needs") and c.mood >= 70):
+			options.append(c)
+	if not options.is_empty():
+		_cmd({"c": Simulation.Cmd.SLAP, "id": options[sim.rng.randi_range(0, options.size() - 1)].id})
+
+
+## Wages due at the next payday (plus what is owed), kept in reserve.
+func _reserve() -> int:
+	var n := 150
+	for c in _my_creatures():
+		n += int(Defs.cprop(c.kind, "wage", 0)) + c.owed
+	return n
+
+
+# --- Digging ------------------------------------------------------------------------
+
+func _dig() -> void:
+	var g := state.grid
+	# Drop finished projects.
+	var keep: Array[Dictionary] = []
+	for p in projects:
+		for q: Vector2i in p["tiles"]:
+			if Defs.is_diggable(g.get_kind(q)):
+				keep.append(p)
+				break
+	projects = keep
+	if not _portal_done:
+		_portal_done = true
+		_add_tunnel("portal", func(i: int) -> bool: return g.kind[i] == Defs.Tile.PORTAL and g.owner[i] == 0, INF)
+	if not _has_project("plot"):
+		for plot in plots:
+			var tiles: Array[Vector2i] = []
+			for row: Array in plot["rows"]:
+				for q in _rect_tiles(row[0], row[1]):
+					if Defs.is_diggable(g.get_kind(q)):
+						tiles.append(q)
+			if not tiles.is_empty():
+				projects.append({"kind": "plot", "tiles": tiles})
+				break
+	var me := state.factions[f]
+	if not _has_project("gold") and state.tick >= _no_gold_until and me.gold < sim.gold_capacity(f) * 0.9:
+		if not _add_gold_project():
+			_no_gold_until = state.tick + NO_GOLD_RETRY
+	# Keep a few marks per imp outstanding, in project priority order.
+	var imps := state.count_creatures(f, Defs.Creature.IMP)
+	var budget := maxi(6, imps * int(tune["marks"])) - sim.mark_count[f]
+	if budget <= 0:
+		return
+	var order := ["war", "portal", "gold", "plot"] if me.gold < _reserve() + 400 else ["war", "portal", "plot", "gold"]
+	# At war the imps dig the tunnel (all of it at once) and claim it before anything else,
+	# unless money is short.
+	var at_war := _has_project("war")
+	if at_war:
+		budget = INF
+		order = ["war", "gold"] if me.gold < _reserve() + 400 else ["war"]
+	for kind in order:
+		for p in projects:
+			if p["kind"] != kind:
+				continue
+			for q: Vector2i in p["tiles"]:
+				if budget <= 0:
+					return
+				var i := g.idx(q)
+				if Defs.is_diggable(g.kind[i]) and (g.marks[i] & (1 << f)) == 0:
+					_cmd({"c": Simulation.Cmd.MARK_DIG, "a": q, "b": q, "on": true})
+					budget -= 1
+
+
+func _has_project(kind: String) -> bool:
+	for p in projects:
+		if p["kind"] == kind:
+			return true
+	return false
+
+
+func _add_gold_project() -> bool:
+	var g := state.grid
+	var enemies: Array[Vector2i] = []
+	for o in state.factions:
+		if o.id != f and o.alive:
+			enemies.append(o.heart)
+	var ok := func(i: int) -> bool:
+		if g.kind[i] != Defs.Tile.GOLD or (g.marks[i] & (1 << f)) != 0:
+			return false
+		var p := g.pos(i)
+		for e in enemies:
+			if CreatureAI.cheb(p, e) < ENEMY_KEEP_OUT:
+				return false
+		return true
+	var path := _dig_search(ok, INF)
+	if path.is_empty():
+		return false
+	var tiles: Array[Vector2i] = []
+	for i in path:
+		if Defs.is_diggable(g.kind[i]):
+			tiles.append(g.pos(i))
+	# The rest of the vein (4-connected), a dozen tiles at most.
+	var vein := [path[path.size() - 1]]
+	var seen := {path[path.size() - 1]: true}
+	var k := 0
+	while k < vein.size() and vein.size() < 12:
+		var p := g.pos(vein[k])
+		k += 1
+		for d in Grid.DIRS4:
+			var q := p + d
+			if g.in_bounds(q) and not seen.has(g.idx(q)) and g.get_kind(q) == Defs.Tile.GOLD:
+				seen[g.idx(q)] = true
+				vein.append(g.idx(q))
+				tiles.append(q)
+	projects.append({"kind": "gold", "tiles": tiles})
+	return true
+
+
+## Add a dig project along the cheapest dig path to the nearest tile matching goal.
+func _add_tunnel(kind: String, goal: Callable, max_cost: int) -> bool:
+	var path := _dig_search(goal, max_cost)
+	if path.is_empty():
+		return false
+	var g := state.grid
+	var tiles: Array[Vector2i] = []
+	for i in path:
+		if Defs.is_diggable(g.kind[i]):
+			tiles.append(g.pos(i))
+	if tiles.is_empty():
+		return false
+	projects.append({"kind": kind, "tiles": tiles})
+	return true
+
+
+## Dijkstra (bucket queue) from every walkable tile of the keeper's territory over
+## 4-neighbours: open floor is cheap, gold cheaper than earth, reinforced walls expensive;
+## rock, lava, hearts and cliffs (more than Defs.MAX_STEP levels) block. Returns the tile
+## indices of the cheapest path to the nearest tile where goal(i) holds (source excluded),
+## or [] when there is none within max_cost.
+func _dig_search(goal: Callable, max_cost: int) -> PackedInt32Array:
+	var g := state.grid
+	var w := g.width
+	var n := w * g.height
+	var dist := PackedInt32Array()
+	dist.resize(n)
+	dist.fill(INF)
+	var parent := PackedInt32Array()
+	parent.resize(n)
+	parent.fill(-1)
+	var cost := PackedInt32Array()
+	cost.resize(n)
+	var own := f + 1
+	for i in n:
+		var k := g.kind[i]
+		if Defs.is_walkable_kind(k):
+			cost[i] = COST_OPEN
+		elif k == Defs.Tile.GOLD:
+			cost[i] = COST_GOLD
+		elif k == Defs.Tile.EARTH:
+			var o := g.owner[i]
+			cost[i] = COST_EARTH if o == 0 else (COST_OWN_WALL if o == own else COST_ENEMY_WALL)
+		else:
+			cost[i] = -1
+	const NB := COST_ENEMY_WALL + 1
+	var buckets: Array[PackedInt32Array] = []
+	buckets.resize(NB)
+	var pending := 0
+	for i in n:
+		if g.owner[i] == own and Defs.is_walkable_kind(g.kind[i]):
+			dist[i] = 0
+			buckets[0].append(i)
+			pending += 1
+	var dxs := PackedInt32Array([0, 1, 0, -1])
+	var dys := PackedInt32Array([-1, 0, 1, 0])
+	var cur := 0
+	var found := -1
+	while pending > 0 and cur <= max_cost and found < 0:
+		var bi := cur % NB
+		var bucket := buckets[bi]
+		buckets[bi] = PackedInt32Array()
+		pending -= bucket.size()
+		for qi in bucket:
+			if dist[qi] != cur:
+				continue
+			if cur > 0 and goal.call(qi):
+				found = qi
+				break
+			var qx := qi % w
+			var qy := qi / w
+			var qe := int(g.elev[qi])
+			for di in 4:
+				var px := qx + dxs[di]
+				var py := qy + dys[di]
+				if px < 0 or py < 0 or px >= w or py >= g.height:
+					continue
+				var pi := py * w + px
+				var c := cost[pi]
+				if c < 0 or absi(int(g.elev[pi]) - qe) > Defs.MAX_STEP:
+					continue
+				var nd := cur + c
+				if nd < dist[pi]:
+					dist[pi] = nd
+					parent[pi] = qi
+					buckets[nd % NB].append(pi)
+					pending += 1
+		cur += 1
+	var out := PackedInt32Array()
+	var i := found
+	while i >= 0 and dist[i] > 0:
+		out.append(i)
+		i = parent[i]
+	out.reverse()
+	return out
+
+
+static func _rect_tiles(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for y in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
+		for x in range(mini(a.x, b.x), maxi(a.x, b.x) + 1):
+			out.append(Vector2i(x, y))
+	return out
+
+
+# --- Rooms --------------------------------------------------------------------------
+
+## Plots in a ring around the 5x5 heart room: four sides (4 deep, 5 wide), then four corners
+## (4x4). Each is split in rows from the heart outwards, so rooms grow away from the heart.
+func _make_plots() -> void:
+	var g := state.grid
+	var h := state.factions[f].heart
+	var toward := Vector2i(signi(g.width / 2 - h.x), signi(g.height / 2 - h.y))
+	var sides: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
+	# The side facing the map centre carries the portal tunnel: use it last.
+	sides.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var da := a.x * toward.x + a.y * toward.y
+		var db := b.x * toward.x + b.y * toward.y
+		return da < db or (da == db and (a.x * 3 + a.y) < (b.x * 3 + b.y)))
+	for s in sides:
+		var rows := []
+		var across := Vector2i(s.y, s.x)
+		for depth in range(3, 7):
+			rows.append([h + s * depth - across * 2, h + s * depth + across * 2])
+		plots.append({"rows": rows, "room": Defs.Room.NONE})
+	var corners: Array[Vector2i] = [Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]
+	corners.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var da := a.x * toward.x + a.y * toward.y
+		var db := b.x * toward.x + b.y * toward.y
+		return da < db or (da == db and (a.x * 3 + a.y) < (b.x * 3 + b.y)))
+	for c in corners:
+		var rows := []
+		for depth in range(3, 7):
+			rows.append([h + Vector2i(c.x * depth, c.y * 3), h + Vector2i(c.x * depth, c.y * 6)])
+		plots.append({"rows": rows, "room": Defs.Room.NONE})
+	for p in plots:
+		for row: Array in p["rows"]:
+			row[0] = _clamp_in(row[0])
+			row[1] = _clamp_in(row[1])
+
+
+func _clamp_in(p: Vector2i) -> Vector2i:
+	var g := state.grid
+	return Vector2i(clampi(p.x, 2, g.width - 3), clampi(p.y, 2, g.height - 3))
+
+
+func _buildable(p: Vector2i) -> bool:
+	var g := state.grid
+	var i := g.idx(p)
+	return g.kind[i] == Defs.Tile.FLOOR and g.owner[i] == f + 1 and g.room[i] == Defs.Room.NONE
+
+
+## A plot row is built in one go once every tile in it is ready: returns the number of tiles
+## to build now, or -1 while some are still to be dug or claimed.
+func _row_ready(a: Vector2i, b: Vector2i, queued: Dictionary) -> int:
+	var g := state.grid
+	var n := 0
+	for q in _rect_tiles(a, b):
+		var i := g.idx(q)
+		var k := g.kind[i]
+		if Defs.is_diggable(k) or (k == Defs.Tile.FLOOR and g.owner[i] != f + 1):
+			return -1
+		if _buildable(q) and not queued.has(q):
+			n += 1
+	return n
+
+
+func _build() -> void:
+	var me := state.factions[f]
+	var budget := me.gold - _reserve()
+	# Grow the Treasury before the gold has nowhere to go.
+	var full := me.gold >= sim.gold_capacity(f) * 0.85
+	var queued := {}
+	for entry: Array in tune["order"]:
+		var room: int = entry[0]
+		var want: int = entry[1]
+		if room == Defs.Room.TREASURY and full:
+			want = maxi(want, sim.rooms_of(f, room) + 6)
+		elif room == Defs.Room.LAIR and want > 10:
+			want = maxi(want, mini(_staff_count() + 3, Defs.MAX_RECRUITS))
+		var have := sim.rooms_of(f, room)
+		if have >= want:
+			continue
+		var cost: int = Defs.room_prop(room, "cost")
+		var waiting_for_gold := false
+		var need := want - have
+		for plot in _plots_for(room):
+			var pending := false
+			for row: Array in plot["rows"]:
+				var n := _row_ready(row[0], row[1], queued)
+				if n < 0:
+					pending = true
+					break
+				if n == 0:
+					continue
+				if n * cost > budget:
+					waiting_for_gold = true
+					break
+				plot["room"] = room
+				for q in _rect_tiles(row[0], row[1]):
+					queued[q] = true
+				budget -= n * cost
+				need -= n
+				_cmd({"c": Simulation.Cmd.BUILD_ROOM, "a": row[0], "b": row[1], "r": room})
+				if need <= 0:
+					break
+			# Rooms grow row by row: wait for the next row rather than start another plot.
+			if need <= 0 or waiting_for_gold or pending:
+				break
+		# Rooms come in order: save up for this one before buying the next.
+		if waiting_for_gold:
+			return
+
+
+## Plots this room may use: the ones it already has, then free ones.
+func _plots_for(room: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for p in plots:
+		if p["room"] == room:
+			out.append(p)
+	for p in plots:
+		if p["room"] == Defs.Room.NONE:
+			out.append(p)
+			break
+	return out
+
+
+func _staff_count() -> int:
+	var n := 0
+	for c in _my_creatures():
+		if int(Defs.cprop(c.kind, "wage", 0)) > 0:
+			n += 1
+	return n
+
+
+# --- War ----------------------------------------------------------------------------
+
+## Fighters fit for an attack: healthy, rested, fed and not grumpy.
+func _ready_fighters() -> Array[Creature]:
+	var out: Array[Creature] = []
+	for c in _my_creatures():
+		if not Raids.is_fighter(c.kind) or c.state == Defs.CState.HELD or c.state == Defs.CState.DOWN:
+			continue
+		if c.hp * 10 < Defs.max_hp(c.kind, c.level) * 6 or c.energy < 30 or c.food < 30 or c.mood < 30:
+			continue
+		out.append(c)
+	out.sort_custom(func(a: Creature, b: Creature) -> bool:
+		return a.level > b.level or (a.level == b.level and a.id < b.id))
+	return out
+
+
+func _pick_target() -> int:
+	var me := state.factions[f]
+	var best := -1
+	var best_score := INF
+	for o in state.factions:
+		if o.id == f or not o.alive:
+			continue
+		var score := int((o.heart - me.heart).length())
+		if tune["weakest"]:
+			var fighters := 0
+			for c: Creature in state.creatures.values():
+				if c.faction == o.id and Raids.is_fighter(c.kind):
+					fighters += 1
+			score = fighters * 20 + o.heart_hp / 50 + score / 4
+		if score < best_score:
+			best_score = score
+			best = o.id
+	return best
+
+
+func _war() -> void:
+	var t := state.tick
+	if t < int(tune["attack_at"]) - int(tune["prep"]):
+		return
+	var target := _pick_target()
+	if target < 0:
+		return
+	if target != war_target:
+		war_target = target
+		_war_tunnel_at = -INF
+		projects = projects.filter(func(p: Dictionary) -> bool: return p["kind"] != "war")
+	var stage := staging_tile(target)
+	# Tunnel towards the enemy until the territory reaches it (retry now and then).
+	if stage.x < 0 and not _has_project("war") and t >= _war_tunnel_at + 2 * MIN:
+		_war_tunnel_at = t
+		var g := state.grid
+		var heart := state.factions[target].heart
+		_add_tunnel("war", func(i: int) -> bool:
+			return (g.owner[i] == target + 1 and Defs.is_walkable_kind(g.kind[i])) \
+				or CreatureAI.cheb(g.pos(i), heart) <= 2, INF)
+	if t < next_attack or stage.x < 0 or not state.factions[f].hand.is_empty() or not _threats().is_empty():
+		return
+	var force := _ready_fighters()
+	var size := int(tune["attack_size"])
+	var impatient := t >= int(tune["attack_at"]) + int(tune["patience"])
+	# Wait for a full strike force; once patience runs out, half of one will do.
+	if force.size() < size and not (impatient and force.size() * 2 >= size):
+		return
+	var levels := 0
+	for c in force:
+		levels += c.level
+	if levels < int(tune["attack_level"]) * force.size() and not impatient:
+		return
+	var spots := _spots_near(stage, 0, 2)
+	var n := 0
+	for c in force:
+		if n >= Defs.HAND_CAPACITY:
+			break
+		_pick(c, spots[n % spots.size()])
+		n += 1
+	attacks += 1
+	next_attack = t + int(tune["regroup"])
+
+
+## An own walkable tile within Raids.RAID_RADIUS of the target's territory from which its
+## Heart can be reached on foot, or (-1, -1).
+func staging_tile(target: int) -> Vector2i:
+	var g := state.grid
+	var heart := state.factions[target].heart
+	var seen := PackedByteArray()
+	seen.resize(g.width * g.height)
+	var queue: Array[Vector2i] = []
+	for d in Grid.DIRS8:
+		var q := heart + d
+		if g.is_walkable(q):
+			seen[g.idx(q)] = 1
+			queue.append(q)
+	var head := 0
+	while head < queue.size():
+		var p := queue[head]
+		head += 1
+		if g.is_owned_by(p, f) and sim.raids.enemy_territory_near(p, f, Raids.RAID_RADIUS - 1) == target:
+			return p
+		for d in Grid.DIRS8:
+			var q := p + d
+			if g.in_bounds(q) and seen[g.idx(q)] == 0 and g.can_step(q, p):
+				seen[g.idx(q)] = 1
+				queue.append(q)
+	return Vector2i(-1, -1)
+
+
+## One line for logs and tests.
+func summary() -> String:
+	var rooms := []
+	for r in Defs.BUILDABLE_ROOMS:
+		var n := sim.rooms_of(f, r)
+		if n > 0:
+			rooms.append("%s %d" % [Defs.room_prop(r, "name"), n])
+	var war := ""
+	if war_target >= 0:
+		war = ", war on f%d (tunnel %s, stage %s)" % [war_target, _has_project("war"), staging_tile(war_target)]
+	return "%s AI f%d: gold %d, imps %d, staff %d (%d fit), tiles %d, attacks %d, rooms [%s]%s" % [
+		LEVEL_TITLES[level], f, state.factions[f].gold, state.count_creatures(f, Defs.Creature.IMP),
+		_staff_count(), _ready_fighters().size(), sim.owned_count[f], attacks, ", ".join(rooms), war]

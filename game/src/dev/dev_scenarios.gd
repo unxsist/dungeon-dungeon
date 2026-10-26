@@ -18,6 +18,10 @@ static func apply(scenario: String, sim: Simulation, f: int) -> void:
 			_invasion(sim, f, false)
 		"heroes":
 			_hero_gallery(sim, f)
+		"rival":
+			pass  # Session fast-forwards the match with every keeper on AI (see Session._warmup).
+		"raid":
+			_raid(sim, f)
 		_:
 			push_warning("Unknown scenario: " + scenario)
 
@@ -238,3 +242,48 @@ static func _hero_gallery(sim: Simulation, f: int) -> void:
 	for c: Creature in s.creatures.values():
 		if c.kind == Defs.Creature.IMP and c.faction == f:
 			sim.ai.brain(c)["wait"] = 1000000
+
+
+## A rival keeper's strike force charging your furnished, staffed base: the rival's imps have
+## claimed a tunnel up to your branch and its fighters were just dropped at the end of it.
+static func _raid(sim: Simulation, f: int) -> void:
+	_invasion(sim, f, true)
+	var s := sim.state
+	var g := s.grid
+	var rival := (f + 1) % s.factions.size()
+	if rival == f:
+		return
+	# No heroes this time: cancel the wave and push the next one back.
+	sim.heroes._queue.clear()
+	sim.take_notices()
+	for c: Creature in s.creatures.values().duplicate():
+		if Defs.is_hero(c.kind):
+			sim.despawn_creature(c, "hero_leave")
+	sim.emit({"t": GameState.Ev.WAVE, "n": s.wave, "next": s.tick + Defs.WAVE_INTERVAL_TICKS})
+	var h := s.factions[f].heart
+	var level := g.get_elev(h)
+	var dir := Vector2i(signi(g.width / 2 - h.x), signi(g.height / 2 - h.y))
+	# A tunnel from the edge of the base towards the rival, the far end claimed by the rival.
+	var p := h + Vector2i(11 * dir.x, 2 * dir.y)
+	var tunnel: Array[Vector2i] = []
+	for n in 12:
+		for side in [Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var q: Vector2i = p + Vector2i(n * dir.x, 0) + side
+			if g.in_bounds(q) and g.get_kind(q) != Defs.Tile.PORTAL and g.get_room(q) == Defs.Room.NONE:
+				var owner := rival if n >= 4 else Defs.NO_FACTION
+				sim.emit({"t": GameState.Ev.TILE, "p": q, "k": Defs.Tile.FLOOR, "o": owner, "h": 0, "e": level})
+				tunnel.append(q)
+	var cast := [[Defs.Creature.TROLL, 4], [Defs.Creature.HELLHOUND, 4], [Defs.Creature.HELLHOUND, 3],
+		[Defs.Creature.SUCCUBUS, 3], [Defs.Creature.HELLHOUND, 3], [Defs.Creature.TROLL, 3]]
+	var at := p + Vector2i(6 * dir.x, 0)
+	for n in cast.size():
+		var spot := at + Vector2i((n % 3) * dir.x, n / 3 - 1)
+		var c := sim.spawn_creature(cast[n][0], rival, spot, cast[n][1])
+		var br := sim.ai.brain(c)
+		br["energy"] = 100.0
+		br["food"] = 100.0
+		br["mood"] = 90.0
+		br["raid"] = f
+		sim.emit({"t": GameState.Ev.FX, "fx": "drop", "id": c.id, "p": spot})
+	sim.emit({"t": GameState.Ev.FX, "fx": "raid", "p": at, "f": rival, "target": f})
+	sim.notice(f, "%s is raiding your branch! Defend the Heart!" % s.factions[rival].display_name)
