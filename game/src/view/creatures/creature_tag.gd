@@ -173,5 +173,5 @@ func set_contract(on: bool, t: float) -> void:
 	if contract:
 		contract.visible = on
 		if on:
-			contract.position = Vector3(0, BADGE_H * 0.5 + CONTRACT_H * 0.75 + sin(t * 2.0) * 0.06, 0.03)
+			contract.position = Vector3(0, BADGE_H * 0.5 + CONTRACT_H + sin(t * 2.0) * 0.06, 0.03)
 			contract.rotation.z = sin(t * 1.6) * 0.08

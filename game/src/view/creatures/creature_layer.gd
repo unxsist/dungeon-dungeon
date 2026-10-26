@@ -18,6 +18,8 @@ var _puppets: Dictionary = {}   # id -> PaperPuppet
 var _hovered := -1
 ## The creature the HUD has selected (its card is open): its tag shows the HP bar.
 var selected_id := -1
+## Level/HP tags over creatures (off: none are shown; for perf comparisons and clean shots).
+var show_tags := true
 ## Tags over creatures (CreatureTag): id -> tag, plus spares from despawned creatures;
 ## id -> render time (seconds) of the creature's last hit given or taken.
 var _tags: Dictionary = {}
@@ -378,11 +380,11 @@ func _update_tag(id: int, cr: Creature, p: PaperPuppet, basis: Basis, lean: Basi
 	var hurt := cr.hp < max_hp
 	var focus := id == _hovered or id == selected_id
 	var recent := _clock - float(_fought_at.get(id, -100.0)) < BAR_SHOW_SEC
-	var onboarding: bool = _onboarding.has(id)
+	var onboarding: bool = _onboarding.has(id) and show_tags
 	# At full health the bar only shows on the hovered/selected creature or in a fight;
 	# imps only get a tag once they are hurt.
-	var show_bar := hurt or fighting or focus or down or recent
-	var show_badge := cr.kind != Defs.Creature.IMP or hurt or focus or down
+	var show_bar := show_tags and (hurt or fighting or focus or down or recent)
+	var show_badge := show_tags and (cr.kind != Defs.Creature.IMP or hurt or focus or down)
 	var tag: CreatureTag = _tags.get(id)
 	if not (show_bar or show_badge or onboarding):
 		if tag:

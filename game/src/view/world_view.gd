@@ -69,8 +69,10 @@ func _on_snapshot() -> void:
 		focus = me.heart
 	rig.focus(TerrainMesher.tile_center(s.grid, focus) + Vector3(0, 0, 6), true)
 	# Dev: --overlay-demo lines up staff, rivals and heroes showing the creature overlays.
-	if "--overlay-demo" in OS.get_cmdline_user_args() and Session.host and not has_node("OverlayDemo"):
-		OverlayDemo.start(self, Session.host.sim, client.faction)
+	# (Session is looked up by path: the test runners compile this before autoloads exist.)
+	var session := get_node_or_null("/root/Session")
+	if "--overlay-demo" in OS.get_cmdline_user_args() and session and session.host and not has_node("OverlayDemo"):
+		OverlayDemo.start(self, session.host.sim, client.faction)
 
 
 func _on_events(events: Array) -> void:

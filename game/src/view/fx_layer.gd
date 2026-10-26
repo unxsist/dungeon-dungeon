@@ -734,7 +734,7 @@ func _make_aura(overtime: bool, slow: bool) -> Node3D:
 # --- Creature overlays: rescues, headhunting, rallies (SIM contract FX) ----------------
 
 ## Rally flags stand this much taller than the model, so they read across the dungeon.
-const RALLY_FLAG_SCALE := 1.6
+const RALLY_FLAG_SCALE := 1.4
 
 
 ## FX about a creature (id), placed at its puppet; returns false for every other FX.
@@ -806,7 +806,7 @@ func _ring_decal(color: Color, radius: float) -> MeshInstance3D:
 	mi.mesh = q
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = _ring_tex
-	m.albedo_color = color.lightened(0.2)
+	m.albedo_color = Color(color.lightened(0.2), 0.8)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
