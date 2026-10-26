@@ -108,6 +108,10 @@ func _process(_delta: float) -> void:
 	var rt := client.render_tick()
 	var cam := get_viewport().get_camera_3d()
 	var cam_right := cam.global_transform.basis.x if cam else Vector3.RIGHT
+	# Ground-plane direction pointing away from the camera: moving along it shows the back.
+	var cam_away := -cam.global_transform.basis.z if cam else Vector3.FORWARD
+	cam_away.y = 0.0
+	cam_away = cam_away.normalized()
 	var my_hand: Array[int] = []
 	var me := client.my_faction()
 	if me:
@@ -148,6 +152,7 @@ func _process(_delta: float) -> void:
 			hop = sin(PI * f) * (STEP_HOP + absf(to.y - from.y) * 0.6)
 			var move := to - from
 			p.set_facing(move.dot(cam_right))
+			_face_depth(p, move, cam_away)
 		elif decor and _uses_room(cr) and g.get_room(cr.tile) != Defs.Room.NONE:
 			# Using (or just standing on) a furnished tile: stand in front of the furniture,
 			# lie on it only when sleeping.
@@ -163,10 +168,24 @@ func _process(_delta: float) -> void:
 			var dir := Vector3(cr.target.x - cr.tile.x, 0, cr.target.y - cr.tile.y)
 			pos += dir * Defs.TILE_SIZE * DIG_OFFSET
 			p.set_facing(dir.dot(cam_right))
+			_face_depth(p, dir, cam_away)
 		if not (decor and _uses_room(cr)):
 			p.lying_on_furniture = false
 		p.position = pos
 		p.hop = hop
+
+
+## Back view while heading clearly away from the camera, front view when clearly towards it;
+## sideways keeps the current view (no flicker on diagonal paths).
+static func _face_depth(p: PaperPuppet, dir: Vector3, cam_away: Vector3) -> void:
+	var flat := Vector3(dir.x, 0, dir.z)
+	if flat.length_squared() < 0.0001:
+		return
+	var d := flat.normalized().dot(cam_away)
+	if d > 0.45:
+		p.set_back_view(true)
+	elif d < -0.2:
+		p.set_back_view(false)
 
 
 static func _uses_room(cr: Creature) -> bool:

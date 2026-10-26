@@ -15,11 +15,17 @@
       in rig units (the imp is 330). TWEAKS is optional JSON overriding layout factors,
       e.g. '{"arm_x": 0.44, "leg_x": 0.22}' for a wide creature.
 
+  art_pipeline.py back NAME
+      Splits art/inbox/NAME/back_parts.png (two pieces: head and torso seen from behind,
+      left to right) and writes head_back.png / body_back.png (+ _sil) fitted to exactly the
+      size of the front head/body textures, so the front pivots stay valid.
+
   art_pipeline.py prop NAME SRC
       Trims a prop image and copies it to game/assets/props/NAME.png.
 
 Needs ImageMagick 7 (`magick`). No Python packages beyond the standard library.
 """
+import glob
 import json
 import os
 import re
@@ -32,6 +38,13 @@ WORK = os.path.join(ROOT, "art", "work")
 PUPPETS = os.path.join(ROOT, "game", "assets", "puppets")
 PROPS = os.path.join(ROOT, "game", "assets", "props")
 RASTER = 2  # textures are stored at 2x rig units
+BLENDER_PY = (glob.glob(os.path.expanduser("~/.local/opt/blender-*/4.5/python/bin/python3.11")) or [""])[0]
+
+
+def strip_border(src: str, core: str, sil: str) -> None:
+    """Split a piece into core (paper border removed) and a white silhouette (paper_border.py)."""
+    subprocess.run([BLENDER_PY, os.path.join(os.path.dirname(__file__), "paper_border.py"), src, core, sil],
+                   check=True, capture_output=True)
 MIN_AREA = 2500
 
 
@@ -186,6 +199,9 @@ def build(name: str, style: str, height: float, mapping: str, tweaks: dict | Non
         tw, th = max(1, round(p["w"] * ps * RASTER)), max(1, round(p["h"] * ps * RASTER))
         out = os.path.join(dest, f"{part}.png")
         run(p["file"], *(["-flop"] if part in mirror else []), "-filter", "Lanczos", "-resize", f"{tw}x{th}!", out)
+        # The game draws one white silhouette behind the whole puppet (part_sil.png) and the
+        # bare cores on top, so only the character's outside gets a paper border.
+        strip_border(out, out, os.path.join(dest, f"{part}_sil.png"))
         grid = alpha_grid(out, tw, th)
         kind = PIVOTS.get(("q_" + part) if style == "quad" and part in ("head", "body") else part, "center")
         if part == "tool" and "tool_pivot" in tweaks:
@@ -342,7 +358,7 @@ def _layout_biped(info: dict, tw: dict) -> list:
     add("sack", "sack", (wx(sl), wy(sh_row + torso_h * 0.25)), 2.5)
     add("body", "body", (0, body_y), 3)
     add("tool", "tool", (0, -arm_len * 0.86), 4.2, parent="arm_front")
-    add("sign", "sign", (0, -arm_len * 0.86), 4.3, parent="arm_front")
+    add("sign", "sign", (0, -arm_len * 0.86), 5.4, parent="arm_front")  # held up in front of the head
     add("arm_front", "arm_front", (wx(front_col), shoulder_y(front_col)), 4.5)
     add("head", "head", (head_x, head_y), 5)
     return out
@@ -376,6 +392,37 @@ def _layout_quad(info: dict) -> list:
     return out
 
 
+def back(name: str) -> None:
+    src = os.path.join(INBOX, name, "back_parts.png")
+    out = os.path.join(WORK, name + "_back")
+    os.makedirs(out, exist_ok=True)
+    mask = os.path.join(out, "_mask.png")
+    run(src, "-alpha", "extract", "-threshold", "40%", mask)
+    txt = run_err(mask, "-define", "connected-components:verbose=true",
+                  "-define", f"connected-components:area-threshold={MIN_AREA}",
+                  "-connected-components", "8", "null:")
+    comps = []
+    for line in txt.splitlines():
+        m = re.match(r"\s*(\d+): (\d+)x(\d+)\+(\d+)\+(\d+) [\d.]+,[\d.]+ (\d+) (\S+)", line)
+        if m and ("255" in m.group(7) or "white" in m.group(7)):
+            comps.append(tuple(int(v) for v in m.groups()[:6]))
+    comps.sort(key=lambda c: c[3])  # left to right: head, torso
+    if len(comps) != 2:
+        raise SystemExit(f"{name}: expected 2 back pieces, found {len(comps)}")
+    dest = os.path.join(PUPPETS, name)
+    for (cid, w, h, x, y, _), part in zip(comps, ["head", "body"]):
+        piece = os.path.join(out, f"{part}.png")
+        run(src, "-crop", f"{w + 16}x{h + 16}+{max(0, x - 8)}+{max(0, y - 8)}", "+repage", "-trim", "+repage", piece)
+        fw, fh = size_of(os.path.join(dest, f"{part}.png"))
+        target = os.path.join(dest, f"{part}_back.png")
+        # Fit inside the front texture's box, standing on the same bottom edge.
+        run(piece, "-filter", "Lanczos", "-resize", f"{fw}x{fh}", "-background", "none", "-gravity", "south",
+            "-extent", f"{fw}x{fh}", target)
+        strip_border(target, target, os.path.join(dest, f"{part}_back_sil.png"))
+    os.remove(mask)
+    print(f"{name}: back view written")
+
+
 def prop(name: str, src: str) -> None:
     os.makedirs(PROPS, exist_ok=True)
     out = os.path.join(PROPS, f"{name}.png")
@@ -390,6 +437,8 @@ if __name__ == "__main__":
     elif cmd == "build":
         build(sys.argv[2], sys.argv[3], float(sys.argv[4]), sys.argv[5],
               json.loads(sys.argv[6]) if len(sys.argv) > 6 else None)
+    elif cmd == "back":
+        back(sys.argv[2])
     elif cmd == "prop":
         prop(sys.argv[2], sys.argv[3])
     else:

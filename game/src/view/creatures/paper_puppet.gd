@@ -12,8 +12,14 @@ extends Node3D
 const UNIT := 0.0078        ## world units per viewBox unit
 const RASTER_SCALE := 2.0
 const LAYER_GAP := 0.012
+## Paper silhouettes (one continuous white border around the whole puppet) sit behind all parts.
+const SIL_LAYER := -1.5
+const PAPER_WHITE := Color(1.0, 0.98, 0.94)
+## Seen from behind, these parts move to these layers (arms and tool go behind the torso,
+## tail and wings come to the front).
+const BACK_LAYERS := {"arm_front": 2.6, "tool": 2.55, "tail": 4.6, "wings": 3.6, "sack": 3.4}
 ## Lean the paper back towards the camera by this fraction of the camera pitch.
-const CAMERA_LEAN := 0.55
+const CAMERA_LEAN := 0.3
 
 ## Rigs are built once by rig_for(); see _biped() for the shared humanoid layout.
 static var _rigs: Dictionary = {}
@@ -145,6 +151,9 @@ var _body_root: Node3D
 var _pivots: Dictionary = {}
 var _base_pos: Dictionary = {}
 var _sprites: Array[Sprite3D] = []
+## part name -> {sprite, sil, front_tex, back_tex, layer}
+var _parts: Dictionary = {}
+var _back := false
 var _shadow: MeshInstance3D
 var _stars: Node3D
 var _zzz: Label3D
@@ -219,7 +228,8 @@ func _make_part(dir: String, part: Array) -> void:
 	var layer: float = part[4]
 	var parent_name: String = part[5]
 	var back: bool = part[6]
-	var tex := _texture(dir + part[1] + String(_rig.get("ext", ".svg")))
+	var ext := String(_rig.get("ext", ".svg"))
+	var tex := _texture(dir + part[1] + ext)
 	var pivot := Node3D.new()
 	pivot.name = name_
 	var parent: Node3D = _pivots[parent_name] if parent_name != "" else _body_root
@@ -227,6 +237,7 @@ func _make_part(dir: String, part: Array) -> void:
 	if parent_name != "":
 		parent_layer = parent.get_meta("layer", 0.0)
 	pivot.position = Vector3(pos.x * _unit, pos.y * _unit, (layer - parent_layer) * LAYER_GAP)
+	pivot.set_meta("parent_layer", parent_layer)
 	pivot.set_meta("layer", layer)
 	parent.add_child(pivot)
 	_base_pos[name_] = pivot.position
@@ -240,11 +251,83 @@ func _make_part(dir: String, part: Array) -> void:
 	s.material_override = paper_material(tex)
 	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if back:
-		s.modulate = Color(0.78, 0.72, 0.72)
+		s.modulate = Color(0.86, 0.8, 0.8)
 	s.set_meta("base_modulate", s.modulate)
 	pivot.add_child(s)
 	_pivots[name_] = pivot
 	_sprites.append(s)
+	var info := {"sprite": s, "sil": null, "front_tex": tex, "back_tex": null, "front_sil": null,
+		"back_sil": null, "layer": layer}
+	# Generated rigs ship a white silhouette per part: draw it far behind every part.
+	var sil_path: String = dir + part[1] + "_sil" + ext
+	if ext == ".png" and ResourceLoader.exists(sil_path):
+		var sil := Sprite3D.new()
+		var sil_tex := _texture(sil_path)
+		sil.texture = sil_tex
+		sil.pixel_size = s.pixel_size
+		sil.offset = s.offset
+		sil.material_override = silhouette_material(sil_tex)
+		sil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sil.position.z = (SIL_LAYER - layer) * LAYER_GAP
+		pivot.add_child(sil)
+		info["sil"] = sil
+		info["front_sil"] = sil_tex
+	var back_path: String = dir + part[1] + "_back" + ext
+	if ext == ".png" and ResourceLoader.exists(back_path):
+		info["back_tex"] = _texture(back_path)
+		var back_sil: String = dir + part[1] + "_back_sil" + ext
+		if ResourceLoader.exists(back_sil):
+			info["back_sil"] = _texture(back_sil)
+	_parts[name_] = info
+
+
+## Show the puppet from behind (walking or working away from the camera): parts with back
+## art swap texture, and arms/tool/tail/wings change layer.
+func set_back_view(on: bool) -> void:
+	if on == _back:
+		return
+	var has_back := false
+	for info: Dictionary in _parts.values():
+		if info["back_tex"]:
+			has_back = true
+	if on and not has_back:
+		return
+	_back = on
+	for name_: String in _parts:
+		var info: Dictionary = _parts[name_]
+		var s: Sprite3D = info["sprite"]
+		if info["back_tex"]:
+			var t: Texture2D = info["back_tex"] if on else info["front_tex"]
+			s.texture = t
+			s.material_override = paper_material(t)
+			if info["sil"] and info["back_sil"]:
+				var st: Texture2D = info["back_sil"] if on else info["front_sil"]
+				var sil_sprite: Sprite3D = info["sil"]
+				sil_sprite.texture = st
+				sil_sprite.material_override = silhouette_material(st)
+		var layer: float = BACK_LAYERS.get(name_, info["layer"]) if on else info["layer"]
+		var pivot: Node3D = _pivots[name_]
+		var z: float = (layer - float(pivot.get_meta("parent_layer", 0.0))) * LAYER_GAP
+		pivot.position.z = z
+		_base_pos[name_] = Vector3(_base_pos[name_].x, _base_pos[name_].y, z)
+		if info["sil"]:
+			(info["sil"] as Sprite3D).position.z = (SIL_LAYER - layer) * LAYER_GAP
+
+
+static func silhouette_material(tex: Texture2D) -> StandardMaterial3D:
+	var key := "sil:%d" % tex.get_instance_id()
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.5
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = PAPER_WHITE
+	_mat_cache[key] = m
+	return m
 
 
 ## Unlit alpha-scissor paper material, shared per texture (also used by room props).
@@ -358,6 +441,8 @@ func _process(delta: float) -> void:
 		_pivots["sack"].visible = carrying
 	if _pivots.has("sign"):
 		_pivots["sign"].visible = anim_state == Defs.CState.STRIKE
+		# Lettering must stay readable when the paper flips.
+		_pivots["sign"].scale.x = signf(_flip.scale.x)
 		_pivots["tool"].visible = anim_state != Defs.CState.STRIKE
 	_stars.visible = anim_state == Defs.CState.DAZED
 	_icon.visible = mood_icon != "" and anim_state != Defs.CState.SLEEP

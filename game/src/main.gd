@@ -14,6 +14,7 @@ extends Node
 ##   --scenario=NAME        host-side setup from DevScenarios (e.g. rooms)
 ##   --build-demo=X,Y,X2,Y2 show a Lair build drag from tile X,Y to X2,Y2
 ##   --hover-kind=N         keep the pointer on your first creature of kind N (Defs.Creature)
+##   --back-view            show every puppet from behind (art review)
 
 var _world: WorldView
 var _root: Node
@@ -74,6 +75,8 @@ func _on_started(client: Client) -> void:
 				n += 1
 		var vp := _shot_viewport if _shot_viewport else get_viewport()
 		_world.hand.pointer_override = Vector2(vp.size) * Vector2(0.55, 0.5)
+	if args.has("back-view"):
+		_force_back.call_deferred()
 	if args.has("hover-kind"):
 		_hover_kind.call_deferred(int(args["hover-kind"]))
 	if args.has("build-demo"):
@@ -125,3 +128,10 @@ func _hover_kind(kind: int) -> void:
 					_world.hand.pointer_override = _world.rig.camera.unproject_position(p.global_position + Vector3(0, 0.8, 0))
 					_world.rig.focus(p.global_position)
 				break
+
+
+func _force_back() -> void:
+	while true:
+		await get_tree().process_frame
+		for p: PaperPuppet in _world.creatures.find_children("*", "PaperPuppet", false, false):
+			p.set_back_view(true)
