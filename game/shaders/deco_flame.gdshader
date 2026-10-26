@@ -27,6 +27,8 @@ void fragment() {
 	// Hot at the root, deep red-orange at the tips (bright emission washes out under the
 	// tonemapper, so the colours carry the heat rather than the energy).
 	vec3 c = mix(base_color, tip_color, smoothstep(0.15, 1.0, rel_h));
-	ALBEDO = c;
-	EMISSION = c * energy * flick;
+	// Unshaded: ALBEDO is already the final colour; keep emission low so bloom adds a halo
+	// without blowing the flame out to white.
+	ALBEDO = c * (0.8 + 0.2 * flick);
+	EMISSION = c * energy * flick * 0.22;
 }

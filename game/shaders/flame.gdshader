@@ -8,7 +8,7 @@ render_mode unshaded, blend_mix, depth_draw_never, cull_back, shadows_disabled;
 uniform vec3 core : source_color = vec3(1.0, 0.95, 0.55);
 uniform vec3 mid : source_color = vec3(1.0, 0.6, 0.12);
 uniform vec3 tip : source_color = vec3(0.95, 0.22, 0.05);
-uniform float boost = 2.2;
+uniform float boost = 1.0;  // >1 blows out to white under glow + tonemap
 uniform float sway = 1.0;
 uniform float flame_h = 0.55;  // mesh height, set per flame size by Models
 
