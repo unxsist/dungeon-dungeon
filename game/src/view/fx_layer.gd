@@ -468,7 +468,7 @@ func _power_fx(ev: Dictionary, at: Vector3, mine: bool) -> void:
 			var r := int(ev.get("r", 3))
 			for n in 10:
 				var q := at + Vector3(randf_range(-r, r) * Defs.TILE_SIZE * 0.8, 0.4, randf_range(-r, r) * Defs.TILE_SIZE * 0.8)
-				_steam(q, Color(0.95, 0.9, 0.85, 0.55), 6, 1.6)
+				_steam(q, Color(0.97, 0.93, 0.88, 0.75), 9, 1.8)
 			_ground_ring(at, (r + 0.5) * Defs.TILE_SIZE, Color(0.45, 1.0, 0.7), 0.9)
 			_float_text(at + Vector3(0, 3.0, 0), "COFFEE BREAK!", Color(0.95, 0.75, 0.45), Color(0.25, 0.12, 0.05), 2.0, 1.4)
 		"coffee_sip":
@@ -605,8 +605,8 @@ func _steam(at: Vector3, color: Color, amount: int, life: float) -> void:
 	curve.add_point(Vector2(1, 1.4))
 	p.scale_amount_curve = curve
 	var mesh := SphereMesh.new()
-	mesh.radius = 0.3
-	mesh.height = 0.6
+	mesh.radius = 0.42
+	mesh.height = 0.84
 	mesh.radial_segments = 8
 	mesh.rings = 4
 	var mat := StandardMaterial3D.new()

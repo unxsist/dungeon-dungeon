@@ -11,7 +11,7 @@ extends Node3D
 ## Enemies don't see a trap until it has fired once ("seen"). Particles and text live in FxLayer.
 
 const OPEN_SPEED := 4.0
-const OPEN_ANGLE := deg_to_rad(105.0)
+const OPEN_ANGLE := deg_to_rad(88.0)
 const RING_SEC := 4.0
 
 var client: Client
@@ -294,5 +294,5 @@ func _update_crates() -> void:
 			_crates[id] = crate
 		var crate: Node3D = _crates[id]
 		crate.visible = puppet.visible
-		crate.position = puppet.global_position + Vector3(0, 2.05 + 0.06 * sin(_t * 9.0 + id), 0)
+		crate.position = puppet.global_position + Vector3(0, 2.5 + 0.06 * sin(_t * 9.0 + id), 0)
 		crate.rotation.z = 0.08 * sin(_t * 9.0 + id)
