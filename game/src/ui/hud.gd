@@ -67,7 +67,7 @@ func _ready() -> void:
 	_summon_btn.toggled.connect(func(on: bool) -> void:
 		hand.set_mode(HandController.Mode.SUMMON if on else HandController.Mode.HAND))
 	bar.add_child(_summon_btn)
-	var keys := {Defs.Room.TREASURY: 2, Defs.Room.LAIR: 3, Defs.Room.BREAK_ROOM: 4, Defs.Room.LIBRARY: 5, Defs.Room.WORKSHOP: 6}
+	var keys := {Defs.Room.TREASURY: 2, Defs.Room.LAIR: 3, Defs.Room.BREAK_ROOM: 4, Defs.Room.LIBRARY: 5, Defs.Room.WORKSHOP: 6, Defs.Room.TRAINING: 8}
 	for room: int in Defs.BUILDABLE_ROOMS:
 		var b := _tool_button(bar, "[%d] %s\n%d gold/tile" % [keys[room], Defs.room_prop(room, "name"), Defs.room_prop(room, "cost")],
 			Defs.room_prop(room, "color"))

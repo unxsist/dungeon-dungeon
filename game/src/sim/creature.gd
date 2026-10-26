@@ -15,6 +15,8 @@ var state := Defs.CState.IDLE
 ## Tile the creature is working on (wall being dug, tile being claimed).
 var target := Vector2i(-1, -1)
 var level := 1
+## Experience towards the next level (Defs.xp_to_next)
+var xp := 0
 var hp := 1
 var carry := 0
 var slapped_until := 0
@@ -34,7 +36,7 @@ func to_dict() -> Dictionary:
 	return {
 		"id": id, "kind": kind, "faction": faction,
 		"tile": tile, "from": from_tile, "t0": t0, "t1": t1,
-		"state": state, "target": target, "level": level, "hp": hp,
+		"state": state, "target": target, "level": level, "xp": xp, "hp": hp,
 		"carry": carry, "slapped": slapped_until, "energy": energy, "food": food,
 		"mood": mood, "owed": owed,
 	}
@@ -52,6 +54,7 @@ static func from_dict(d: Dictionary) -> Creature:
 	c.state = d["state"]
 	c.target = d["target"]
 	c.level = d["level"]
+	c.xp = d["xp"]
 	c.hp = d["hp"]
 	c.carry = d["carry"]
 	c.slapped_until = d["slapped"]

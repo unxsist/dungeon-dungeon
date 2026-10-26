@@ -15,7 +15,7 @@ const FILL_UPDATE_SEC := 0.4
 const DEPTH := {
 	"vending": 0.5, "coffee_machine": 0.45, "bookshelf": 0.38, "desk": 0.55, "filing_cabinet": 0.4,
 	"workbench": 0.63, "crates": 0.5, "anvil": 0.4, "coins_small": 0.8, "coins_large": 1.3, "chest": 0.55,
-	"table_round": 0.0, "bed": 0.0,
+	"table_round": 0.0, "bed": 0.0, "training_dummy": 0.45, "punching_bag": 0.45,
 }
 
 var client: Client
@@ -131,6 +131,10 @@ func _choose(p: Vector2i) -> Array:
 			if wall != Vector2i.ZERO:
 				return ["workbench" if even else "crates", wall, true]
 			return ["anvil" if even else ("crates" if h < 2 else ""), Vector2i.ZERO, false]
+		Defs.Room.TRAINING:
+			if wall != Vector2i.ZERO:
+				return ["punching_bag" if even else "", wall, true]
+			return ["training_dummy" if even else "", Vector2i.ZERO, false]
 	return ["", Vector2i.ZERO, false]
 
 

@@ -1,10 +1,12 @@
 class_name Props
 extends Node3D
-## Landmarks as 3D models (assets/models): faction hearts ("Branch Furnace") and portals.
+## Landmarks as 3D models (assets/models): faction hearts ("Branch Furnace"), portals and
+## the heroes' Pearly Gates.
 ## The heart's logo plaque and a claimed portal's energy take the owner's colour.
 
 const HEART_SCALE := 1.35
 const PORTAL_SCALE := 1.2
+const GATE_SCALE := 1.1
 const NEUTRAL := Color(0.7, 0.3, 1.0)
 
 var client: Client
@@ -27,6 +29,8 @@ func setup(c: Client) -> void:
 			var p := g.pos(i)
 			_portals[p] = _make_portal(p)
 			_color_portal(p, g.get_owner(p))
+		elif g.kind[i] == Defs.Tile.GATE:
+			_make_gate(g.pos(i))
 
 
 func on_event(ev: Dictionary) -> void:
@@ -43,11 +47,15 @@ func _color_portal(p: Vector2i, o: int) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	for h in _hearts:
-		var beat := pow(maxf(sin(_t * 2.6), 0.0), 8.0)
+	for n in _hearts.size():
+		var h := _hearts[n]
+		var fac := client.state.factions[n]
+		# A closed branch's furnace goes cold.
+		var alive := fac.alive
+		var beat := pow(maxf(sin(_t * 2.6), 0.0), 8.0) if alive else 0.0
 		var model: Node3D = h.get_node("Model")
 		model.scale = Vector3(1.0 + beat * 0.04, 1.0 + beat * 0.07, 1.0 + beat * 0.04) * HEART_SCALE
-		(h.get_node("Light") as OmniLight3D).light_energy = 1.8 + beat * 1.4
+		(h.get_node("Light") as OmniLight3D).light_energy = (1.8 + beat * 1.4) if alive else 0.15
 
 
 func _make_heart(f: Faction) -> Node3D:
@@ -88,3 +96,19 @@ func _make_portal(p: Vector2i) -> Node3D:
 	light.position = Vector3(0, 2.0, 1.2)
 	root.add_child(light)
 	return root
+
+
+func _make_gate(p: Vector2i) -> void:
+	var root := Node3D.new()
+	root.name = "Gate_%d_%d" % [p.x, p.y]
+	root.position = TerrainMesher.tile_center(client.state.grid, p)
+	add_child(root)
+	var model := Models.instance("pearly_gate")
+	model.scale = Vector3.ONE * GATE_SCALE
+	root.add_child(model)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.95, 0.75)
+	light.light_energy = 2.5
+	light.omni_range = 12.0
+	light.position = Vector3(0, 2.0, 1.4)
+	root.add_child(light)

@@ -182,6 +182,7 @@ const ROOM_FLOORS := {
 	Defs.Room.BREAK_ROOM: [2, Color(0.9, 0.88, 0.8), Color(0.15, 0.6, 0.55), Color(0.1, 0.32, 0.3), Color(0.3, 1.0, 0.85)],
 	Defs.Room.LIBRARY: [3, Color(0.55, 0.32, 0.16), Color(0.36, 0.2, 0.1), Color(0.15, 0.2, 0.45), Color(0.45, 0.6, 1.0)],
 	Defs.Room.WORKSHOP: [4, Color(0.66, 0.66, 0.7), Color(0.46, 0.46, 0.5), Color(1.0, 0.75, 0.1), Color(1.0, 0.55, 0.15)],
+	Defs.Room.TRAINING: [2, Color(0.78, 0.2, 0.2), Color(0.55, 0.1, 0.13), Color(0.95, 0.85, 0.85), Color(1.0, 0.35, 0.3)],
 }
 
 

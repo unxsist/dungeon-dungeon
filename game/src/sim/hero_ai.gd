@@ -1,0 +1,352 @@
+class_name HeroAI
+extends RefCounted
+## Host-only: the Heavenly Compliance Department.
+##
+## Waves of heroes arrive through the Pearly Gate nearest to each invaded keeper (first
+## wave after Defs.FIRST_WAVE_TICKS, then every WAVE_INTERVAL_TICKS, stronger each time).
+## Heroes follow one shared path field towards the invaded hearts: a Dijkstra map over
+## walkable tiles where walls cost extra (they dig through earth, gold and, slowly,
+## reinforced walls), so they always arrive. On the way they fight any creature within
+## Defs.HERO_AGGRO, finish off knocked-down staff next to them, and at the end they
+## attack the Heart.
+
+const UNREACHED := 0x3fffffff
+const STEP := 10
+const DIAG := 14
+## Extra field cost of digging through a wall (roughly its hit points / hero dig speed).
+const DIG_COST_EARTH := 90
+const DIG_COST_GOLD := 200
+const DIG_COST_REINFORCED := 260
+const BUCKETS := STEP + DIG_COST_REINFORCED + 1
+const FIELD_REFRESH_TICKS := 20
+## Heroes with no heart left to audit go home after this long.
+const LEAVE_AFTER_TICKS := 200
+
+var sim: Simulation
+var state: GameState
+var ai: CreatureAI
+## Factions the heroes invade. Defaults to every faction; the host limits it to players.
+var targets: Array[int] = []
+## Path cost from each tile to the nearest invaded heart (UNREACHED where impossible).
+var field := PackedInt32Array()
+var field_dirty := true
+var _field_tick := -100000
+## Heroes waiting to come through a gate: [{kind, level, gate, at}], sorted by "at".
+var _queue: Array = []
+var _warned := false
+var _wave_open := false
+
+
+func _init(simulation: Simulation) -> void:
+	sim = simulation
+	state = sim.state
+	for f in state.factions:
+		targets.append(f.id)
+
+
+func invaded_alive() -> Array[int]:
+	var out: Array[int] = []
+	for f in targets:
+		if f < state.factions.size() and state.factions[f].alive:
+			out.append(f)
+	return out
+
+
+func tick() -> void:
+	ai = sim.ai
+	var t := state.tick
+	var victims := invaded_alive()
+	if not _warned and t >= state.next_wave - Defs.WAVE_WARNING_TICKS and not victims.is_empty():
+		_warned = true
+		for f in victims:
+			var gate := gate_for(f)
+			if gate.x >= 0:
+				sim.emit({"t": GameState.Ev.FX, "fx": "wave_warning", "p": gate, "f": f, "n": state.wave + 1})
+				sim.notice(f, "WAVE INCOMING! The Heavenly Compliance Department is coming for an audit.")
+	if t >= state.next_wave:
+		start_wave()
+	while not _queue.is_empty() and int(_queue[0]["at"]) <= t:
+		var q: Dictionary = _queue.pop_front()
+		var h := sim.spawn_creature(q["kind"], Defs.HEROES, q["gate"], q["level"])
+		ai.brain(h)["wait"] = 6
+		sim.emit({"t": GameState.Ev.FX, "fx": "hero_arrive", "id": h.id, "p": q["gate"], "kind": h.kind})
+
+
+## Send the next wave now (also used by dev scenarios and tests).
+func start_wave() -> void:
+	var n := state.wave + 1
+	sim.emit({"t": GameState.Ev.WAVE, "n": n, "next": state.tick + Defs.WAVE_INTERVAL_TICKS})
+	_warned = false
+	var level := clampi(1 + (n - 1) / 2, 1, Defs.MAX_LEVEL)
+	for f in invaded_alive():
+		var gate := gate_for(f)
+		if gate.x < 0:
+			continue
+		var kinds := wave_kinds(n)
+		var at := state.tick
+		for k in kinds:
+			_queue.append({"kind": k, "level": level, "gate": gate, "at": at})
+			at += Defs.WAVE_SPAWN_GAP
+		sim.emit({"t": GameState.Ev.FX, "fx": "wave", "p": gate, "f": f, "n": n})
+		sim.notice(f, "Wave %d: %d heroes from the Heavenly Compliance Department came through the Pearly Gate!" % [n, kinds.size()])
+		_wave_open = true
+	_queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["at"]) < int(b["at"]))
+	field_dirty = true
+
+
+## Hero kinds of wave n: a points budget spent on cherubs (1), angels (2) and paladins (5).
+func wave_kinds(n: int) -> Array[int]:
+	var budget := Defs.WAVE_BUDGET_BASE + Defs.WAVE_BUDGET_STEP * n
+	var out: Array[int] = []
+	var paladin_cost: int = Defs.cprop(Defs.Creature.PALADIN, "wave_cost", 5)
+	var angel_cost: int = Defs.cprop(Defs.Creature.ANGEL, "wave_cost", 2)
+	# Every wave is led by one angel auditor.
+	out.append(Defs.Creature.ANGEL)
+	budget -= angel_cost
+	while budget > 0 and out.size() < Defs.MAX_WAVE_HEROES:
+		var r := sim.rng.randf()
+		if n >= Defs.PALADIN_FROM_WAVE and budget >= paladin_cost and r < 0.3:
+			out.append(Defs.Creature.PALADIN)
+			budget -= paladin_cost
+		elif budget >= angel_cost and r < 0.7:
+			out.append(Defs.Creature.ANGEL)
+			budget -= angel_cost
+		else:
+			out.append(Defs.Creature.CHERUB)
+			budget -= 1
+	return out
+
+
+## The Pearly Gate closest to a faction's heart, or (-1, -1).
+func gate_for(f: int) -> Vector2i:
+	var g := state.grid
+	var h := state.factions[f].heart
+	var best := Vector2i(-1, -1)
+	var best_d := 1 << 30
+	for i in g.kind.size():
+		if g.kind[i] == Defs.Tile.GATE:
+			var p := g.pos(i)
+			var d := (p - h).length_squared()
+			if d < best_d:
+				best_d = d
+				best = p
+	return best
+
+
+## A hero left the field (defeated or gone home): announce when the wave is beaten.
+func on_hero_gone() -> void:
+	if not _wave_open or not _queue.is_empty():
+		return
+	for c: Creature in state.creatures.values():
+		if Defs.is_hero(c.kind):
+			return
+	_wave_open = false
+	for f in invaded_alive():
+		sim.emit({"t": GameState.Ev.FX, "fx": "wave_cleared", "p": state.factions[f].heart, "f": f, "n": state.wave})
+		sim.notice(f, "Wave %d repelled! Heaven's auditors will file a strongly worded report." % state.wave)
+
+
+# --- Hero behaviour -------------------------------------------------------------
+
+func tick_hero(c: Creature, b: Dictionary) -> void:
+	if c.is_moving(state.tick):
+		return
+	if b["wait"] > 0:
+		b["wait"] -= 1
+		return
+	var foe := _pick_foe(c, b)
+	if foe:
+		if CreatureAI.cheb(c.tile, foe.tile) <= 1:
+			if _swing(c, b, foe.tile):
+				sim.combat.hit(c, foe)
+			return
+		var nxt := ai.chase_step(c.tile, foe.tile, true)
+		if nxt != CreatureAI.NO_TILE:
+			ai.step_to(c, nxt)
+			return
+		var ignore: Dictionary = b.get("ignore", {})
+		ignore[foe.id] = state.tick + 100
+		b["ignore"] = ignore
+		b["foe"] = -1
+	var hf := _heart_next_to(c.tile)
+	if hf >= 0:
+		if _swing(c, b, state.factions[hf].heart):
+			sim.combat.hit_heart(c, hf)
+		return
+	if field.is_empty() or (field_dirty and state.tick - _field_tick >= FIELD_REFRESH_TICKS):
+		rebuild_field()
+	var nxt := _field_step(c.tile)
+	if nxt == CreatureAI.NO_TILE:
+		_idle(c, b)
+		return
+	b["idle"] = 0
+	if state.grid.is_walkable(nxt):
+		ai.step_to(c, nxt)
+	else:
+		_dig(c, b, nxt)
+
+
+## Face a target and count down to the next hit. True when the hit lands.
+func _swing(c: Creature, b: Dictionary, at: Vector2i) -> bool:
+	var every: int = Defs.cprop(c.kind, "attack_ticks", Defs.ATTACK_TICKS)
+	if c.state != Defs.CState.FIGHT or c.target != at:
+		if c.state != Defs.CState.FIGHT:
+			b["work"] = every / 2
+		ai._set_state(c, Defs.CState.FIGHT, at)
+	b["work"] += 1
+	if b["work"] < every:
+		return false
+	b["work"] = 0
+	return true
+
+
+## Standing enemies within aggro range first; otherwise finish off a downed one in reach.
+func _pick_foe(c: Creature, b: Dictionary) -> Creature:
+	var cur := state.get_creature(int(b.get("foe", -1)))
+	if cur and cur.state != Defs.CState.HELD and (state.tick + c.id) % Defs.COMBAT_SCAN_TICKS != 0 \
+			and CreatureAI.cheb(c.tile, cur.tile) <= Defs.CHASE_GIVE_UP:
+		if cur.state != Defs.CState.DOWN or CreatureAI.cheb(c.tile, cur.tile) <= 1:
+			return cur
+	var foe := ai.nearest_enemy(c, Defs.HERO_AGGRO, b)
+	if not foe:
+		for o: Creature in state.creatures.values():
+			if o.state == Defs.CState.DOWN and not Defs.is_hero(o.kind) and CreatureAI.cheb(c.tile, o.tile) <= 1:
+				foe = o
+				break
+	b["foe"] = foe.id if foe else -1
+	return foe
+
+
+func _heart_next_to(p: Vector2i) -> int:
+	for f in targets:
+		var fac := state.factions[f]
+		if fac.alive and CreatureAI.cheb(p, fac.heart) <= 1:
+			return f
+	return -1
+
+
+func _idle(c: Creature, b: Dictionary) -> void:
+	ai._set_state(c, Defs.CState.IDLE)
+	b["wait"] = 10
+	if invaded_alive().is_empty():
+		b["idle"] = int(b.get("idle", 0)) + 11
+		if b["idle"] >= LEAVE_AFTER_TICKS:
+			sim.despawn_creature(c, "hero_leave")
+			on_hero_gone()
+
+
+func _dig(c: Creature, b: Dictionary, w: Vector2i) -> void:
+	var g := state.grid
+	var wi := g.idx(w)
+	if c.state != Defs.CState.DIG or c.target != w:
+		ai._set_state(c, Defs.CState.DIG, w)
+		b["work"] = 0
+	b["work"] += 1
+	if b["work"] < Defs.HIT_TICKS:
+		return
+	b["work"] = 0
+	var power := int(int(Defs.creature_prop(c.kind, "dig_power")) * Defs.level_mult(c.level, 0.1))
+	var hp := g.hp[wi] - maxi(1, power)
+	sim.emit({"t": GameState.Ev.FX, "fx": "hit", "id": c.id, "p": w})
+	if hp > 0:
+		sim.emit({"t": GameState.Ev.TILE_HP, "p": w, "h": hp})
+	else:
+		ai.dig_out(w)
+
+
+# --- Path field -----------------------------------------------------------------
+
+static func _dig_cost(kind: int, owner: int) -> int:
+	if kind == Defs.Tile.GOLD:
+		return DIG_COST_GOLD
+	return DIG_COST_REINFORCED if owner > 0 else DIG_COST_EARTH
+
+
+## Dijkstra (bucket queue) outwards from the tiles around every invaded heart.
+func rebuild_field() -> void:
+	field_dirty = false
+	_field_tick = state.tick
+	var g := state.grid
+	var w := g.width
+	var n := w * g.height
+	field.resize(n)
+	field.fill(UNREACHED)
+	var buckets: Array[PackedInt32Array] = []
+	buckets.resize(BUCKETS)
+	var pending := 0
+	for f in invaded_alive():
+		var h := state.factions[f].heart
+		for d in Grid.DIRS8:
+			var q := h + d
+			if g.is_walkable(q) and field[g.idx(q)] != 0:
+				field[g.idx(q)] = 0
+				buckets[0].append(g.idx(q))
+				pending += 1
+	var kind := g.kind
+	var owner := g.owner
+	var cur := 0
+	while pending > 0:
+		var bi := cur % BUCKETS
+		var bucket := buckets[bi]
+		buckets[bi] = PackedInt32Array()
+		pending -= bucket.size()
+		for qi in bucket:
+			if field[qi] != cur:
+				continue
+			var qx := qi % w
+			var qy := qi / w
+			var q_walk := Defs.is_walkable_kind(kind[qi])
+			var enter := STEP if q_walk else STEP + _dig_cost(kind[qi], owner[qi])
+			for di in 8:
+				var d: Vector2i = Grid.DIRS8[di]
+				var px := qx + d.x
+				var py := qy + d.y
+				if px < 0 or py < 0 or px >= w or py >= g.height:
+					continue
+				var pi := py * w + px
+				var pk := kind[pi]
+				var p_walk := Defs.is_walkable_kind(pk)
+				if not p_walk and not Defs.is_diggable(pk):
+					continue
+				var cost := enter
+				if di >= 4:
+					# Diagonals only between open tiles, without cutting corners.
+					if not q_walk or not p_walk or not Defs.is_walkable_kind(kind[py * w + qx]) \
+							or not Defs.is_walkable_kind(kind[qy * w + px]):
+						continue
+					cost = DIAG
+				var nd := cur + cost
+				if nd < field[pi]:
+					field[pi] = nd
+					buckets[nd % BUCKETS].append(pi)
+					pending += 1
+		cur += 1
+
+
+## The best next tile towards a heart (walk or dig), or NO_TILE when there is no way.
+func _field_step(from: Vector2i) -> Vector2i:
+	var g := state.grid
+	var here := field[g.idx(from)]
+	var best := CreatureAI.NO_TILE
+	var best_total := here
+	for di in 8:
+		var q: Vector2i = from + Grid.DIRS8[di]
+		if not g.in_bounds(q):
+			continue
+		var qi := g.idx(q)
+		var fq := field[qi]
+		if fq >= UNREACHED or fq >= here:
+			continue
+		var cost := 0
+		if Defs.is_walkable_kind(g.kind[qi]):
+			if not ai.hero_can_step(from, q):
+				continue
+			cost = DIAG if di >= 4 else STEP
+		elif Defs.is_diggable(g.kind[qi]) and di < 4:
+			cost = STEP + _dig_cost(g.kind[qi], g.owner[qi])
+		else:
+			continue
+		if best == CreatureAI.NO_TILE or fq + cost < best_total:
+			best_total = fq + cost
+			best = q
+	return best

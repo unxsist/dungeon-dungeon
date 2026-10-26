@@ -1,0 +1,111 @@
+{
+ "style": "biped",
+ "height": 440.0,
+ "parts": [
+  {
+   "name": "arm_back",
+   "tex": "arm_back",
+   "pivot": [
+    45.0,
+    29.0
+   ],
+   "pos": [
+    -45.05,
+    221.25
+   ],
+   "layer": 1,
+   "parent": "",
+   "back": true
+  },
+  {
+   "name": "leg_back",
+   "tex": "leg_back",
+   "pivot": [
+    65.25,
+    32.75
+   ],
+   "pos": [
+    -30.75,
+    131.75
+   ],
+   "layer": 1.5,
+   "parent": "",
+   "back": true
+  },
+  {
+   "name": "leg_front",
+   "tex": "leg_front",
+   "pivot": [
+    32.25,
+    32.25
+   ],
+   "pos": [
+    33.75,
+    131.75
+   ],
+   "layer": 2,
+   "parent": "",
+   "back": false
+  },
+  {
+   "name": "body",
+   "tex": "body",
+   "pivot": [
+    82.5,
+    140.28
+   ],
+   "pos": [
+    0,
+    131.97
+   ],
+   "layer": 3,
+   "parent": "",
+   "back": false
+  },
+  {
+   "name": "tool",
+   "tex": "tool",
+   "pivot": [
+    52.5,
+    159.79999999999998
+   ],
+   "pos": [
+    0,
+    -111.37
+   ],
+   "layer": 4.2,
+   "parent": "arm_front",
+   "back": false
+  },
+  {
+   "name": "arm_front",
+   "tex": "arm_front",
+   "pivot": [
+    32.0,
+    29.0
+   ],
+   "pos": [
+    34.05,
+    221.75
+   ],
+   "layer": 4.5,
+   "parent": "",
+   "back": false
+  },
+  {
+   "name": "head",
+   "tex": "head",
+   "pivot": [
+    80.0,
+    154.35
+   ],
+   "pos": [
+    -5.0,
+    266.82
+   ],
+   "layer": 5,
+   "parent": "",
+   "back": false
+  }
+ ]
+}

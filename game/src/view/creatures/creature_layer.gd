@@ -16,6 +16,13 @@ var hand_visible := false
 
 var _puppets: Dictionary = {}   # id -> PaperPuppet
 var _hovered := -1
+## Combat overlays: id -> {root, fg, bg, lv, ko} floating HP bars, level tags and K.O. marks;
+## id -> render time (seconds) of the creature's last hit given or taken.
+var _bars: Dictionary = {}
+var _fought_at: Dictionary = {}
+var _clock := 0.0
+const BAR_WIDTH := 1.1
+const BAR_SHOW_SEC := 5.0
 
 
 func setup(c: Client) -> void:
@@ -23,6 +30,8 @@ func setup(c: Client) -> void:
 	for p in _puppets.values():
 		p.queue_free()
 	_puppets.clear()
+	for id in _bars.keys():
+		_drop_bar(id)
 	for cr: Creature in client.state.creatures.values():
 		_add(cr)
 
@@ -38,11 +47,22 @@ func on_event(ev: Dictionary) -> void:
 			if p:
 				p.queue_free()
 				_puppets.erase(ev["id"])
+			_drop_bar(ev["id"])
 		GameState.Ev.FX:
+			if ev["fx"] == "strike":
+				_fought_at[ev.get("id", -1)] = _clock
+				_fought_at[ev.get("victim", -1)] = _clock
+				var v: PaperPuppet = _puppets.get(ev.get("victim", -1))
+				if v:
+					v.play_slap()
 			var p: PaperPuppet = _puppets.get(ev.get("id", -1))
 			if not p:
 				return
 			match ev["fx"]:
+				"strike", "heart_hit":
+					p.play_hit()
+				"level_up", "hero_arrive":
+					p.land()
 				"hit", "fight":
 					p.play_hit()
 				"slap", "ko":
@@ -104,6 +124,7 @@ func _add(cr: Creature) -> void:
 func _process(_delta: float) -> void:
 	if not client or not client.is_ready():
 		return
+	_clock += _delta
 	var g := client.state.grid
 	var rt := client.render_tick()
 	var cam := get_viewport().get_camera_3d()
@@ -135,6 +156,8 @@ func _process(_delta: float) -> void:
 				var offs := Vector3((slot - (my_hand.size() - 1) * 0.5) * 0.7, 2.2 + slot * 0.15, 0)
 				p.position = p.position.lerp(hand_world + cam_right * offs.x + Vector3(0, offs.y, 0), 0.35)
 				p.hop = 0.0
+			if _bars.has(id):
+				_bars[id]["root"].visible = false
 			continue
 		p.visible = true
 
@@ -167,6 +190,7 @@ func _process(_delta: float) -> void:
 			p.lying_on_furniture = false
 		p.position = pos
 		p.hop = hop
+		_update_bar(id, cr, p, cam)
 
 
 static func _uses_room(cr: Creature) -> bool:
@@ -183,3 +207,97 @@ func _tile_pos(t: Vector2i, id: int) -> Vector3:
 	var a := h * TAU
 	var r := CROWD_JITTER * Defs.TILE_SIZE * (0.4 + 0.6 * fmod(h * 7.0, 1.0))
 	return base + Vector3(cos(a) * r, 0, sin(a) * r)
+
+
+# --- Combat overlays ------------------------------------------------------------
+
+## HP bar above heroes, fighters and the knocked-out; "Lv N" tag; "K.O." over downed staff.
+func _update_bar(id: int, cr: Creature, p: PaperPuppet, cam: Camera3D) -> void:
+	var max_hp := Defs.max_hp(cr.kind, cr.level)
+	var down := cr.state == Defs.CState.DOWN
+	var show := Defs.is_hero(cr.kind) or down or cr.state == Defs.CState.FIGHT \
+		or (_clock - float(_fought_at.get(id, -100.0)) < BAR_SHOW_SEC and cr.hp < max_hp)
+	var bar: Dictionary = _bars.get(id, {})
+	if not show:
+		if not bar.is_empty():
+			bar["root"].visible = false
+		return
+	if bar.is_empty():
+		bar = _make_bar()
+		_bars[id] = bar
+	var root: Node3D = bar["root"]
+	root.visible = true
+	var top := float(PaperPuppet.rig_for(cr.kind)["height"]) * PaperPuppet.UNIT
+	root.position = p.position + Vector3(0, (0.9 if down else top + 0.25) + p.hop, 0)
+	if cam:
+		root.global_basis = cam.global_basis
+	var frac := clampf(float(cr.hp) / float(max_hp), 0.0, 1.0)
+	var fg: MeshInstance3D = bar["fg"]
+	fg.scale.x = maxf(frac, 0.001)
+	fg.position.x = -BAR_WIDTH * (1.0 - frac) * 0.5
+	var col := Color(0.35, 0.85, 1.0) if Defs.is_hero(cr.kind) else Color(0.3, 0.9, 0.3).lerp(Color(1.0, 0.25, 0.15), 1.0 - frac)
+	(fg.material_override as StandardMaterial3D).albedo_color = col
+	var lv: Label3D = bar["lv"]
+	lv.visible = cr.level > 1
+	lv.text = "Lv%d" % cr.level
+	var ko: Label3D = bar["ko"]
+	ko.visible = down
+	if down:
+		ko.modulate.a = 0.65 + 0.35 * sin(_clock * 6.0)
+
+
+func _make_bar() -> Dictionary:
+	var root := Node3D.new()
+	add_child(root)
+	var bg := _bar_quad(Vector2(BAR_WIDTH + 0.08, 0.2), Color(0.12, 0.05, 0.06), 0)
+	root.add_child(bg)
+	var fg := _bar_quad(Vector2(BAR_WIDTH, 0.12), Color(0.3, 0.9, 0.3), 1)
+	fg.position.z = 0.01
+	root.add_child(fg)
+	var lv := Label3D.new()
+	lv.font_size = 48
+	lv.outline_size = 12
+	lv.pixel_size = 0.005
+	lv.modulate = Color(1.0, 0.9, 0.4)
+	lv.outline_modulate = Color(0.15, 0.05, 0.0)
+	lv.no_depth_test = true
+	lv.render_priority = 2
+	lv.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	lv.position = Vector3(-BAR_WIDTH * 0.5 - 0.08, 0, 0.02)
+	root.add_child(lv)
+	var ko := Label3D.new()
+	ko.text = "K.O."
+	ko.font_size = 64
+	ko.outline_size = 16
+	ko.pixel_size = 0.006
+	ko.modulate = Color(1.0, 0.85, 0.25)
+	ko.outline_modulate = Color(0.35, 0.0, 0.05)
+	ko.no_depth_test = true
+	ko.render_priority = 2
+	ko.position = Vector3(0, 0.35, 0.02)
+	root.add_child(ko)
+	return {"root": root, "fg": fg, "bg": bg, "lv": lv, "ko": ko}
+
+
+func _bar_quad(size: Vector2, color: Color, priority: int) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = size
+	mi.mesh = q
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = color
+	m.no_depth_test = true
+	m.render_priority = priority
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+func _drop_bar(id: int) -> void:
+	var bar: Dictionary = _bars.get(id, {})
+	if not bar.is_empty():
+		bar["root"].queue_free()
+	_bars.erase(id)
+	_fought_at.erase(id)

@@ -26,6 +26,7 @@ enum Tile {
 	LAVA,    ## Open, not walkable
 	PORTAL,  ## Walkable, claimable; attracts creatures once claimed (M1)
 	HEART,   ## The faction's heart; blocks movement
+	GATE,    ## Pearly Gate: walkable holy ground where hero waves arrive; never claimable
 }
 
 ## solid: rendered as a raised wall block. dig_hp: health when diggable (0 = not diggable).
@@ -37,6 +38,7 @@ const TILE_PROPS := {
 	Tile.LAVA:   {"name": "lava",   "solid": false, "walkable": false, "claimable": false, "dig_hp": 0},
 	Tile.PORTAL: {"name": "portal", "solid": false, "walkable": true,  "claimable": true,  "dig_hp": 0},
 	Tile.HEART:  {"name": "heart",  "solid": false, "walkable": false, "claimable": false, "dig_hp": 0},
+	Tile.GATE:   {"name": "gate",   "solid": false, "walkable": true,  "claimable": false, "dig_hp": 0},
 }
 
 ## Gold produced per point of dig damage on a gold vein.
@@ -54,6 +56,7 @@ enum Room {
 	BREAK_ROOM,
 	LIBRARY,
 	WORKSHOP,
+	TRAINING,    ## Staff train here (XP, levels)
 }
 
 const ROOM_PROPS := {
@@ -64,8 +67,9 @@ const ROOM_PROPS := {
 	Room.BREAK_ROOM: {"name": "Break Room", "cost": 80, "color": Color(0.2, 0.85, 0.72)},
 	Room.LIBRARY:    {"name": "Library",    "cost": 120, "color": Color(0.35, 0.55, 1.0)},
 	Room.WORKSHOP:   {"name": "Workshop",   "cost": 100, "color": Color(1.0, 0.5, 0.2)},
+	Room.TRAINING:   {"name": "Training Room", "cost": 150, "color": Color(0.92, 0.22, 0.32)},
 }
-const BUILDABLE_ROOMS: Array[int] = [Room.TREASURY, Room.LAIR, Room.BREAK_ROOM, Room.LIBRARY, Room.WORKSHOP]
+const BUILDABLE_ROOMS: Array[int] = [Room.TREASURY, Room.LAIR, Room.BREAK_ROOM, Room.LIBRARY, Room.WORKSHOP, Room.TRAINING]
 const SELL_REFUND := 0.5
 const MAX_BUILD_AREA := 400
 
@@ -123,6 +127,9 @@ enum Creature {
 	SUCCUBUS,
 	TROLL,
 	GOBLIN,
+	ANGEL,    ## Heroes ("Heavenly Compliance Department") from here on
+	PALADIN,
+	CHERUB,
 }
 
 ## worker: does imp jobs (dig, claim, carry, reinforce).
@@ -164,6 +171,7 @@ const CREATURE_PROPS := {
 		"wage": 40,
 		"work_room": Room.NONE,
 		"brave": true,
+		"trains": 0.85,
 	},
 	Creature.SUCCUBUS: {
 		"name": "Succubus", "title": "Succubus from HR",
@@ -173,7 +181,7 @@ const CREATURE_PROPS := {
 		"attract": {Room.LAIR: 1, Room.LIBRARY: 1},
 		"attack": 8, "wage": 150,
 		"work_room": Room.LIBRARY, "output": "research", "rate": 1,
-		"lazy": 0.4, "brave": true, "charm": true,
+		"lazy": 0.4, "brave": true, "charm": true, "trains": 0.2,
 	},
 	Creature.TROLL: {
 		"name": "Troll", "title": "Union Rep Troll",
@@ -183,7 +191,7 @@ const CREATURE_PROPS := {
 		"attract": {Room.LAIR: 1, Room.WORKSHOP: 1},
 		"attack": 18, "wage": 80,
 		"work_room": Room.WORKSHOP, "output": "craft", "rate": 1,
-		"lazy": 0.1, "brave": true, "strikes": true,
+		"lazy": 0.1, "brave": true, "strikes": true, "trains": 0.5,
 	},
 	Creature.GOBLIN: {
 		"name": "Goblin", "title": "Accountant Goblin",
@@ -193,9 +201,69 @@ const CREATURE_PROPS := {
 		"attract": {Room.LAIR: 1, Room.TREASURY: 4},
 		"attack": 4, "wage": 60,
 		"work_room": Room.TREASURY, "output": "gold", "rate": 3,
-		"lazy": 0.15, "brave": false,
+		"lazy": 0.15, "brave": false, "coward": true, "trains": 0.1,
+	},
+	# Heroes: no needs, no wages. They fly over cliffs (holy levitation), dig slowly and
+	# drop a soul bounty for whoever defeats them.
+	Creature.ANGEL: {
+		"name": "Angel", "title": "Auditor Angel",
+		"hp": 60, "speed": 3.0, "dig_power": 6, "claim_ticks": 0, "carry_capacity": 0,
+		"worker": false, "needs": false, "attract": {}, "wage": 0,
+		"attack": 7, "attack_ticks": 16, "hero": true, "bounty": 40, "wave_cost": 2,
+	},
+	Creature.PALADIN: {
+		"name": "Paladin", "title": "Paladin of HR Compliance",
+		"hp": 260, "speed": 1.4, "dig_power": 10, "claim_ticks": 0, "carry_capacity": 0,
+		"worker": false, "needs": false, "attract": {}, "wage": 0,
+		"attack": 15, "attack_ticks": 26, "hero": true, "bounty": 120, "wave_cost": 5,
+	},
+	Creature.CHERUB: {
+		"name": "Cherub", "title": "Cherub Intern",
+		"hp": 25, "speed": 2.2, "dig_power": 4, "claim_ticks": 0, "carry_capacity": 0,
+		"worker": false, "needs": false, "attract": {}, "wage": 0,
+		"attack": 3, "attack_ticks": 20, "hero": true, "bounty": 15, "wave_cost": 1,
 	},
 }
+
+## Faction id of the hero side. Heroes own no tiles and have no Faction entry.
+const HEROES := 7
+
+## Combat. Melee reach is one tile (8-neighbourhood); hits land every attack_ticks.
+const ATTACK_TICKS := 20
+const ENGAGE_RADIUS := 4     ## staff notice enemies this close (tiles, Chebyshev)
+const SLEEP_ENGAGE_RADIUS := 1
+const FLEE_RADIUS := 3       ## imps and cowards run from enemies this close
+const HERO_AGGRO := 3        ## heroes pick fights with creatures this close
+const CHASE_GIVE_UP := 7
+## Knocked out in combat: lies down this long; a hit while down kills.
+const DOWN_TICKS := 400
+const COMBAT_SCAN_TICKS := 5
+
+## Experience and levels (1..MAX_LEVEL). Each level adds these fractions to base stats.
+const MAX_LEVEL := 10
+const XP_PER_LEVEL := 100    ## XP needed for the next level: XP_PER_LEVEL * level
+const LEVEL_HP := 0.12
+const LEVEL_ATTACK := 0.12
+const TRAIN_XP_PER_SEC := 4
+const TRAIN_MAX_LEVEL := 10
+const XP_PER_HIT := 3
+const XP_PER_KO := 25
+
+## The Heart: heroes damage it, it regenerates when left alone, 0 HP = branch closed.
+const HEART_HP := 2000
+const HEART_REGEN_PER_SEC := 4
+const HEART_REGEN_DELAY_TICKS := 200
+
+## Hero waves through the Pearly Gate. Wave n gets a budget of WAVE_BUDGET_BASE +
+## WAVE_BUDGET_STEP * n points (cherub 1, angel 2, paladin 5) and heroes of level 1 + (n - 1) / 2.
+const FIRST_WAVE_TICKS := 4 * 60 * TICK_RATE
+const WAVE_INTERVAL_TICKS := 3 * 60 * TICK_RATE
+const WAVE_WARNING_TICKS := 15 * TICK_RATE
+const WAVE_SPAWN_GAP := 12
+const WAVE_BUDGET_BASE := 2
+const WAVE_BUDGET_STEP := 2
+const PALADIN_FROM_WAVE := 2
+const MAX_WAVE_HEROES := 14
 
 ## Replicated creature states (what the creature is visibly doing).
 enum CState {
@@ -211,6 +279,8 @@ enum CState {
 	WORK,
 	FIGHT,
 	STRIKE,
+	TRAIN,   ## working out in the Training Room
+	DOWN,    ## knocked out in combat; one more hit kills
 }
 
 ## Ticks between two pickaxe hits.
@@ -276,3 +346,24 @@ static func room_prop(room: int, prop: String) -> Variant:
 
 static func summon_imp_cost(imp_count: int) -> int:
 	return SUMMON_IMP_BASE_COST + SUMMON_IMP_COST_STEP * imp_count
+
+
+static func is_hero(kind: int) -> bool:
+	return CREATURE_PROPS[kind].get("hero", false)
+
+
+static func level_mult(level: int, per_level: float) -> float:
+	return 1.0 + per_level * (clampi(level, 1, MAX_LEVEL) - 1)
+
+
+static func max_hp(kind: int, level: int) -> int:
+	return int(CREATURE_PROPS[kind]["hp"] * level_mult(level, LEVEL_HP))
+
+
+static func attack_damage(kind: int, level: int) -> int:
+	return maxi(1, int(CREATURE_PROPS[kind]["attack"] * level_mult(level, LEVEL_ATTACK)))
+
+
+## XP needed to go from level to level + 1.
+static func xp_to_next(level: int) -> int:
+	return XP_PER_LEVEL * level
