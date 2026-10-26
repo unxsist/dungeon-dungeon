@@ -147,25 +147,26 @@ walls (cost by door HP) and batter them down with their weapons.
 - **M0 – Foundation (done, Oct 2026):** new architecture, height grid, chunked terrain renderer,
   imps dig/claim/mine, heart, hand (pick up/drop/slap), Summon Imp, paper puppet imp,
   warm lighting, LAN link + replication tests.
-- **M1 – Core loop (single player):**
-  - Chunk 1 (done): rooms (build/sell), Treasury with gold capacity, Lair beds, Break Room
-    snacks, reinforced walls, starter portal recruiting, Hellhound with sleep and hunger.
-  - Chunk 2 (done): Succubus (Library, research), Union Rep Troll (Workshop, crafting, strikes),
-    Accountant Goblin (Treasury, audits gold); mood; payday; complaining, brawling
-    (knock-outs, never deaths, staff only) and quitting.
-  - Chunk 3 (done): first art pass from `ART_SPEC.md`.
-  - Chunk 4 (done): conflict. Hero waves (Auditor Angel, Paladin of HR Compliance, Cherub
-    Intern) through Pearly Gates, combat with knock-outs and deaths, soul bounties, Heart HP
-    and defeat, Training Room with XP and levels 1-10.
-  - Chunk 5B (done): spells (Overtime, Performance Review, Coffee Break, Call a Meeting, Sick
-    Day) unlocked by research; traps and doors crafted in the Workshop and installed by imps.
+- **M1 – Core game (done, Oct 2026):**
+  - Chunk 1: rooms (build/sell), Treasury with gold capacity, Lair beds, Break Room snacks,
+    reinforced walls, starter portal recruiting, Hellhound with sleep and hunger.
+  - Chunk 2: Succubus (Library, research), Union Rep Troll (Workshop, crafting, strikes),
+    Accountant Goblin (Treasury, audits gold); mood; payday; complaining, brawling and quitting.
+  - Chunk 3: art and feel. Generated paper-puppet characters with one paper border, back
+    views and faces; 3D Blender rooms, heart and portals; hand-painted terrain; the game UI
+    and menus; procedural sound and music.
+  - Chunk 4: conflict. Hero waves (Auditor Angel, Paladin of HR Compliance, Cherub Intern)
+    through Pearly Gates, combat with knock-outs and deaths, soul bounties, Heart HP and
+    defeat, Training Room with XP and levels 1-10.
+  - Chunk 5: a rival keeper AI (Easy/Normal/Hard, raids on hearts), spells (Overtime,
+    Performance Review, Coffee Break, Call a Meeting, Sick Day) unlocked by research, traps and
+    doors crafted in the Workshop and installed by imps, win/lose with a results screen, New
+    Game setup (map size, 2-4 keepers, difficulty, seed, hero waves).
 - **M2 – Multiplayer:** Steam (GodotSteam) transport, lobby, 2-4 players, visibility /
   fog of war filtering per faction.
-- **M3 – Conflict:** enemy keeper AI, more traps and spells, ranged combat, hero classes
-  with abilities, a proper defeat/victory flow (combat and heroes landed in M1 chunk 4).
-- **M3 – Conflict:** enemy keeper AI, skirmish setup and the victory/defeat flow (chunk 5A, done),
-  traps & doors, spells, ranged combat, hero classes with abilities.
-- **Later:** campaign framing, possession, more creatures and rooms.
+- **M3 – Depth:** balance from playtests, ranged combat, hero classes with abilities, more
+  creatures, rooms, spells and traps.
+- **Later:** campaign framing (performance reviews between levels), possession.
 
 ## Open questions
 
