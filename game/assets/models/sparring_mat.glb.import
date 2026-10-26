@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://c4tcpo13nxgko"
-path="res://.godot/imported/table_round.glb-9d8f8b7719d3df3701f19f4989f435e2.scn"
+uid="uid://bese01dkg86gu"
+path="res://.godot/imported/sparring_mat.glb-f170440d77d405b7a1298a5c0cf604c3.scn"
 
 [deps]
 
-source_file="res://assets/models/table_round.glb"
-dest_files=["res://.godot/imported/table_round.glb-9d8f8b7719d3df3701f19f4989f435e2.scn"]
+source_file="res://assets/models/sparring_mat.glb"
+dest_files=["res://.godot/imported/sparring_mat.glb-f170440d77d405b7a1298a5c0cf604c3.scn"]
 
 [params]
 
