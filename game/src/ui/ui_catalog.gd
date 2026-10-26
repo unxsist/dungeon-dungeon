@@ -17,42 +17,38 @@ const ROOM_BLURBS := {
 	"Training Room": "Punch the dummy, earn experience. Staff level up here on company time.",
 }
 
-## Spell flavour for the Spells tab, keyed by Defs.Spell (the rules, cost, cooldown and unlock
-## threshold are in Defs.SPELL_PROPS; the tab lists every spell there, in order).
+## Spells for the Spells tab, keyed by Defs.Spell (the rules, cost, cooldown and unlock
+## threshold are in Defs.SPELL_PROPS; the tab lists every spell there, in order). spell_text()
+## builds the plain "what it does" from those numbers; flavour is the joke underneath.
 ## icon: res://assets/ui/icons/<icon>.png. key: optional hotkey. short: card label if the name is long.
 const SPELL_INFO := {
 	Defs.Spell.SUMMON_IMP: {"icon": "spell_summon_imp", "key": KEY_1,
-		"blurb": "Conjure another unpaid intern on your territory. Each imp costs more than the last.",
-		"hint": "Then click on your own territory."},
+		"flavour": "Another unpaid intern, fresh from the pit."},
 	Defs.Spell.OVERTIME: {"icon": "spell_overtime", "short": "Overtime",
-		"blurb": "Thirty seconds of mandatory overtime: one of your creatures moves and works 50% faster. HR has noted its mood.",
-		"hint": "Then click on one of your creatures."},
+		"flavour": "HR has noted its mood."},
 	Defs.Spell.REVIEW: {"icon": "spell_review", "short": "Review",
-		"blurb": "Upper management drops a bolt of red tape. Enemies on the tile fail their review; those next to it get a warning.",
-		"hint": "Then click on a tile. Your own staff are spared."},
+		"flavour": "Upper management drops a bolt of red tape."},
 	Defs.Spell.COFFEE: {"icon": "spell_coffee_break",
-		"blurb": "Free coffee and donuts. Heals your creatures in the area and perks them right up.",
-		"hint": "Then click: everyone of yours in the square gets a cup."},
-	Defs.Spell.MEETING: {"icon": "spell_meeting", "short": "Meeting",
-		"blurb": "Plant a rally flag. All fighting staff drop everything and attend; enemies nearby get minuted.",
-		"hint": "Click to plant the flag. Press the button again to adjourn."},
+		"flavour": "Free coffee and donuts. Perks everyone right up."},
+	Defs.Spell.MEETING: {"icon": "spell_rally", "short": "Rally",
+		"flavour": "Attendance is mandatory. Snacks are not provided."},
 	Defs.Spell.SICK_DAY: {"icon": "spell_sick_day",
-		"blurb": "Sends a knocked-out creature home to its bed to recover. Doctor's note included.",
-		"hint": "Then click on a knocked-out creature of yours."},
+		"flavour": "Doctor's note included."},
 }
 
-## Trap and door flavour for the Traps tab, keyed by Defs.Trap (rules in Defs.TRAP_PROPS).
+## Traps and doors for the Traps tab, keyed by Defs.Trap (rules in Defs.TRAP_PROPS; trap_text()
+## builds the plain description).
 const TRAP_INFO := {
 	Defs.Trap.WOOD_DOOR: {"icon": "door_wood",
-		"blurb": "Your staff walk right through; auditors have to knock it down first."},
+		"flavour": "Auditors have to knock first. Repeatedly."},
 	Defs.Trap.STEEL_DOOR: {"icon": "door_reinforced", "short": "Vault Door",
-		"blurb": "Vault-grade. Takes three times the beating of a wooden door."},
+		"flavour": "Vault-grade. Heaven's battering rams hate it."},
 	Defs.Trap.RED_TAPE: {"icon": "trap_red_tape",
-		"blurb": "Bureaucracy, weaponised. Wraps up intruders and slows them to a crawl."},
+		"flavour": "Bureaucracy, weaponised."},
 	Defs.Trap.SHREDDER: {"icon": "trap_shredder",
-		"blurb": "For sensitive documents and nosy auditors. Hurts everyone on it, and next to it."},
+		"flavour": "For sensitive documents and nosy auditors."},
 	Defs.Trap.ALARM: {"icon": "trap_alarm",
-		"blurb": "In case of audit, ring bell. Your fighting staff come running."},
+		"flavour": "In case of audit, ring bell."},
 }
 
 const CREATURE_BLURBS := {
@@ -61,7 +57,7 @@ const CREATURE_BLURBS := {
 	Defs.Creature.SUCCUBUS: "Lifts everyone's mood. Expensive, and a little lazy.",
 	Defs.Creature.TROLL: "Strong union man. Strikes the minute payday is late.",
 	Defs.Creature.GOBLIN: "Audits the treasury for extra gold. Terrified of conflict.",
-	Defs.Creature.ANGEL: "Heavenly auditor. Fast, smug, and here to inspect your Heart.",
+	Defs.Creature.ANGEL: "Heavenly auditor. Fast, smug, and here to wake the Boss.",
 	Defs.Creature.PALADIN: "HR Compliance enforcer. Slow, armoured, hits like a rubber stamp.",
 	Defs.Creature.CHERUB: "First day on the job. Weak, lost, still dangerous in numbers.",
 }
@@ -154,6 +150,76 @@ static func trap_name(kind: int) -> String:
 
 static func trap_icon(kind: int) -> Texture2D:
 	return UiTheme.icon(String(TRAP_INFO.get(kind, {}).get("icon", "craft")))
+
+
+## The rally spell (the one that plants a flag), whatever SIM calls it.
+static func rally_spell() -> int:
+	for s: int in Defs.SPELL_PROPS:
+		if String(Defs.spell_prop(s, "target", "")) == "flag":
+			return s
+	return -1
+
+
+static func _secs(ticks: Variant) -> String:
+	return "%d s" % roundi(float(ticks) / Defs.TICK_RATE)
+
+
+static func _pct(k: Variant) -> String:
+	return "%d%%" % roundi(float(k) * 100.0)
+
+
+## What a spell does, in plain words, with its numbers from Defs.SPELL_PROPS.
+static func spell_text(spell: int) -> String:
+	var p: Dictionary = Defs.SPELL_PROPS.get(spell, {})
+	var r := int(p.get("radius", 0))
+	var square := "%dx%d" % [2 * r + 1, 2 * r + 1]
+	match String(p.get("target", "")):
+		"own_floor":
+			return "Creates a new imp on your territory. Imps dig, claim floor, haul gold and fortify walls. Every imp you have makes the next one cost more."
+		"flag":
+			return "Plants a flag. All your fighters (not imps or goblins) drop what they are doing, walk to it and fight anything that comes within %d tiles. Cast it again to call them back to work." % r
+		"own_down":
+			return "Teleports one of your knocked-out creatures to a free Lair bed and heals it to %s, so nobody can finish it off." % _pct(p.get("heal", 0))
+	if p.has("duration"):
+		return "One of your creatures walks %s faster and works %s faster for %s. It costs %d mood." % [
+			_pct(float(p.get("speed", 1.0)) - 1.0), _pct(float(p.get("work", 1.0)) - 1.0), _secs(p["duration"]), absi(int(p.get("mood", 0)))]
+	if p.has("damage"):
+		return "Hits every enemy on the target tile for %d damage, and enemies around it (%s) for %d. Your own staff are spared." % [
+			int(p["damage"]), square, int(p.get("splash", 0))]
+	if p.has("heal"):
+		return "Heals your creatures in a %s square by %s of their HP and gives them %d energy." % [square, _pct(p["heal"]), int(p.get("energy", 0))]
+	return "A fresh corporate initiative."
+
+
+## How to aim a spell.
+static func spell_how(spell: int) -> String:
+	match String(Defs.spell_prop(spell, "target", "")):
+		"own_floor":
+			return "Click on your own territory."
+		"own_creature":
+			return "Click on one of your creatures."
+		"own_down":
+			return "Click on a knocked-out creature of yours."
+		"flag":
+			return "Click on open floor to plant the flag. Press the button again to call the meeting off."
+		"area":
+			return "Click on the floor: everyone of yours in the square gets it."
+	return "Click on a floor tile."
+
+
+## What a trap or door does, in plain words, with its numbers from Defs.TRAP_PROPS.
+static func trap_text(kind: int) -> String:
+	var p: Dictionary = Defs.TRAP_PROPS.get(kind, {})
+	if p.get("door", false):
+		return "A door for a 1-tile corridor. Your staff walk through; heroes and rival staff must break it down first (%d HP)." % int(p.get("hp", 0))
+	var rearm := " Re-arms after %s." % _secs(p["rearm"]) if p.has("rearm") else ""
+	if p.has("slow"):
+		return "Tangles every enemy that steps on it: they move at %s speed for %s.%s" % [_pct(p["slow"]), _secs(p.get("slow_ticks", 0)), rearm]
+	if p.has("damage"):
+		return "Deals %d damage to every enemy that steps on it, and %d to enemies next to it.%s" % [int(p["damage"]), int(p["damage"]) / 2, rearm]
+	if p.has("rally_ticks"):
+		return "Rings when an enemy steps within %d tiles: your fighters run to it for %s.%s" % [int(p.get("radius", 0)), _secs(p["rally_ticks"]), rearm]
+	return "A fresh corporate initiative."
 
 
 static func spell_cost(spell: int, client: Client) -> int:

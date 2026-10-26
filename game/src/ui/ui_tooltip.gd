@@ -3,6 +3,8 @@ extends PanelContainer
 ## Rich paper tooltip drawn inside the HUD (so it scales with it and shows in screenshots).
 ## attach(control, provider): provider() returns
 ##   {title, body, icon (Texture2D), lines: [[icon_name, text, color?], ...], hint}
+## The tooltip never takes the mouse (every part ignores it, so it can't steal the hover from
+## its control), reuses its line rows, and only re-lays itself out when the text changed.
 
 const WIDTH := 340.0
 
@@ -15,6 +17,9 @@ var _title: Label
 var _body: Label
 var _lines: VBoxContainer
 var _hint: Label
+## Line rows, reused: [HBoxContainer, TextureRect, Label]
+var _rows: Array = []
+var _last: Dictionary = {}
 
 
 func _ready() -> void:
@@ -57,23 +62,31 @@ func _ready() -> void:
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.custom_minimum_size = Vector2(WIDTH - 36, 0)
 	vb.add_child(_hint)
+	_ignore_mouse(self)
+
+
+static func _ignore_mouse(n: Node) -> void:
+	if n is Control:
+		(n as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for ch in n.get_children():
+		_ignore_mouse(ch)
 
 
 func attach(c: Control, provider: Callable, above: Control = null) -> void:
-	c.mouse_entered.connect(func() -> void:
-		show_for(c, provider)
-		_above = above)
+	c.mouse_entered.connect(func() -> void: show_for(c, provider, above))
 	c.mouse_exited.connect(func() -> void:
 		if _target == c:
 			hide_tip())
 
 
-func show_for(c: Control, provider: Callable) -> void:
+func show_for(c: Control, provider: Callable, above: Control = null) -> void:
 	_target = c
-	_above = null
+	_above = above
 	_provider = provider
+	_last = {}
 	_refresh()
 	visible = true
+	_place()
 
 
 func hide_tip() -> void:
@@ -81,36 +94,54 @@ func hide_tip() -> void:
 	visible = false
 
 
-func _refresh() -> void:
+## Pull the content again; returns true when it changed (and was applied).
+func _refresh() -> bool:
 	var d: Dictionary = _provider.call()
+	if d == _last:
+		return false
+	_last = d
 	_title.text = d.get("title", "")
 	_icon.texture = d.get("icon")
 	_icon.visible = _icon.texture != null
 	_body.text = d.get("body", "")
 	_body.visible = _body.text != ""
-	for ch in _lines.get_children():
-		ch.queue_free()
-	for line: Array in d.get("lines", []):
-		var hb := HBoxContainer.new()
-		hb.add_theme_constant_override("separation", 8)
-		var ic := TextureRect.new()
-		ic.texture = UiTheme.icon(line[0]) if line[0] is String else line[0]
-		ic.custom_minimum_size = Vector2(26, 26)
-		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		hb.add_child(ic)
-		var l := Label.new()
-		l.theme_type_variation = "Bold"
+	var lines: Array = d.get("lines", [])
+	while _rows.size() < lines.size():
+		_rows.append(_make_row())
+	for i in _rows.size():
+		var row: Array = _rows[i]
+		(row[0] as Control).visible = i < lines.size()
+		if i >= lines.size():
+			continue
+		var line: Array = lines[i]
+		(row[1] as TextureRect).texture = UiTheme.icon(line[0]) if line[0] is String else line[0]
+		var l: Label = row[2]
 		l.text = line[1]
-		l.add_theme_font_size_override("font_size", 17)
-		if line.size() > 2:
-			l.add_theme_color_override("font_color", line[2])
-		hb.add_child(l)
-		_lines.add_child(hb)
-	_lines.visible = _lines.get_child_count() > 0
+		l.add_theme_color_override("font_color", line[2] if line.size() > 2 else UiTheme.INK)
+	_lines.visible = not lines.is_empty()
 	_hint.text = d.get("hint", "")
 	_hint.visible = _hint.text != ""
-	reset_size()
+	size = Vector2.ZERO
+	return true
+
+
+func _make_row() -> Array:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	var ic := TextureRect.new()
+	ic.custom_minimum_size = Vector2(26, 26)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hb.add_child(ic)
+	var l := Label.new()
+	l.theme_type_variation = "Bold"
+	l.add_theme_font_size_override("font_size", 17)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(WIDTH - 70, 0)
+	hb.add_child(l)
+	_lines.add_child(hb)
+	_ignore_mouse(hb)
+	return [hb, ic, l]
 
 
 func _process(_delta: float) -> void:
@@ -120,13 +151,21 @@ func _process(_delta: float) -> void:
 		return
 	if Engine.get_process_frames() % 10 == 0:
 		_refresh()
-	# Place above the control (or below when it sits at the top), inside the parent.
+	_place()
+
+
+## Above the control (or below when it sits at the top), inside the parent, never under the
+## pointer.
+func _place() -> void:
 	var parent := get_parent() as Control
+	if not parent or not is_instance_valid(_target):
+		return
 	var to_parent := parent.get_global_transform().affine_inverse() * _target.get_global_transform()
 	var tl := to_parent * Vector2.ZERO
 	var br := to_parent * _target.size
-	reset_size()
-	var sz := size
+	var sz := get_combined_minimum_size()
+	if size != sz:
+		size = sz
 	if _above and _above.is_visible_in_tree():
 		var to_p := parent.get_global_transform().affine_inverse() * _above.get_global_transform()
 		tl.y = minf(tl.y, (to_p * Vector2.ZERO).y)
@@ -135,4 +174,9 @@ func _process(_delta: float) -> void:
 		pos.y = br.y + 10
 	pos.x = clampf(pos.x, 8, parent.size.x - sz.x - 8)
 	pos.y = clampf(pos.y, 8, parent.size.y - sz.y - 8)
-	position = pos
+	# Squeezed onto the pointer: move it beside the control instead.
+	var mouse := parent.get_local_mouse_position()
+	if Rect2(pos, sz).grow(6).has_point(mouse):
+		pos.x = tl.x - sz.x - 12 if tl.x - sz.x - 12 >= 8 else br.x + 12
+		pos.x = clampf(pos.x, 8, parent.size.x - sz.x - 8)
+	position = pos.round()

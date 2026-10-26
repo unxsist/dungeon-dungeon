@@ -1,8 +1,9 @@
 class_name BranchStatus
 extends PanelContainer
-## Leather strip under the branch badge: the Heart's hit points and the countdown to the next
-## Heavenly audit (hero wave). The Heart bar shakes and glows red while it takes hits; the
-## countdown turns into "AUDIT IN PROGRESS" while heroes are about, and hides when waves are off.
+## Leather strip under the branch badge: the Boss's hit points (the Heart internally) and the
+## countdown to the next Heavenly audit (hero wave). The Boss wakes up (icon), shakes and glows
+## red while he takes hits; the countdown turns into "AUDIT UNDER WAY" while heroes are about,
+## and hides when waves are off.
 
 var client: Client
 var tooltip: UiTooltip
@@ -11,6 +12,7 @@ var _heart_bar: ProgressBar
 var _heart_fill: StyleBoxFlat
 var _heart_value: Label
 var _heart_icon: TextureRect
+var _heart_caption: Label
 var _wave_box: HBoxContainer
 var _wave_sep: Control
 var _wave_value: Label
@@ -38,7 +40,7 @@ func _ready() -> void:
 	heart.add_theme_constant_override("separation", 8)
 	heart.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(heart)
-	_heart_icon = _icon("heart", 46)
+	_heart_icon = _icon("boss", 50)
 	heart.add_child(_heart_icon)
 	var hv := VBoxContainer.new()
 	hv.add_theme_constant_override("separation", 1)
@@ -48,12 +50,12 @@ func _ready() -> void:
 	var top := HBoxContainer.new()
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hv.add_child(top)
-	var cap := Label.new()
-	cap.theme_type_variation = "Caption"
-	cap.text = "HEART"
-	cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(cap)
+	_heart_caption = Label.new()
+	_heart_caption.theme_type_variation = "Caption"
+	_heart_caption.text = "THE BOSS"
+	_heart_caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_heart_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(_heart_caption)
 	_heart_value = Label.new()
 	_heart_value.theme_type_variation = "Value"
 	_heart_value.add_theme_font_size_override("font_size", 20)
@@ -103,11 +105,12 @@ func setup(c: Client, tip: UiTooltip) -> void:
 		var lines := []
 		if me:
 			lines.append(["heart", "%s / %s HP" % [UiTheme.num(me.heart_hp), UiTheme.num(Defs.HEART_HP)]])
-		var body := "Your branch's Heart. Heroes and rival keepers' staff hit it when nobody stops them; at 0 your branch is closed. It mends itself when left alone for a while."
+		var body := "Your CEO, asleep at his desk. Heroes and rival keepers' staff beat on him when nobody stops them; at 0 HP your branch is closed. He mends when left alone for a while. Keep fighters near him."
 		if client.state.next_wave >= 0:
-			lines.append(["audit", "Audit %d: %d heroes so far, stronger every time" % [client.state.wave + 1, client.state.wave]])
-			body += "\n\nThe Heavenly Compliance Department sends an audit (a hero wave) through your Pearly Gate every few minutes."
-		return {"title": "Heart & Audits", "icon": UiTheme.icon("heart"), "body": body, "lines": lines})
+			lines.append(["audit", "Next audit: wave %d" % (client.state.wave + 1)])
+			body += "\n\nThe Heavenly Compliance Department sends an audit (a hero wave) through your Pearly Gate now and then. You get a warning first."
+		return {"title": "The Boss & Audits", "icon": UiTheme.icon("boss"), "body": body, "lines": lines,
+			"hint": "Space: go to the Boss."})
 
 
 func _icon(icon_name: String, px: float) -> TextureRect:
@@ -155,6 +158,11 @@ func _process(delta: float) -> void:
 	var beat := 1.0 + (0.12 if frac < 0.35 else 0.05) * maxf(0.0, sin(_t * (9.0 if _hit_glow > 0.0 else 4.0)))
 	_heart_icon.scale = Vector2.ONE * beat
 	_heart_icon.rotation = sin(_t * 40.0) * 0.12 * _hit_glow
+	# He wakes up while he's being hit.
+	var awake := _hit_glow > 0.0
+	_heart_icon.texture = UiTheme.icon("boss_hit" if awake else "boss")
+	_heart_caption.text = "THE BOSS · UNDER ATTACK!" if awake else "THE BOSS"
+	_heart_caption.add_theme_color_override("font_color", Color("ff8a6a") if awake else UiTheme.GOLD.lerp(UiTheme.CREAM, 0.35))
 
 	var st := client.state
 	var waves := st.next_wave >= 0

@@ -33,19 +33,19 @@ var _lock_icon: TextureRect
 func _init(title: String, tex: Texture2D, hotkey: String = "", cost_icon_name: String = "gold") -> void:
 	toggle_mode = true
 	focus_mode = Control.FOCUS_NONE
-	custom_minimum_size = Vector2(124, 150)
+	custom_minimum_size = Vector2(108, 126)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var vb := VBoxContainer.new()
 	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	vb.offset_top = 8
-	vb.offset_bottom = -12
+	vb.offset_top = 6
+	vb.offset_bottom = -10
 	vb.add_theme_constant_override("separation", 0)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(vb)
 	icon_rect = TextureRect.new()
 	icon_rect.texture = tex
-	icon_rect.custom_minimum_size = Vector2(0, 78)
+	icon_rect.custom_minimum_size = Vector2(0, 62)
 	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -53,7 +53,7 @@ func _init(title: String, tex: Texture2D, hotkey: String = "", cost_icon_name: S
 	name_label = Label.new()
 	name_label.text = title
 	name_label.theme_type_variation = "Bold"
-	name_label.add_theme_font_size_override("font_size", 18)
+	name_label.add_theme_font_size_override("font_size", 16)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_label.clip_text = true
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -114,8 +114,8 @@ func show_lock(on: bool) -> void:
 		_lock_icon.texture = UiTheme.icon("spell_locked")
 		_lock_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_lock_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		_lock_icon.size = Vector2(44, 44)
-		_lock_icon.position = Vector2(72, 44)
+		_lock_icon.size = Vector2(38, 38)
+		_lock_icon.position = Vector2(62, 36)
 		_lock_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_lock_icon)
 	if _lock_icon:
@@ -135,7 +135,7 @@ func _draw_shutter() -> void:
 		var font := UiTheme.font("title")
 		var fs := 34
 		var w := font.get_string_size(cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var at := Vector2((size.x - w) * 0.5, 66)
+		var at := Vector2((size.x - w) * 0.5, 56)
 		_shutter.draw_string_outline(font, at, cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, UiTheme.INK)
 		_shutter.draw_string(font, at, cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.CREAM)
 

@@ -3,6 +3,9 @@ extends Control
 ## Big ribbon banner for the moments that matter (hero waves, raids, a branch closing): it
 ## pops in under the resource bar with a sticker icon and a memo-slip subtitle, stays a few
 ## seconds and folds away. Banners that arrive meanwhile wait their turn (at most a few).
+## A banner about a place (at) can be clicked to go there.
+
+signal jump(tile: Vector2i)
 
 const MAX_QUEUE := 3
 
@@ -14,6 +17,7 @@ var _icon: TextureRect
 var _title: Label
 var _slip: PanelContainer
 var _sub: Label
+var _at := Vector2i(-1, -1)
 
 
 func _ready() -> void:
@@ -22,6 +26,10 @@ func _ready() -> void:
 	_stack.add_theme_constant_override("separation", -10)
 	_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stack.visible = false
+	_stack.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and _at.x >= 0:
+			jump.emit(_at)
+			_stack.accept_event())
 	add_child(_stack)
 	_ribbon = PanelContainer.new()
 	_ribbon.theme_type_variation = "Ribbon"
@@ -65,11 +73,11 @@ func _ready() -> void:
 	_slip.add_child(_sub)
 
 
-## Queue a banner. tint colours the title (cream by default).
-func show_banner(title: String, sub: String, icon_name: String, tint := UiTheme.CREAM, secs := 3.5) -> void:
+## Queue a banner. tint colours the title (cream by default); at: the tile it is about.
+func show_banner(title: String, sub: String, icon_name: String, tint := UiTheme.CREAM, secs := 3.5, at := Vector2i(-1, -1)) -> void:
 	if _queue.size() >= MAX_QUEUE:
 		return
-	_queue.append([title, sub, icon_name, tint, secs])
+	_queue.append([title, sub, icon_name, tint, secs, at])
 	if not _busy:
 		_next()
 
@@ -81,9 +89,12 @@ func _next() -> void:
 		return
 	_busy = true
 	var b: Array = _queue.pop_front()
+	_at = b[5]
+	_stack.mouse_filter = Control.MOUSE_FILTER_STOP if _at.x >= 0 else Control.MOUSE_FILTER_IGNORE
+	_stack.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_title.text = b[0]
 	_title.add_theme_color_override("font_color", b[3])
-	_sub.text = b[1]
+	_sub.text = b[1] + ("   (click to go there)" if _at.x >= 0 else "")
 	_slip.visible = b[1] != ""
 	_icon.texture = UiTheme.icon(b[2])
 	_stack.visible = true

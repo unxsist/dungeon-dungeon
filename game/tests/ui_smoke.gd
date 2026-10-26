@@ -42,6 +42,127 @@ func _key(code: Key) -> void:
 	root.push_input(up)
 
 
+## Every descendant of n ignores the mouse.
+func _all_ignore(n: Node) -> bool:
+	for ch in n.get_children():
+		if (ch is Control and (ch as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE) or not _all_ignore(ch):
+			return false
+	return true
+
+
+## Tooltips, grabbing from the staff panel, room cards, warnings, alerts and memo jumps.
+func _hud_checks(hud: Node, client: Client) -> void:
+	var sim: Simulation = root.get_node("Session").host.sim
+	var me := client.my_faction()
+	var f := client.faction
+	var g := client.state.grid
+
+	# A tooltip holds still: same size and place frame after frame (it refreshes every 10),
+	# and nothing in it can take the mouse from the button under it.
+	hud.commands.show_tab(CommandPanel.Tab.SPELLS)
+	var btn: Control = hud.commands._spell_btns[Defs.Spell.REVIEW]
+	btn.mouse_entered.emit()
+	await process_frame
+	var tip: UiTooltip = hud.tooltip
+	var rect := Rect2(tip.position, tip.size)
+	var steady := true
+	for i in 25:
+		await process_frame
+		steady = steady and Rect2(tip.position, tip.size) == rect
+	check(tip.visible and steady, "the tooltip holds still while it refreshes (%s)" % rect)
+	check(_all_ignore(tip) and tip.mouse_filter == Control.MOUSE_FILTER_IGNORE, "nothing in the tooltip takes the mouse")
+	check(not (tip._body.text as String).is_empty() and "damage" in tip._body.text, "spell tooltips say what the spell does")
+	btn.mouse_exited.emit()
+	hud.commands.show_tab(CommandPanel.Tab.ROOMS)
+
+	# Grab from the staff panel: one, then as many as fit, then all fighters.
+	for k in 3:
+		sim.spawn_creature(Defs.Creature.HELLHOUND, f, me.heart + Vector2i(2, -2 + k))
+	sim.spawn_creature(Defs.Creature.GOBLIN, f, me.heart + Vector2i(-2, 2))
+	await _wait(0.4)
+	var roster: RosterPanel = hud.roster
+	roster.grab(Defs.Creature.IMP, 1)
+	await _wait(0.3)
+	check(me.hand.size() == 1 and client.state.get_creature(me.hand[0]).kind == Defs.Creature.IMP, "clicking a type in the staff panel grabs one")
+	var imps := client.state.count_creatures(f, Defs.Creature.IMP)
+	roster.grab(Defs.Creature.IMP, Defs.HAND_CAPACITY)
+	await _wait(0.3)
+	check(me.hand.size() == mini(imps, Defs.HAND_CAPACITY), "shift-click grabs as many as fit (%d)" % me.hand.size())
+	for i in me.hand.size():
+		client.send_command({"c": Simulation.Cmd.DROP, "p": me.heart + Vector2i(1, 2)})
+	await _wait(0.3)
+	check(me.hand.is_empty(), "dropped them again")
+	roster.grab_fighters()
+	await _wait(0.3)
+	var hounds := 0
+	for id in me.hand:
+		var c := client.state.get_creature(id)
+		if c.kind == Defs.Creature.HELLHOUND:
+			hounds += 1
+		check(Spells.is_fighter(c.kind), "grab all fighters takes only fighters (%s)" % Defs.creature_title(c.kind))
+	check(hounds == 3, "grab all fighters takes every hound (%d)" % hounds)
+	for i in 3:
+		roster.grab(Defs.Creature.IMP, Defs.HAND_CAPACITY)
+	await _wait(0.3)
+	check(me.hand.size() <= Defs.HAND_CAPACITY, "the hand never overflows")
+	for i in me.hand.size():
+		client.send_command({"c": Simulation.Cmd.DROP, "p": me.heart + Vector2i(-1, 2)})
+	await _wait(0.3)
+
+	# Room cards: the Boss, the portal, and why nobody comes.
+	hud._on_tile_clicked(me.heart)
+	await process_frame
+	await process_frame
+	check(hud.room_card.visible and hud.room_card._title.text == "The Boss", "clicking the Boss's room shows his card")
+	check("HP" in String(hud.room_card._bar_text.text), "the Boss card shows his HP")
+	var portal := Vector2i(-1, -1)
+	for i in g.kind.size():
+		if g.kind[i] == Defs.Tile.PORTAL:
+			portal = g.pos(i)
+			break
+	var pd := RoomInfo.describe(client, portal)
+	check(pd.get("title") == "Portal" and not (pd["lines"] as Array).is_empty(), "the portal has a card")
+	check(RoomInfo.recruit_block(client) != "", "with no Lair the portal says why nobody comes (%s)" % RoomInfo.recruit_block(client))
+	hud.room_card.closed.emit()
+	await process_frame
+	check(not hud.room_card.visible, "× closes the room card")
+
+	# Warnings: the Boss under attack, intruders, staff with no bed.
+	sim.spawn_creature(Defs.Creature.CHERUB, Defs.HEROES, me.heart + Vector2i(2, 2))
+	await _wait(0.3)
+	var keys := []
+	for w: Dictionary in WarningsStrip.compute(client, true):
+		keys.append(w["key"])
+	check("boss" in keys and "intruders" in keys and "lair" in keys, "warnings: the Boss, intruders, no beds (%s)" % [keys])
+	await _wait(0.6)
+	check(hud.warnings.get_child_count() >= 2, "the warnings strip shows chips")
+
+	# Alerts: an arrow points off-screen, and clicking it moves the camera there.
+	var far := Vector2i(g.width - 1 - me.heart.x, g.height - 1 - me.heart.y)
+	hud.alerts.raise(far, "fight")
+	await process_frame
+	await process_frame
+	var arrow: TextureButton = hud.alerts.alerts[0]["button"]
+	check(arrow.visible, "an off-screen fight gets an edge arrow")
+	arrow.pressed.emit()
+	await _wait(0.6)
+	var rig: CameraRig = hud.hand.rig
+	check(Vector2(rig.position.x, rig.position.z).distance_to(Vector2(far) * Defs.TILE_SIZE) < 6.0, "clicking the arrow goes there")
+	hud.alerts.clear()
+
+	# A memo that happened somewhere can be clicked to go there.
+	hud.show_notice("Your Hellhound was knocked out by a Paladin!")
+	hud.notices.tag_newest(me.heart)
+	var slip: Control = hud.notices._recent.get_child(hud.notices._recent.get_child_count() - 1)
+	var jumped := []
+	hud.notices.jump.connect(func(t: Vector2i) -> void: jumped.append(t))
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	slip.gui_input.emit(click)
+	check(slip.mouse_filter == Control.MOUSE_FILTER_STOP and jumped == [me.heart], "clicking a pinned memo jumps there")
+
+
 func _run() -> void:
 	var session: Node = root.get_node("Session")
 
@@ -81,7 +202,7 @@ func _run() -> void:
 		"the match uses the dialog's settings")
 	check(st.factions[1].ai == KeeperAI.Level.HARD and st.factions[2].ai == KeeperAI.Level.HARD and st.factions[0].ai == -1,
 		"the rivals are hard AI keepers, you are not")
-	check(hud.status.visible, "the Heart / audit status shows")
+	check(hud.status.visible, "the Boss / audit status shows")
 
 	# Data-driven rooms tab: one button per buildable room plus Sell.
 	check(hud.commands._room_btns.size() == Defs.BUILDABLE_ROOMS.size() + 1, "rooms tab lists every buildable room + sell")
@@ -124,6 +245,8 @@ func _run() -> void:
 	hud.select_creature(imp_id)
 	await process_frame
 	check(hud.card.visible, "selected creature shows the card")
+
+	await _hud_checks(hud, client)
 
 	# Results: when your heart falls, the review shows after a moment and pauses the game.
 	session.host.sim.combat.defeat_keeper(client.faction, 1)

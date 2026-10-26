@@ -1,15 +1,23 @@
 class_name Hud
 extends UiRoot
-## In-game HUD: resource bar, Heart and audit status, tabbed command panel, mode banner, event
-## banners, minimap, staff directory, creature card, memo log, tooltips, help (F1), debug
-## overlay (F3), the pause menu (Esc) and the results screen when the match is decided for you.
-## Reads the client mirror only; tools go through the HandController.
+## In-game HUD: resource bar, Boss and audit status, warnings strip, the tutorial's objectives
+## slot, tabbed command panel, mode banner, event banners, minimap with pings, edge arrows to
+## trouble (AlertLayer), staff panel (click to grab), creature and room cards, memo log,
+## tooltips, help (F1), debug overlay (F3), the pause menu (Esc) and the results screen when the
+## match is decided for you. Reads the client mirror only; tools go through the HandController.
+##
+## Layout (1920x1080 design units): top left the branch badge, BranchStatus, WarningsStrip and
+## objectives_slot; top centre resources and the mode banner; top right menu buttons and the
+## staff panel; bottom left memos over the site plan; bottom centre commands; bottom right the
+## creature / room card.
 
 signal quit_to_menu
 signal play_again
 
 ## Seconds between your branch closing (or winning) and the results screen.
 const RESULTS_DELAY := 2.5
+## Seconds the pointer rests on a room before its card shows.
+const ROOM_HOVER_SEC := 0.45
 
 var client: Client
 var hand: HandController
@@ -28,6 +36,15 @@ var pause_menu: PauseMenu
 var status: BranchStatus
 var banners: EventBanner
 var results: ResultsScreen
+var warnings: WarningsStrip
+var alerts: AlertLayer
+var room_card: RoomCard
+## Empty column under the warnings for the tutorial's objectives panel (TUTORIAL fills it).
+var objectives_slot: VBoxContainer
+## Room card pinned by clicking a room ((-1, -1): none).
+var pinned_room := Vector2i(-1, -1)
+var _room_hover := Vector2i(-1, -1)
+var _room_hover_time := 0.0
 
 var _banner: PanelContainer
 var _banner_icon: TextureRect
@@ -49,13 +66,15 @@ func setup(c: Client, hand_controller: HandController) -> void:
 	client.notice.connect(show_notice)
 	client.events_applied.connect(_on_events)
 	client.desync.connect(func(t: int) -> void: show_notice("Desync at tick %d!" % t))
+	client.alert.connect(_on_alert)
 	hand.mode_changed.connect(func(_m: int, _r: int) -> void: _update_banner())
+	hand.tile_clicked.connect(_on_tile_clicked)
 	resources.setup(client, tooltip)
 	commands.setup(client, hand, tooltip)
-	commands.creature_requested.connect(select_creature)
 	minimap.setup(client, hand)
-	roster.client = client
+	roster.setup(client, hand, tooltip)
 	status.setup(client, tooltip)
+	warnings.setup(client, tooltip)
 
 
 func _ready() -> void:
@@ -86,54 +105,62 @@ func _ready() -> void:
 	ribbon.add_child(_branch)
 
 	resources = ResourceBar.new()
-	_place(resources, Control.PRESET_CENTER_TOP, Vector2(0, 8), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
+	_place(resources, Control.PRESET_CENTER_TOP, Vector2(0, 6), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
 	add_child(resources)
 
 	_build_banner()
 
 	status = BranchStatus.new()
-	status.position = Vector2(16, 92)
+	status.position = Vector2(16, 90)
 	add_child(status)
 
+	# Left column under the status: what's wrong right now, then the tutorial's objectives.
+	var left := VBoxContainer.new()
+	left.position = Vector2(16, 166)
+	left.add_theme_constant_override("separation", 10)
+	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(left)
+	warnings = WarningsStrip.new()
+	warnings.jump.connect(jump_to)
+	left.add_child(warnings)
+	objectives_slot = VBoxContainer.new()
+	objectives_slot.name = "Objectives"
+	objectives_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left.add_child(objectives_slot)
+
 	banners = EventBanner.new()
-	_place(banners, Control.PRESET_CENTER_TOP, Vector2(0, 176), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
+	_place(banners, Control.PRESET_CENTER_TOP, Vector2(0, 150), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
+	banners.jump.connect(jump_to)
 	add_child(banners)
 
-	notices = NoticeLog.new()
-	notices.position = Vector2(18, 178)
-	add_child(notices)
-
-	# Bottom left: the map.
+	# Bottom left: the map, memos stacked above it.
 	var map_panel := PanelContainer.new()
-	map_panel.add_theme_stylebox_override("panel", UiTheme.paper_panel(14))
+	map_panel.add_theme_stylebox_override("panel", UiTheme.paper_panel(10))
 	_place(map_panel, Control.PRESET_BOTTOM_LEFT, Vector2(14, -14), Control.GROW_DIRECTION_END, Control.GROW_DIRECTION_BEGIN)
 	add_child(map_panel)
-	var map_box := VBoxContainer.new()
-	map_box.add_theme_constant_override("separation", 4)
-	map_panel.add_child(map_box)
-	var map_title := Label.new()
-	map_title.theme_type_variation = "Title"
-	map_title.text = "Site Plan"
-	map_title.add_theme_font_size_override("font_size", 20)
-	map_box.add_child(map_title)
 	minimap = Minimap.new()
-	minimap.custom_minimum_size = Vector2(250, 250)
-	map_box.add_child(minimap)
+	minimap.custom_minimum_size = Vector2(210, 210)
+	map_panel.add_child(minimap)
+
+	notices = NoticeLog.new()
+	_place(notices, Control.PRESET_BOTTOM_LEFT, Vector2(16, -262), Control.GROW_DIRECTION_END, Control.GROW_DIRECTION_BEGIN)
+	notices.jump.connect(jump_to)
+	add_child(notices)
 
 	commands = CommandPanel.new()
-	_place(commands, Control.PRESET_CENTER_BOTTOM, Vector2(0, -10), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BEGIN)
+	_place(commands, Control.PRESET_CENTER_BOTTOM, Vector2(0, -8), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BEGIN)
 	add_child(commands)
 
-	# Right column: menu buttons, staff directory, creature card.
+	# Right column: menu buttons, staff panel, creature / room card.
 	var corner := HBoxContainer.new()
 	corner.add_theme_constant_override("separation", 8)
-	_place(corner, Control.PRESET_TOP_RIGHT, Vector2(-14, 12), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_END)
+	_place(corner, Control.PRESET_TOP_RIGHT, Vector2(-14, 10), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_END)
 	add_child(corner)
 	corner.add_child(_corner_button("?", "Employee handbook (F1)", toggle_help))
 	corner.add_child(_corner_button("II", "Coffee break (Esc)", open_pause))
 
 	roster = RosterPanel.new()
-	_place(roster, Control.PRESET_TOP_RIGHT, Vector2(-14, 92), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_END)
+	_place(roster, Control.PRESET_TOP_RIGHT, Vector2(-14, 80), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_END)
 	roster.creature_clicked.connect(select_creature)
 	add_child(roster)
 
@@ -142,6 +169,12 @@ func _ready() -> void:
 	card.visible = false
 	card.closed.connect(func() -> void: selected_id = -1)
 	add_child(card)
+
+	room_card = RoomCard.new()
+	_place(room_card, Control.PRESET_BOTTOM_RIGHT, Vector2(-14, -14), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_BEGIN)
+	room_card.visible = false
+	room_card.closed.connect(func() -> void: pinned_room = Vector2i(-1, -1))
+	add_child(room_card)
 
 	_help = _build_help()
 	_help.visible = false
@@ -171,6 +204,12 @@ func _ready() -> void:
 	cv.add_child(cancel)
 	_connecting.visible = false
 	add_child(_connecting)
+
+	# Over the panels (its arrows are clickable), under the tooltip and the menus.
+	alerts = AlertLayer.new()
+	alerts.jump.connect(jump_to)
+	add_child(alerts)
+	alerts.pinged.connect(minimap.ping)
 
 	tooltip = UiTooltip.new()
 	add_child(tooltip)
@@ -205,8 +244,8 @@ func _corner_button(text: String, tip: String, action: Callable) -> Button:
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
 	b.theme_type_variation = "BigButton"
-	b.add_theme_font_size_override("font_size", 26)
-	b.custom_minimum_size = Vector2(64, 62)
+	b.add_theme_font_size_override("font_size", 22)
+	b.custom_minimum_size = Vector2(56, 54)
 	b.pressed.connect(action)
 	tooltip_later(b, tip)
 	return b
@@ -221,7 +260,7 @@ func _build_banner() -> void:
 	_banner = PanelContainer.new()
 	_banner.theme_type_variation = "Ribbon"
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(_banner, Control.PRESET_CENTER_TOP, Vector2(0, 98), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
+	_place(_banner, Control.PRESET_CENTER_TOP, Vector2(0, 76), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
 	add_child(_banner)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
@@ -275,10 +314,7 @@ func _update_banner() -> void:
 			var s := hand.spell
 			_banner_icon.texture = UiCatalog.spell_icon(s)
 			_banner_title.text = UiCatalog.spell_name(s)
-			var what: String = {"own_creature": "Click on your creature", "own_down": "Click on your knocked-out creature",
-				"area": "Click: your creatures in the square", "flag": "Click to plant the flag"}.get(
-				String(Defs.spell_prop(s, "target", "")), "Click on a tile")
-			_banner_hint.text = "%s  ·  %d souls  ·  Right-click to stop" % [what, UiCatalog.spell_cost(s, client)]
+			_banner_hint.text = "%s  ·  %d souls  ·  Right-click to stop" % [UiCatalog.spell_how(s).trim_suffix("."), UiCatalog.spell_cost(s, client)]
 		HandController.Mode.TRAP:
 			_banner_icon.texture = UiCatalog.trap_icon(hand.trap_kind)
 			_banner_title.text = "Order: " + UiCatalog.trap_name(hand.trap_kind)
@@ -292,7 +328,7 @@ func _update_banner() -> void:
 			show = held > 0
 			_banner_icon.texture = UiTheme.icon("hand")
 			_banner_title.text = "Holding %d / %d" % [held, Defs.HAND_CAPACITY]
-			_banner_hint.text = "Right-click on your territory to drop  ·  Left-click to grab more"
+			_banner_hint.text = "Right-click on your territory to drop one  ·  Grab more from the Staff panel"
 	_banner.visible = show
 	_banner.reset_size()
 	_banner.offset_left = 0
@@ -307,8 +343,8 @@ func _build_help() -> Control:
 	memo.set_anchors_preset(Control.PRESET_CENTER)
 	memo.offset_left = -256
 	memo.offset_right = 256
-	memo.offset_top = -370
-	memo.offset_bottom = 298
+	memo.offset_top = -400
+	memo.offset_bottom = 328
 	memo.mouse_filter = Control.MOUSE_FILTER_STOP
 	memo.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed:
@@ -326,16 +362,18 @@ func _build_help() -> Control:
 	vb.add_child(title)
 	var rows := [
 		["Left drag", "mark earth or gold to dig"],
-		["Left click", "pick up your creature"],
+		["Left click", "pick up your creature / room info"],
 		["Right click", "drop / slap a creature"],
+		["Staff panel", "click: grab one, shift: grab many"],
 		["1", "Summon Imp"],
 		[_room_keys_text(), "build rooms (drag on floor)"],
 		[OS.get_keycode_string(HandController.SELL_KEY), "sell rooms"],
 		["Spells / Traps tabs", "cast, order traps and doors"],
 		["Tab", "switch command tab"],
+		["Memos, warnings", "click to go there"],
 		["WASD / middle drag", "move the camera"],
 		["Wheel / Q E", "zoom / rotate"],
-		["Space", "back to the heart"],
+		["Space", "back to the Boss"],
 		["Esc", "cancel tool / coffee break"],
 		["F1  F3", "this memo / debug"],
 	]
@@ -392,6 +430,7 @@ func open_pause() -> void:
 
 func select_creature(id: int) -> void:
 	selected_id = id
+	pinned_room = Vector2i(-1, -1)
 	roster.selected_id = id
 	var c := client.state.get_creature(id)
 	if c:
@@ -402,20 +441,113 @@ func show_notice(text: String) -> void:
 	notices.push(text)
 
 
-## Big moments get a banner: audits, raids, branches closing.
+## Move the camera to a tile.
+func jump_to(tile: Vector2i) -> void:
+	if client and client.is_ready() and client.state.grid.in_bounds(tile):
+		hand.rig.focus(TerrainMesher.tile_center(client.state.grid, tile))
+
+
+## A notice that happened somewhere: pin the memo, ping the map, point at it.
+func _on_alert(key: String, at: int) -> void:
+	if not client.is_ready() or at < 0:
+		return
+	var tile := client.state.grid.pos(at)
+	notices.tag_newest(tile)
+	if AlertLayer.KINDS.has(key):
+		alerts.raise(tile, key)
+	else:
+		minimap.ping(tile, UiTheme.GOLD)
+
+
+func _on_tile_clicked(tile: Vector2i) -> void:
+	var d := RoomInfo.describe(client, tile)
+	pinned_room = tile if not d.is_empty() else Vector2i(-1, -1)
+	if not d.is_empty():
+		selected_id = -1
+		roster.selected_id = -1
+
+
+## The room card to show: a room the pointer rests on, else the pinned one ({} for none).
+func _room_info(delta: float) -> Dictionary:
+	var t := hand.hover_tile if hand.mode == HandController.Mode.HAND and hand.hover_creature < 0 else Vector2i(-1, -1)
+	var g := client.state.grid
+	var key := Vector2i(-1, -1)
+	if g.in_bounds(t) and (g.get_room(t) != Defs.Room.NONE or g.get_kind(t) == Defs.Tile.PORTAL):
+		key = t
+	if key != _room_hover:
+		# Moving within the same room keeps the card up.
+		if key.x >= 0 and _room_hover.x >= 0 and _room_hover_time >= ROOM_HOVER_SEC and RoomInfo.region(g, _room_hover).has(g.idx(key)):
+			_room_hover = key
+		else:
+			_room_hover = key
+			_room_hover_time = 0.0
+	_room_hover_time += delta
+	if _room_hover.x >= 0 and _room_hover_time >= ROOM_HOVER_SEC and _room_hover != pinned_room:
+		var d := RoomInfo.describe(client, _room_hover)
+		if not d.is_empty():
+			d["pinned"] = false
+			return d
+	if pinned_room.x >= 0:
+		var d := RoomInfo.describe(client, pinned_room)
+		if d.is_empty():
+			pinned_room = Vector2i(-1, -1)
+		else:
+			d["pinned"] = true
+		return d
+	return {}
+
+
+## Keep an anchored panel hugging its anchor (the side it grows away from) as its content
+## shrinks and grows.
+static func _hug_corner(c: Control) -> void:
+	var m := c.get_combined_minimum_size()
+	if c.grow_horizontal == Control.GROW_DIRECTION_BEGIN:
+		c.offset_left = c.offset_right - m.x
+	else:
+		c.offset_right = c.offset_left + m.x
+	if c.grow_vertical == Control.GROW_DIRECTION_BEGIN:
+		c.offset_top = c.offset_bottom - m.y
+	else:
+		c.offset_bottom = c.offset_top + m.y
+
+
+## The Pearly Gate your audits come through, else the Boss.
+func _my_gate() -> Vector2i:
+	var me := client.my_faction()
+	if not me:
+		return Vector2i(-1, -1)
+	return me.gate if client.state.grid.in_bounds(me.gate) else me.heart
+
+
+## Big moments get a banner (audits, raids, branches closing); fights, Boss attacks and
+## knock-outs involving your staff get an alert (edge arrow, minimap ping).
 func _on_events(events: Array) -> void:
+	var st := client.state
 	for ev: Dictionary in events:
 		if ev["t"] != GameState.Ev.FX:
 			continue
 		var f := int(ev.get("f", -1))
 		var mine := f == client.faction
 		match String(ev["fx"]):
+			"heart_hit":
+				if mine:
+					alerts.raise(client.my_faction().heart, "heart")
+			"strike":
+				var a := st.get_creature(int(ev.get("id", -1)))
+				var v := st.get_creature(int(ev.get("victim", -1)))
+				if a and v and (a.faction == client.faction) != (v.faction == client.faction):
+					alerts.raise(ev["p"], "fight")
+			"down":
+				var c := st.get_creature(int(ev.get("id", -1)))
+				if c and c.faction == client.faction:
+					alerts.raise(ev["p"], "down")
 			"wave_warning":
 				if mine:
-					banners.show_banner("AUDIT INCOMING!", "The Heavenly Compliance Department arrives in %d seconds" % (Defs.WAVE_WARNING_TICKS / Defs.TICK_RATE), "audit", Color("bfeeff"))
+					banners.show_banner("AUDIT INCOMING!", "The Heavenly Compliance Department arrives in %d seconds" % (Defs.WAVE_WARNING_TICKS / Defs.TICK_RATE), "audit", Color("bfeeff"), 3.5, _my_gate())
 			"wave":
 				if mine:
-					banners.show_banner("AUDIT %d!" % int(ev.get("n", 1)), "Heroes are coming through your Pearly Gate", "audit", Color("ffe08a"))
+					banners.show_banner("AUDIT %d!" % int(ev.get("n", 1)), "Heroes are coming through your Pearly Gate", "audit", Color("ffe08a"), 3.5, _my_gate())
+					alerts.raise(_my_gate(), "wave")
 			"spell_unlocked":
 				if mine:
 					var spell := int(ev.get("s", 0))
@@ -426,17 +558,17 @@ func _on_events(events: Array) -> void:
 					banners.show_banner("AUDIT %d REPELLED!" % int(ev.get("n", 1)), "Heaven will file a strongly worded report", "halo_broken", Color("ffd36a"))
 			"raid":
 				var target := int(ev.get("target", -1))
-				var st := client.state
+				var at: Vector2i = ev.get("p", Vector2i(-1, -1))
 				if target == client.faction and f >= 0 and f < st.factions.size():
-					banners.show_banner("HOSTILE TAKEOVER!", "%s is raiding your branch. Defend the Heart!" % st.factions[f].display_name, "raid", Color("ff9a7a"))
+					banners.show_banner("HOSTILE TAKEOVER!", "%s is raiding your branch. Defend the Boss!" % st.factions[f].display_name, "raid", Color("ff9a7a"), 3.5, at)
+					alerts.raise(at, "raided")
 				elif mine and target >= 0 and target < st.factions.size():
-					banners.show_banner("RAID!", "Your staff are charging %s's Heart" % st.factions[target].display_name, "raid", Color("ffe08a"), 2.5)
+					banners.show_banner("RAID!", "Your staff are charging %s's Boss" % st.factions[target].display_name, "raid", Color("ffe08a"), 2.5, st.factions[target].heart)
 			"keeper_defeated":
-				var st := client.state
 				if not mine and f >= 0 and f < st.factions.size():
 					var by := int(ev.get("by", Defs.HEROES))
 					var who := "Heavenly Compliance" if by == Defs.HEROES else ("you" if by == client.faction else st.factions[by].display_name)
-					banners.show_banner("%s CLOSED" % st.factions[f].display_name.to_upper(), "Shut down by %s" % who, "trophy" if by == client.faction else "raid", UiTheme.CREAM, 4.0)
+					banners.show_banner("%s CLOSED" % st.factions[f].display_name.to_upper(), "Shut down by %s" % who, "trophy" if by == client.faction else "raid", UiTheme.CREAM, 4.0, st.factions[f].heart)
 
 
 func _check_results(delta: float) -> void:
@@ -497,36 +629,53 @@ func _process(delta: float) -> void:
 		_connecting.offset_right = 0
 		return
 	_connecting.visible = false
+	if not alerts.camera:
+		alerts.camera = hand.rig.camera
+	alerts.grid = client.state.grid
 	_check_results(delta)
 	banners.visible = not (_help.visible or pause_menu.visible or results.visible)
 	var me := client.my_faction()
 	if me:
 		_branch.text = me.display_name
 	_update_banner()
-	# Card: the hovered creature, else the selected one.
+	# Bottom-right card: a hovered creature, else a room the pointer rests on, else the
+	# selected creature or the pinned room (picking one drops the other).
 	var shown: Creature = null
 	var pinned := false
 	if hand.hover_creature >= 0:
 		shown = client.state.get_creature(hand.hover_creature)
+	var room := _room_info(delta) if not shown else {}
 	if not shown and selected_id >= 0:
-		shown = client.state.get_creature(selected_id)
-		pinned = shown != null
-		if not shown:
+		var sel := client.state.get_creature(selected_id)
+		if not sel:
 			selected_id = -1
 			roster.selected_id = -1
+		elif room.is_empty() or room["pinned"]:
+			shown = sel
+			pinned = true
+			room = {}
 	card.visible = shown != null
+	room_card.visible = not room.is_empty()
 	if shown:
 		card.show_creature(shown, pinned)
+		_hug_corner(card)
+	elif room_card.visible:
+		room_card.show_info(room, room["pinned"])
+		_hug_corner(room_card)
+	_hug_corner(notices)
 	if _debug.visible:
 		_debug.text = "FPS %d\ntick %d (render %.1f)\nfaction %d  creatures %d\ndesyncs %d" % [
 			Engine.get_frames_per_second(), client.state.tick, client.render_tick(),
 			client.faction, client.state.creatures.size(), client.desync_count]
 
 
-## Dev flags for screenshots: --ui-tip=room:N|spell:N|trap:N|sell|staff:N|gold|payday,
+## Dev flags for screenshots: --ui-tip=room:N|spell:N|trap:N|sell|staff:N|grab|gold|payday|boss,
 ## --ui-select=KIND, --ui-pause, --ui-settings, --ui-help, --ui-memos, --ui-tab=N,
 ## --ui-banner=wave|warning|cleared|raid|closed, --ui-results=victory|defeat (shows the review
-## on a local copy of the state with that outcome; the match itself carries on underneath).
+## on a local copy of the state with that outcome; the match itself carries on underneath),
+## --ui-roomcard=ROOM|portal|boss (pins the card of your first such room), --ui-alerts (fake
+## alerts: a fight off-screen, a pinned memo, minimap pings), --ui-grab=KIND|fighters (grabs
+## from the staff panel), --ui-expand=KIND (lists that type one by one in the staff panel).
 func dev(args: Dictionary) -> void:
 	# Scenario creatures arrive with the next ticks.
 	await get_tree().create_timer(0.5).timeout
@@ -556,6 +705,38 @@ func dev(args: Dictionary) -> void:
 			if c.faction == client.faction and c.kind == int(args["ui-select"]):
 				select_creature(c.id)
 				break
+	if args.has("ui-roomcard"):
+		var want := String(args["ui-roomcard"])
+		var g := client.state.grid
+		for i in g.room.size():
+			var hit := false
+			match want:
+				"portal":
+					hit = g.kind[i] == Defs.Tile.PORTAL
+				"boss":
+					hit = g.room[i] == Defs.Room.HEART and g.owner[i] == client.faction + 1
+				_:
+					hit = g.room[i] == int(want) and g.owner[i] == client.faction + 1
+			if hit:
+				_on_tile_clicked(g.pos(i))
+				break
+	if args.has("ui-alerts"):
+		var me := client.my_faction()
+		var g := client.state.grid
+		var far := Vector2i(g.width - 1 - me.heart.x, g.height - 1 - me.heart.y)
+		alerts.raise(far, "fight")
+		alerts.raise(me.heart + Vector2i(1, 2), "heart")
+		alerts.raise(Vector2i(me.heart.x, g.height - 4), "raided")
+		show_notice("Your Hellhound was knocked out by a Paladin! Get it out of there before they finish the job.")
+		_on_alert("down", g.idx(far))
+		minimap.ping(far, Color("ffb23a"))
+	if args.has("ui-grab"):
+		await get_tree().create_timer(0.3).timeout
+		var what := String(args["ui-grab"])
+		roster.grab(-1 if what == "fighters" else int(what), Defs.HAND_CAPACITY)
+	if args.has("ui-expand"):
+		roster._expanded[int(args["ui-expand"])] = true
+		roster._refresh()
 	if args.has("ui-help"):
 		_help.visible = true
 	if args.has("ui-memos"):
@@ -580,9 +761,12 @@ func dev(args: Dictionary) -> void:
 				commands.show_tab(CommandPanel.Tab.TRAPS)
 				target = commands._trap_btns.get(int(spec[1]) if spec.size() > 1 else 0)
 			"staff":
-				commands.show_tab(CommandPanel.Tab.STAFF)
-				target = commands._staff_btns.get(int(spec[1]) if spec.size() > 1 else 0)
-			"gold", "payday", "souls":
+				target = roster._rows.get(int(spec[1]) if spec.size() > 1 else 0, {}).get("button")
+			"grab":
+				target = roster._grab_all
+			"boss":
+				target = status
+			"gold", "payday", "souls", "research", "craft":
 				target = resources._items[spec[0]]["box"]
 		if target:
 			target.mouse_entered.emit()

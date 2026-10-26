@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bm16x2lbguep6"
-path="res://.godot/imported/pickup_cursor.png-88bddf3d7cc62a803439fa9b937bd8e4.ctex"
+uid="uid://bu16mbk708cix"
+path="res://.godot/imported/grab_fighters.png-cd3436bf7beb029cde574c28a27d58f0.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/cursors/pickup_cursor.png"
-dest_files=["res://.godot/imported/pickup_cursor.png-88bddf3d7cc62a803439fa9b937bd8e4.ctex"]
+source_file="res://assets/ui/icons/grab_fighters.png"
+dest_files=["res://.godot/imported/grab_fighters.png-cd3436bf7beb029cde574c28a27d58f0.ctex"]
 
 [params]
 

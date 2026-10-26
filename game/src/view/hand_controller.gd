@@ -18,6 +18,8 @@ extends Node3D
 ##   Esc / RMB .................. back to the hand
 
 signal mode_changed(mode: int, room: int)
+## A left click (no drag) on a tile with nothing to dig, in hand mode (the HUD shows room info).
+signal tile_clicked(tile: Vector2i)
 
 enum Mode { HAND, SUMMON, BUILD, SELL, SPELL, TRAP, DISMANTLE }
 
@@ -30,15 +32,15 @@ const SELL_KEY := KEY_7
 ## Cursor art (128 px squares made by art/tools/ui_assets.py) and its hotspot in those pixels.
 ## main.gd also uses "point" for the menus.
 const CURSORS := {
-	"point": ["res://assets/cursors/cursor_point.png", Vector2(10, 10)],
+	"point": ["res://assets/cursors/cursor_point.png", Vector2(6, 8)],
 	"open": ["res://assets/cursors/cursor_open.png", Vector2(64, 64)],
 	"grab": ["res://assets/cursors/cursor_grab.png", Vector2(64, 64)],
 	"slap": ["res://assets/cursors/cursor_slap.png", Vector2(64, 64)],
-	"dig": ["res://assets/cursors/cursor_dig.png", Vector2(10, 10)],
-	"build": ["res://assets/cursors/cursor_build.png", Vector2(10, 10)],
-	"sell": ["res://assets/cursors/cursor_sell.png", Vector2(10, 10)],
+	"dig": ["res://assets/cursors/cursor_dig.png", Vector2(5, 7)],
+	"build": ["res://assets/cursors/cursor_build.png", Vector2(5, 8)],
+	"sell": ["res://assets/cursors/cursor_sell.png", Vector2(6, 6)],
 	"spell": ["res://assets/cursors/cursor_spell.png", Vector2(64, 64)],
-	"trap": ["res://assets/cursors/cursor_trap.png", Vector2(10, 10)],
+	"trap": ["res://assets/cursors/cursor_trap.png", Vector2(7, 7)],
 	"no": ["res://assets/cursors/cursor_no.png", Vector2(64, 64)],
 }
 const CURSOR_WIDTH := 56.0
@@ -394,6 +396,8 @@ func _finish_drag(g: Grid) -> void:
 			var on := _drag_on
 			if on == DRAG_AUTO:
 				on = _auto_mark(g, a, b)
+			if on < 0 and a == b:
+				tile_clicked.emit(a)
 			if on >= 0:
 				client.send_command({"c": Simulation.Cmd.MARK_DIG, "a": a, "b": b, "on": on == 1})
 
