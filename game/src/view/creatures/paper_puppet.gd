@@ -154,6 +154,9 @@ var _sprites: Array[Sprite3D] = []
 ## part name -> {sprite, sil, front_tex, back_tex, layer}
 var _parts: Dictionary = {}
 var _back := false
+## Seconds until the next blink, and how long the current blink still lasts.
+var _blink_in := 2.0
+var _blink_left := 0.0
 var _shadow: MeshInstance3D
 var _stars: Node3D
 var _zzz: Label3D
@@ -314,7 +317,7 @@ func set_back_view(on: bool) -> void:
 ## Pick each part's texture: back view > sleeping face > angry face > normal.
 func _apply_textures() -> void:
 	var mood := ""
-	if anim_state == Defs.CState.SLEEP:
+	if anim_state == Defs.CState.SLEEP or (_blink_left > 0.0 and mood_icon != "angry"):
 		mood = "sleep"
 	elif mood_icon == "angry" or anim_state == Defs.CState.FIGHT or anim_state == Defs.CState.STRIKE:
 		mood = "angry"
@@ -476,6 +479,12 @@ func _process(delta: float) -> void:
 		_pivots["sign"].scale.x = signf(_flip.scale.x)
 		_pivots["tool"].visible = anim_state != Defs.CState.STRIKE
 	_stars.visible = anim_state == Defs.CState.DAZED
+	# Blink now and then (the sleeping face doubles as closed eyes).
+	_blink_left = maxf(0.0, _blink_left - delta)
+	_blink_in -= delta
+	if _blink_in <= 0.0:
+		_blink_in = randf_range(2.5, 6.0)
+		_blink_left = 0.13
 	_apply_textures()
 	_icon.visible = mood_icon != "" and anim_state != Defs.CState.SLEEP
 	if _icon.visible:
