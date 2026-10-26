@@ -919,7 +919,7 @@ func test_replication_invasion() -> bool:
 		host.step_once()
 	print("    after the invasion: %d heroes left, wave %d, heart %d, %d creatures" % [_heroes_of(host.sim.state).size(),
 		host.sim.state.wave, host.sim.state.factions[0].heart_hp, host.sim.state.creatures.size()])
-	check(host.sim.state.wave == 3, "the invasion wave was sent")
+	check(host.sim.state.wave == 4, "the invasion wave was sent")
 	check(client.state.compute_hash() == host.sim.state.compute_hash(), "an invasion (combat, XP, heart) replicates exactly")
 	check(client.desync_count == 0, "no desyncs during an invasion")
 	host.free()

@@ -234,6 +234,7 @@ const ENGAGE_RADIUS := 4     ## staff notice enemies this close (tiles, Chebyshe
 const SLEEP_ENGAGE_RADIUS := 1
 const FLEE_RADIUS := 3       ## imps and cowards run from enemies this close
 const HERO_AGGRO := 3        ## heroes pick fights with creatures this close
+const RALLY_RADIUS := 7      ## staff hit by an enemy call colleagues this close for backup
 const CHASE_GIVE_UP := 7
 ## Knocked out in combat: lies down this long; a hit while down kills.
 const DOWN_TICKS := 400

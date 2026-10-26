@@ -228,7 +228,12 @@ func _update_bar(id: int, cr: Creature, p: PaperPuppet, cam: Camera3D) -> void:
 	var root: Node3D = bar["root"]
 	root.visible = true
 	var top := float(PaperPuppet.rig_for(cr.kind)["height"]) * PaperPuppet.UNIT
-	root.position = p.position + Vector3(0, (0.9 if down else top + 0.25) + p.hop, 0)
+	var up := Vector3(0, (0.9 if down else top + 0.25) + p.hop, 0)
+	if cam:
+		# Follow the puppet's lean towards the camera so the bar stays over its head.
+		var cb := cam.global_transform.basis
+		up = Basis.from_euler(Vector3(cam.global_rotation.x * PaperPuppet.CAMERA_LEAN, atan2(cb.z.x, cb.z.z), 0.0)) * up
+	root.position = p.position + up
 	if cam:
 		root.global_basis = cam.global_basis
 	var frac := clampf(float(cr.hp) / float(max_hp), 0.0, 1.0)

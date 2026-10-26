@@ -42,7 +42,7 @@ Win condition: destroy the enemy Heart (campaign levels may add objectives).
 | Economy | Two resources. **Gold**: mined from veins, carried to the treasury; pays rooms and wages. **Souls**: trickle in from claimed territory; pays spells and hand powers (Summon Imp, etc.). Name/flavor of souls still open. |
 | Creatures | DK-sized roster (12-16 types for release). Needs: pay (payday), food, sleep, mood. DK-harsh: unpaid or unhappy creatures complain, fight each other and eventually quit through the portal. |
 | Rooms | Lair, **Break Room** (food: vending machines dispensing sinner-flavored snacks), Treasury, Training, Library, Workshop and more. Rooms attract creature types. |
-| Heroes | Holy auditors, angels, paladins invading as PvE pressure (roster TBD). |
+| Heroes | The Heavenly Compliance Department invades as PvE pressure: waves through a Pearly Gate near each keeper (see Conflict below). |
 | World | Tile grid, 4 m tiles, elevation levels of 1 m, walls 3 m. Walking allowed across a height difference of at most 1 level; bigger is a cliff. |
 
 ## M1 roster
@@ -54,6 +54,33 @@ Win condition: destroy the enemy Heart (campaign levels may add objectives).
 | Succubus from HR | Caster | Lifts others' mood, demands high pay, lazy. | Library |
 | Union Rep Troll | Worker / tank | Strong; builds traps later; strikes if payday is late. | Workshop |
 | Accountant Goblin | Support | Boosts treasury income, terrified of combat. | Treasury |
+
+## Conflict (M1 chunk 4)
+
+| Hero | Role | Notes |
+|---|---|---|
+| Auditor Angel | Fast, weak | Leads every wave. Clipboard, halo, smug spectacles. |
+| Paladin of HR Compliance | Tank | From wave 2. Gold rubber-stamp hammer. |
+| Cherub Intern | Very weak, comic | "Is this the break room?" |
+
+- **Waves:** the first wave comes after 4 minutes, then every 3 minutes, announced 15 s ahead
+  ("WAVE INCOMING"). Wave n spends a points budget (2 + 2n; cherub 1, angel 2, paladin 5) and
+  its heroes are level 1 + (n - 1) / 2. Heroes invade player keepers only (not idle placeholder
+  keepers); each wave comes through the Pearly Gate nearest to that keeper's heart, which
+  MapGen carves 17 tiles away along a map edge.
+- **Hero pathing:** one shared Dijkstra field from every invaded heart. Walls cost extra, so
+  heroes prefer the player's tunnels but dig through earth, gold and, slowly, reinforced walls
+  when they must: they always arrive. Heroes float over cliffs (holy levitation).
+- **Combat:** melee only for now, hits on a timer per creature, damage from `Defs`. Staff engage
+  enemies within 4 tiles and call colleagues within 7 tiles for backup; imps and the Accountant
+  Goblin flee and only fight back when cornered. HP 0: a hero is defeated (soul bounty for the
+  keeper whose creature landed the blow), an imp dies, staff are knocked out (lie down for 20 s)
+  and die only if hit again while down; pick them up to rescue them. Brawls stay non-lethal.
+- **The Heart** has 2000 HP and regenerates when not hit for 10 s. At 0 the branch is closed:
+  its creatures walk out and the keeper is out of the game (last keeper standing: victory).
+- **Training Room** (150 gold/tile): staff train in shifts for XP (Hellhounds love it, Trolls
+  like it, Goblins avoid it). Combat gives XP too. Levels 1-10, each +12% HP and attack and +5%
+  speed; level-ups heal the HP difference.
 
 ## Art pipeline
 
@@ -73,13 +100,17 @@ Win condition: destroy the enemy Heart (campaign levels may add objectives).
   - Chunk 2 (done): Succubus (Library, research), Union Rep Troll (Workshop, crafting, strikes),
     Accountant Goblin (Treasury, audits gold); mood; payday; complaining, brawling
     (knock-outs, never deaths, staff only) and quitting.
-  - Chunk 3: first art pass from `ART_SPEC.md`.
+  - Chunk 3 (done): first art pass from `ART_SPEC.md`.
+  - Chunk 4 (done): conflict. Hero waves (Auditor Angel, Paladin of HR Compliance, Cherub
+    Intern) through Pearly Gates, combat with knock-outs and deaths, soul bounties, Heart HP
+    and defeat, Training Room with XP and levels 1-10.
 - **M2 – Multiplayer:** Steam (GodotSteam) transport, lobby, 2-4 players, visibility /
   fog of war filtering per faction.
-- **M3 – Conflict:** combat, heroes, enemy keeper AI, traps & doors, spells.
+- **M3 – Conflict:** enemy keeper AI, traps & doors, spells, ranged combat, hero classes
+  with abilities, a proper defeat/victory flow (combat and heroes landed in M1 chunk 4).
 - **Later:** campaign framing, possession, more creatures and rooms.
 
 ## Open questions
 
 - Final title; flavor name for souls.
-- Creature roster and hero roster.
+- Creature roster; more heroes (an Archangel "Regional Manager" boss?).

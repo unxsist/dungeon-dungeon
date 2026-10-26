@@ -40,6 +40,7 @@ var _wave_open := false
 func _init(simulation: Simulation) -> void:
 	sim = simulation
 	state = sim.state
+	ai = sim.ai
 	for f in state.factions:
 		targets.append(f.id)
 
@@ -53,7 +54,6 @@ func invaded_alive() -> Array[int]:
 
 
 func tick() -> void:
-	ai = sim.ai
 	var t := state.tick
 	var victims := invaded_alive()
 	if not _warned and t >= state.next_wave - Defs.WAVE_WARNING_TICKS and not victims.is_empty():

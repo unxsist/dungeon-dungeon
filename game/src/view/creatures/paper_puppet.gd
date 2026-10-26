@@ -503,8 +503,7 @@ func _animate_biped(delta: float) -> void:
 			_rot("head", 14.0 + sin(t * 1.5) * 4.0)
 			_rot("tail", -40.0)
 			_rot("tool", 40.0)
-			body_rot = 88.0
-			body_y = -10.0
+			body_rot = 76.0 + sin(t * 1.5) * 2.0
 			_spin_stars(t)
 		Defs.CState.HELD:
 			_rot("leg_front", sin(t * 18.0) * 40.0)

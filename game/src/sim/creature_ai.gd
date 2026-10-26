@@ -796,6 +796,7 @@ func engage(c: Creature, b: Dictionary, foe: Creature) -> void:
 func on_attacked(c: Creature, attacker: Creature) -> void:
 	if c.state == Defs.CState.HELD or c.state == Defs.CState.DOWN or Defs.is_hero(c.kind):
 		return
+	_rally(c, attacker)
 	var b := brain(c)
 	var jt: int = b["job"].get("type", -1)
 	if jt == Job.COMBAT or jt == Job.FLEE:
@@ -805,6 +806,20 @@ func on_attacked(c: Creature, attacker: Creature) -> void:
 			engage(c, b, attacker)
 		return
 	engage(c, b, attacker)
+
+
+## Call for backup: brave colleagues nearby (awake, not busy fighting) join in.
+func _rally(c: Creature, attacker: Creature) -> void:
+	for o: Creature in _combatants.get(c.faction, []):
+		if o.id == c.id or is_coward(o.kind) or not state.creatures.has(o.id) \
+				or o.state == Defs.CState.SLEEP or o.state == Defs.CState.HELD or o.state == Defs.CState.DOWN \
+				or cheb(o.tile, c.tile) > Defs.RALLY_RADIUS:
+			continue
+		var ob := brain(o)
+		var jt: int = ob["job"].get("type", -1)
+		if jt == Job.COMBAT or jt == Job.FLEE or ob["quit"] or ob["wait"] > Defs.DAZED_TICKS:
+			continue
+		engage(o, ob, attacker)
 
 
 ## Run to the reachable tile (within a few steps) farthest from the threat. When there

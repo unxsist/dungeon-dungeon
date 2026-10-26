@@ -107,8 +107,8 @@ func _make_gate(p: Vector2i) -> void:
 	model.scale = Vector3.ONE * GATE_SCALE
 	root.add_child(model)
 	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.95, 0.75)
-	light.light_energy = 2.5
-	light.omni_range = 12.0
-	light.position = Vector3(0, 2.0, 1.4)
+	light.light_color = Color(0.85, 0.92, 1.0)
+	light.light_energy = 1.4
+	light.omni_range = 10.0
+	light.position = Vector3(0, 2.5, 1.6)
 	root.add_child(light)

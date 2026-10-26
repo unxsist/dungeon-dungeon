@@ -13,7 +13,9 @@ static func apply(scenario: String, sim: Simulation, f: int) -> void:
 		"gallery":
 			_gallery(sim, f)
 		"invasion":
-			_invasion(sim, f)
+			_invasion(sim, f, true)
+		"siege":
+			_invasion(sim, f, false)
 		"heroes":
 			_hero_gallery(sim, f)
 		_:
@@ -118,8 +120,9 @@ static func _gallery(sim: Simulation, f: int) -> void:
 
 
 ## A furnished, well-paid base with a Training Room and seasoned staff; a tunnel from the
-## Pearly Gate and a hero wave (wave 3: angels, cherubs and maybe a paladin) on its way now.
-static func _invasion(sim: Simulation, f: int) -> void:
+## Pearly Gate and a hero wave (wave 4: angels, cherubs and paladins) on its way now.
+## siege (staffed = false): the same base without staff, and heroes already at the Heart.
+static func _invasion(sim: Simulation, f: int, staffed: bool) -> void:
 	var s := sim.state
 	var g := s.grid
 	var h := s.factions[f].heart
@@ -155,6 +158,15 @@ static func _invasion(sim: Simulation, f: int) -> void:
 		[Defs.Creature.SUCCUBUS, Vector2i(9, 2), 2],
 		[Defs.Creature.GOBLIN, Vector2i(4, -2), 1],
 	]
+	if not staffed:
+		cast = []
+		for c: Creature in s.creatures.values().duplicate():
+			if c.faction == f:
+				sim.despawn_creature(c, "quit")
+		for n in 3:
+			var kind: int = [Defs.Creature.PALADIN, Defs.Creature.ANGEL, Defs.Creature.CHERUB][n]
+			sim.spawn_creature(kind, Defs.HEROES, h + Vector2i(n - 1, 2), 3)
+		sim.emit({"t": GameState.Ev.HEART, "f": f, "hp": Defs.HEART_HP * 2 / 5})
 	for entry in cast:
 		var c := sim.spawn_creature(entry[0], f, o.call(entry[1].x, entry[1].y), entry[2])
 		var br := sim.ai.brain(c)
@@ -165,7 +177,7 @@ static func _invasion(sim: Simulation, f: int) -> void:
 	var gate := sim.heroes.gate_for(f)
 	if gate.x >= 0:
 		_tunnel(sim, gate, h, f, level)
-	sim.emit({"t": GameState.Ev.WAVE, "n": 2, "next": s.tick})
+	sim.emit({"t": GameState.Ev.WAVE, "n": 3, "next": s.tick})
 	sim.heroes.start_wave()
 
 
@@ -203,7 +215,7 @@ static func _hero_gallery(sim: Simulation, f: int) -> void:
 	var g := s.grid
 	var h := s.factions[f].heart
 	var level := g.get_elev(h)
-	for y in range(h.y + 3, h.y + 7):
+	for y in range(h.y + 3, h.y + 11):
 		for x in range(h.x - 3, h.x + 11):
 			var p := Vector2i(x, y)
 			sim.emit({"t": GameState.Ev.TILE, "p": p, "k": Defs.Tile.FLOOR, "o": f, "h": 0, "e": level})
@@ -212,6 +224,16 @@ static func _hero_gallery(sim: Simulation, f: int) -> void:
 	for n in kinds.size():
 		var fac := Defs.HEROES if Defs.is_hero(kinds[n]) else f
 		var c := sim.spawn_creature(kinds[n], fac, h + Vector2i(-2 + n * 2, 5))
+		sim.ai.brain(c)["wait"] = 1000000
+	# Second row: poses. A knocked-down goblin and hellhound, a troll and a hound training.
+	var poses := [[Defs.Creature.GOBLIN, Defs.CState.DOWN], [Defs.Creature.HELLHOUND, Defs.CState.DOWN],
+		[Defs.Creature.TROLL, Defs.CState.TRAIN], [Defs.Creature.HELLHOUND, Defs.CState.TRAIN], [Defs.Creature.ANGEL, Defs.CState.FIGHT]]
+	for n in poses.size():
+		var kind: int = poses[n][0]
+		var c := sim.spawn_creature(kind, Defs.HEROES if Defs.is_hero(kind) else f, h + Vector2i(-2 + n * 2, 7), 1 + n)
+		sim.ai._set_state(c, poses[n][1])
+		if poses[n][1] == Defs.CState.DOWN:
+			sim.emit({"t": GameState.Ev.HP, "id": c.id, "hp": 0})
 		sim.ai.brain(c)["wait"] = 1000000
 	for c: Creature in s.creatures.values():
 		if c.kind == Defs.Creature.IMP and c.faction == f:
