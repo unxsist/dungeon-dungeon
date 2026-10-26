@@ -39,17 +39,17 @@ const KITS := {
 	},
 	Defs.Room.BREAK_ROOM: {
 		"wall": ["vending", "coffee_bar", "fridge", "vending", "kitchenette"], "low": ["kitchenette", "coffee_bar"],
-		"corner": ["water_cooler", "plant_sad"], "island": ["table_cafe"], "big": "ping_pong", "mid": "foosball",
+		"corner": ["water_cooler", "plant_sad"], "side": ["plant_sad", "water_cooler"], "island": ["table_cafe"], "big": "ping_pong", "mid": "foosball",
 		"posters": ["poster_employee_month"], "banner": "banner_mandatory_fun",
 	},
 	Defs.Room.LIBRARY: {
 		"wall": ["bookshelf", "bookshelf_scrolls", "bookshelf", "filing_cabinet"], "low": ["form_stacks"],
-		"corner": ["candelabra"], "island": ["reading_desk", "globe", "reading_desk"], "clutter": ["form_stacks"],
+		"corner": ["candelabra"], "side": ["form_stacks", "candelabra"], "island": ["reading_desk", "globe", "reading_desk"], "clutter": ["form_stacks"],
 		"big": "orrery", "mid": "lectern", "posters": ["poster_read_fine_print"],
 	},
 	Defs.Room.WORKSHOP: {
 		"wall": ["workbench", "gear_machine", "workbench", "crates"], "low": ["crates", "barrel"],
-		"corner": ["barrel", "crates"], "island": ["anvil", "grindstone"], "sparse": true, "clutter": ["crates", "barrel"],
+		"corner": ["barrel", "crates"], "side": ["barrel"], "island": ["anvil", "grindstone"], "sparse": true, "clutter": ["crates", "barrel"],
 		"big": "forge", "mid": "forge_small", "posters": ["poster_safety"],
 	},
 }
@@ -464,6 +464,15 @@ func _furnish_tile(r: Dictionary, kit: Dictionary, p: Vector2i, inside: Dictiona
 			_put(r, model, pos, rot, [i])
 			if every != "heap":
 				_spots[i] = _spot_for(model, pos, rot)
+			# Narrow pieces get a small companion beside them (away from any corner).
+			var half := maxf(-box.position.x, box.end.x)
+			if kit.has("side") and half < 0.9 and _hash01(p, 9) < 0.6:
+				var side := _pick(kit["side"], p + Vector2i(3, 1))
+				var sbox := Models.aabb(side)
+				var sx := half + maxf(-sbox.position.x, sbox.end.x) + 0.2
+				var sgn := -1.0 if shift > 0.0 else (1.0 if shift < 0.0 else (1.0 if _hash01(p, 10) < 0.5 else -1.0))
+				var spos := center + dv * (HALF - WALL_GAP + sbox.position.z) + along * (shift + sgn * sx)
+				_put(r, side, spos, rot, [i])
 	elif every != "heap":
 		_furnish_inner(r, kit, p, center)
 	if every == "heap":
