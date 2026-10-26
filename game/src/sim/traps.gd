@@ -195,7 +195,7 @@ func _craft() -> void:
 		_update(best, {"s": Defs.TrapState.CRAFTED})
 		var shop := _a_workshop_tile(fac.id)
 		sim.emit({"t": GameState.Ev.FX, "fx": "crafted", "p": shop if shop.x >= 0 else best, "f": fac.id, "k": kind})
-		sim.notice(fac.id, "The Workshop finished a %s. An imp will install it." % Defs.trap_prop(kind, "name"))
+		sim.notice(fac.id, "The Workshop finished a %s. An imp will install it." % Defs.trap_prop(kind, "name"), "", "crafted")
 		sim.ai.wake_idle(fac.id)
 
 
@@ -379,5 +379,5 @@ func hit_door(p: Vector2i, dmg: int, by: Creature) -> void:
 		return
 	var f: int = rec["f"]
 	sim.notice(f, "Your %s was broken down%s!" % [Defs.trap_prop(rec["k"], "name"),
-		(" by " + Defs.with_article(Defs.creature_title(by.kind))) if by else ""])
+		(" by " + Defs.with_article(Defs.creature_title(by.kind))) if by else ""], "", "trap_broken")
 	_remove(p, "door_break")

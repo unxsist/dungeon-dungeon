@@ -55,7 +55,7 @@ func _update_unlocks() -> void:
 		for s: int in Defs.SPELL_PROPS:
 			if mask & (1 << s) and not old & (1 << s):
 				sim.emit({"t": GameState.Ev.FX, "fx": "spell_unlocked", "p": fac.heart, "f": fac.id, "s": s})
-				sim.notice(fac.id, "R&D cleared a new spell for use: %s!" % Defs.spell_prop(s, "name"))
+				sim.notice(fac.id, "R&D cleared a new spell for use: %s!" % Defs.spell_prop(s, "name"), "", "spell_unlocked")
 
 
 func _expire_effects() -> void:
@@ -175,7 +175,7 @@ func cast(f: int, cmd: Dictionary) -> void:
 	var fac := state.factions[f]
 	var cost: int = Defs.spell_prop(s, "souls", 0)
 	if fac.souls < cost:
-		sim.notice(f, "Not enough souls. %s costs %d." % [name, cost])
+		sim.notice(f, "Not enough souls. %s costs %d." % [name, cost], "", "no_souls")
 		return
 	var ok := false
 	match s:
@@ -276,7 +276,7 @@ func _meeting(f: int, cmd: Dictionary) -> bool:
 		return false
 	sim.emit({"t": GameState.Ev.RALLY, "f": f, "p": p})
 	sim.emit({"t": GameState.Ev.FX, "fx": "meeting", "p": p, "f": f})
-	sim.notice(f, "Mandatory meeting called! All fighting staff to the flag.")
+	sim.notice(f, "Mandatory meeting called! All fighting staff to the flag.", "", "meeting")
 	_call_fighters(f)
 	return true
 

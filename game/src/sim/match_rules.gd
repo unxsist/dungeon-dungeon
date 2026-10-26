@@ -79,4 +79,4 @@ func on_keeper_defeated(_f: int) -> void:
 	sim.emit({"t": GameState.Ev.GAME_OVER, "w": w, "at": state.tick})
 	if w >= 0:
 		sim.emit({"t": GameState.Ev.FX, "fx": "victory", "p": state.factions[w].heart, "f": w})
-		sim.notice(w, "VICTORY! Yours is the last branch standing. Head office is thrilled.")
+		sim.notice(w, "VICTORY! Yours is the last branch standing. Head office is thrilled.", "", "victory")

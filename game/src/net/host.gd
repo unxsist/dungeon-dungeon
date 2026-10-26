@@ -97,5 +97,5 @@ func step_once() -> void:
 	for n in sim.take_notices():
 		for p in _peers.values():
 			if p["faction"] == n["f"]:
-				p["send"].call({"m": "notice", "text": n["text"]})
+				p["send"].call({"m": "notice", "text": n["text"], "say": n.get("say", "")})
 	ticked.emit(sim.state.tick)

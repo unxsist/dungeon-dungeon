@@ -371,6 +371,11 @@ func _spawn_at_heart(sim: Simulation, kind: int) -> Creature:
 	return sim.spawn_creature(kind, 0, h + Vector2i(4, 4))
 
 
+## Narrator keys of the notices since the last take_notices().
+func _says(sim: Simulation) -> Array:
+	return sim.take_notices().map(func(n: Dictionary) -> String: return String(n.get("say", "")))
+
+
 func _run_until_payday(sim: Simulation) -> void:
 	while sim.state.tick % Defs.PAYDAY_TICKS != 0 or sim.state.tick == 0:
 		sim.step()
@@ -391,12 +396,14 @@ func test_payday() -> bool:
 			recruits += Defs.cprop(c.kind, "wage", 0)
 	_run_until_payday(sim)
 	check(hound.owed == 0 and troll.owed == 0, "staff got paid on payday")
+	check(_says(sim).has("payday_paid"), "payday notice carries the narrator key payday_paid")
 	check(s.factions[0].gold <= 1000 - wages, "wages came out of the treasury (%d)" % s.factions[0].gold)
 	# Broke: wages stay owed and mood suffers.
 	sim.set_resources(0, 0, s.factions[0].souls)
 	var mood := float(hound.mood)
 	_run_until_payday(sim)
 	check(hound.owed == Defs.creature_prop(Defs.Creature.HELLHOUND, "wage"), "unpaid wages are owed")
+	check(_says(sim).has("payday_unpaid"), "an unpaid payday says payday_unpaid")
 	for i in 200:
 		sim.step()
 	check(hound.mood < mood, "being owed wages hurts mood (%d -> %d)" % [mood, hound.mood])

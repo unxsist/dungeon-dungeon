@@ -40,7 +40,8 @@ func _ready() -> void:
 		_refresh_values()
 		_commit())
 	# Per-bus mixer (AudioDirector buses; saved in user://audio.cfg).
-	for bus in [["Music", "Music"], ["Effects", "SFX"], ["Ambience", "Ambience"], ["Interface", "UI"]]:
+	for bus in [["Music", "Music"], ["Effects", "SFX"], ["Ambience", "Ambience"], ["Narrator", "Voice"],
+			["Interface", "UI"]]:
 		var bus_name: String = bus[1]
 		var row := _slider(grid, bus[0], 0.0, 1.0, 0.05, AudioDirector.get_volume(bus_name))
 		var val: Label = row[1]

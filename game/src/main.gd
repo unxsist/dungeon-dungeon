@@ -91,6 +91,10 @@ func _ready() -> void:
 	_hud.setup(client, _world.hand)
 	_hud.quit_to_menu.connect(_restart.bind({"mode": "menu"}))
 	_hud.play_again.connect(func() -> void: _restart(_replay_boot()))
+	var narrator := Narrator.new()
+	narrator.name = "Narrator"
+	_root.add_child(narrator)
+	narrator.setup(client)
 	if not boot.is_empty():
 		Session.set_meta("last_boot", boot)
 	match String(boot.get("mode", "")):

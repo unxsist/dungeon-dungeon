@@ -66,7 +66,7 @@ func _knock_down(c: Creature, by: Creature) -> void:
 func _kill(c: Creature, by: Creature) -> void:
 	if c.state != Defs.CState.DOWN:
 		sim.rules.on_creature_beaten(c, by)
-	sim.notice(c.faction, "Your %s was killed by %s." % [Defs.creature_title(c.kind), Defs.with_article(Defs.creature_title(by.kind))])
+	sim.notice(c.faction, "Your %s was killed by %s." % [Defs.creature_title(c.kind), Defs.with_article(Defs.creature_title(by.kind))], "", "killed")
 	sim.despawn_creature(c, "death")
 
 
@@ -79,7 +79,7 @@ func _defeat_hero(h: Creature, f: int, by_name: String) -> void:
 		sim.set_resources(f, fac.gold, fac.souls + bounty)
 		sim.emit({"t": GameState.Ev.FX, "fx": "bounty", "p": h.tile, "f": f, "amount": bounty})
 		sim.notice(f, "Your %s defeated %s! +%d souls bounty." % [by_name,
-			Defs.with_article(Defs.creature_title(h.kind)), bounty], "bounty")
+			Defs.with_article(Defs.creature_title(h.kind)), bounty], "bounty", "hero_defeated")
 	sim.despawn_creature(h, "defeated")
 	sim.heroes.on_hero_gone()
 
@@ -92,7 +92,7 @@ func harm(victim: Creature, dmg: int, f: int, cause: String) -> void:
 		return
 	sim.emit({"t": GameState.Ev.FX, "fx": "strike", "id": -1, "victim": victim.id, "p": victim.tile, "dmg": dmg})
 	if victim.state == Defs.CState.DOWN:
-		sim.notice(victim.faction, "Your %s was finished off by %s." % [Defs.creature_title(victim.kind), Defs.with_article(cause)])
+		sim.notice(victim.faction, "Your %s was finished off by %s." % [Defs.creature_title(victim.kind), Defs.with_article(cause)], "", "killed")
 		sim.despawn_creature(victim, "death")
 		return
 	var hp := victim.hp - dmg
@@ -102,7 +102,7 @@ func harm(victim: Creature, dmg: int, f: int, cause: String) -> void:
 	if Defs.is_hero(victim.kind):
 		_defeat_hero(victim, f, cause)
 	elif Defs.creature_prop(victim.kind, "worker"):
-		sim.notice(victim.faction, "Your %s was killed by %s." % [Defs.creature_title(victim.kind), Defs.with_article(cause)])
+		sim.notice(victim.faction, "Your %s was killed by %s." % [Defs.creature_title(victim.kind), Defs.with_article(cause)], "", "killed")
 		sim.despawn_creature(victim, "death")
 	else:
 		sim.ai.knock_down(victim)
@@ -165,8 +165,8 @@ func defeat_keeper(f: int, by: int = Defs.HEROES) -> void:
 	var who := "the Heavenly Compliance Department"
 	if by >= 0 and by < state.factions.size():
 		who = state.factions[by].display_name
-	sim.notice(f, "DEFEAT! %s has been shut down by %s." % [fac.display_name, who])
+	sim.notice(f, "DEFEAT! %s has been shut down by %s." % [fac.display_name, who], "", "defeat")
 	for o in state.factions:
 		if o.alive:
-			sim.notice(o.id, "%s has been shut down by %s." % [fac.display_name, who])
+			sim.notice(o.id, "%s has been shut down by %s." % [fac.display_name, who], "", "keeper_defeated")
 	sim.rules.on_keeper_defeated(f)

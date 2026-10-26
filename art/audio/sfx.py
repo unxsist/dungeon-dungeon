@@ -21,7 +21,9 @@ from synth import (SR, adsr, bell, biquad, brown, chorus, crackle, db, echo, env
 	reverb, silence, softclip, svf, trim_silence, voice, write_wav, ns)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-OUT = os.path.join(ROOT, "game", "assets", "audio", "sfx")
+# The game's sound effects now come from ElevenLabs; these synth recipes are kept
+# as a reference and render to art/work/ (gitignored).
+OUT = os.path.join(ROOT, "art", "work", "synth_sfx")
 
 RECIPES: dict = {}
 

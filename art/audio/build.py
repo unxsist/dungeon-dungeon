@@ -1,7 +1,10 @@
-"""Rebuild every sound and the review sheets.
+"""Rebuild the synthesised audio (music, heartbeat) and the review sheets.
 
-  python3 art/audio/build.py            # sfx + ambience + music, then preview sheets
+  python3 art/audio/build.py            # heartbeat + music, then preview sheets of everything
   python3 art/audio/build.py --no-music # skip the (slow, ~1 min) music render
+
+Sound effects, the dungeon and lava loops and the narrator come from ElevenLabs instead
+(the generated set and narrator.py); this script only draws their review sheets.
 
 Then run `godot --headless --import` in game/. Review sheets (waveform, spectrogram, loop seam,
 see analyze.py) go to art/audio/preview/*.jpg.
@@ -31,13 +34,12 @@ def sheet(name, files):
 
 
 def main(argv):
-	run(os.path.join(HERE, "sfx.py"))
-	run(os.path.join(HERE, "ambience.py"))
+	run(os.path.join(HERE, "ambience.py"), "--only", "heartbeat")
 	if "--no-music" not in argv:
 		run(os.path.join(HERE, "music.py"))
 	os.makedirs(PREVIEW, exist_ok=True)
-	sfx = sorted(glob.glob(os.path.join(AUDIO, "sfx", "*_1.wav")))
-	voices = [f for f in sfx if os.path.basename(f).startswith(("voice_", "hurt_"))]
+	sfx = sorted(glob.glob(os.path.join(AUDIO, "sfx", "*_1.ogg")))
+	voices = [f for f in sfx if os.path.basename(f).startswith(("babble_", "hurt_"))]
 	sheet("sfx", [f for f in sfx if f not in voices])
 	sheet("voices", voices)
 	sheet("loops", sorted(glob.glob(os.path.join(AUDIO, "ambience", "*.ogg")) + glob.glob(os.path.join(AUDIO, "music", "*.ogg"))))

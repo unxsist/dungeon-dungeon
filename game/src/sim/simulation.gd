@@ -141,13 +141,15 @@ func emit(ev: Dictionary) -> void:
 	out_events.append(ev)
 
 
-func notice(faction: int, text: String, key: String = "") -> void:
+## key throttles repeats (per faction, NOTICE_COOLDOWN). say picks the narrator's line (Narrator.LINES;
+## defaults to key).
+func notice(faction: int, text: String, key: String = "", say: String = "") -> void:
 	if key != "":
 		var k := "%d:%s" % [faction, key]
 		if state.tick < int(_notice_at.get(k, -NOTICE_COOLDOWN)) + NOTICE_COOLDOWN:
 			return
 		_notice_at[k] = state.tick
-	notices.append({"f": faction, "text": text})
+	notices.append({"f": faction, "text": text, "say": say if say != "" else key})
 
 
 func spawn_creature(kind: int, faction: int, p: Vector2i, level: int = 1) -> Creature:
@@ -197,7 +199,7 @@ func despawn_creature(c: Creature, reason: String) -> void:
 			hand.erase(c.id)
 			emit({"t": GameState.Ev.HAND, "f": fac.id, "hand": hand})
 	if reason == "quit":
-		notice(c.faction, "Your %s quit and walked out!" % Defs.creature_title(c.kind))
+		notice(c.faction, "Your %s quit and walked out!" % Defs.creature_title(c.kind), "", "quit")
 	emit({"t": GameState.Ev.FX, "fx": reason, "p": c.tile, "kind": c.kind})
 	ai.forget(c)
 	emit({"t": GameState.Ev.DESPAWN, "id": c.id})
@@ -301,7 +303,7 @@ func _tick_portals() -> void:
 		rules.add(f, "hired")
 		emit({"t": GameState.Ev.FX, "fx": "portal_spawn", "id": c.id, "p": at})
 		var who := Defs.with_article(Defs.creature_title(kind))
-		notice(f, "%s has joined your branch!" % (who.substr(0, 1).to_upper() + who.substr(1)))
+		notice(f, "%s has joined your branch!" % (who.substr(0, 1).to_upper() + who.substr(1)), "", "joined")
 
 
 func _tick_payday() -> void:
@@ -314,9 +316,9 @@ func _tick_payday() -> void:
 		for f in state.factions.size():
 			var unpaid := _pay_staff(f)
 			if unpaid > 0:
-				notice(f, "Payday! %d staff could not be paid. Mine more gold!" % unpaid)
+				notice(f, "Payday! %d staff could not be paid. Mine more gold!" % unpaid, "", "payday_unpaid")
 			elif _has_staff(f):
-				notice(f, "Payday! Everyone got paid. Morale is up.")
+				notice(f, "Payday! Everyone got paid. Morale is up.", "", "payday_paid")
 	elif t % Defs.PAY_RETRY_TICKS == 0:
 		for f in state.factions.size():
 			_pay_staff(f)
@@ -462,7 +464,7 @@ func _cmd_build_room(f: int, cmd: Dictionary) -> void:
 		set_resources(f, gold, fac.souls)
 		emit({"t": GameState.Ev.FX, "fx": "build", "p": (r[0] + r[1]) / 2, "r": room})
 	if broke:
-		notice(f, "Not enough gold. A %s tile costs %d." % [Defs.room_prop(room, "name"), cost])
+		notice(f, "Not enough gold. A %s tile costs %d." % [Defs.room_prop(room, "name"), cost], "", "no_gold")
 	elif built == 0:
 		notice(f, "Rooms go on your own claimed, empty floor.")
 
@@ -497,7 +499,7 @@ func _cmd_summon_imp(f: int, cmd: Dictionary) -> void:
 	var fac := state.factions[f]
 	var cost := Defs.summon_imp_cost(state.count_creatures(f, Defs.Creature.IMP))
 	if fac.souls < cost:
-		notice(f, "Not enough souls. Summoning an imp costs %d." % cost)
+		notice(f, "Not enough souls. Summoning an imp costs %d." % cost, "", "no_souls")
 		return
 	set_resources(f, fac.gold, fac.souls - cost)
 	var c := spawn_creature(Defs.Creature.IMP, f, p)
@@ -511,7 +513,7 @@ func _cmd_pickup(f: int, cmd: Dictionary) -> void:
 		return
 	var fac := state.factions[f]
 	if fac.hand.size() >= Defs.HAND_CAPACITY:
-		notice(f, "Your hand is full.")
+		notice(f, "Your hand is full.", "", "hand_full")
 		return
 	ai.on_picked_up(c)
 	var hand := fac.hand.duplicate()

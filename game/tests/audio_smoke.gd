@@ -38,10 +38,36 @@ func _run() -> void:
 	for b in AudioDirector.BUSES:
 		check(AudioServer.get_bus_index(b) >= 0, "bus %s exists" % b)
 	var missing: Array = []
-	for id in SoundBank.SOUNDS:
+	for id in SoundBank.sounds:
 		if audio.bank.variants(id).is_empty():
 			missing.append(id)
 	check(missing.is_empty(), "every SoundBank id has sound files %s" % [missing])
+	var unknown: Array = []
+	for layers: Array in AudioDirector.MAPPED_FX.values():
+		for l: Array in layers:
+			if SoundBank.def(l[0]).is_empty():
+				unknown.append(l[0])
+	for id in AudioDirector.GLOBAL_FX.values().map(func(g: Array) -> String: return g[0]) + AudioDirector.TRAP_FIRE.values():
+		if SoundBank.def(id).is_empty():
+			unknown.append(id)
+	for v in SoundBank.VOICE_OF.values():
+		if SoundBank.def("hurt_" + v).is_empty() or (v != "hound" and SoundBank.def("babble_%s_chat" % v).is_empty()):
+			unknown.append(v)
+	check(unknown.is_empty(), "every FX mapping and creature voice has a SoundBank entry %s" % [unknown])
+
+	# The narrator: every line key has takes, and a notice's say key gets spoken.
+	var narrator: Narrator = main.get_node_or_null("Narrator")
+	check(narrator != null, "the match has a Narrator")
+	var silent: Array = Narrator.LINES.keys().filter(func(k: String) -> bool: return narrator.takes(k).is_empty())
+	check(silent.is_empty(), "every narrator key has voice takes %s" % [silent])
+	check(AudioServer.get_bus_index("Voice") >= 0, "Voice bus exists")
+	client.announce.emit("heart")
+	client.announce.emit("joined")
+	await _wait(0.3)
+	check(narrator.is_speaking() and narrator.said.has("heart"), "an urgent notice is spoken first (%s)" % [narrator.said])
+	client.announce.emit("heart")
+	await _wait(0.1)
+	check(narrator.said.count("heart") == 1, "a key does not repeat within its cooldown")
 	for path in SoundBank.MUSIC + [SoundBank.AMB_DUNGEON, SoundBank.AMB_LAVA, SoundBank.AMB_HEART]:
 		var s := SoundBank.load_loop(path)
 		check(s != null and (s as AudioStreamOggVorbis).loop, "%s loads and loops" % path.get_file())

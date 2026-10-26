@@ -5,16 +5,16 @@ extends Node3D
 ## A child of WorldView; it only reads Session.client state, like the rest of the view.
 ##
 ## Mixer API for settings screens (static, works without an instance):
-##   AudioDirector.set_volume("Music", 0.5)   # linear 0..1 (0 mutes) on Master/Music/SFX/UI/Ambience
+##   AudioDirector.set_volume("Music", 0.5)   # linear 0..1 (0 mutes) on Master/Music/SFX/UI/Ambience/Voice
 ##   AudioDirector.get_volume("SFX") -> float
 ##   AudioDirector.save_settings() / load_settings()   # user://audio.cfg, loaded on start
 ## Dev flags: --mute, --record-audio=PATH [--record-secs=N] (records the master mix, then quits).
 ## Playing sounds from other view code: play_at(id, world_pos) / play_2d(id), ids in SoundBank.
 
-const BUSES := ["Music", "SFX", "UI", "Ambience"]
+const BUSES := ["Music", "SFX", "UI", "Ambience", "Voice"]
 static var SETTINGS_PATH := "user://test_audio.cfg" if GameSettings.under_test() else "user://audio.cfg"
 ## Default bus levels (linear). The music sits under the game.
-const DEFAULT_VOLUME := {"Master": 1.0, "Music": 0.7, "SFX": 1.0, "UI": 0.8, "Ambience": 0.8}
+const DEFAULT_VOLUME := {"Master": 1.0, "Music": 0.7, "SFX": 1.0, "UI": 0.8, "Ambience": 0.8, "Voice": 1.0}
 ## Player levels under the bus faders, so a full slider is still a sensible mix.
 const MUSIC_DB := -8.0
 const DRONE_DB := -13.0
@@ -253,23 +253,15 @@ func later(sec: float, call: Callable) -> void:
 	_delayed.append({"at": _now + sec, "call": call})
 
 
-## Gibberish speech: n syllables of a creature's voice with a pitch contour.
-## mood: "grumble" (falling, slower), "happy" (rising), "chat" (wobbly).
+## Gibberish speech: one phrase of a creature's voice (babble_<voice>_<mood>).
+## mood: "grumble", "happy" or "chat"; n (syllables, 2-7) shortens or stretches it a little.
 func babble(kind: int, pos: Vector3, n: int, mood: String = "chat", vol_db: float = 0.0) -> void:
-	var id := "voice_" + String(SoundBank.VOICE_OF.get(kind, "imp"))
-	var t := 0.0
-	for i in n:
-		var k := float(i) / maxf(1.0, n - 1)
-		var pitch := 1.0
-		match mood:
-			"grumble":
-				pitch = lerpf(1.05, 0.82, k) * randf_range(0.94, 1.06)
-			"happy":
-				pitch = lerpf(0.95, 1.25, k) * randf_range(0.96, 1.04)
-			_:
-				pitch = randf_range(0.88, 1.15)
-		later(t, play_at.bind(id, pos, vol_db - (2.0 if i % 2 else 0.0), pitch, true))
-		t += randf_range(0.1, 0.14) * (1.15 if mood == "grumble" else 1.0)
+	var voice := _voice(kind)
+	if voice == "hound":
+		play_at("hound_growl" if mood == "grumble" else "hound_bark", pos, vol_db)
+		return
+	var id := "babble_%s_%s" % [voice, mood if mood in ["grumble", "happy"] else "chat"]
+	play_at(id, pos, vol_db, clampf(1.12 - 0.03 * n, 0.92, 1.08))
 
 
 func _allow(id: String, d: Dictionary) -> bool:
@@ -428,23 +420,27 @@ func _voice(kind: int) -> String:
 	return String(SoundBank.VOICE_OF.get(kind, "imp"))
 
 
-## Global (non-positional) FX: waves, victory, unlocks.
+## Global (non-positional) FX: waves, victory, unlocks. [sound, dB, pitch]
 const GLOBAL_FX := {
-	"wave_warning": ["payday_unpaid", -2.0, 0.8], "wave": ["portal_spawn", 0.0, 0.6],
-	"wave_cleared": ["payday", 0.0, 1.0], "victory": ["payday", 2.0, 1.0],
-	"keeper_defeated": ["payday_unpaid", 0.0, 0.7], "spell_unlocked": ["level_up", -2.0, 1.15],
+	"wave_warning": ["wave_warning", 0.0, 1.0], "wave": ["wave", 0.0, 1.0],
+	"wave_cleared": ["wave_cleared", 0.0, 1.0], "victory": ["victory", 0.0, 1.0],
+	"keeper_defeated": ["keeper_defeated", 0.0, 1.0], "spell_unlocked": ["spell_unlocked", 0.0, 1.0],
 }
-## Chunk 4/5 FX mapped onto the synthesised bank: [sound, dB, pitch] (+ optional second layer).
+## Positional FX that play one sound (or several layers): [sound, dB, pitch].
 const MAPPED_FX := {
-	"smite": [["wall_dug", 0.0, 1.3], ["punch", -2.0, 0.7]],
-	"coffee": [["claim", -2.0, 1.25]], "coffee_sip": [["munch", -4.0, 1.3]],
-	"overtime": [["summon", -3.0, 1.6]], "meeting": [["build", 0.0, 0.8]], "meeting_over": [["sell", -3.0, 1.0]],
-	"sick_day": [["summon", -3.0, 0.8]], "sick_day_home": [["hand_drop", -4.0, 1.1]],
-	"trap_fire": [["dig_gold", 0.0, 0.75], ["punch", -3.0, 1.3]], "door_hit": [["reinforce_tap", 0.0, 0.7]],
-	"trap_installed": [["reinforce_done", 0.0, 1.1]], "crafted": [["build", -3.0, 1.2]],
-	"blueprint": [["ui_click", -4.0, 0.9]], "trap_pickup": [["hand_pickup", -4.0, 0.9]],
-	"bounty": [["coins", 0.0, 1.2]], "level_up": [["level_up", 0.0, 1.0]], "down": [["ko", -2.0, 0.9]],
-	"heart_hit": [["wall_dug", -1.0, 0.55]], "hero_arrive": [["portal_spawn", -2.0, 1.35]],
+	"smite": [["smite", 0.0, 1.0]], "coffee": [["coffee", 0.0, 1.0]], "coffee_sip": [["coffee_sip", 0.0, 1.0]],
+	"overtime": [["overtime", 0.0, 1.0]], "meeting": [["meeting", 0.0, 1.0]], "meeting_over": [["meeting_over", 0.0, 1.0]],
+	"sick_day": [["sick_day", 0.0, 1.0]], "sick_day_home": [["sick_day_home", 0.0, 1.0]],
+	"door_hit": [["door_hit", 0.0, 1.0]], "door_break": [["door_break", 0.0, 1.0]],
+	"trap_lost": [["door_break", -4.0, 1.2]], "dismantle": [["dismantle", 0.0, 1.0]],
+	"trap_installed": [["trap_installed", 0.0, 1.0]], "crafted": [["crafted", 0.0, 1.0]],
+	"blueprint": [["blueprint", 0.0, 1.0]], "trap_pickup": [["trap_pickup", 0.0, 1.0]],
+	"bounty": [["bounty", 0.0, 1.0]], "level_up": [["level_up", 0.0, 1.0]], "down": [["ko", -2.0, 0.9]],
+	"heart_hit": [["heart_hit", 0.0, 1.0]], "hero_arrive": [["hero_arrive", 0.0, 1.0]],
+}
+## The sound a firing trap makes, per Defs.Trap.
+const TRAP_FIRE := {
+	Defs.Trap.RED_TAPE: "trap_red_tape", Defs.Trap.SHREDDER: "trap_shredder", Defs.Trap.ALARM: "trap_alarm",
 }
 
 
@@ -455,8 +451,15 @@ func _on_fx(ev: Dictionary) -> void:
 		var gl: Array = GLOBAL_FX[fx_name]
 		play_2d(gl[0], gl[1], gl[2])
 		return
+	if fx_name == "raid":
+		if client.faction in [int(ev.get("f", -1)), int(ev.get("target", -1))]:
+			play_2d("raid")
+		return
 	var p: Vector2i = ev.get("p", Vector2i(-1, -1))
 	if not g.in_bounds(p):
+		return
+	if fx_name == "trap_fire":
+		play_at(String(TRAP_FIRE.get(int(ev.get("k", -1)), "trap_shredder")), _tile_pos(p))
 		return
 	if MAPPED_FX.has(fx_name):
 		var at0 := _creature_pos(ev.get("id", -1), _tile_pos(p))
@@ -513,7 +516,7 @@ func _on_fx(ev: Dictionary) -> void:
 		"paid":
 			play_at("coin", _creature_pos(id, at))
 		"audit":
-			play_at("coin", at, -6.0, 1.2)
+			play_at("audit", _creature_pos(id, at))
 		"fight":
 			var victim := client.state.get_creature(ev.get("victim", -1))
 			var pos := _creature_pos(ev.get("victim", -1), at)

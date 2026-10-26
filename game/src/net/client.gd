@@ -8,6 +8,8 @@ signal snapshot_loaded
 ## Fired after a tick's events were applied to the mirror.
 signal events_applied(events: Array)
 signal notice(text: String)
+## The narrator line for a notice (Narrator.LINES key), right after its notice.
+signal announce(key: String)
 signal desync(tick: int)
 
 var state: GameState
@@ -72,3 +74,5 @@ func on_message(msg: Variant) -> void:
 			events_applied.emit(events)
 		"notice":
 			notice.emit(msg["text"])
+			if String(msg.get("say", "")) != "":
+				announce.emit(String(msg["say"]))
