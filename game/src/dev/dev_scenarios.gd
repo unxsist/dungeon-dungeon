@@ -20,6 +20,11 @@ static func apply(scenario: String, sim: Simulation, f: int) -> void:
 			_hero_gallery(sim, f)
 		"defenses":
 			_defenses(sim, f)
+		"spells":
+			_defenses(sim, f)
+			var h := sim.state.factions[f].heart
+			sim.queue_command(f, {"c": Simulation.Cmd.CAST, "s": Defs.Spell.REVIEW, "p": h + Vector2i(1, 2)})
+			sim.queue_command(f, {"c": Simulation.Cmd.CAST, "s": Defs.Spell.MEETING, "p": h + Vector2i(-2, 1)})
 		_:
 			push_warning("Unknown scenario: " + scenario)
 
@@ -321,5 +326,14 @@ static func _defenses(sim: Simulation, f: int) -> void:
 	sim.traps.place(f, Defs.Trap.STEEL_DOOR, at.call(12), Defs.TrapState.ARMED)
 	sim.traps.place(f, Defs.Trap.SHREDDER, at.call(5), Defs.TrapState.CRAFTED)
 	sim.traps.place(f, Defs.Trap.RED_TAPE, at.call(14), Defs.TrapState.BLUEPRINT)
+	# Every spell researched; a Coffee Break and some Mandatory Overtime were just handed out.
+	var all := 0
+	for spell: int in Defs.SPELL_PROPS:
+		all |= 1 << spell
+	sim.emit({"t": GameState.Ev.UNLOCK, "f": f, "u": all})
+	sim.queue_command(f, {"c": Simulation.Cmd.CAST, "s": Defs.Spell.COFFEE, "p": o.call(8, 11)})
+	for c: Creature in s.creatures.values():
+		if c.faction == f and c.kind == Defs.Creature.TROLL:
+			sim.queue_command(f, {"c": Simulation.Cmd.CAST, "s": Defs.Spell.OVERTIME, "id": c.id})
 	sim.emit({"t": GameState.Ev.WAVE, "n": 3, "next": s.tick})
 	sim.heroes.start_wave()

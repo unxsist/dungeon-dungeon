@@ -225,11 +225,14 @@ func _combat_fx(ev: Dictionary, at: Vector3) -> void:
 		"victory":
 			if mine:
 				_show_banner("VICTORY!", Color(1.0, 0.85, 0.3), 8.0)
+		_:
+			_power_fx(ev, at, mine)
 
 
 func _process(_delta: float) -> void:
 	if not client or not client.is_ready():
 		return
+	_update_powers(_delta)
 	var cam := get_viewport().get_camera_3d()
 	for f in client.state.factions:
 		if f.id >= _heart_bars.size():
@@ -442,3 +445,309 @@ func _pop(at: Vector3, tex: Texture2D, life: float) -> void:
 	tw.tween_property(s, "scale", Vector3.ONE * 1.2, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(s, "modulate:a", 0.0, life)
 	tw.tween_callback(s.queue_free)
+
+
+# --- Keeper powers: spells, traps and doors ------------------------------------------
+
+const REVIEW_LINES := ["Does not meet expectations!", "Needs improvement.", "See me.", "PIP initiated!", "Rated: 1/5"]
+const SICK_LINES := ["Doctor's note!", "Sick day!", "Going home...", "Off to bed!"]
+const OVERTIME_LINES := ["OVERTIME!", "No breaks!", "Unpaid, of course.", "Hustle!"]
+
+## Per faction: the "Call a Meeting" flag {node, at}
+var _flags: Dictionary = {}
+## creature id -> aura node (overtime sparks / red tape loops)
+var _auras: Dictionary = {}
+var _power_t := 0.0
+
+
+func _power_fx(ev: Dictionary, at: Vector3, mine: bool) -> void:
+	match ev["fx"]:
+		"smite":
+			_smite(at)
+		"coffee":
+			var r := int(ev.get("r", 3))
+			for n in 10:
+				var q := at + Vector3(randf_range(-r, r) * Defs.TILE_SIZE * 0.8, 0.4, randf_range(-r, r) * Defs.TILE_SIZE * 0.8)
+				_steam(q, Color(0.95, 0.9, 0.85, 0.55), 6, 1.6)
+			_ground_ring(at, (r + 0.5) * Defs.TILE_SIZE, Color(0.45, 1.0, 0.7), 0.9)
+			_float_text(at + Vector3(0, 3.0, 0), "COFFEE BREAK!", Color(0.95, 0.75, 0.45), Color(0.25, 0.12, 0.05), 2.0, 1.4)
+		"coffee_sip":
+			var puppet := creatures.get_puppet(ev.get("id", -1))
+			var pos := puppet.global_position if puppet else at
+			_plus_burst(pos + Vector3(0, 1.4, 0), Color(0.45, 1.0, 0.6))
+			_steam(pos + Vector3(0, 2.0, 0), Color(1, 1, 1, 0.5), 4, 1.0)
+		"overtime":
+			var puppet := creatures.get_puppet(ev.get("id", -1))
+			var pos := puppet.global_position if puppet else at
+			_burst(pos + Vector3(0, 1.0, 0), Color(1.0, 0.85, 0.2), 40, 0.16, 5.0, 0.8, true)
+			_flash_light(pos + Vector3(0, 2.0, 0), Color(1.0, 0.85, 0.3), 4.0, 0.5)
+			_float_text(pos + Vector3(0, 2.8, 0), OVERTIME_LINES[randi() % OVERTIME_LINES.size()], Color(1.0, 0.88, 0.3),
+				Color(0.35, 0.1, 0.0), 2.0, 1.2)
+		"sick_day":
+			_burst(at + Vector3(0, 1.0, 0), Color(1.0, 1.0, 1.0), 40, 0.3, 3.0, 0.9)
+			_burst(at + Vector3(0, 1.0, 0), Color(1.0, 0.5, 0.55), 16, 0.18, 4.0, 0.8, true)
+			_float_text(at + Vector3(0, 2.4, 0), SICK_LINES[randi() % SICK_LINES.size()], Color(1.0, 0.75, 0.8), Color(0.3, 0.05, 0.1), 2.0, 1.2)
+		"sick_day_home":
+			_burst(at + Vector3(0, 1.0, 0), Color(1.0, 1.0, 1.0), 30, 0.28, 2.5, 0.8)
+			_float_text(at + Vector3(0, 2.4, 0), "Zzz", Color(0.8, 0.85, 1.0), Color(0.1, 0.1, 0.3), 2.0, 1.2)
+		"meeting":
+			_burst(at + Vector3(0, 0.4, 0), Color(0.6, 0.45, 0.3), 30, 0.25, 4.0, 0.8)
+			_burst(at + Vector3(0, 3.5, 0), Defs.side_color(int(ev.get("f", 0))), 30, 0.16, 4.0, 0.9, true)
+			_float_text(at + Vector3(0, 4.6, 0), "MANDATORY MEETING!", Color(1.0, 0.9, 0.6), Color(0.3, 0.05, 0.05), 2.5, 1.3)
+		"meeting_over":
+			_burst(at + Vector3(0, 2.0, 0), Color(0.9, 0.85, 0.75), 30, 0.2, 3.0, 0.8)
+			_float_text(at + Vector3(0, 3.6, 0), "Meeting adjourned.", Color(1.0, 0.95, 0.85), Color(0.2, 0.1, 0.05), 2.0, 1.1)
+		"spell_unlocked":
+			if mine:
+				_show_banner("NEW SPELL: %s" % String(Defs.spell_prop(int(ev.get("s", 0)), "name")).to_upper(),
+					Color(0.85, 0.6, 1.0), 3.0)
+		"blueprint":
+			_burst(at + Vector3(0, 0.3, 0), Color(0.6, 0.85, 1.0), 16, 0.12, 2.0, 0.6, true)
+		"crafted":
+			if mine:
+				_burst(at + Vector3(0, 1.5, 0), Color(1.0, 0.65, 0.2), 24, 0.14, 4.0, 0.8, true)
+				_float_text(at + Vector3(0, 2.8, 0), "%s ready!" % Defs.trap_prop(int(ev.get("k", 0)), "name"),
+					Color(1.0, 0.8, 0.45), Color(0.3, 0.12, 0.0), 2.0, 1.0)
+		"trap_pickup":
+			_burst(at + Vector3(0, 1.0, 0), Color(0.7, 0.55, 0.35), 10, 0.14, 2.5, 0.5)
+		"trap_installed":
+			_burst(at + Vector3(0, 0.4, 0), Color(0.75, 0.7, 0.65), 24, 0.2, 3.0, 0.7)
+			_burst(at + Vector3(0, 1.0, 0), Defs.side_color(int(ev.get("f", 0))), 18, 0.12, 3.5, 0.7, true)
+		"dismantle", "trap_lost":
+			_burst(at + Vector3(0, 0.6, 0), Color(0.6, 0.45, 0.3), 26, 0.22, 3.5, 0.8)
+		"trap_fire":
+			_trap_fire(int(ev.get("k", 0)), at)
+		"door_hit":
+			_burst(at + Vector3(0, 1.4, 0), Color(0.55, 0.35, 0.2), 8, 0.16, 3.5, 0.5)
+			_textured_burst(at + Vector3(0, 1.8, 0), _star_tex, 2, 0.22, 3.0, 0.4)
+		"door_break":
+			_burst(at + Vector3(0, 1.4, 0), Color(0.55, 0.35, 0.2), 60, 0.3, 6.0, 1.2)
+			_burst(at + Vector3(0, 1.0, 0), Color(0.35, 0.33, 0.38), 30, 0.22, 5.0, 1.0)
+			_float_text(at + Vector3(0, 3.2, 0), "CRASH!", Color(1.0, 0.85, 0.4), Color(0.3, 0.05, 0.0), 1.6, 1.4)
+
+
+func _trap_fire(kind: int, at: Vector3) -> void:
+	match kind:
+		Defs.Trap.RED_TAPE:
+			_burst(at + Vector3(0, 0.6, 0), Color(0.95, 0.15, 0.15), 30, 0.2, 4.0, 0.9)
+			_float_text(at + Vector3(0, 2.6, 0), "RED TAPE!", Color(1.0, 0.35, 0.3), Color(0.25, 0.0, 0.0), 1.6, 1.2)
+		Defs.Trap.SHREDDER:
+			_burst(at + Vector3(0, 0.8, 0), Color(0.98, 0.96, 0.9), 50, 0.22, 6.0, 1.2)
+			_burst(at + Vector3(0, 0.8, 0), Color(1.0, 0.8, 0.4), 20, 0.08, 7.0, 0.4, true)
+			_float_text(at + Vector3(0, 2.6, 0), "SHRED!", Color(1.0, 1.0, 0.95), Color(0.2, 0.2, 0.25), 1.4, 1.3)
+		Defs.Trap.ALARM:
+			_flash_light(at + Vector3(0, 3.0, 0), Color(1.0, 0.2, 0.1), 8.0, 1.5)
+			_float_text(at + Vector3(0, 3.8, 0), "RING RING RING!", Color(1.0, 0.85, 0.3), Color(0.3, 0.05, 0.0), 2.5, 1.4)
+
+
+## Performance Review: a jagged bolt of red tape from the ceiling, a flash and a shockwave.
+func _smite(at: Vector3) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pts: Array[Vector3] = []
+	var y := 16.0
+	var x := randf_range(-1.0, 1.0)
+	while y > 0.0:
+		pts.append(Vector3(x, y, 0))
+		y -= randf_range(1.4, 2.4)
+		x = clampf(x + randf_range(-1.4, 1.4), -1.8, 1.8)
+	pts.append(Vector3(0, 0.1, 0))
+	for i in pts.size() - 1:
+		var a := pts[i]
+		var b := pts[i + 1]
+		var w0 := 0.22 * (0.5 + float(i) / pts.size())
+		var w1 := 0.22 * (0.5 + float(i + 1) / pts.size())
+		for v in [a - Vector3(w0, 0, 0), a + Vector3(w0, 0, 0), b + Vector3(w1, 0, 0),
+				a - Vector3(w0, 0, 0), b + Vector3(w1, 0, 0), b - Vector3(w1, 0, 0)]:
+			st.add_vertex(v)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(1.0, 0.18, 0.15, 1.0)
+	m.emission_enabled = true
+	m.emission = Color(1.0, 0.2, 0.12)
+	m.emission_energy_multiplier = 3.0
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = at
+	add_child(mi)
+	var tw := create_tween()
+	tw.tween_interval(0.12)
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.45)
+	tw.tween_callback(mi.queue_free)
+	_flash_light(at + Vector3(0, 3.0, 0), Color(1.0, 0.25, 0.15), 14.0, 0.6)
+	_burst(at + Vector3(0, 0.5, 0), Color(0.95, 0.12, 0.12), 50, 0.24, 7.0, 1.0)
+	_burst(at + Vector3(0, 0.5, 0), Color(0.98, 0.95, 0.88), 30, 0.2, 6.0, 1.0)
+	_ground_ring(at, Defs.TILE_SIZE * 1.6, Color(1.0, 0.3, 0.2), 0.5)
+	_float_text(at + Vector3(0, 3.4, 0), REVIEW_LINES[randi() % REVIEW_LINES.size()], Color(1.0, 0.4, 0.35), Color(0.2, 0.0, 0.0), 2.0, 1.4)
+
+
+## Slow puffs rising (coffee steam).
+func _steam(at: Vector3, color: Color, amount: int, life: float) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.3
+	p.amount = amount
+	p.lifetime = life
+	p.direction = Vector3.UP
+	p.spread = 20.0
+	p.initial_velocity_min = 0.8
+	p.initial_velocity_max = 1.6
+	p.gravity = Vector3(0, 0.6, 0)
+	p.scale_amount_min = 0.8
+	p.scale_amount_max = 1.6
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 0.4))
+	curve.add_point(Vector2(1, 1.4))
+	p.scale_amount_curve = curve
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.3
+	mesh.height = 0.6
+	mesh.radial_segments = 8
+	mesh.rings = 4
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = color
+	mesh.material = mat
+	p.mesh = mesh
+	p.position = at
+	add_child(p)
+	p.emitting = true
+	get_tree().create_timer(life + 0.3).timeout.connect(p.queue_free)
+
+
+## Little green plus signs popping up (healing).
+func _plus_burst(at: Vector3, color: Color) -> void:
+	for n in 3:
+		_float_text(at + Vector3(randf_range(-0.6, 0.6), randf_range(0.0, 0.6), 0), "+", color, Color(0.05, 0.25, 0.1), 1.2, 1.6)
+
+
+## An expanding ring on the floor.
+func _ground_ring(at: Vector3, radius: float, color: Color, life: float) -> void:
+	var mi := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.85
+	torus.outer_radius = 1.0
+	torus.rings = 32
+	torus.ring_segments = 6
+	mi.mesh = torus
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = color
+	m.emission_enabled = true
+	m.emission = color
+	m.emission_energy_multiplier = 1.5
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = at + Vector3(0, 0.25, 0)
+	mi.scale = Vector3(0.2, 0.2, 0.2)
+	add_child(mi)
+	var tw := create_tween().set_parallel()
+	tw.tween_property(mi, "scale", Vector3(radius, 1.0, radius), life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(m, "albedo_color:a", 0.0, life).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(mi.queue_free)
+
+
+## Rally flags, overtime auras and red tape loops follow the replicated state.
+func _update_powers(delta: float) -> void:
+	_power_t += delta
+	var a := client.state.arsenal
+	var g := client.state.grid
+	for f in client.state.factions.size():
+		var p := a.rally_of(f)
+		var flag: Dictionary = _flags.get(f, {})
+		if p.x < 0:
+			if not flag.is_empty():
+				flag["node"].queue_free()
+				_flags.erase(f)
+			continue
+		if flag.is_empty():
+			var node := Models.instance("rally_flag")
+			Models.tint(node, "faction", Defs.side_color(f), 0.3)
+			add_child(node)
+			flag = {"node": node, "cloth": node.find_child("Flag", true, false)}
+			_flags[f] = flag
+		var n: Node3D = flag["node"]
+		n.position = TerrainMesher.tile_center(g, p) + Vector3(-0.8, 0, 0.6)
+		var cloth: Node3D = flag["cloth"]
+		if cloth:
+			cloth.rotation.y = sin(_power_t * 3.1 + f) * 0.18
+			cloth.rotation.x = sin(_power_t * 5.3 + f) * 0.04
+	var tick := client.state.tick
+	for id: int in _auras.keys():
+		if not a.effects.has(id) or not creatures.get_puppet(id):
+			_auras[id]["node"].queue_free()
+			_auras.erase(id)
+	for id: int in a.effects:
+		var puppet := creatures.get_puppet(id)
+		if not puppet:
+			continue
+		var overtime := a.has_effect(id, "overtime", tick)
+		var slow := a.has_effect(id, "slow", tick)
+		var key := int(overtime) | int(slow) << 1
+		var aura: Dictionary = _auras.get(id, {})
+		if aura.is_empty() or aura["key"] != key:
+			if not aura.is_empty():
+				aura["node"].queue_free()
+			aura = {"node": _make_aura(overtime, slow), "key": key}
+			_auras[id] = aura
+		var node: Node3D = aura["node"]
+		node.visible = puppet.visible
+		node.position = puppet.global_position
+		node.rotation.y = _power_t * 2.5
+
+
+func _make_aura(overtime: bool, slow: bool) -> Node3D:
+	var root := Node3D.new()
+	add_child(root)
+	if overtime:
+		var p := CPUParticles3D.new()
+		p.amount = 14
+		p.lifetime = 0.7
+		p.direction = Vector3.UP
+		p.spread = 25.0
+		p.initial_velocity_min = 1.5
+		p.initial_velocity_max = 3.0
+		p.gravity = Vector3.ZERO
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+		p.emission_ring_axis = Vector3.UP
+		p.emission_ring_radius = 0.7
+		p.emission_ring_inner_radius = 0.5
+		p.emission_ring_height = 0.0
+		var mesh := QuadMesh.new()
+		mesh.size = Vector2(0.1, 0.32)
+		var mat := StandardMaterial3D.new()
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color(1.0, 0.85, 0.25)
+		mat.emission_enabled = true
+		mat.emission = Color(1.0, 0.8, 0.2)
+		mat.emission_energy_multiplier = 2.0
+		mesh.material = mat
+		p.mesh = mesh
+		p.position = Vector3(0, 0.2, 0)
+		root.add_child(p)
+	if slow:
+		# Loops of red tape wrapped around the legs.
+		for k in 2:
+			var mi := MeshInstance3D.new()
+			var torus := TorusMesh.new()
+			torus.inner_radius = 0.55 + k * 0.08
+			torus.outer_radius = 0.68 + k * 0.08
+			torus.rings = 20
+			torus.ring_segments = 4
+			mi.mesh = torus
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color(0.92, 0.12, 0.14)
+			m.roughness = 0.35
+			mi.material_override = m
+			mi.position = Vector3(0, 0.45 + k * 0.35, 0)
+			mi.rotation = Vector3(0.25 * (1 - 2 * k), 0, 0.2)
+			root.add_child(mi)
+	return root

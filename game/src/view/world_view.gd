@@ -8,6 +8,7 @@ var creatures: CreatureLayer
 var fx: FxLayer
 var props: Props
 var room_decor: RoomDecor
+var traps: TrapsView
 ## Last seen room type per tile, so snack/bed changes don't rebuild terrain.
 var _room_cache := PackedByteArray()
 var rig: CameraRig
@@ -28,6 +29,9 @@ func _ready() -> void:
 	creatures = CreatureLayer.new()
 	creatures.name = "Creatures"
 	add_child(creatures)
+	traps = TrapsView.new()
+	traps.name = "Traps"
+	add_child(traps)
 	fx = FxLayer.new()
 	fx.name = "Fx"
 	add_child(fx)
@@ -54,8 +58,10 @@ func _on_snapshot() -> void:
 	creatures.setup(client)
 	creatures.decor = room_decor
 	fx.setup(client, creatures)
+	traps.setup(client, creatures)
 	rig.setup(s.grid)
 	hand.setup(client, rig, creatures)
+	hand.traps_view = traps
 	var me := client.my_faction()
 	var focus := Vector2i(s.grid.width / 2, s.grid.height / 2)
 	if me:

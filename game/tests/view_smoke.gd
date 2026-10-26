@@ -133,5 +133,20 @@ func _run() -> void:
 	check(lair == 6, "drag in build mode builds a 2x3 Lair (%d/6)" % lair)
 	check(me.gold == gold_before - 6 * int(Defs.room_prop(Defs.Room.LAIR, "cost")), "building costs gold")
 
+	# Order a trap: trap mode, click on claimed floor -> a blueprint (with a ghost in the view).
+	var spot := me.heart + Vector2i(5, 0)
+	sim.emit({"t": GameState.Ev.TILE, "p": spot, "k": Defs.Tile.FLOOR, "o": client.faction, "h": 0, "e": g.get_elev(me.heart)})
+	await _wait(0.3)
+	hand.set_mode(HandController.Mode.TRAP, Defs.Trap.RED_TAPE)
+	await _click(hand, cam.unproject_position(TerrainMesher.tile_center(g, spot)), MOUSE_BUTTON_LEFT)
+	await _wait(0.3)
+	var rec := client.state.arsenal.trap_at(spot)
+	check(rec.get("s", -1) == Defs.TrapState.BLUEPRINT, "LMB in trap mode places a blueprint")
+	check(world.traps._items.has(spot) and world.traps._items[spot]["ghost"], "the blueprint shows as a ghost")
+	hand.set_mode(HandController.Mode.DISMANTLE)
+	await _click(hand, cam.unproject_position(TerrainMesher.tile_center(g, spot)), MOUSE_BUTTON_LEFT)
+	await _wait(0.3)
+	check(not client.state.arsenal.traps.has(spot), "LMB in dismantle mode cancels it")
+
 	print("VIEW SMOKE: ", "PASSED" if _fails == 0 else "FAILED (%d)" % _fails)
 	quit(1 if _fails > 0 else 0)
