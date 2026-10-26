@@ -36,6 +36,9 @@ var _heart_bars: Array = []
 var _coin_tex: Texture2D
 var _star_tex: Texture2D
 var _slap_tex: Texture2D
+var _impact_tex: Texture2D
+var _stamp_tex: Texture2D
+var _ring_tex: Texture2D
 
 
 func setup(c: Client, creature_layer: CreatureLayer) -> void:
@@ -44,6 +47,9 @@ func setup(c: Client, creature_layer: CreatureLayer) -> void:
 	_coin_tex = load("res://assets/fx/coin.svg")
 	_star_tex = load("res://assets/fx/star.svg")
 	_slap_tex = load("res://assets/fx/slap.svg")
+	_impact_tex = load("res://assets/fx/overlay/impact.png")
+	_stamp_tex = load("res://assets/fx/overlay/stamp.png")
+	_ring_tex = load("res://assets/fx/overlay/ring.png")
 	for b in _heart_bars:
 		b["root"].queue_free()
 	_heart_bars.clear()
@@ -53,6 +59,8 @@ func setup(c: Client, creature_layer: CreatureLayer) -> void:
 
 func on_event(ev: Dictionary) -> void:
 	if ev["t"] != GameState.Ev.FX:
+		return
+	if _creature_fx(ev):
 		return
 	var g := client.state.grid
 	var p: Vector2i = ev.get("p", Vector2i(-1, -1))
@@ -141,6 +149,10 @@ func _combat_fx(ev: Dictionary, at: Vector3) -> void:
 			_burst(pos + Vector3(0, 1.0, 0), Color(1.0, 0.95, 0.7) if holy else Color(0.9, 0.15, 0.1), 8, 0.12, 3.5, 0.4, holy)
 			_float_text(pos + Vector3(randf_range(-0.3, 0.3), 2.0, 0), "-%d" % int(ev.get("dmg", 0)),
 				Color(0.6, 0.9, 1.0) if holy else Color(1.0, 0.4, 0.3), Color(0.1, 0.0, 0.05), 0.9, 0.8)
+			# Comic impact flash where the blow lands, between attacker and victim.
+			var attacker := creatures.get_puppet(ev.get("id", -1))
+			var hit_at := pos.lerp(attacker.global_position, 0.3) if attacker else pos
+			_pop(hit_at + Vector3(randf_range(-0.2, 0.2), 1.3 + randf_range(-0.2, 0.2), 0), _impact_tex, 0.25, 0.0035)
 		"down":
 			_burst(at + Vector3(0, 0.6, 0), Color(0.8, 0.75, 0.7), 26, 0.25, 3.5, 0.8)
 			_textured_burst(at + Vector3(0, 1.2, 0), _star_tex, 8, 0.25, 5.0, 0.8)
@@ -389,10 +401,10 @@ func _float_text(at: Vector3, text: String, color: Color, outline: Color, life: 
 
 
 ## A sprite that pops in and fades (comic "SLAP!").
-func _pop(at: Vector3, tex: Texture2D, life: float) -> void:
+func _pop(at: Vector3, tex: Texture2D, life: float, pixel_size: float = 0.008) -> void:
 	var s := Sprite3D.new()
 	s.texture = tex
-	s.pixel_size = 0.008
+	s.pixel_size = pixel_size
 	s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	s.shaded = false
 	s.no_depth_test = true
@@ -620,20 +632,31 @@ func _update_powers(delta: float) -> void:
 		if p.x < 0:
 			if not flag.is_empty():
 				flag["node"].queue_free()
+				flag["ring"].queue_free()
 				_flags.erase(f)
 			continue
 		if flag.is_empty():
 			var node := Models.instance("rally_flag")
 			Models.tint(node, "faction", Defs.side_color(f), 0.3)
+			node.scale = Vector3.ONE * RALLY_FLAG_SCALE
 			add_child(node)
-			flag = {"node": node, "cloth": node.find_child("Flag", true, false)}
+			var ring := _ring_decal(Defs.side_color(f), 2.6)
+			add_child(ring)
+			flag = {"node": node, "cloth": node.find_child("Flag", true, false), "ring": ring}
 			_flags[f] = flag
 		var n: Node3D = flag["node"]
-		n.position = TerrainMesher.tile_center(g, p) + Vector3(-0.8, 0, 0.6)
+		var centre := TerrainMesher.tile_center(g, p)
+		n.position = centre + Vector3(-0.8, 0, 0.6)
 		var cloth: Node3D = flag["cloth"]
 		if cloth:
 			cloth.rotation.y = sin(_power_t * 3.1 + f) * 0.18
 			cloth.rotation.x = sin(_power_t * 5.3 + f) * 0.04
+		# A slow beacon ring on the floor: grows and fades, over and over.
+		var ring: MeshInstance3D = flag["ring"]
+		var k := fmod(_power_t * 0.6 + f * 0.3, 1.0)
+		ring.position = centre + Vector3(0, 0.08, 0)
+		ring.scale = Vector3.ONE * lerpf(0.6, 1.6, k)
+		ring.transparency = k
 	var tick := client.state.tick
 	for id: int in _auras.keys():
 		if not a.effects.has(id) or not creatures.get_puppet(id):
@@ -706,3 +729,101 @@ func _make_aura(overtime: bool, slow: bool) -> Node3D:
 			mi.rotation = Vector3(0.25 * (1 - 2 * k), 0, 0.2)
 			root.add_child(mi)
 	return root
+
+
+# --- Creature overlays: rescues, headhunting, rallies (SIM contract FX) ----------------
+
+## Rally flags stand this much taller than the model, so they read across the dungeon.
+const RALLY_FLAG_SCALE := 1.6
+
+
+## FX about a creature (id), placed at its puppet; returns false for every other FX.
+func _creature_fx(ev: Dictionary) -> bool:
+	var fx := String(ev["fx"])
+	if not fx in ["rescue_pickup", "rescue_drop", "headhunt_start", "headhunted", "rally"]:
+		return false
+	var g := client.state.grid
+	var p: Vector2i = ev.get("p", Vector2i(-1, -1))
+	var puppet: PaperPuppet = null if fx == "rally" else creatures.get_puppet(int(ev.get("v" if fx == "rescue_drop" else "id", -1)))
+	var at := puppet.global_position if puppet else (TerrainMesher.tile_center(g, p) if g.in_bounds(p) else Vector3.ZERO)
+	if not puppet and not g.in_bounds(p):
+		return true
+	match fx:
+		"rescue_pickup":
+			_burst(at + Vector3(0, 0.2, 0), Color(0.6, 0.45, 0.35), 12, 0.2, 2.5, 0.5)
+			_float_text(at + Vector3(0, 3.0, 0), "Hup!", Color(1.0, 0.95, 0.8), Color(0.25, 0.1, 0.05), 1.2, 0.9)
+		"rescue_drop":
+			_burst(at + Vector3(0, 0.2, 0), Color(0.6, 0.45, 0.35), 16, 0.22, 2.5, 0.6)
+			_plus_burst(at + Vector3(0, 1.4, 0), Color(0.45, 1.0, 0.6))
+		"headhunt_start":
+			_burst(at + Vector3(0, 1.2, 0), Color(0.98, 0.95, 0.85), 24, 0.2, 3.0, 0.8)
+		"headhunted":
+			var f := int(ev.get("f", 0))
+			var col := Defs.side_color(f)
+			_stamp(at + Vector3(0, 2.0, 0))
+			_burst(at + Vector3(0, 1.2, 0), col.lightened(0.3), 50, 0.2, 5.0, 1.0, true)
+			_burst(at + Vector3(0, 1.4, 0), Color(0.98, 0.95, 0.85), 24, 0.24, 4.0, 1.0)
+		"rally":
+			var f := int(ev.get("f", 0))
+			var col := Defs.side_color(f)
+			for n in 3:
+				_ring_pulse(at, col, 3.5 + n * 1.5, 1.0 + n * 0.25, n * 0.18)
+			_burst(at + Vector3(0, 0.5, 0), col.lightened(0.3), 40, 0.18, 6.0, 1.0, true)
+			_flash_light(at + Vector3(0, 3.0, 0), col, 6.0, 0.8)
+	return true
+
+
+## The HIRED! stamp: slams down from big, wobbles, then fades.
+func _stamp(at: Vector3) -> void:
+	var s := Sprite3D.new()
+	s.texture = _stamp_tex
+	s.pixel_size = 0.0055
+	s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	s.shaded = false
+	s.no_depth_test = true
+	s.render_priority = 8
+	s.position = at
+	s.scale = Vector3.ONE * 2.6
+	s.modulate.a = 0.0
+	add_child(s)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(s, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(s, "modulate:a", 1.0, 0.12)
+	tw.chain().tween_property(s, "scale", Vector3.ONE * 1.12, 0.08)
+	tw.chain().tween_property(s, "scale", Vector3.ONE, 0.1)
+	tw.chain().tween_interval(1.2)
+	tw.chain().tween_property(s, "modulate:a", 0.0, 0.5)
+	tw.chain().tween_callback(s.queue_free)
+
+
+## A flat painted ring on the floor in a keeper's colour (ring.png), radius in world units.
+func _ring_decal(color: Color, radius: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(radius * 2.0, radius * 2.0)
+	q.orientation = PlaneMesh.FACE_Y
+	mi.mesh = q
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _ring_tex
+	m.albedo_color = color.lightened(0.2)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	m.render_priority = 1
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+## One expanding ring decal that fades out (rally flag planted).
+func _ring_pulse(at: Vector3, color: Color, radius: float, life: float, delay: float) -> void:
+	var mi := _ring_decal(color, radius)
+	mi.position = at + Vector3(0, 0.1, 0)
+	mi.scale = Vector3.ONE * 0.1
+	add_child(mi)
+	var tw := create_tween()
+	tw.tween_interval(delay)
+	tw.tween_property(mi, "scale", Vector3.ONE, life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.parallel().tween_property(mi, "transparency", 1.0, life).set_ease(Tween.EASE_IN)
+	tw.tween_callback(mi.queue_free)

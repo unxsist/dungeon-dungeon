@@ -26,6 +26,12 @@
   art_pipeline.py prop NAME SRC
       Trims a prop image and copies it to game/assets/props/NAME.png.
 
+  art_pipeline.py overlays
+      Trims the creature overlay art (art/inbox/fx_badges, fx_icons: level badge, HP bar,
+      faction tie, fight bubble, KO star and bird, NEW HIRE contract, HIRED stamp, rally ring,
+      hit impact; fx_impact)
+      and writes game-sized copies to game/assets/fx/overlay/ (sizes in OVERLAYS).
+
 Needs ImageMagick 7 (`magick`). No Python packages beyond the standard library.
 """
 import glob
@@ -447,6 +453,27 @@ def prop(name: str, src: str) -> None:
     print(f"prop {name}: {size_of(out)}")
 
 
+# name -> (inbox job, longest side in px). Billboards are drawn at a fixed pixel_size in game.
+OVERLAYS = {
+    "badge": ("fx_badges", 128), "bar": ("fx_badges", 256), "tie": ("fx_badges", 96),
+    "fight": ("fx_icons", 160), "star": ("fx_icons", 96), "bird": ("fx_icons", 112),
+    "contract": ("fx_icons", 256), "stamp": ("fx_icons", 320), "ring": ("fx_icons", 512),
+    "impact": ("fx_impact", 192),
+}
+
+
+def overlays() -> None:
+    dest = os.path.join(ROOT, "game", "assets", "fx", "overlay")
+    os.makedirs(dest, exist_ok=True)
+    for name, (job, size) in OVERLAYS.items():
+        src = os.path.join(INBOX, job, f"{name}.png")
+        out = os.path.join(dest, f"{name}.png")
+        # The ring stays square (it is centred on a tile); everything else is trimmed.
+        trim = [] if name == "ring" else ["-trim", "+repage"]
+        run(src, *trim, "-filter", "Lanczos", "-resize", f"{size}x{size}", out)
+        print(f"overlay {name}: {size_of(out)}")
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
     if cmd == "split":
@@ -458,6 +485,8 @@ if __name__ == "__main__":
         back(sys.argv[2])
     elif cmd == "faces":
         faces(sys.argv[2])
+    elif cmd == "overlays":
+        overlays()
     elif cmd == "prop":
         prop(sys.argv[2], sys.argv[3])
     else:
