@@ -71,7 +71,7 @@ func _build() -> void:
 		var b := CommandButton.new(UiCatalog.room_name(room), UiCatalog.room_icon(room), UiCatalog.room_hotkey(room))
 		b.toggled.connect(func(on: bool) -> void:
 			hand.set_mode(HandController.Mode.BUILD if on else HandController.Mode.HAND, room if on else Defs.Room.NONE))
-		tooltip.attach(b, _room_tip.bind(room))
+		tooltip.attach(b, _room_tip.bind(room), self)
 		_pages[Tab.ROOMS].add_child(b)
 		_room_btns[room] = b
 	_pages[Tab.ROOMS].add_child(_divider())
@@ -83,7 +83,7 @@ func _build() -> void:
 		"title": "Sell Rooms", "icon": UiTheme.icon("sell"),
 		"body": "Drag over your rooms to sell the tiles back to head office.",
 		"lines": [["gold", "Refund: %d%% of the build cost" % int(Defs.SELL_REFUND * 100)]],
-		"hint": "Right-click or Esc to stop selling."})
+		"hint": "Right-click or Esc to stop selling."}, self)
 	_pages[Tab.ROOMS].add_child(sell)
 	_room_btns[-1] = sell
 
@@ -97,7 +97,7 @@ func _build() -> void:
 			"title": spell["name"], "icon": UiTheme.icon(spell["icon"]), "body": spell["blurb"],
 			"lines": [["soul", "Costs %d souls" % UiCatalog.spell_cost(spell, client),
 				UiTheme.INK if _souls() >= UiCatalog.spell_cost(spell, client) else UiTheme.BAD]],
-			"hint": "Then click on your own territory."})
+			"hint": "Then click on your own territory."}, self)
 		b.set_meta("spell", spell)
 		_pages[Tab.SPELLS].add_child(b)
 		_spell_btns.append(b)
@@ -108,7 +108,7 @@ func _build() -> void:
 		b.disabled = true
 		b.mouse_filter = Control.MOUSE_FILTER_STOP
 		tooltip.attach(b, func() -> Dictionary: return {
-			"title": locked["name"], "icon": UiTheme.icon("spell_locked"), "body": locked["blurb"]})
+			"title": locked["name"], "icon": UiTheme.icon("spell_locked"), "body": locked["blurb"]}, self)
 		var lock := TextureRect.new()
 		lock.texture = UiTheme.icon("spell_locked")
 		lock.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -124,9 +124,16 @@ func _build() -> void:
 		var b := CommandButton.new(String(Defs.creature_prop(kind, "name")), UiTheme.portrait(kind), "", "staff")
 		b.toggle_mode = false
 		b.pressed.connect(_cycle_kind.bind(kind))
-		tooltip.attach(b, _staff_tip.bind(kind))
+		tooltip.attach(b, _staff_tip.bind(kind), self)
 		_pages[Tab.STAFF].add_child(b)
 		_staff_btns[kind] = b
+	# Keep the panel as wide as its widest page so the tabs don't jump around.
+	var widest := 0.0
+	for page in _pages:
+		widest = maxf(widest, page.get_combined_minimum_size().x)
+	for page in _pages:
+		page.custom_minimum_size.x = widest
+		page.alignment = BoxContainer.ALIGNMENT_CENTER
 	show_tab(Tab.ROOMS)
 	hand.mode_changed.connect(_on_mode_changed)
 

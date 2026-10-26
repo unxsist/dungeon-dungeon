@@ -8,6 +8,8 @@ const WIDTH := 340.0
 
 var _target: Control
 var _provider: Callable
+## Optional control the tooltip must clear vertically (e.g. the whole command panel).
+var _above: Control
 var _icon: TextureRect
 var _title: Label
 var _body: Label
@@ -57,8 +59,10 @@ func _ready() -> void:
 	vb.add_child(_hint)
 
 
-func attach(c: Control, provider: Callable) -> void:
-	c.mouse_entered.connect(func() -> void: show_for(c, provider))
+func attach(c: Control, provider: Callable, above: Control = null) -> void:
+	c.mouse_entered.connect(func() -> void:
+		show_for(c, provider)
+		_above = above)
 	c.mouse_exited.connect(func() -> void:
 		if _target == c:
 			hide_tip())
@@ -66,6 +70,7 @@ func attach(c: Control, provider: Callable) -> void:
 
 func show_for(c: Control, provider: Callable) -> void:
 	_target = c
+	_above = null
 	_provider = provider
 	_refresh()
 	visible = true
@@ -122,6 +127,9 @@ func _process(_delta: float) -> void:
 	var br := to_parent * _target.size
 	reset_size()
 	var sz := size
+	if _above and _above.is_visible_in_tree():
+		var to_p := parent.get_global_transform().affine_inverse() * _above.get_global_transform()
+		tl.y = minf(tl.y, (to_p * Vector2.ZERO).y)
 	var pos := Vector2((tl.x + br.x) * 0.5 - sz.x * 0.5, tl.y - sz.y - 10)
 	if pos.y < 8:
 		pos.y = br.y + 10
