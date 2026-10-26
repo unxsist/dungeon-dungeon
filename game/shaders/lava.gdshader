@@ -11,7 +11,7 @@ uniform sampler2D lava_texture : source_color, filter_linear_mipmap_anisotropic,
 uniform sampler2D lava_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float texture_repeat = 0.55;     // per tile
 uniform float flow_speed = 0.06;
-uniform float emission_strength : hint_range(0.0, 8.0) = 1.5;
+uniform float emission_strength : hint_range(0.0, 8.0) = 0.95;
 uniform vec3 crust_tint : source_color = vec3(0.3, 0.22, 0.24);
 uniform float wave_height : hint_range(0.0, 0.5) = 0.06;
 
@@ -49,7 +49,7 @@ void fragment() {
 	// Hot seams brighten towards yellow-white.
 	// Keep the molten colour saturated (bright emission washes out under the tonemapper);
 	// only the hottest seams go yellow.
-	vec3 hot = mix(tex * vec3(1.0, 0.75, 0.45), vec3(1.0, 0.8, 0.3), smoothstep(0.65, 0.95, lum));
+	vec3 hot = mix(tex * vec3(1.0, 0.62, 0.25), vec3(1.0, 0.72, 0.2), smoothstep(0.65, 0.95, lum));
 	ALBEDO = mix(hot * 0.25, tex * crust_tint, crust);
 	ROUGHNESS = mix(0.3, 0.85, crust);
 	SPECULAR = 0.4;
