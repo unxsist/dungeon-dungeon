@@ -1,8 +1,15 @@
 extends Node
-## Entry point: builds the view, creates the client, then starts a session
-## (single player by default; see Session for --host / --join).
+## Entry point: builds the view, creates the client, then either shows the main menu (over a
+## live attract-mode dungeon) or starts a session directly. Any command-line flag skips the
+## menu, so dev tooling (--screenshot, --scenario, --host, --join, ...) starts straight away;
+## so do tests that run their own SceneTree script. The menu restarts this scene with a boot
+## dictionary in Session's "boot" meta (see MainMenu.start).
 ##
 ## Dev flags (after `--`):
+##   --menu                 show the main menu even with other flags (for screenshots);
+##                          --menu-dialog=settings|host|join opens a dialog
+##   --ui-tip=..., --ui-select=KIND, --ui-pause, --ui-settings, --ui-help, --ui-memos,
+##   --ui-tab=N             HUD states for screenshots (see Hud.dev)
 ##   --demo                 mark a dig area around the heart on start
 ##   --screenshot=PATH      render offscreen at --shot-size (default 1600x900), save after
 ##                          --shot-delay seconds (default 6) and quit. With --shots=N, saves
@@ -16,14 +23,28 @@ extends Node
 ##   --hover-kind=N         keep the pointer on your first creature of kind N (Defs.Creature)
 ##   --back-view            show every puppet from behind (art review)
 
+## Seed and scenario of the dungeon running behind the main menu.
+const MENU_SEED := 4242
+const MENU_SCENARIO := "rooms"
+
 var _world: WorldView
 var _root: Node
 var _shot_viewport: SubViewport
 var _follow := false
+var _hud: Hud
+var _menu: MainMenu
+var _menu_yaw := 20.0
 
 
 func _ready() -> void:
 	var args := Session.parse_args()
+	GameSettings.load_settings()
+	var boot: Dictionary = Session.get_meta("boot", {})
+	if Session.has_meta("boot"):
+		Session.remove_meta("boot")
+	var under_test := get_tree().get_script() != null
+	var menu_mode := String(boot.get("mode", "")) == "menu" or args.has("menu") \
+		or (boot.is_empty() and args.is_empty() and not under_test)
 	_root = self
 	if args.has("screenshot"):
 		var size := String(args.get("shot-size", "1600x900")).split("x")
@@ -34,29 +55,70 @@ func _ready() -> void:
 		add_child(_shot_viewport)
 		_root = _shot_viewport
 
+	GameSettings.apply(_shot_viewport == null and not under_test)
+
 	_world = WorldView.new()
 	_world.name = "World"
 	_root.add_child(_world)
-	if _shot_viewport:
-		_world.rig.edge_pan = false
+	_world.rig.edge_pan = GameSettings.edge_pan and not _shot_viewport and not under_test
 
 	var ui := CanvasLayer.new()
 	ui.name = "UI"
 	_root.add_child(ui)
-	var hud := Hud.new()
-	hud.name = "Hud"
-	ui.add_child(hud)
 
 	var client := Session.create_client()
 	_world.bind(client)
-	hud.setup(client, _world.hand)
 	client.snapshot_loaded.connect(_on_started.bind(client), CONNECT_ONE_SHOT)
-	Session.start_from_cmdline()
+	if menu_mode:
+		_menu = MainMenu.new()
+		_menu.name = "MainMenu"
+		ui.add_child(_menu)
+		_menu.start.connect(_restart)
+		# The dungeon behind the menu runs on its own: no hand, no camera controls.
+		_world.hand.set_process(false)
+		_world.hand.set_process_unhandled_input(false)
+		_world.rig.set_process(false)
+		_world.rig.set_process_unhandled_input(false)
+		_set_pointer_cursor()
+		Session.start_singleplayer(MENU_SEED)
+		return
+	_hud = Hud.new()
+	_hud.name = "Hud"
+	ui.add_child(_hud)
+	_hud.setup(client, _world.hand)
+	_hud.quit_to_menu.connect(_restart.bind({"mode": "menu"}))
+	var map_seed := int(args.get("seed", randi() % 100000))
+	match String(boot.get("mode", "")):
+		"single":
+			Session.start_singleplayer(map_seed)
+		"host":
+			Session.start_lan_host(map_seed, 72, int(boot.get("players", 2)), int(boot.get("port", EnetLinks.DEFAULT_PORT)))
+		"join":
+			Session.join_lan(String(boot["address"]), int(boot.get("port", EnetLinks.DEFAULT_PORT)))
+		_:
+			Session.start_from_cmdline()
+
+
+## Restart this scene with a new boot dictionary (from the menu, or back to it).
+func _restart(boot: Dictionary) -> void:
+	Session.set_meta("boot", boot)
+	get_tree().paused = false
+	Session.shutdown()
+	get_tree().reload_current_scene.call_deferred()
+
+
+func _set_pointer_cursor() -> void:
+	var img: Image = (load(HandController.CURSORS["point"][0]) as Texture2D).get_image()
+	var k := HandController.CURSOR_WIDTH / img.get_width()
+	img.resize(int(img.get_width() * k), int(img.get_height() * k), Image.INTERPOLATE_LANCZOS)
+	Input.set_custom_mouse_cursor(ImageTexture.create_from_image(img), Input.CURSOR_ARROW, HandController.CURSORS["point"][1] * k)
 
 
 func _on_started(client: Client) -> void:
 	var args := Session.parse_args()
-	if args.has("scenario") and Session.host:
+	if _menu:
+		_start_attract(client, args)
+	elif args.has("scenario") and Session.host:
 		DevScenarios.apply(String(args["scenario"]), Session.host.sim, client.faction)
 	if args.has("demo") and client.my_faction():
 		var h := client.my_faction().heart
@@ -81,6 +143,8 @@ func _on_started(client: Client) -> void:
 		_hover_kind.call_deferred(int(args["hover-kind"]))
 	if args.has("build-demo"):
 		_build_demo.call_deferred(String(args["build-demo"]).split(","))
+	if _hud:
+		_hud.dev.call_deferred(args)
 	if args.has("screenshot"):
 		var path := String(args["screenshot"])
 		var shots := int(args.get("shots", 1))
@@ -96,7 +160,30 @@ func _on_started(client: Client) -> void:
 		get_tree().quit()
 
 
-func _process(_delta: float) -> void:
+## Menu background: the furnished "rooms" dungeon, with the camera slowly circling it.
+func _start_attract(client: Client, args: Dictionary) -> void:
+	if Session.host:
+		DevScenarios.apply(MENU_SCENARIO, Session.host.sim, client.faction)
+	var g := client.state.grid
+	var h := client.my_faction().heart
+	var dir := Vector2i(signi(g.width / 2 - h.x), signi(g.height / 2 - h.y))
+	_world.rig.focus(TerrainMesher.tile_center(g, h + Vector2i(5 * dir.x, 3 * dir.y)), true)
+	_world.rig.set_view(_menu_yaw, 50.0, 40.0)
+	if args.has("menu-dialog"):
+		match String(args["menu-dialog"]):
+			"settings":
+				_menu.open_settings()
+			"host":
+				_menu._open(_menu._host_dialog)
+			"join":
+				_menu._open(_menu._join_dialog)
+
+
+func _process(delta: float) -> void:
+	if _menu and Session.client and Session.client.is_ready():
+		_menu_yaw += delta * 2.5
+		_world.rig.set_view(_menu_yaw, 50.0, 40.0)
+		return
 	if not _follow or not Session.client or not Session.client.is_ready():
 		return
 	for c: Creature in Session.client.state.creatures.values():

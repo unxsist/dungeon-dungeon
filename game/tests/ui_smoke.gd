@@ -1,0 +1,110 @@
+extends SceneTree
+## UI smoke test: main menu -> new game -> HUD tools -> pause -> back to the menu.
+## Note: no Hud / MainMenu type hints here; they use the Session autoload, which a -s script
+## compiles before autoloads exist.
+##   godot --headless --path game -s res://tests/ui_smoke.gd
+
+var _fails := 0
+
+
+func check(cond: bool, what: String) -> void:
+	print(("  ok   " if cond else "  FAIL ") + what)
+	if not cond:
+		_fails += 1
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _wait(sec: float) -> void:
+	await create_timer(sec).timeout
+
+
+func _boot(boot: Dictionary) -> Node:
+	var session: Node = root.get_node("Session")
+	session.set_meta("boot", boot)
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	current_scene = main
+	await _wait(0.6)
+	return current_scene
+
+
+func _key(code: Key) -> void:
+	var ev := InputEventKey.new()
+	ev.physical_keycode = code
+	ev.keycode = code
+	ev.pressed = true
+	root.push_input(ev)
+	var up := ev.duplicate()
+	up.pressed = false
+	root.push_input(up)
+
+
+func _run() -> void:
+	var session: Node = root.get_node("Session")
+
+	# Main menu over the attract-mode dungeon.
+	var main := await _boot({"mode": "menu"})
+	var menu: Node = main.get_node("UI/MainMenu")
+	check(menu != null, "main menu shows")
+	check(not main.has_node("UI/Hud"), "no HUD behind the menu")
+	check(session.client.is_ready(), "attract dungeon is running")
+	var started: Array = []
+	menu.start.connect(func(b: Dictionary) -> void: started.append(b))
+	var new_game: Button = menu._menu.get_child(0)
+	new_game.pressed.emit()
+	check(started.size() == 1 and started[0]["mode"] == "single", "New Game asks for a single player boot")
+
+	# The menu restarts the scene into a game.
+	await _wait(1.0)
+	main = current_scene
+	check(main.has_node("UI/Hud"), "New Game boots into the HUD")
+	var hud: Node = main.get_node("UI/Hud")
+	var client: Client = session.client
+	check(client.is_ready() and client.my_faction() != null, "single player session started")
+
+	# Data-driven rooms tab: one button per buildable room plus Sell.
+	check(hud.commands._room_btns.size() == Defs.BUILDABLE_ROOMS.size() + 1, "rooms tab lists every buildable room + sell")
+	var lair: Button = hud.commands._room_btns[Defs.Room.LAIR]
+	lair.button_pressed = true
+	check(hud.hand.mode == HandController.Mode.BUILD and hud.hand.build_room == Defs.Room.LAIR, "room button enters build mode")
+	await process_frame
+	check(hud._banner.visible, "mode banner shows while building")
+	hud.hand.set_mode(HandController.Mode.SUMMON)
+	await process_frame
+	check(not lair.button_pressed and hud.commands._spell_btns[0].button_pressed, "hotkey modes sync the buttons")
+	hud.hand.set_mode(HandController.Mode.HAND)
+
+	# Notices land in the memo log.
+	hud.show_notice("Payday! Everyone got paid. Morale is up.")
+	check(hud.notices._entries.size() >= 1 and hud.notices._entries[0]["icon"] == "clock", "notices go to the memo log with an icon")
+
+	# Selecting a creature pins the card.
+	var imp_id := -1
+	for c: Creature in client.state.creatures.values():
+		if c.faction == client.faction:
+			imp_id = c.id
+			break
+	hud.select_creature(imp_id)
+	await process_frame
+	check(hud.card.visible, "selected creature shows the card")
+
+	# Esc in hand mode opens the coffee break and pauses single player.
+	_key(KEY_ESCAPE)
+	await process_frame
+	check(hud.pause_menu.visible and paused, "Esc opens the pause menu and pauses")
+	_key(KEY_ESCAPE)
+	await process_frame
+	check(not hud.pause_menu.visible and not paused, "Esc again resumes")
+
+	# Quit to the main menu.
+	hud.open_pause()
+	hud.pause_menu.quit_to_menu.emit()
+	await _wait(1.0)
+	main = current_scene
+	check(main.has_node("UI/MainMenu") and not paused, "quit to menu returns to the main menu")
+
+	print("UI SMOKE: ", "PASSED" if _fails == 0 else "FAILED (%d)" % _fails)
+	quit(1 if _fails > 0 else 0)

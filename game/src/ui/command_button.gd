@@ -1,0 +1,117 @@
+class_name CommandButton
+extends Button
+## Big illustrated tool button for the command panel: icon, name, cost and a hotkey badge.
+## A selected (toggled) button gets a glowing red and gold rim; an unaffordable one dims.
+
+var icon_rect: TextureRect
+var name_label: Label
+var cost_label: Label
+var cost_icon: TextureRect
+var badge: Label
+var affordable := true:
+	set(v):
+		if v != affordable:
+			affordable = v
+			_restyle()
+var locked := false:
+	set(v):
+		locked = v
+		_restyle()
+
+
+func _init(title: String, tex: Texture2D, hotkey: String = "", cost_icon_name: String = "gold") -> void:
+	toggle_mode = true
+	focus_mode = Control.FOCUS_NONE
+	custom_minimum_size = Vector2(124, 150)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+	var vb := VBoxContainer.new()
+	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vb.offset_top = 8
+	vb.offset_bottom = -12
+	vb.add_theme_constant_override("separation", 0)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(vb)
+	icon_rect = TextureRect.new()
+	icon_rect.texture = tex
+	icon_rect.custom_minimum_size = Vector2(0, 78)
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(icon_rect)
+	name_label = Label.new()
+	name_label.text = title
+	name_label.theme_type_variation = "Bold"
+	name_label.add_theme_font_size_override("font_size", 18)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_label.clip_text = true
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(name_label)
+	var cost_row := HBoxContainer.new()
+	cost_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	cost_row.add_theme_constant_override("separation", 3)
+	cost_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(cost_row)
+	cost_icon = TextureRect.new()
+	cost_icon.texture = UiTheme.icon(cost_icon_name)
+	cost_icon.custom_minimum_size = Vector2(20, 20)
+	cost_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cost_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	cost_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cost_row.add_child(cost_icon)
+	cost_label = Label.new()
+	cost_label.theme_type_variation = "Small"
+	cost_label.add_theme_font_override("font", UiTheme.font(600))
+	cost_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cost_row.add_child(cost_label)
+
+	badge = Label.new()
+	badge.text = hotkey
+	badge.visible = hotkey != ""
+	badge.add_theme_font_override("font", UiTheme.font("title"))
+	badge.add_theme_font_size_override("font_size", 17)
+	badge.add_theme_color_override("font_color", UiTheme.CREAM)
+	badge.add_theme_stylebox_override("normal", UiTheme.flat(UiTheme.INK, UiTheme.CREAM, 2, 8, Vector4(7, 0, 7, 1)))
+	badge.position = Vector2(8, 6)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(badge)
+	# Paper pop on hover.
+	mouse_entered.connect(func() -> void: _pop(1.12, -0.06))
+	mouse_exited.connect(func() -> void: _pop(1.0, 0.0))
+
+
+func _pop(k: float, tilt: float) -> void:
+	icon_rect.pivot_offset = icon_rect.size * Vector2(0.5, 0.8)
+	var tw := icon_rect.create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(icon_rect, "scale", Vector2(k, k), 0.16)
+	tw.tween_property(icon_rect, "rotation", tilt, 0.16)
+
+
+func set_cost(text: String, ok: bool = true) -> void:
+	cost_label.text = text
+	affordable = ok
+
+
+func _restyle() -> void:
+	var dim := locked or not affordable
+	icon_rect.modulate = Color(0.55, 0.5, 0.5, 0.9) if locked else Color.WHITE
+	cost_label.add_theme_color_override("font_color", UiTheme.BAD if not affordable and not locked else UiTheme.INK.lightened(0.2))
+	name_label.modulate = Color(1, 1, 1, 0.6) if dim and locked else Color.WHITE
+
+
+func _draw() -> void:
+	if button_pressed:
+		# Selected tool: a red rim with a soft gold glow around the card.
+		var r := Rect2(Vector2(2, 0), size - Vector2(4, 6))
+		var glow := StyleBoxFlat.new()
+		glow.bg_color = Color(0, 0, 0, 0)
+		glow.border_color = UiTheme.RED
+		glow.set_border_width_all(4)
+		glow.set_corner_radius_all(18)
+		glow.shadow_color = Color(UiTheme.GOLD, 0.75)
+		glow.shadow_size = 10
+		draw_style_box(glow, r)
+
+
+func _toggled(_on: bool) -> void:
+	queue_redraw()
