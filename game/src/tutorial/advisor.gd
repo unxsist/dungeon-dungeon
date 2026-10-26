@@ -124,7 +124,7 @@ static func suggest(st: GameState, f: int) -> Array:
 	if fighters >= 4 and owed == 0 and unhappy == 0 and boss_threat == null and intruder == null and st.arsenal.rally_of(f).x < 0:
 		for fac in st.factions:
 			if fac.id != f and fac.alive:
-				add.call("Your fighters are idle", "Plant a meeting flag on a rival's ground, or drop them near it")
+				add.call("Your fighters are idle", "Plant the Rally Flag on a rival's ground, or drop them near it")
 				break
 	return out.slice(0, MAX_ITEMS)
 

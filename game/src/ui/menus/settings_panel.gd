@@ -64,6 +64,8 @@ func _ready() -> void:
 	_check(grid, "Edge panning", GameSettings.edge_pan, func(on: bool) -> void:
 		GameSettings.edge_pan = on
 		_commit())
+	Subtitles.load_settings()
+	_check(grid, "Subtitles", Subtitles.enabled, Subtitles.set_enabled)
 	_refresh_values()
 
 	var back := Button.new()

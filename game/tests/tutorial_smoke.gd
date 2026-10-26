@@ -96,7 +96,7 @@ func _run() -> void:
 	check(session.host.sim.heroes.gate_for(f).x >= 0, "you have a Pearly Gate for the audit")
 	check(_at("camera"), "it starts at step 1 (%s)" % _step_id())
 	var hud: Node = main.get_node("UI/Hud")
-	var panel: Node = main.get_node_or_null("UI/Hud/Objectives")
+	var panel: Node = hud.find_child("ObjectivesPanel", true, false)
 	check(panel != null and panel.visible, "the objectives memo shows")
 	await _wait(2.2)
 	var narrator: Node = main.get_node("Narrator")

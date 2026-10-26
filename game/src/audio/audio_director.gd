@@ -200,9 +200,10 @@ static func get_volume(bus: String) -> float:
 	return clampf(db_to_linear(AudioServer.get_bus_volume_db(i)), 0.0, 1.0)
 
 
+## The master volume belongs to GameSettings (user://settings.cfg); this file holds the other buses.
 static func save_settings() -> void:
 	var cfg := ConfigFile.new()
-	for b in ["Master"] + BUSES:
+	for b in BUSES:
 		cfg.set_value("volume", b, get_volume(b))
 	cfg.save(SETTINGS_PATH)
 
@@ -210,7 +211,7 @@ static func save_settings() -> void:
 static func load_settings() -> void:
 	var cfg := ConfigFile.new()
 	var ok := cfg.load(SETTINGS_PATH) == OK
-	for b in ["Master"] + BUSES:
+	for b in BUSES:
 		set_volume(b, float(cfg.get_value("volume", b, DEFAULT_VOLUME[b])) if ok else DEFAULT_VOLUME[b])
 
 

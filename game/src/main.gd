@@ -144,7 +144,7 @@ func _add_guidance() -> void:
 	if args.has("no-advisor") and not _tutorial:
 		return
 	_objectives = ObjectivesPanel.new()
-	_objectives.name = "Objectives"
+	_objectives.name = "ObjectivesPanel"
 	var slot: Variant = _hud.get("objectives_slot")
 	if slot is Control:
 		(slot as Control).add_child(_objectives)

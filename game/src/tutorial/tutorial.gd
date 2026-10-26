@@ -54,7 +54,7 @@ const STEPS: Array[Dictionary] = [
 	{"id": "rescue", "say": "tut_rescue", "title": "Man down", "goals": [
 		["rescue", "Get the knocked-out employee back up", "Imps carry KO'd staff to a Lair bed, or carry it there yourself"]]},
 	{"id": "takeover", "say": "tut_takeover", "title": "Hostile takeover", "goals": [
-		["flag", "Plant the meeting flag on the rival's ground", "Spells tab · Call a Meeting · click their floor"],
+		["flag", "Plant the Rally Flag on the rival's ground", "Spells tab · Rally Flag · click their floor"],
 		["close", "Close the rival branch", "Fighters at the flag raid the rival's Boss"]]},
 	{"id": "done", "say": "tut_done", "title": "Orientation complete", "goals": [
 		["finish", "Orientation complete!", "Carry on, or head back to the main menu"]]},

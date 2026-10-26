@@ -239,7 +239,7 @@ func _process(_delta: float) -> void:
 
 func _make_heart_bar(f: Faction) -> Dictionary:
 	var root := Node3D.new()
-	root.position = TerrainMesher.tile_center(client.state.grid, f.heart) + Vector3(0, 5.6, 0)
+	root.position = TerrainMesher.tile_center(client.state.grid, f.heart) + Vector3(0, 9.0, 0)
 	root.visible = false
 	add_child(root)
 	var bg := _quad(Vector2(2.56, 0.36), Color(0.12, 0.03, 0.04), 0)
@@ -248,7 +248,7 @@ func _make_heart_bar(f: Faction) -> Dictionary:
 	fg.position.z = 0.01
 	root.add_child(fg)
 	var l := Label3D.new()
-	l.text = "HEART"
+	l.text = "THE BOSS"
 	l.font_size = 48
 	l.outline_size = 12
 	l.pixel_size = 0.006
@@ -770,6 +770,7 @@ func _creature_fx(ev: Dictionary) -> bool:
 				_ring_pulse(at, col, 3.5 + n * 1.5, 1.0 + n * 0.25, n * 0.18)
 			_burst(at + Vector3(0, 0.5, 0), col.lightened(0.3), 40, 0.18, 6.0, 1.0, true)
 			_flash_light(at + Vector3(0, 3.0, 0), col, 6.0, 0.8)
+			_float_text(at + Vector3(0, 4.6, 0), "ALL-HANDS MEETING!", Color(1.0, 0.9, 0.6), Color(0.3, 0.05, 0.05), 2.5, 1.3)
 	return true
 
 

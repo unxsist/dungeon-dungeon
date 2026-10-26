@@ -313,6 +313,12 @@ func _nudge_raid() -> void:
 		return
 	var boss := state.factions[rival].heart
 	var ai := sim.ai
+	# Head Office caters the meeting: nobody walks home for a snack or a nap mid-takeover.
+	for c: Creature in state.creatures.values():
+		if c.faction == f and Tutorial.is_fighter(c):
+			var nb := ai.brain(c)
+			nb["energy"] = maxf(float(nb["energy"]), Defs.ENERGY_LOW + 30.0)
+			nb["food"] = maxf(float(nb["food"]), Defs.FOOD_LOW + 30.0)
 	for c: Creature in state.creatures.values():
 		if c.faction != f or not Tutorial.is_fighter(c) or c.state == Defs.CState.DOWN or c.state == Defs.CState.HELD \
 				or CreatureAI.cheb(c.tile, flag) > Defs.spell_prop(_flag_spell(), "radius", 2) + 1:

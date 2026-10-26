@@ -619,6 +619,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if hand and hand.creatures:
+		hand.creatures.selected_id = selected_id  # the selected creature shows its HP bar
 	if not client or not client.is_ready():
 		_not_ready_time += delta
 		_connecting.visible = _not_ready_time > 0.6

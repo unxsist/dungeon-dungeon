@@ -57,6 +57,10 @@ enum Room {
 	LIBRARY,
 	WORKSHOP,
 	TRAINING,    ## Staff train here (XP, levels)
+	HR_OFFICE,   ## Holding cells where knocked-out rivals are onboarded (headhunted); attracts Legal
+	RECYCLING,   ## Shredding & Recycling: bodies become souls (and Skeleton Temps)
+	CONFERENCE,  ## Meetings lift morale; attracts the Minotaur Middle Manager
+	SERVER,      ## Server Room: boosts research and crafting; attracts IT Gremlins
 }
 
 const ROOM_PROPS := {
@@ -68,6 +72,11 @@ const ROOM_PROPS := {
 	Room.LIBRARY:    {"name": "Library",    "cost": 120, "color": Color(0.35, 0.55, 1.0)},
 	Room.WORKSHOP:   {"name": "Workshop",   "cost": 100, "color": Color(1.0, 0.5, 0.2)},
 	Room.TRAINING:   {"name": "Training Room", "cost": 150, "color": Color(0.92, 0.22, 0.32)},
+	# Not buildable yet: placeholders so parallel branches agree on the ids (see BUILDABLE_ROOMS).
+	Room.HR_OFFICE:  {"name": "HR Office",  "cost": 130, "color": Color(0.95, 0.45, 0.7)},
+	Room.RECYCLING:  {"name": "Shredding & Recycling", "cost": 110, "color": Color(0.55, 0.75, 0.3)},
+	Room.CONFERENCE: {"name": "Conference Room", "cost": 140, "color": Color(0.85, 0.65, 0.4)},
+	Room.SERVER:     {"name": "Server Room", "cost": 160, "color": Color(0.3, 0.9, 1.0)},
 }
 const BUILDABLE_ROOMS: Array[int] = [Room.TREASURY, Room.LAIR, Room.BREAK_ROOM, Room.LIBRARY, Room.WORKSHOP, Room.TRAINING]
 const SELL_REFUND := 0.5
