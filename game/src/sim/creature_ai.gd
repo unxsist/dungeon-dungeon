@@ -7,11 +7,13 @@ extends RefCounted
 ## hungry > brawl when angry > strike when owed wages > train > work a shift in their room > wander.
 ## Everyone checks for enemies nearby first: staff engage them, imps and cowards flee
 ## (and fight back when cornered). Heroes run on HeroAI; hits and XP go through Combat.
+## Keeper powers hook in via Spells (rallies, overtime) and Traps (imps install traps;
+## nobody walks through another keeper's door: Traps.door_at).
 ##
 ## Brains hold host-only data per creature id: job, path, exact needs and mood, owed
 ## wages, rage (seconds spent furious) and complaint cooldowns.
 
-enum Job { DIG, CLAIM, DELIVER, REINFORCE, WANDER, SLEEP, EAT, WORK, FIGHT, STRIKE, QUIT, COMBAT, FLEE, TRAIN }
+enum Job { DIG, CLAIM, DELIVER, REINFORCE, WANDER, SLEEP, EAT, WORK, FIGHT, STRIKE, QUIT, COMBAT, FLEE, TRAIN, RALLY, INSTALL }
 
 const NO_TILE := Vector2i(-1, -1)
 
@@ -38,6 +40,7 @@ func _init(simulation: Simulation) -> void:
 
 func tick_all() -> void:
 	var needs_tick := state.tick % Defs.TICK_RATE == 0
+	sim.traps.ensure()
 	if needs_tick:
 		_collect_charmers()
 	_collect_combatants()
@@ -129,7 +132,7 @@ func _tick_creature(c: Creature) -> void:
 	var path: Array = b["path"]
 	if b["pi"] < path.size():
 		var nxt: Vector2i = path[b["pi"]]
-		if not state.grid.can_step(c.tile, nxt):
+		if not state.grid.can_step(c.tile, nxt) or sim.traps.blocks(c.faction, state.grid.idx(nxt)):
 			drop_job(c, b)
 			b["wait"] = 4
 			return
@@ -181,6 +184,11 @@ func _tick_creature(c: Creature) -> void:
 			drop_job(c, b)
 			_set_state(c, Defs.CState.IDLE)
 			b["wait"] = sim.rng.randi_range(10, 40)
+		Job.RALLY:
+			_finish_job(c, b)
+			b["wait"] = 4
+		Job.INSTALL:
+			sim.traps.work_install(c, b, job)
 
 
 func _assign(b: Dictionary, job: Dictionary) -> void:
@@ -200,6 +208,11 @@ func _decide_worker(c: Creature, b: Dictionary) -> void:
 	if c.carry > 0 and not room_for_gold:
 		sim.notice(f, "Your treasury is full! Build more Treasury tiles.", "treasury_full")
 	var job := _search_work(c, want_dig, c.carry < cap, c.carry > 0 and room_for_gold)
+	# Delivering crafted traps and doors comes after digging and hauling gold.
+	if job.is_empty() or (job["type"] != Job.DIG and job["type"] != Job.DELIVER):
+		var delivery := sim.traps.find_job(c)
+		if not delivery.is_empty():
+			job = delivery
 	if job.is_empty():
 		_start_wander(c, b, 4)
 		return
@@ -230,6 +243,7 @@ func _search_work(c: Creature, want_dig: bool, can_mine: bool, want_deliver: boo
 	var queue := PackedInt32Array([start])
 	var head := 0
 	var heart := state.factions[f].heart
+	var door_at := sim.traps.door_at
 	var deliver_at := -1
 	var claim_at := -1
 	var reinforce_at := -1
@@ -267,7 +281,7 @@ func _search_work(c: Creature, want_dig: bool, can_mine: bool, want_deliver: boo
 			if not g.in_bounds(q):
 				continue
 			var qi := g.idx(q)
-			if parent[qi] == -2 and g.can_step(p, q):
+			if parent[qi] == -2 and g.can_step(p, q) and (door_at[qi] == 0 or door_at[qi] == f + 1):
 				parent[qi] = i
 				queue.append(qi)
 
@@ -317,7 +331,7 @@ func _work_dig(c: Creature, b: Dictionary, job: Dictionary) -> void:
 		_finish_job(c, b)
 		return
 	var power: int = Defs.creature_prop(c.kind, "dig_power")
-	var dmg := mini(int(power * (1.0 + 0.1 * (c.level - 1))), g.hp[wi])
+	var dmg := mini(int(power * (1.0 + 0.1 * (c.level - 1)) * sim.spells.work_mult(c)), g.hp[wi])
 	var hp := g.hp[wi] - dmg
 	sim.emit({"t": GameState.Ev.FX, "fx": "hit", "id": c.id, "p": w})
 	if k == Defs.Tile.GOLD:
@@ -353,7 +367,7 @@ func _work_claim(c: Creature, b: Dictionary, job: Dictionary) -> void:
 		_set_state(c, Defs.CState.CLAIM, p)
 		b["work"] = 0
 	b["work"] += 1
-	if b["work"] < int(Defs.creature_prop(c.kind, "claim_ticks")):
+	if b["work"] * sim.spells.work_mult(c) < int(Defs.creature_prop(c.kind, "claim_ticks")):
 		return
 	var g := state.grid
 	var i := g.idx(p)
@@ -376,7 +390,7 @@ func _work_reinforce(c: Creature, b: Dictionary, job: Dictionary) -> void:
 	b["work"] += 1
 	if b["work"] % Defs.HIT_TICKS == 0:
 		sim.emit({"t": GameState.Ev.FX, "fx": "hit", "id": c.id, "p": w})
-	if b["work"] < Defs.REINFORCE_TICKS:
+	if b["work"] * sim.spells.work_mult(c) < Defs.REINFORCE_TICKS:
 		return
 	sim.emit({"t": GameState.Ev.TILE, "p": w, "k": Defs.Tile.EARTH, "o": c.faction,
 		"h": Defs.REINFORCED_HP, "e": g.elev[wi]})
@@ -523,6 +537,8 @@ func _decide_needs(c: Creature, b: Dictionary) -> void:
 			return
 		exit["type"] = Job.QUIT
 		_assign(b, exit)
+		return
+	if sim.spells.rally_job(c, b):
 		return
 	if b["energy"] < Defs.ENERGY_LOW:
 		var bed := _find_bed(c)
@@ -676,7 +692,7 @@ func _work_shift(c: Creature, b: Dictionary, job: Dictionary) -> void:
 		b["work"] = 0
 	b["work"] += 1
 	if b["work"] % Defs.TICK_RATE == 0:
-		var rate: int = Defs.cprop(c.kind, "rate", 1)
+		var rate := roundi(int(Defs.cprop(c.kind, "rate", 1)) * sim.spells.work_mult(c))
 		var fac := state.factions[c.faction]
 		match Defs.cprop(c.kind, "output", ""):
 			"research":
@@ -836,7 +852,7 @@ func _start_flee(c: Creature, b: Dictionary, foe: Creature) -> bool:
 		for p in frontier:
 			for d in Grid.DIRS8:
 				var q := p + d
-				if not g.in_bounds(q) or seen.has(g.idx(q)) or not g.can_step(p, q):
+				if not g.in_bounds(q) or seen.has(g.idx(q)) or not g.can_step(p, q) or sim.traps.blocks(c.faction, g.idx(q)):
 					continue
 				var qi := g.idx(q)
 				seen[qi] = g.idx(p)
@@ -887,7 +903,7 @@ func _work_combat(c: Creature, b: Dictionary, job: Dictionary) -> void:
 			b["work"] = 0
 			sim.combat.hit(c, foe)
 		return
-	var nxt := chase_step(c.tile, foe.tile, false)
+	var nxt := chase_step(c.tile, foe.tile, false, c.faction)
 	if nxt == NO_TILE:
 		# Can't get there (behind a wall, across a cliff): ignore it for a while.
 		var ignore: Dictionary = b.get("ignore", {})
@@ -898,8 +914,9 @@ func _work_combat(c: Creature, b: Dictionary, job: Dictionary) -> void:
 	step_to(c, nxt)
 
 
-## First step of a short path to any tile next to goal, or NO_TILE. Heroes ignore cliffs.
-func chase_step(from: Vector2i, goal: Vector2i, hero: bool) -> Vector2i:
+## First step of a short path to any tile next to goal, or NO_TILE. Heroes ignore cliffs;
+## nobody passes another keeper's door (f: the chaser's faction).
+func chase_step(from: Vector2i, goal: Vector2i, hero: bool, f: int = Defs.HEROES) -> Vector2i:
 	var g := state.grid
 	var seen := {g.idx(from): -1}
 	var frontier: Array[Vector2i] = [from]
@@ -910,7 +927,7 @@ func chase_step(from: Vector2i, goal: Vector2i, hero: bool) -> Vector2i:
 				var q := p + d
 				if not g.in_bounds(q) or seen.has(g.idx(q)):
 					continue
-				if not (hero_can_step(p, q) if hero else g.can_step(p, q)):
+				if not (hero_can_step(p, q) if hero else (g.can_step(p, q) and not sim.traps.blocks(f, g.idx(q)))):
 					continue
 				var qi := g.idx(q)
 				seen[qi] = g.idx(p)
@@ -924,10 +941,11 @@ func chase_step(from: Vector2i, goal: Vector2i, hero: bool) -> Vector2i:
 	return NO_TILE
 
 
-## Heroes float over height differences, but still can't walk through walls or cut corners.
+## Heroes float over height differences, but still can't walk through walls or cut corners,
+## nor through doors (they batter those down, see HeroAI).
 func hero_can_step(a: Vector2i, b: Vector2i) -> bool:
 	var g := state.grid
-	if not g.is_walkable(b):
+	if not g.is_walkable(b) or sim.traps.door_at[g.idx(b)] != 0:
 		return false
 	if a.x != b.x and a.y != b.y:
 		return g.is_walkable(Vector2i(b.x, a.y)) and g.is_walkable(Vector2i(a.x, b.y))
@@ -972,9 +990,41 @@ func _work_train(c: Creature, b: Dictionary, job: Dictionary) -> void:
 		b["work"] = 0
 	b["work"] += 1
 	if b["work"] % Defs.TICK_RATE == 0:
-		sim.combat.gain_xp(c, Defs.TRAIN_XP_PER_SEC)
+		sim.combat.gain_xp(c, roundi(Defs.TRAIN_XP_PER_SEC * sim.spells.work_mult(c)))
 	if b["work"] >= Defs.WORK_SHIFT_TICKS:
 		_finish_job(c, b)
+
+
+# --- Keeper powers (Spells hooks) --------------------------------------------------
+
+## Shift a creature's mood (e.g. Mandatory Overtime).
+func change_mood(c: Creature, delta: float) -> void:
+	if not Defs.creature_prop(c.kind, "needs"):
+		return
+	var b := brain(c)
+	b["mood"] = clampf(b["mood"] + delta, 0.0, 100.0)
+	_sync_needs(c, b)
+
+
+## Coffee Break: restore energy (needs only).
+func refresh(c: Creature, energy: float) -> void:
+	if not Defs.creature_prop(c.kind, "needs"):
+		return
+	var b := brain(c)
+	b["energy"] = minf(100.0, b["energy"] + energy)
+	_sync_needs(c, b)
+
+
+## Sick Day: the creature was just put on its bed tile; it gets up and sleeps it off there.
+func send_to_bed(c: Creature, bed: Vector2i) -> void:
+	var b := brain(c)
+	drop_job(c, b)
+	b["down_until"] = 0
+	b["wait"] = 0
+	if Defs.creature_prop(c.kind, "needs"):
+		b["energy"] = minf(b["energy"], 60.0)
+	_assign(b, {"type": Job.SLEEP, "stand": bed, "path": []})
+	_set_state(c, Defs.CState.SLEEP, bed)
 
 
 # --- Shared helpers -----------------------------------------------------------
@@ -989,6 +1039,8 @@ func _find(c: Creature, pred: Callable) -> Dictionary:
 	parent[start] = -1
 	var queue := PackedInt32Array([start])
 	var head := 0
+	var door_at := sim.traps.door_at
+	var f1 := c.faction + 1
 	while head < queue.size():
 		var i := queue[head]
 		head += 1
@@ -1000,7 +1052,7 @@ func _find(c: Creature, pred: Callable) -> Dictionary:
 			if not g.in_bounds(q):
 				continue
 			var qi := g.idx(q)
-			if parent[qi] == -2 and g.can_step(p, q):
+			if parent[qi] == -2 and g.can_step(p, q) and (door_at[qi] == 0 or door_at[qi] == f1):
 				parent[qi] = i
 				queue.append(qi)
 	return {}
@@ -1026,7 +1078,7 @@ func _start_wander(c: Creature, b: Dictionary, radius: int) -> void:
 		for p: Vector2i in frontier:
 			for d in Grid.DIRS8:
 				var q: Vector2i = p + d
-				if not g.in_bounds(q) or seen.has(g.idx(q)) or not g.can_step(p, q):
+				if not g.in_bounds(q) or seen.has(g.idx(q)) or not g.can_step(p, q) or sim.traps.blocks(c.faction, g.idx(q)):
 					continue
 				seen[g.idx(q)] = g.idx(p)
 				next.append(q)
@@ -1074,6 +1126,8 @@ func drop_job(c: Creature, b: Dictionary) -> void:
 				_release(eat_reserved, g.idx(job["stand"]), c.id)
 			Job.WORK, Job.TRAIN:
 				_release(work_reserved, g.idx(job["stand"]), c.id)
+			Job.INSTALL:
+				sim.traps.release(c, job)
 	b["job"] = {}
 	b["path"] = []
 	b["pi"] = 0
@@ -1097,4 +1151,5 @@ func step_ticks(c: Creature, a: Vector2i, b: Vector2i) -> int:
 	var speed: float = Defs.creature_prop(c.kind, "speed") * (1.0 + 0.05 * (c.level - 1))
 	if state.tick < c.slapped_until:
 		speed *= Defs.SLAP_SPEED
+	speed *= sim.spells.speed_mult(c)
 	return maxi(1, roundi(dist / speed * Defs.TICK_RATE))

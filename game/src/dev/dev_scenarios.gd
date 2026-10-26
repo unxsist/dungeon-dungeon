@@ -18,6 +18,8 @@ static func apply(scenario: String, sim: Simulation, f: int) -> void:
 			_invasion(sim, f, false)
 		"heroes":
 			_hero_gallery(sim, f)
+		"defenses":
+			_defenses(sim, f)
 		_:
 			push_warning("Unknown scenario: " + scenario)
 
@@ -238,3 +240,86 @@ static func _hero_gallery(sim: Simulation, f: int) -> void:
 	for c: Creature in s.creatures.values():
 		if c.kind == Defs.Creature.IMP and c.faction == f:
 			sim.ai.brain(c)["wait"] = 1000000
+
+
+## A base defended DK style against a hero wave arriving now: a walled, 1-wide claimed corridor
+## runs from the heart room to the Pearly Gate with every door and trap installed (from the
+## gate: Reinforced Door, Alarm Bell, Shredder, Red Tape, Wooden Door), a crafted Shredder
+## waiting in the Workshop for an imp and a Red Tape blueprint. Rooms and seasoned staff sit
+## beside the corridor; every spell is researched and there are souls to cast them.
+static func _defenses(sim: Simulation, f: int) -> void:
+	var s := sim.state
+	var g := s.grid
+	var h := s.factions[f].heart
+	var level := g.get_elev(h)
+	var gate := sim.heroes.gate_for(f)
+	if gate.x < 0:
+		return
+	# (a, b): a runs along the corridor towards the gate, b across it (rooms on the far side
+	# from the map centre are avoided: b grows towards the centre).
+	var toward := Vector2i(signi(g.width / 2 - h.x), signi(g.height / 2 - h.y))
+	var along_x := absi(gate.x - h.x) >= absi(gate.y - h.y)
+	var sa := signi(gate.x - h.x) if along_x else signi(gate.y - h.y)
+	var sb := (toward.y if along_x else toward.x)
+	if sb == 0:
+		sb = 1
+	var o := func(a: int, b: int) -> Vector2i:
+		return h + (Vector2i(a * sa, b * sb) if along_x else Vector2i(b * sb, a * sa))
+	var reach := maxi(absi(gate.x - h.x), absi(gate.y - h.y))
+	var floor_at := func(p: Vector2i) -> void:
+		var k := g.get_kind(p)
+		if k != Defs.Tile.HEART and g.get_room(p) != Defs.Room.HEART and k != Defs.Tile.GATE:
+			sim.emit({"t": GameState.Ev.TILE, "p": p, "k": Defs.Tile.PORTAL if k == Defs.Tile.PORTAL else Defs.Tile.FLOOR,
+				"o": f, "h": 0, "e": level})
+	for b in range(2, 13):
+		for a in range(3, 11):
+			floor_at.call(o.call(a, b))
+	var corridor: Array[Vector2i] = []
+	for a in range(3, reach - 1):
+		var p: Vector2i = o.call(a, 0)
+		floor_at.call(p)
+		corridor.append(p)
+		for b in [-1, 1]:
+			var w: Vector2i = o.call(a, b)
+			if g.get_kind(w) != Defs.Tile.GATE and g.get_kind(w) != Defs.Tile.PORTAL:
+				sim.emit({"t": GameState.Ev.TILE, "p": w, "k": Defs.Tile.EARTH, "o": f, "h": Defs.REINFORCED_HP, "e": level})
+	# Join the corridor to the gate's cave.
+	for a in range(reach - 1, reach):
+		sim.emit({"t": GameState.Ev.TILE, "p": o.call(a, 0), "k": Defs.Tile.FLOOR, "o": Defs.NO_FACTION, "h": 0, "e": level})
+	sim.set_resources(f, 30000, 2000)
+	sim.add_stock(f, 1000, 40)
+	var plan := [
+		[Defs.Room.TREASURY, Vector2i(3, 2), Vector2i(5, 4)],
+		[Defs.Room.LAIR, Vector2i(7, 2), Vector2i(10, 4)],
+		[Defs.Room.BREAK_ROOM, Vector2i(3, 6), Vector2i(6, 8)],
+		[Defs.Room.LIBRARY, Vector2i(8, 6), Vector2i(10, 8)],
+		[Defs.Room.WORKSHOP, Vector2i(3, 10), Vector2i(5, 12)],
+		[Defs.Room.TRAINING, Vector2i(7, 10), Vector2i(10, 12)],
+	]
+	for r in plan:
+		sim.queue_command(f, {"c": Simulation.Cmd.BUILD_ROOM, "a": o.call(r[1].x, r[1].y), "b": o.call(r[2].x, r[2].y), "r": r[0]})
+	var cast := [
+		[Defs.Creature.HELLHOUND, Vector2i(8, 11), 4],
+		[Defs.Creature.HELLHOUND, Vector2i(9, 12), 2],
+		[Defs.Creature.HELLHOUND, Vector2i(6, 3), 2],
+		[Defs.Creature.TROLL, Vector2i(4, 11), 3],
+		[Defs.Creature.SUCCUBUS, Vector2i(9, 7), 2],
+		[Defs.Creature.GOBLIN, Vector2i(4, 3), 1],
+	]
+	for entry in cast:
+		var c := sim.spawn_creature(entry[0], f, o.call(entry[1].x, entry[1].y), entry[2])
+		var br := sim.ai.brain(c)
+		br["energy"] = 100.0
+		br["food"] = 100.0
+		br["mood"] = 90.0
+	# Defences, from the base outwards.
+	var at := func(a: int) -> Vector2i: return corridor[mini(a - 3, corridor.size() - 1)]
+	sim.traps.place(f, Defs.Trap.WOOD_DOOR, at.call(4), Defs.TrapState.ARMED)
+	sim.traps.place(f, Defs.Trap.RED_TAPE, at.call(6), Defs.TrapState.ARMED)
+	sim.traps.place(f, Defs.Trap.SHREDDER, at.call(8), Defs.TrapState.ARMED)
+	sim.traps.place(f, Defs.Trap.ALARM, at.call(10), Defs.TrapState.ARMED)
+	sim.traps.place(f, Defs.Trap.STEEL_DOOR, at.call(12), Defs.TrapState.ARMED)
+	sim.traps.place(f, Defs.Trap.SHREDDER, at.call(5), Defs.TrapState.CRAFTED)
+	sim.traps.place(f, Defs.Trap.RED_TAPE, at.call(14), Defs.TrapState.BLUEPRINT)
+	sim.emit({"t": GameState.Ev.WAVE, "n": 3, "next": s.tick})
+	sim.heroes.start_wave()
