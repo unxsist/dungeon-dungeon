@@ -4,6 +4,7 @@ extends Node3D
 
 const MAX_REBUILDS_PER_FRAME := 4
 const MAX_LAVA_LIGHTS := 24
+const SKIRT_MARGIN := 80.0
 
 var grid: Grid
 var local_faction := Defs.NO_FACTION
@@ -15,6 +16,8 @@ var _chunks: Dictionary = {}
 var _dirty: Dictionary = {}
 var _mesher: TerrainMesher
 var _lava_lights: Array[OmniLight3D] = []
+var _skirt: MeshInstance3D
+var wall_deco: WallDeco
 
 
 func setup(g: Grid, faction: int, faction_list: Array[Faction]) -> void:
@@ -33,6 +36,12 @@ func setup(g: Grid, faction: int, faction_list: Array[Faction]) -> void:
 		for cx in cw:
 			_rebuild(Vector2i(cx, cy))
 	_place_lava_lights()
+	_build_skirt()
+	if not wall_deco:
+		wall_deco = WallDeco.new()
+		wall_deco.name = "WallDeco"
+		add_child(wall_deco)
+	wall_deco.setup(grid, factions)
 
 
 ## Mark the chunk containing p (and neighbouring chunks when p is on an edge) dirty.
@@ -43,6 +52,8 @@ func mark_dirty(p: Vector2i) -> void:
 			var q := p + Vector2i(dx, dy)
 			if grid.in_bounds(q):
 				_dirty[Vector2i(q.x / c, q.y / c)] = true
+	if wall_deco:
+		wall_deco.mark_dirty()
 
 
 func _process(_delta: float) -> void:
@@ -83,9 +94,7 @@ func _material(key: String) -> Material:
 	elif key.begins_with("room_"):
 		mat = _room_material(f)
 	elif key.begins_with("reinforced_"):
-		mat = _wall_material(load("res://shaders/diggable_wall.gdshader"), load("res://assets/textures/claimed_wall.png"),
-			Color(0.95, 0.85, 0.8).lerp(color, 0.12), 0.35)
-		mat.set_shader_parameter("top_darkening", 0.35)
+		mat = _reinforced_material(color)
 	elif key.begins_with("portal_"):
 		mat = _portal_material(true, color)
 	else:
@@ -94,84 +103,138 @@ func _material(key: String) -> Material:
 	return mat
 
 
+const TEX := "res://assets/textures/terrain/"
+
+
+static func _tex(tex_name: String) -> Texture2D:
+	return load(TEX + tex_name + ".png")
+
+
+## A wall material: side faces use face_tex, tops top_tex (names under TEX, with _n normals).
+func _wall(face_tex: String, top_tex: String, face_tint: Color, top_tint: Color) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/terrain_wall.gdshader")
+	m.set_shader_parameter("face_texture", _tex(face_tex))
+	m.set_shader_parameter("face_normal", _tex(face_tex + "_n"))
+	m.set_shader_parameter("top_texture", _tex(top_tex))
+	m.set_shader_parameter("top_normal", _tex(top_tex + "_n"))
+	m.set_shader_parameter("face_tint", face_tint)
+	m.set_shader_parameter("top_tint", top_tint)
+	return m
+
+
 func _build_materials() -> void:
 	_materials.clear()
-	var wall_shader := load("res://shaders/diggable_wall.gdshader")
-	var earth_tex := load("res://assets/textures/diggable_wall.png")
 
-	var rock := ShaderMaterial.new()
-	rock.shader = load("res://shaders/rock.gdshader")
-	rock.set_shader_parameter("albedo_texture", load("res://assets/textures/rock.png"))
-	rock.set_shader_parameter("texture_scale", 1.0)
-	rock.set_shader_parameter("roughness", 0.9)
-	rock.set_shader_parameter("top_darkening", 0.2)
-	rock.set_shader_parameter("normal_strength", 1.2)
-	rock.set_shader_parameter("deformation_strength", 0.3)
-	rock.set_shader_parameter("brightness_variation", 0.05)
+	# Bedrock: dark, cool and glowing in its cracks, clearly not diggable.
+	var rock := _wall("rock", "rock", Color(0.72, 0.66, 0.8), Color(0.6, 0.55, 0.68))
+	rock.set_shader_parameter("crack_glow", 0.9)
+	rock.set_shader_parameter("saturation", 0.8)
+	rock.set_shader_parameter("top_saturation", 0.8)
+	rock.set_shader_parameter("rim_color", Color(0.75, 0.7, 0.95))
+	rock.set_shader_parameter("rim_strength", 0.35)
+	rock.set_shader_parameter("face_repeat", Vector2(0.75, 0.75))
+	rock.set_shader_parameter("top_repeat", 0.75)
 	_materials["rock"] = rock
-	_materials["bank"] = rock
 
-	var earth := _wall_material(wall_shader, earth_tex, Color(0.5, 0.3, 0.26), 0.85)
+	# Diggable earth: warm strata on the faces, a darker soil cap.
+	var earth := _wall("earth_face", "earth_top", Color(1.0, 0.9, 0.82), Color(0.85, 0.7, 0.62))
+	earth.set_shader_parameter("saturation", 0.95)
+	earth.set_shader_parameter("top_saturation", 1.1)
+	earth.set_shader_parameter("block_seam", 1.0)
 	_materials["earth"] = earth
 	var earth_marked: ShaderMaterial = earth.duplicate()
 	earth_marked.set_shader_parameter("mark_strength", 1.0)
 	_materials["earth_marked"] = earth_marked
 
-	var gold := _wall_material(wall_shader, earth_tex, Color(0.6, 0.45, 0.38), 0.65)
+	var gold := _wall("gold_vein", "gold_vein", Color(1.0, 0.95, 0.9), Color(0.8, 0.7, 0.65))
 	gold.set_shader_parameter("gold_amount", 1.0)
+	gold.set_shader_parameter("top_repeat", 0.9)
+	gold.set_shader_parameter("block_seam", 1.0)
 	_materials["gold"] = gold
 	var gold_marked: ShaderMaterial = gold.duplicate()
 	gold_marked.set_shader_parameter("mark_strength", 1.0)
 	_materials["gold_marked"] = gold_marked
 
-	var cliff := _wall_material(wall_shader, earth_tex, Color(0.55, 0.38, 0.32), 0.7)
-	cliff.set_shader_parameter("top_darkening", 0.0)
+	# Faces between floor levels, and lava banks.
+	var cliff := _wall("earth_face", "earth_top", Color(0.95, 0.85, 0.8), Color(0.6, 0.5, 0.48))
+	cliff.set_shader_parameter("lip_strength", 0.2)
 	_materials["cliff"] = cliff
+	var bank := _wall("rock", "rock", Color(0.55, 0.45, 0.5), Color(0.4, 0.36, 0.45))
+	bank.set_shader_parameter("crack_glow", 1.4)
+	bank.set_shader_parameter("heat_glow", 1.0)
+	_materials["bank"] = bank
 
 	var floor_mat := ShaderMaterial.new()
 	floor_mat.shader = load("res://shaders/unclaimed_floor.gdshader")
-	floor_mat.set_shader_parameter("albedo_texture", load("res://assets/textures/unclaimed_floor.png"))
-	floor_mat.set_shader_parameter("texture_scale", 1.0)
-	floor_mat.set_shader_parameter("tint_color", Color(0.7, 0.5, 0.42))
-	floor_mat.set_shader_parameter("tint_strength", 0.5)
-	floor_mat.set_shader_parameter("roughness", 0.85)
-	floor_mat.set_shader_parameter("deformation_strength", 1.2)
-	floor_mat.set_shader_parameter("brightness_variation", 0.1)
+	floor_mat.set_shader_parameter("albedo_texture", _tex("dug_floor"))
+	floor_mat.set_shader_parameter("normal_texture", _tex("dug_floor_n"))
 	_materials["floor"] = floor_mat
 
 	_materials["portal"] = _portal_material(false, Color.WHITE)
 
 	var lava := ShaderMaterial.new()
 	lava.shader = load("res://shaders/lava.gdshader")
+	lava.set_shader_parameter("lava_texture", _tex("lava"))
+	lava.set_shader_parameter("lava_normal", _tex("lava_n"))
 	_materials["lava"] = lava
 
 
-func _wall_material(shader: Shader, tex: Texture2D, tint: Color, tint_strength: float) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = shader
-	m.set_shader_parameter("albedo_texture", tex)
-	m.set_shader_parameter("texture_scale", 1.0)
-	m.set_shader_parameter("tint_color", tint)
-	m.set_shader_parameter("tint_strength", tint_strength)
-	m.set_shader_parameter("roughness", 0.85)
-	m.set_shader_parameter("normal_strength", 1.2)
-	m.set_shader_parameter("deformation_strength", 0.5)
-	m.set_shader_parameter("procedural_blend", 0.3)
-	m.set_shader_parameter("brightness_variation", 0.08)
-	m.set_shader_parameter("top_darkening", 0.5)
+## Reinforced walls: renovated office brick with the owner's colour on a trim band.
+func _reinforced_material(color: Color) -> ShaderMaterial:
+	# The cap is clean office capstone: renovated walls stand out from raw earth from above too.
+	var m := _wall("brick", "capstone", Color(0.92, 0.8, 0.78), Color(0.7, 0.62, 0.68))
+	m.set_shader_parameter("trim_amount", 1.0)
+	m.set_shader_parameter("trim_color", color)
+	m.set_shader_parameter("saturation", 0.85)
+	m.set_shader_parameter("tile_variation", 0.03)
+	m.set_shader_parameter("rim_strength", 0.5)
+	m.set_shader_parameter("rim_color", Color(0.9, 0.88, 0.85))
 	return m
 
 
 func _claimed_material(color: Color) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/claimed_floor.gdshader")
-	m.set_shader_parameter("albedo_texture", load("res://assets/textures/claimed_player.png"))
+	m.set_shader_parameter("albedo_texture", _tex("claimed_floor"))
+	m.set_shader_parameter("normal_texture", _tex("claimed_floor_n"))
 	m.set_shader_parameter("faction_color", color)
-	m.set_shader_parameter("faction_mix", 0.08)
-	m.set_shader_parameter("color_replace_strength", 0.8)
-	m.set_shader_parameter("emission_strength", 0.04)
-	m.set_shader_parameter("emission_tint", Color(1.0, 0.5, 0.3))
 	return m
+
+
+## Bedrock skirt around the map that fades into the dark.
+func _build_skirt() -> void:
+	if _skirt:
+		_skirt.queue_free()
+	var w := grid.width * Defs.TILE_SIZE
+	var h := grid.height * Defs.TILE_SIZE
+	var m := SKIRT_MARGIN
+	var y := TerrainMesher.SKIRT_Y
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	# Four rectangles: north, south, west, east (corners belong to north and south).
+	var rects := [Rect2(-m, -m, w + 2 * m, m), Rect2(-m, h, w + 2 * m, m), Rect2(-m, 0, m, h), Rect2(w, 0, m, h)]
+	for r: Rect2 in rects:
+		var a := Vector3(r.position.x, y, r.position.y)
+		var b := Vector3(r.end.x, y, r.position.y)
+		var c := Vector3(r.end.x, y, r.end.y)
+		var d := Vector3(r.position.x, y, r.end.y)
+		for v: Vector3 in [a, b, c, a, c, d]:
+			st.set_uv(Vector2(v.x, v.z) / Defs.TILE_SIZE)
+			st.add_vertex(v)
+	st.generate_tangents()
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/map_border.gdshader")
+	mat.set_shader_parameter("albedo_texture", _tex("rock"))
+	mat.set_shader_parameter("normal_texture", _tex("rock_n"))
+	mat.set_shader_parameter("bounds_max", Vector3(w, 0, h))
+	_skirt = MeshInstance3D.new()
+	_skirt.name = "Skirt"
+	_skirt.mesh = st.commit()
+	_skirt.material_override = mat
+	_skirt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_skirt)
 
 
 ## Room floors: a distinct procedural pattern per room type with a trim along the outline.
@@ -239,7 +302,7 @@ func _place_lava_lights() -> void:
 		center /= tiles.size()
 		var light := OmniLight3D.new()
 		light.light_color = Color(1.0, 0.45, 0.15)
-		light.light_energy = 2.5
+		light.light_energy = 1.3
 		light.omni_range = 8.0 + sqrt(tiles.size()) * 4.0
 		light.omni_attenuation = 1.2
 		light.position = center + Vector3(0, 1.5, 0)

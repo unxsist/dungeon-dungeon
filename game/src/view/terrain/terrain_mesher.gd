@@ -5,6 +5,14 @@ extends RefCounted
 ## Every vertex height comes from surface_y(), which only depends on the tile and
 ## the world position. Shared edges between tiles therefore always match, and
 ## side faces (walls, cliffs, lava banks) close gaps exactly.
+##
+## Vertex data read by the terrain shaders:
+##   COLOR.rgb  baked ambient occlusion
+##   COLOR.a    lava heat (1 = touching lava, 0 = more than ~1 tile away)
+##   UV2.x      per-tile random seed in [0, 1)
+##   UV2.y      tops: distance (world units) to the tile's outline: the room outline for room
+##              tiles, the territory outline for claimed floor, the open edge for walls
+##              (9 = far away). Side faces: 10 + height fraction (0 at the top, 1 at the bottom).
 
 const CHUNK := 8
 const SUB := 4          ## Subdivisions per tile edge
@@ -13,6 +21,11 @@ const WALL_NOISE_AMP := 0.3
 const FLOOR_NOISE_AMP := 0.08
 const FACE_WOBBLE := 0.22
 const LAVA_DEPTH := 0.75
+## Map edge walls drop down to this height (the surrounding skirt plane sits there).
+const SKIRT_Y := 2.2
+const SIDE_BASE := 10.0
+## How far (in tiles) lava heat reaches.
+const HEAT_REACH := 1.1
 
 const UP := Vector3.UP
 
@@ -56,6 +69,21 @@ static func surface_y(g: Grid, p: Vector2i, wx: float, wz: float) -> float:
 	return y + noise().get_noise_2d(wx * 4.0 + 300.0, wz * 4.0) * FLOOR_NOISE_AMP
 
 
+## A point on the face of wall p towards direction index di (Grid.DIRS4), `f` of the way
+## down (0 = top, a multiple of 1/ROWS lands on a mesh vertex), at the middle of the edge.
+## Matches the wobble applied in _side(), so decoration sits flush on the wall.
+static func face_point(g: Grid, p: Vector2i, di: int, f: float) -> Vector3:
+	var d := Grid.DIRS4[di]
+	var ts := Defs.TILE_SIZE
+	var c := (Vector2(p) + Vector2(0.5, 0.5) + Vector2(d) * 0.5) * ts
+	var top := surface_y(g, p, c.x, c.y)
+	var q := p + d
+	var bottom := SKIRT_Y if not g.in_bounds(q) else surface_y(g, q, c.x, c.y)
+	var v := Vector3(c.x, lerpf(top, bottom, f), c.y)
+	var nv := noise().get_noise_3d(v.x * 1.7, v.y * 1.7, v.z * 1.7)
+	return v + Vector3(d.x, 0, d.y) * (nv * FACE_WOBBLE + FACE_WOBBLE * 0.5) * sin(PI * f)
+
+
 static func tile_center(g: Grid, p: Vector2i) -> Vector3:
 	return Vector3((p.x + 0.5) * Defs.TILE_SIZE, stand_y(g, p), (p.y + 0.5) * Defs.TILE_SIZE)
 
@@ -63,6 +91,15 @@ static func tile_center(g: Grid, p: Vector2i) -> Vector3:
 var grid: Grid
 var local_faction := Defs.NO_FACTION
 var _tools: Dictionary = {}
+## Is there lava around the tile being emitted? (skips the per-vertex heat search)
+var _hot := false
+
+
+## Stable pseudo-random value in [0, 1) for a tile.
+static func tile_seed(p: Vector2i) -> float:
+	var h := (p.x * 73856093) ^ (p.y * 19349663) ^ 0x5bd1e995
+	h = (h ^ (h >> 13)) * 1274126177
+	return float((h >> 8) & 0xffff) / 65536.0
 
 
 func _init(g: Grid, faction: int) -> void:
@@ -129,7 +166,8 @@ func _emit_tile(p: Vector2i) -> void:
 	var solid := Defs.is_solid(k)
 	var key := material_key(p)
 	var ts := Defs.TILE_SIZE
-	var seed_uv := Vector2(float((p.x * 73856093) ^ (p.y * 19349663)) * 0.000001, 0.0)
+	var seed_uv := Vector2(tile_seed(p), 0.0)
+	_hot = _near_lava(p)
 
 	# Top surface grid
 	var top: Array[Vector3] = []
@@ -143,7 +181,7 @@ func _emit_tile(p: Vector2i) -> void:
 	ao.resize(top.size())
 	for i in top.size():
 		ao[i] = 1.0 if solid else _floor_ao(p, top[i])
-	var border := _room_border(p, top)
+	var border := _outline_distance(p, top)
 	var st := _tool(key)
 	st.set_smooth_group(0)
 	for z in SUB:
@@ -158,16 +196,15 @@ func _emit_tile(p: Vector2i) -> void:
 	for di in 4:
 		var d := Grid.DIRS4[di]
 		var q := p + d
-		if not g.in_bounds(q):
-			continue
-		var qk := g.kind[g.idx(q)]
+		var outside := not g.in_bounds(q)
+		var qk := Defs.Tile.ROCK if outside else g.kind[g.idx(q)]
 		if not solid and Defs.is_solid(qk):
 			continue  # the wall renders its own face
 		var edge := _edge(top, di)
 		var bottom: Array[Vector3] = []
 		var visible := false
 		for v in edge:
-			var by := surface_y(g, q, v.x, v.z)
+			var by := SKIRT_Y if outside else surface_y(g, q, v.x, v.z)
 			bottom.append(Vector3(v.x, by, v.z))
 			if v.y - by > 0.02:
 				visible = true
@@ -176,6 +213,8 @@ func _emit_tile(p: Vector2i) -> void:
 		var side_key := key
 		if not solid:
 			side_key = "bank" if qk == Defs.Tile.LAVA else "cliff"
+		elif outside:
+			side_key = "rock"
 		var sst := _tool(side_key)
 		sst.set_smooth_group(1)
 		var wobble_start := solid and _face_continues(p, d, Grid.DIRS4[(di + 3) % 4])
@@ -219,34 +258,55 @@ func _side(st: SurfaceTool, edge: Array[Vector3], bottom: Array[Vector3], normal
 					v += normal * (nv * FACE_WOBBLE + FACE_WOBBLE * 0.5) * sin(PI * f)
 			grid_v.append(v)
 	for r in ROWS:
-		var a0 := _side_ao(float(r) / ROWS)
-		var a1 := _side_ao(float(r + 1) / ROWS)
+		var f0 := float(r) / ROWS
+		var f1 := float(r + 1) / ROWS
+		var a0 := _side_ao(f0)
+		var a1 := _side_ao(f1)
+		var b0 := SIDE_BASE + f0
+		var b1 := SIDE_BASE + f1
 		for j in SUB:
 			var i := r * (SUB + 1) + j
 			_quad(st, grid_v[i], grid_v[i + 1], grid_v[i + SUB + 2], grid_v[i + SUB + 1], normal, seed_uv, false,
-				[a0, a0, a1, a1])
+				[a0, a0, a1, a1], [b0, b0, b1, b1])
 
 
-## Distance (world units) from each top vertex of a room tile to the room's outline,
-## stored in UV2.y so room floors can draw a border trim. 9 = no room / far away.
-func _room_border(p: Vector2i, top: Array[Vector3]) -> PackedFloat32Array:
+## Distance (world units) from each top vertex to the tile's outline (see the class doc).
+## Rooms: neighbours outside the room. Claimed floor: walkable neighbours that are not ours.
+## Walls: open (non-solid) or lower neighbours. 9 = no outline nearby.
+func _outline_distance(p: Vector2i, top: Array[Vector3]) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	out.resize(top.size())
 	out.fill(9.0)
 	var i := grid.idx(p)
+	var k := grid.kind[i]
 	var room := grid.room[i]
-	if room == Defs.Room.NONE or room == Defs.Room.HEART:
+	var solid := Defs.is_solid(k)
+	var is_room := room != Defs.Room.NONE and room != Defs.Room.HEART
+	var claimed := not solid and not is_room and grid.owner[i] > 0
+	if not (is_room or claimed or solid):
 		return out
-	var ts := Defs.TILE_SIZE
-	var open := []  # directions whose neighbour is not the same room
+	var my_y := base_y(grid, p)
+	var open := []  # directions whose neighbour is across the outline
 	for d in Grid.DIRS8:
 		var q := p + d
 		if not grid.in_bounds(q):
-			open.append(d)
+			if is_room:
+				open.append(d)
 			continue
 		var qi := grid.idx(q)
-		if grid.room[qi] != room or grid.owner[qi] != grid.owner[i]:
+		var qk := grid.kind[qi]
+		if is_room:
+			if grid.room[qi] != room or grid.owner[qi] != grid.owner[i]:
+				open.append(d)
+		elif claimed:
+			if not Defs.is_solid(qk) and qk != Defs.Tile.LAVA and qk != Defs.Tile.HEART \
+					and grid.owner[qi] != grid.owner[i]:
+				open.append(d)
+		elif not Defs.is_solid(qk) or base_y(grid, q) < my_y - 0.5:
 			open.append(d)
+	if open.is_empty():
+		return out
+	var ts := Defs.TILE_SIZE
 	for v in top.size():
 		var lx := top[v].x / ts - p.x
 		var lz := top[v].z / ts - p.y
@@ -264,8 +324,37 @@ func _room_border(p: Vector2i, top: Array[Vector3]) -> PackedFloat32Array:
 	return out
 
 
+## Any lava in the 5x5 block around p? (the reach of _heat from p's vertices)
+func _near_lava(p: Vector2i) -> bool:
+	for dy in range(-2, 3):
+		for dx in range(-2, 3):
+			var q := p + Vector2i(dx, dy)
+			if grid.in_bounds(q) and grid.kind[grid.idx(q)] == Defs.Tile.LAVA:
+				return true
+	return false
+
+
+## Lava heat at a world position: 1 on or touching lava, fading out over HEAT_REACH tiles.
+## Depends only on the position, so vertices shared between tiles agree.
+func _heat(v: Vector3) -> float:
+	var ts := Defs.TILE_SIZE
+	var fx := v.x / ts
+	var fz := v.z / ts
+	var c := Vector2i(floori(fx), floori(fz))
+	var best := 9.0
+	for dy in range(-2, 3):
+		for dx in range(-2, 3):
+			var q := c + Vector2i(dx, dy)
+			if not grid.in_bounds(q) or grid.kind[grid.idx(q)] != Defs.Tile.LAVA:
+				continue
+			var ex := maxf(maxf(q.x - fx, fx - q.x - 1.0), 0.0)
+			var ez := maxf(maxf(q.y - fz, fz - q.y - 1.0), 0.0)
+			best = minf(best, sqrt(ex * ex + ez * ez))
+	return clampf(1.0 - best / HEAT_REACH, 0.0, 1.0)
+
+
 ## Add a quad (a, b, c, d in loop order), flipping winding to face `facing`.
-## ao holds one occlusion factor per corner; border the distance to a room outline (UV2.y).
+## ao holds one occlusion factor per corner; border the UV2.y value per corner.
 func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, facing: Vector3,
 		seed_uv: Vector2, is_top: bool, ao: Array, border: Array = [9.0, 9.0, 9.0, 9.0]) -> void:
 	var vs := [a, b, c, d]
@@ -275,7 +364,7 @@ func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, faci
 	for k in order:
 		var v: Vector3 = vs[k]
 		var o: float = ao[k]
-		st.set_color(Color(o, o, o))
+		st.set_color(Color(o, o, o, _heat(v) if _hot else 0.0))
 		st.set_uv(_uv(v, facing, is_top))
 		st.set_uv2(Vector2(seed_uv.x, border[k]))
 		st.add_vertex(v)

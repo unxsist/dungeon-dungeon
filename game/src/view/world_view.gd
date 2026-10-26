@@ -90,26 +90,29 @@ func _sync_room(p: Vector2i) -> void:
 
 
 func _build_environment() -> void:
+	# Tuned for the Compatibility renderer (no SSAO: occlusion is baked into the terrain).
+	# Warm key light, cool violet ambient so shadows read as shadows, not as more red.
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.09, 0.04, 0.035)
+	env.background_color = Color(0.05, 0.025, 0.03)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.58, 0.48, 0.47)
-	env.ambient_light_energy = 0.38
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.9
+	env.ambient_light_color = Color(0.56, 0.52, 0.66)
+	env.ambient_light_energy = 0.5
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.05
 	env.glow_enabled = true
-	env.glow_intensity = 0.7
-	env.glow_bloom = 0.08
-	env.glow_hdr_threshold = 0.9
-	env.ssao_enabled = true
-	env.ssao_radius = 1.6
-	env.ssao_intensity = 1.6
+	env.glow_intensity = 0.55
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.02
+	env.glow_hdr_threshold = 1.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.32, 0.12, 0.08)
-	env.fog_density = 0.0035
+	env.fog_light_color = Color(0.12, 0.06, 0.08)
+	env.fog_density = 0.0025
+	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.95
+	env.adjustment_saturation = 1.05
+	env.adjustment_contrast = 1.06
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -117,8 +120,9 @@ func _build_environment() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.light_color = Color(1.0, 0.9, 0.8)
-	sun.light_energy = 0.75
+	sun.light_energy = 0.95
 	sun.rotation = Vector3(deg_to_rad(-58), deg_to_rad(28), 0)
 	sun.shadow_enabled = true
+	sun.shadow_opacity = 0.75
 	sun.directional_shadow_max_distance = 140.0
 	add_child(sun)
