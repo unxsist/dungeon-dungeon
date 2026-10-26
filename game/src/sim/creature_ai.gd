@@ -1516,3 +1516,15 @@ func step_ticks(c: Creature, a: Vector2i, b: Vector2i) -> int:
 		speed *= Defs.SLAP_SPEED
 	speed *= sim.spells.speed_mult(c)
 	return maxi(1, roundi(dist / speed * Defs.TICK_RATE))
+
+
+# --- Save/load ---------------------------------------------------------------
+# Brains, reservations and the rest go through SaveCodec (Creature references as ids); the
+# per-tick combat lists are rebuilt at the start of every tick.
+
+func save_data() -> Dictionary:
+	return SaveCodec.dump(self, ["_combatants", "_downed"])
+
+
+func load_data(d: Dictionary) -> void:
+	SaveCodec.restore(self, d, state)
