@@ -1,6 +1,6 @@
 class_name SettingsPanel
 extends PanelContainer
-## Settings memo: master volume, fullscreen, UI scale, edge panning. Saves on every change.
+## Settings memo: master volume, per-bus audio mix, fullscreen, UI scale, edge panning. Saves on every change.
 
 signal changed
 signal closed
@@ -39,6 +39,16 @@ func _ready() -> void:
 		GameSettings.master_volume = v
 		_refresh_values()
 		_commit())
+	# Per-bus mixer (AudioDirector buses; saved in user://audio.cfg).
+	for bus in [["Music", "Music"], ["Effects", "SFX"], ["Ambience", "Ambience"], ["Interface", "UI"]]:
+		var bus_name: String = bus[1]
+		var row := _slider(grid, bus[0], 0.0, 1.0, 0.05, AudioDirector.get_volume(bus_name))
+		var val: Label = row[1]
+		val.text = "%d%%" % roundi(AudioDirector.get_volume(bus_name) * 100)
+		(row[0] as HSlider).value_changed.connect(func(v: float) -> void:
+			AudioDirector.set_volume(bus_name, v)
+			AudioDirector.save_settings()
+			val.text = "%d%%" % roundi(v * 100))
 	var ui := _slider(grid, "UI scale", 0.75, 1.25, 0.05, GameSettings.ui_scale)
 	_scale_value = ui[1]
 	(ui[0] as HSlider).drag_ended.connect(func(_c: bool) -> void:
