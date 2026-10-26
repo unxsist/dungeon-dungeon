@@ -53,7 +53,8 @@ NOTES="$OUT/notes.md"
 	echo "**$TITLE**: full report with screenshots: [${REPORT#docs/progress/}](https://github.com/$REPO/blob/main/$REPORT)"
 	echo
 	# The report's intro, up to the first section heading.
-	awk 'NR>1 && /^## /{exit} NR>1' "$REPORT" | grep -v '^!\[' | sed '/^\*.*\*$/d'
+	# Images and their italic captions (which can span lines) are left out.
+	awk 'NR>1 && /^## /{exit} NR>1 && /^!\[/{next} NR>1 && /^\*/{cap=1} NR>1 && !cap{print} cap && /\*$/{cap=0}' "$REPORT" | cat -s
 	echo
 	echo "## Run it"
 	echo
