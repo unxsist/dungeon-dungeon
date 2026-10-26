@@ -104,7 +104,9 @@ func emit(ev: Dictionary) -> void:
 		var i := state.grid.idx(ev["p"])
 		if t == GameState.Ev.TILE:
 			_rooms_dirty = true
-			if heroes:
+			# The heroes' path field only cares about walls opening up or getting reinforced.
+			var k: int = ev["k"]
+			if heroes and (state.grid.kind[i] != k or (k == Defs.Tile.EARTH and state.grid.owner[i] != ev["o"] + 1)):
 				heroes.field_dirty = true
 		elif state.grid.room[i] != ev["r"]:
 			_rooms_dirty = true

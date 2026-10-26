@@ -19,6 +19,8 @@ const DIG_COST_GOLD := 200
 const DIG_COST_REINFORCED := 260
 const BUCKETS := STEP + DIG_COST_REINFORCED + 1
 const FIELD_REFRESH_TICKS := 20
+## How far (in path cost) the field reaches beyond the farthest hero or gate.
+const FIELD_MARGIN := 400
 ## Heroes with no heart left to audit go home after this long.
 const LEAVE_AFTER_TICKS := 200
 
@@ -177,6 +179,8 @@ func tick_hero(c: Creature, b: Dictionary) -> void:
 		rebuild_field()
 	var nxt := _field_step(c.tile)
 	if nxt == CreatureAI.NO_TILE:
+		if field[state.grid.idx(c.tile)] >= UNREACHED:
+			field_dirty = true
 		_idle(c, b)
 		return
 	b["idle"] = 0
@@ -262,15 +266,36 @@ static func _dig_cost(kind: int, owner: int) -> int:
 	return DIG_COST_REINFORCED if owner > 0 else DIG_COST_EARTH
 
 
-## Dijkstra (bucket queue) outwards from the tiles around every invaded heart.
+## Dijkstra (bucket queue) outwards from the tiles around every invaded heart. Stops a
+## little beyond the farthest hero and gate; heroes that end up off the field ask for a
+## rebuild (field_dirty).
 func rebuild_field() -> void:
 	field_dirty = false
 	_field_tick = state.tick
 	var g := state.grid
 	var w := g.width
-	var n := w * g.height
+	var hgt := g.height
+	var n := w * hgt
 	field.resize(n)
 	field.fill(UNREACHED)
+	# Per tile kind: 1 walkable, 2 diggable, 0 blocked; plus the dig cost.
+	var lut := PackedByteArray()
+	var dig_cost := PackedInt32Array()
+	lut.resize(Defs.TILE_PROPS.size())
+	dig_cost.resize(Defs.TILE_PROPS.size())
+	for k: int in Defs.TILE_PROPS:
+		lut[k] = 1 if Defs.is_walkable_kind(k) else (2 if Defs.is_diggable(k) else 0)
+		dig_cost[k] = _dig_cost(k, 0)
+	var need := {}
+	for c: Creature in state.creatures.values():
+		if Defs.is_hero(c.kind):
+			need[g.idx(c.tile)] = true
+	for f in invaded_alive():
+		var gate := gate_for(f)
+		if gate.x >= 0:
+			need[g.idx(gate)] = true
+	for q: Dictionary in _queue:
+		need[g.idx(q["gate"])] = true
 	var buckets: Array[PackedInt32Array] = []
 	buckets.resize(BUCKETS)
 	var pending := 0
@@ -284,8 +309,12 @@ func rebuild_field() -> void:
 				pending += 1
 	var kind := g.kind
 	var owner := g.owner
+	var dxs := PackedInt32Array([0, 1, 0, -1, 1, 1, -1, -1])
+	var dys := PackedInt32Array([-1, 0, 1, 0, -1, 1, 1, -1])
+	var settled := 0
+	var stop_at := UNREACHED
 	var cur := 0
-	while pending > 0:
+	while pending > 0 and cur <= stop_at:
 		var bi := cur % BUCKETS
 		var bucket := buckets[bi]
 		buckets[bi] = PackedInt32Array()
@@ -293,26 +322,30 @@ func rebuild_field() -> void:
 		for qi in bucket:
 			if field[qi] != cur:
 				continue
+			if need.has(qi):
+				settled += 1
+				if settled == need.size():
+					stop_at = cur + FIELD_MARGIN
 			var qx := qi % w
 			var qy := qi / w
-			var q_walk := Defs.is_walkable_kind(kind[qi])
-			var enter := STEP if q_walk else STEP + _dig_cost(kind[qi], owner[qi])
-			for di in 8:
-				var d: Vector2i = Grid.DIRS8[di]
-				var px := qx + d.x
-				var py := qy + d.y
-				if px < 0 or py < 0 or px >= w or py >= g.height:
+			var qk := kind[qi]
+			var q_walk := lut[qk] == 1
+			var enter := STEP
+			if not q_walk:
+				enter = STEP + (DIG_COST_REINFORCED if qk == Defs.Tile.EARTH and owner[qi] > 0 else dig_cost[qk])
+			for di in (8 if q_walk else 4):
+				var px := qx + dxs[di]
+				var py := qy + dys[di]
+				if px < 0 or py < 0 or px >= w or py >= hgt:
 					continue
 				var pi := py * w + px
-				var pk := kind[pi]
-				var p_walk := Defs.is_walkable_kind(pk)
-				if not p_walk and not Defs.is_diggable(pk):
+				var pl := lut[kind[pi]]
+				if pl == 0:
 					continue
 				var cost := enter
 				if di >= 4:
 					# Diagonals only between open tiles, without cutting corners.
-					if not q_walk or not p_walk or not Defs.is_walkable_kind(kind[py * w + qx]) \
-							or not Defs.is_walkable_kind(kind[qy * w + px]):
+					if pl != 1 or lut[kind[py * w + qx]] != 1 or lut[kind[qy * w + px]] != 1:
 						continue
 					cost = DIAG
 				var nd := cur + cost

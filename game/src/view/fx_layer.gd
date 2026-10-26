@@ -184,7 +184,7 @@ func _combat_fx(ev: Dictionary, at: Vector3) -> void:
 			var kind: int = ev.get("kind", Defs.Creature.ANGEL)
 			if randf() < 0.6 and HERO_LINES.has(kind):
 				var lines: Array = HERO_LINES[kind]
-				_float_text(at + Vector3(0, 3.0, 0), lines[randi() % lines.size()], Color(0.2, 0.3, 0.6),
+				_float_text(at + Vector3(randf_range(-1.5, 1.5), randf_range(2.6, 4.2), 0), lines[randi() % lines.size()], Color(0.2, 0.3, 0.6),
 					Color(1.0, 1.0, 0.95), 2.5, 1.2)
 		"hero_leave":
 			_burst(at + Vector3(0, 1.2, 0), Color(1.0, 0.95, 0.7), 40, 0.18, 4.0, 1.0, true)

@@ -56,6 +56,9 @@ func _process(delta: float) -> void:
 		var model: Node3D = h.get_node("Model")
 		model.scale = Vector3(1.0 + beat * 0.04, 1.0 + beat * 0.07, 1.0 + beat * 0.04) * HEART_SCALE
 		(h.get_node("Light") as OmniLight3D).light_energy = (1.8 + beat * 1.4) if alive else 0.15
+		if not alive and not h.has_meta("cold"):
+			h.set_meta("cold", true)
+			Models.set_glow(model, "glow", 0.0)
 
 
 func _make_heart(f: Faction) -> Node3D:
