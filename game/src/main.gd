@@ -136,7 +136,12 @@ func _add_guidance() -> void:
 	_subtitles.name = "Subtitles"
 	_hud.add_child(_subtitles)
 	_subtitles.setup(_narrator)
-	if Session.parse_args().has("no-advisor") and not _tutorial:
+	var args := Session.parse_args()
+	if not args.has("screenshot") and not args.has("mute") \
+			and (AudioDirector.get_volume("Voice") <= 0.01 or AudioDirector.get_volume("Master") <= 0.01):
+		# Saved settings can silence Head Office: say so, instead of leaving the player wondering.
+		_hud.show_notice.call_deferred("Head Office is muted: turn up the Narrator volume in Settings.")
+	if args.has("no-advisor") and not _tutorial:
 		return
 	_objectives = ObjectivesPanel.new()
 	_objectives.name = "Objectives"

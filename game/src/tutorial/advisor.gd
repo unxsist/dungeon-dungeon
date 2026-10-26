@@ -120,8 +120,8 @@ static func suggest(st: GameState, f: int) -> Array:
 		add.call("Your imps need work", "Drag over gold or earth to mark it for digging")
 	if recruits >= 2 and not rooms.has(Defs.Room.LIBRARY):
 		add.call("Build a Library", "Research unlocks spells")
-	# Growth: idle fighters could go to work on a rival.
-	if fighters >= 4 and boss_threat == null and intruder == null and st.arsenal.rally_of(f).x < 0:
+	# Growth: a content, idle strike force could go to work on a rival.
+	if fighters >= 4 and owed == 0 and unhappy == 0 and boss_threat == null and intruder == null and st.arsenal.rally_of(f).x < 0:
 		for fac in st.factions:
 			if fac.id != f and fac.alive:
 				add.call("Your fighters are idle", "Plant a meeting flag on a rival's ground, or drop them near it")
