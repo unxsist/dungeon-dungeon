@@ -125,9 +125,6 @@ static func _gallery(sim: Simulation, f: int) -> void:
 ## Pearly Gate and a hero wave (wave 4: angels, cherubs and paladins) on its way now.
 ## siege (staffed = false): the same base without staff, and heroes already at the Heart.
 static func _invasion(sim: Simulation, f: int, staffed: bool) -> void:
-## Room art review: every room type at 6x6 and 3x3, plus a 10x10 one, carved out of the
-## rock (so they have real walls) along corridors, with a full treasury and some staff.
-static func _showrooms(sim: Simulation, f: int) -> void:
 	var s := sim.state
 	var g := s.grid
 	var h := s.factions[f].heart
@@ -243,6 +240,17 @@ static func _hero_gallery(sim: Simulation, f: int) -> void:
 	for c: Creature in s.creatures.values():
 		if c.kind == Defs.Creature.IMP and c.faction == f:
 			sim.ai.brain(c)["wait"] = 1000000
+
+
+## Room art review: every room type at 6x6 and 3x3, plus a 10x10 one, carved out of the
+## rock (so they have real walls) along corridors, with a full treasury and some staff.
+static func _showrooms(sim: Simulation, f: int) -> void:
+	var s := sim.state
+	var g := s.grid
+	var h := s.factions[f].heart
+	var level := g.get_elev(h)
+	var dir := Vector2i(signi(g.width / 2 - h.x), signi(g.height / 2 - h.y))
+	var o := func(dx: int, dy: int) -> Vector2i: return h + Vector2i(dx * dir.x, dy * dir.y)
 	var carve := func(a: Vector2i, b: Vector2i) -> void:
 		for y in range(a.y, b.y + 1):
 			for x in range(a.x, b.x + 1):
