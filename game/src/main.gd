@@ -25,6 +25,9 @@ extends Node
 ##   --build-demo=X,Y,X2,Y2 show a Lair build drag from tile X,Y to X2,Y2
 ##   --hover-kind=N         keep the pointer on your first creature of kind N (Defs.Creature)
 ##   --back-view            show every puppet from behind (art review)
+##   --tutorial             Orientation Day (the guided first match); --tutorial-step=N starts at
+##                          step N (0-based, Tutorial.STEPS) with what the earlier steps built
+##   --no-advisor           hide the "What now?" advisor panel
 
 ## Seed and scenario of the dungeon running behind the main menu.
 const MENU_SEED := 4242
@@ -37,6 +40,14 @@ var _follow := false
 var _hud: Hud
 var _menu: MainMenu
 var _menu_yaw := 20.0
+var _narrator: Narrator
+var _subtitles: Subtitles
+var _objectives: ObjectivesPanel
+var _advisor: Advisor
+var _guide: TutorialGuide
+var _tutorial_host: TutorialHost
+var _tutorial := false
+var _restarting := false
 
 
 func _ready() -> void:
@@ -91,21 +102,61 @@ func _ready() -> void:
 	_hud.setup(client, _world.hand)
 	_hud.quit_to_menu.connect(_restart.bind({"mode": "menu"}))
 	_hud.play_again.connect(func() -> void: _restart(_replay_boot()))
-	var narrator := Narrator.new()
-	narrator.name = "Narrator"
-	_root.add_child(narrator)
-	narrator.setup(client)
+	_tutorial = String(boot.get("mode", "")) == "tutorial" or args.has("tutorial")
+	_narrator = Narrator.new()
+	_narrator.name = "Narrator"
+	if _tutorial:
+		_narrator.welcome_key = ""  # Orientation Day opens with its own briefing.
+	_root.add_child(_narrator)
+	_narrator.setup(client)
+	_add_guidance()
 	if not boot.is_empty():
 		Session.set_meta("last_boot", boot)
 	match String(boot.get("mode", "")):
 		"single":
 			Session.start_singleplayer(boot)
+		"tutorial":
+			Session.start_singleplayer(Tutorial.config())
 		"host":
 			Session.start_lan_host(boot, int(boot.get("port", EnetLinks.DEFAULT_PORT)))
 		"join":
 			Session.join_lan(String(boot["address"]), int(boot.get("port", EnetLinks.DEFAULT_PORT)))
 		_:
-			Session.start_from_cmdline()
+			if _tutorial:
+				Session.start_singleplayer(Tutorial.config())
+			else:
+				Session.start_from_cmdline()
+
+
+## Subtitles for Head Office, and the objectives memo: Orientation Day's checklist in the
+## tutorial, the "What now?" advisor in other matches. The HUD may offer a slot for the memo
+## (objectives_slot); otherwise it goes under the branch status, and the memo log moves down.
+func _add_guidance() -> void:
+	_subtitles = Subtitles.new()
+	_subtitles.name = "Subtitles"
+	_hud.add_child(_subtitles)
+	_subtitles.setup(_narrator)
+	if Session.parse_args().has("no-advisor") and not _tutorial:
+		return
+	_objectives = ObjectivesPanel.new()
+	_objectives.name = "Objectives"
+	var slot: Variant = _hud.get("objectives_slot")
+	if slot is Control:
+		(slot as Control).add_child(_objectives)
+	else:
+		_objectives.position = Vector2(16, 176)
+		_hud.add_child(_objectives)
+		_objectives.resized.connect(func() -> void:
+			_hud.notices.position.y = _objectives.position.y + (_objectives.size.y + 10.0 if _objectives.visible else 0.0))
+	if not _tutorial:
+		_start_advisor()
+
+
+func _start_advisor() -> void:
+	_advisor = Advisor.new()
+	_advisor.name = "Advisor"
+	add_child(_advisor)
+	_advisor.setup(Session.client, _objectives, _world.rig)
 
 
 ## The same match settings again (a fresh map unless a seed was set).
@@ -118,12 +169,40 @@ func _replay_boot() -> Dictionary:
 	return b
 
 
-## Restart this scene with a new boot dictionary (from the menu, or back to it).
+## Restart this scene with a new boot dictionary (from the menu, or back to it). Careful about
+## it (a crash on the way back to the menu was reported on macOS): unpause, silence and stop every
+## node of the scene so nothing ticks against a freed session, reset the cursor, then shut the
+## session down and reload on a later frame.
 func _restart(boot: Dictionary) -> void:
+	if _restarting:
+		return
+	_restarting = true
 	Session.set_meta("boot", boot)
-	get_tree().paused = false
+	var tree := get_tree()
+	tree.paused = false
+	if Session.host:
+		Session.host.auto_tick = false
+	if _tutorial_host and Session.host and Session.host.ticked.is_connected(_tutorial_host.on_ticked):
+		Session.host.ticked.disconnect(_tutorial_host.on_ticked)
+	_stop_audio(self)
+	for n: Node in get_children():
+		n.process_mode = Node.PROCESS_MODE_DISABLED
+	Input.set_custom_mouse_cursor(null, Input.CURSOR_ARROW)
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+	await tree.process_frame
 	Session.shutdown()
-	get_tree().reload_current_scene.call_deferred()
+	await tree.process_frame
+	await tree.process_frame
+	tree.reload_current_scene()
+
+
+## Stop every audio player under a node (their streams must not outlive the scene mid-mix).
+static func _stop_audio(root: Node) -> void:
+	for n in root.find_children("*", "", true, false):
+		if n is AudioStreamPlayer:
+			(n as AudioStreamPlayer).stop()
+		elif n is AudioStreamPlayer3D:
+			(n as AudioStreamPlayer3D).stop()
 
 
 func _set_pointer_cursor() -> void:
@@ -137,6 +216,8 @@ func _on_started(client: Client) -> void:
 	var args := Session.parse_args()
 	if _menu:
 		_start_attract(client, args)
+	elif _tutorial:
+		_start_tutorial(client, args)
 	elif args.has("scenario") and Session.host:
 		DevScenarios.apply(String(args["scenario"]), Session.host.sim, client.faction)
 		if String(args["scenario"]) == "rival" and not args.has("focus"):
@@ -182,6 +263,29 @@ func _on_started(client: Client) -> void:
 			if i < shots - 1:
 				await get_tree().create_timer(float(args.get("shot-interval", 1.0))).timeout
 		get_tree().quit()
+
+
+## Orientation Day: the host side sets the map up, the guide walks the player through.
+func _start_tutorial(client: Client, args: Dictionary) -> void:
+	var from := int(args.get("tutorial-step", 0))
+	if Session.host:
+		_tutorial_host = TutorialHost.new(Session.host.sim, client.faction)
+		_tutorial_host.setup()
+		if from > 0:
+			_tutorial_host.fast_forward(from)
+		Session.host.ticked.connect(_tutorial_host.on_ticked)
+	_guide = TutorialGuide.new()
+	_guide.name = "TutorialGuide"
+	add_child(_guide)
+	_guide.setup(client, _hud, _world, _narrator, _tutorial_host, _objectives)
+	_guide.left.connect(func() -> void:
+		_guide.panel.set_items([])
+		_start_advisor())
+	# The host's setup events arrive with the next tick; start once they are in.
+	await get_tree().create_timer(0.3).timeout
+	_guide.start(from)
+	var h := client.my_faction().heart
+	_world.rig.focus(TerrainMesher.tile_center(client.state.grid, h + Tutorial.toward_centre(client.state.grid, h) * 2), true)
 
 
 ## Menu background: the furnished "rooms" dungeon, with the camera slowly circling it.
