@@ -117,5 +117,6 @@ func _speak(key: String) -> void:
 	_last_said[key] = _now
 	_current = key
 	said.append(key)
+	print("Narrator: ", key)
 	_player.stream = ts[i]
 	_player.play()

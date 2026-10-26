@@ -143,7 +143,7 @@ func hit_heart(attacker: Creature, f: int) -> void:
 	gain_xp(attacker, 1)
 	sim.emit({"t": GameState.Ev.HEART, "f": f, "hp": hp})
 	sim.emit({"t": GameState.Ev.FX, "fx": "heart_hit", "id": attacker.id, "p": fac.heart, "f": f, "dmg": dmg})
-	sim.notice(f, "Your Heart is under attack! (%d%%)" % (100 * hp / Defs.HEART_HP), "heart")
+	sim.notice(f, "Your Heart is under attack! (%d%%)" % (100 * hp / Defs.HEART_HP), "heart", "", state.grid.idx(fac.heart))
 	if hp <= 0:
 		defeat_keeper(f, _heart_hit_by[f])
 

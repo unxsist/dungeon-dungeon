@@ -10,6 +10,9 @@ signal events_applied(events: Array)
 signal notice(text: String)
 ## The narrator line for a notice (Narrator.LINES key), right after its notice.
 signal announce(key: String)
+## A notice that happened somewhere (tile index `at`), right after its notice. key: the notice's
+## narrator key ("" if none).
+signal alert(key: String, at: int)
 signal desync(tick: int)
 
 var state: GameState
@@ -76,3 +79,5 @@ func on_message(msg: Variant) -> void:
 			notice.emit(msg["text"])
 			if String(msg.get("say", "")) != "":
 				announce.emit(String(msg["say"]))
+			if int(msg.get("at", -1)) >= 0:
+				alert.emit(String(msg.get("say", "")), int(msg["at"]))

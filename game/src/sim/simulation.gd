@@ -142,14 +142,15 @@ func emit(ev: Dictionary) -> void:
 
 
 ## key throttles repeats (per faction, NOTICE_COOLDOWN). say picks the narrator's line (Narrator.LINES;
-## defaults to key).
-func notice(faction: int, text: String, key: String = "", say: String = "") -> void:
+## defaults to key). at is the tile index it happened at (-1: nowhere in particular); the HUD pings
+## it on the minimap and jumps the camera there when the notice is clicked.
+func notice(faction: int, text: String, key: String = "", say: String = "", at: int = -1) -> void:
 	if key != "":
 		var k := "%d:%s" % [faction, key]
 		if state.tick < int(_notice_at.get(k, -NOTICE_COOLDOWN)) + NOTICE_COOLDOWN:
 			return
 		_notice_at[k] = state.tick
-	notices.append({"f": faction, "text": text, "say": say if say != "" else key})
+	notices.append({"f": faction, "text": text, "say": say if say != "" else key, "at": at})
 
 
 func spawn_creature(kind: int, faction: int, p: Vector2i, level: int = 1) -> Creature:

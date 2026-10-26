@@ -44,7 +44,7 @@ func on_dropped(c: Creature, b: Dictionary) -> void:
 	if state.tick >= int(_announced.get(key, -ANNOUNCE_TICKS)) + ANNOUNCE_TICKS:
 		_announced[key] = state.tick
 		sim.emit({"t": GameState.Ev.FX, "fx": "raid", "p": c.tile, "f": c.faction, "target": target})
-		sim.notice(target, "%s is raiding your branch! Defend the Heart!" % state.factions[c.faction].display_name, "raided")
+		sim.notice(target, "%s is raiding your branch! Defend the Heart!" % state.factions[c.faction].display_name, "raided", "", state.grid.idx(c.tile))
 
 
 ## The alive enemy keeper owning the nearest walkable tile within r (Chebyshev) of p, or -1.
