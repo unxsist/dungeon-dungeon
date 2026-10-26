@@ -26,19 +26,16 @@ var ai_level := -1
 
 
 ## human_slots: factions players can take. With ai >= 0 (KeeperAI.Level) the computer runs every
-## keeper nobody plays, including a LAN slot until someone joins (and again if they leave), and
-## heroes invade all keepers; without AI, idle placeholder keepers are left alone by heroes.
+## keeper nobody plays, including a LAN slot until someone joins (and again if they leave).
+## Heroes (audits) only ever invade the human slots: AI rivals are never audited.
 func setup(initial_state: GameState, human_slots: Array[int], ai: int = -1) -> void:
 	sim = Simulation.new(initial_state)
 	ai_level = ai
 	_free_factions = human_slots.duplicate()
 	if ai >= 0:
-		sim.heroes.targets.clear()
 		for f in sim.state.factions.size():
-			sim.heroes.targets.append(f)
 			sim.set_keeper_ai(f, ai)
-	else:
-		sim.heroes.targets = human_slots.duplicate()
+	sim.heroes.targets = human_slots.duplicate()
 
 
 func add_peer(peer_id: int, send: Callable) -> int:

@@ -199,6 +199,15 @@ func _craft() -> void:
 		sim.ai.wake_idle(fac.id)
 
 
+## Does faction f have blueprints waiting for crafting points? (Trolls then skip training.)
+func wants_craft(f: int) -> bool:
+	for p: Vector2i in state.arsenal.traps:
+		var rec: Dictionary = state.arsenal.traps[p]
+		if int(rec["f"]) == f and int(rec["s"]) == Defs.TrapState.BLUEPRINT:
+			return true
+	return false
+
+
 func _a_workshop_tile(f: int) -> Vector2i:
 	var g := state.grid
 	for i in sim.tiles_of_room(Defs.Room.WORKSHOP):
@@ -301,7 +310,8 @@ func _trigger() -> void:
 	var a := state.arsenal
 	var alarms: Array[Vector2i] = []
 	for c: Creature in state.creatures.values():
-		if c.state == Defs.CState.HELD or c.state == Defs.CState.DOWN or not state.creatures.has(c.id):
+		if c.state == Defs.CState.HELD or c.state == Defs.CState.DOWN or c.state == Defs.CState.CARRIED \
+				or not state.creatures.has(c.id):
 			continue
 		var rec: Dictionary = a.traps.get(c.tile, {})
 		if rec.is_empty() or int(rec["s"]) != Defs.TrapState.ARMED or int(rec["f"]) == c.faction \
@@ -324,10 +334,10 @@ func _trigger() -> void:
 		var r: int = Defs.trap_prop(Defs.Trap.ALARM, "radius")
 		for c: Creature in state.creatures.values():
 			if c.faction != int(rec["f"]) and c.state != Defs.CState.HELD and c.state != Defs.CState.DOWN \
-					and CreatureAI.cheb(c.tile, p) <= r:
+					and c.state != Defs.CState.CARRIED and CreatureAI.cheb(c.tile, p) <= r:
 				_fire(p, rec)
 				sim.spells.sound_alarm(rec["f"], p, int(Defs.trap_prop(Defs.Trap.ALARM, "rally_ticks")))
-				sim.notice(rec["f"], "The Alarm Bell is ringing! Fighters are on their way.", "alarm")
+				sim.notice(rec["f"], "The Alarm Bell is ringing! Fighters are on their way.", "alarm", "", state.grid.idx(p))
 				break
 
 
@@ -379,5 +389,5 @@ func hit_door(p: Vector2i, dmg: int, by: Creature) -> void:
 		return
 	var f: int = rec["f"]
 	sim.notice(f, "Your %s was broken down%s!" % [Defs.trap_prop(rec["k"], "name"),
-		(" by " + Defs.with_article(Defs.creature_title(by.kind))) if by else ""], "", "trap_broken")
+		(" by " + Defs.with_article(Defs.creature_title(by.kind))) if by else ""], "", "trap_broken", state.grid.idx(p))
 	_remove(p, "door_break")

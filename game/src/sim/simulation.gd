@@ -105,6 +105,7 @@ func step() -> Array:
 	_tick_rooms()
 	_tick_portals()
 	_tick_payday()
+	_tick_intruders()
 	rules.tick()
 	# AI keepers decide last: their commands apply at the start of the next step, against
 	# exactly the state they looked at.
@@ -141,16 +142,22 @@ func emit(ev: Dictionary) -> void:
 	out_events.append(ev)
 
 
-## key throttles repeats (per faction, NOTICE_COOLDOWN). say picks the narrator's line (Narrator.LINES;
+## key throttles repeats (per faction, cooldown ticks). say picks the narrator's line (Narrator.LINES;
 ## defaults to key). at is the tile index it happened at (-1: nowhere in particular); the HUD pings
 ## it on the minimap and jumps the camera there when the notice is clicked.
-func notice(faction: int, text: String, key: String = "", say: String = "", at: int = -1) -> void:
+func notice(faction: int, text: String, key: String = "", say: String = "", at: int = -1,
+		cooldown: int = NOTICE_COOLDOWN) -> void:
 	if key != "":
 		var k := "%d:%s" % [faction, key]
-		if state.tick < int(_notice_at.get(k, -NOTICE_COOLDOWN)) + NOTICE_COOLDOWN:
+		if state.tick < int(_notice_at.get(k, -cooldown)) + cooldown:
 			return
 		_notice_at[k] = state.tick
 	notices.append({"f": faction, "text": text, "say": say if say != "" else key, "at": at})
+
+
+## Start the cooldown of a notice key as if it had just been shown.
+func hold_notice(faction: int, key: String) -> void:
+	_notice_at["%d:%s" % [faction, key]] = state.tick
 
 
 func spawn_creature(kind: int, faction: int, p: Vector2i, level: int = 1) -> Creature:
@@ -199,8 +206,8 @@ func despawn_creature(c: Creature, reason: String) -> void:
 			var hand := fac.hand.duplicate()
 			hand.erase(c.id)
 			emit({"t": GameState.Ev.HAND, "f": fac.id, "hand": hand})
-	if reason == "quit":
-		notice(c.faction, "Your %s quit and walked out!" % Defs.creature_title(c.kind), "", "quit")
+	if reason == "quit" and c.faction >= 0 and c.faction < state.factions.size():
+		notice(c.faction, "Your %s quit and walked out!" % Defs.creature_title(c.kind), "", "quit", g.idx(c.tile))
 	emit({"t": GameState.Ev.FX, "fx": reason, "p": c.tile, "kind": c.kind})
 	ai.forget(c)
 	emit({"t": GameState.Ev.DESPAWN, "id": c.id})
@@ -269,42 +276,91 @@ func _tick_rooms() -> void:
 			emit({"t": GameState.Ev.ROOM, "p": g.pos(i), "r": Defs.Room.BREAK_ROOM, "v": g.room_val[i] + 1})
 
 
+## Creature kinds the faction's rooms attract through a portal.
+func recruit_candidates(f: int) -> Array[int]:
+	var candidates: Array[int] = []
+	for kind: int in Defs.CREATURE_PROPS:
+		var attract: Dictionary = Defs.creature_prop(kind, "attract")
+		if attract.is_empty() or Defs.is_hero(kind):
+			continue
+		var ok := true
+		for room: int in attract:
+			if rooms_of(f, room) < int(attract[room]):
+				ok = false
+		if ok:
+			candidates.append(kind)
+	return candidates
+
+
+## Why the faction's portals can't recruit right now (Faction.recruit_block), "" when they can.
+## Every recruit needs a Lair bed: staff (headhunted ones too) count against the Lair's tiles.
+func recruit_block(f: int) -> String:
+	_ensure_rooms()
+	if portals[f].is_empty():
+		return "no_portal"
+	var lair := rooms_of(f, Defs.Room.LAIR)
+	if lair == 0:
+		return "no_lair"
+	var recruits := 0
+	for c: Creature in state.creatures.values():
+		if c.faction == f and not Defs.creature_prop(c.kind, "worker"):
+			recruits += 1
+	if recruits >= Defs.MAX_RECRUITS:
+		return "max_staff"
+	if recruits >= lair:
+		return "lair_full"
+	if recruit_candidates(f).is_empty():
+		return "no_rooms"
+	return ""
+
+
+## Replicate each keeper's portal status (Faction.next_recruit_tick, recruit_block) once a second,
+## and recruit every PORTAL_INTERVAL_TICKS.
 func _tick_portals() -> void:
-	if state.tick % Defs.PORTAL_INTERVAL_TICKS != Defs.PORTAL_INTERVAL_TICKS / 2:
+	var recruit_now := state.tick % Defs.PORTAL_INTERVAL_TICKS == Defs.PORTAL_INTERVAL_TICKS / 2
+	if not recruit_now and state.tick % Defs.TICK_RATE != 3:
 		return
 	_ensure_rooms()
 	for f in state.factions.size():
-		if not state.factions[f].alive or portals[f].is_empty():
-			continue
-		var recruits := 0
-		for c: Creature in state.creatures.values():
-			if c.faction == f and not Defs.creature_prop(c.kind, "worker"):
-				recruits += 1
-		if recruits >= mini(rooms_of(f, Defs.Room.LAIR), Defs.MAX_RECRUITS):
-			if rooms_of(f, Defs.Room.LAIR) == 0:
-				notice(f, "Your portal hums, but nobody joins a branch without a Lair.", "no_lair")
-			continue
-		var candidates: Array[int] = []
-		for kind: int in Defs.CREATURE_PROPS:
-			var attract: Dictionary = Defs.creature_prop(kind, "attract")
-			if attract.is_empty() or Defs.is_hero(kind):
-				continue
-			var ok := true
-			for room: int in attract:
-				if rooms_of(f, room) < int(attract[room]):
-					ok = false
-			if ok:
-				candidates.append(kind)
-		if candidates.is_empty():
-			notice(f, "Your portal hums. Build a Lair and a Break Room to attract staff.", "no_rooms")
-			continue
-		var kind := candidates[rng.randi_range(0, candidates.size() - 1)]
-		var at: Vector2i = portals[f][rng.randi_range(0, portals[f].size() - 1)]
-		var c := spawn_creature(kind, f, at)
-		rules.add(f, "hired")
-		emit({"t": GameState.Ev.FX, "fx": "portal_spawn", "id": c.id, "p": at})
-		var who := Defs.with_article(Defs.creature_title(kind))
-		notice(f, "%s has joined your branch!" % (who.substr(0, 1).to_upper() + who.substr(1)), "", "joined")
+		var fac := state.factions[f]
+		var why := recruit_block(f) if fac.alive else "closed"
+		if recruit_now and why == "":
+			_recruit(f)
+			why = recruit_block(f)
+		elif recruit_now:
+			match why:
+				"no_lair":
+					notice(f, "Your portal hums, but nobody joins a branch without a Lair.", "no_lair")
+				"lair_full":
+					var lair := tiles_of_room(Defs.Room.LAIR)
+					var at := -1
+					for i in lair:
+						if state.grid.owner[i] == f + 1:
+							at = i
+							break
+					notice(f, "Your portal hums, but the Lair is full. Every hire needs a bed: build more Lair!",
+						"lair_full", "lair_full", at, Defs.CAPACITY_NOTICE_TICKS)
+				"no_rooms":
+					notice(f, "Your portal hums. Build a Lair and a Break Room to attract staff.", "no_rooms")
+		var next := -1
+		if why == "":
+			var half := Defs.PORTAL_INTERVAL_TICKS / 2
+			next = state.tick + 1 + posmod(half - state.tick - 1, Defs.PORTAL_INTERVAL_TICKS)
+		if why == "closed":
+			why = ""
+		if next != fac.next_recruit_tick or why != fac.recruit_block:
+			emit({"t": GameState.Ev.RECRUIT, "f": f, "n": next, "b": why})
+
+
+func _recruit(f: int) -> void:
+	var candidates := recruit_candidates(f)
+	var kind := candidates[rng.randi_range(0, candidates.size() - 1)]
+	var at: Vector2i = portals[f][rng.randi_range(0, portals[f].size() - 1)]
+	var c := spawn_creature(kind, f, at)
+	rules.add(f, "hired")
+	emit({"t": GameState.Ev.FX, "fx": "portal_spawn", "id": c.id, "p": at})
+	var who := Defs.with_article(Defs.creature_title(kind))
+	notice(f, "%s has joined your branch!" % (who.substr(0, 1).to_upper() + who.substr(1)), "", "joined", state.grid.idx(at))
 
 
 func _tick_payday() -> void:
@@ -345,6 +401,26 @@ func _pay_staff(f: int) -> int:
 	if gold != fac.gold:
 		set_resources(f, gold, fac.souls)
 	return unpaid
+
+
+## Rival keepers' staff (not imps) inside a keeper's territory: an "intruders" notice for it.
+func _tick_intruders() -> void:
+	if state.tick % Defs.TICK_RATE != 11:
+		return
+	var g := state.grid
+	var ids := state.creatures.keys()
+	ids.sort()
+	for id: int in ids:
+		var c: Creature = state.creatures[id]
+		if c.faction < 0 or c.faction >= state.factions.size() or Defs.creature_prop(c.kind, "worker") \
+				or c.state == Defs.CState.HELD or c.state == Defs.CState.DOWN or c.state == Defs.CState.CARRIED:
+			continue
+		var i := g.idx(c.tile)
+		var o := g.owner[i] - 1
+		if o < 0 or o == c.faction or not state.factions[o].alive or Defs.is_solid(g.kind[i]):
+			continue
+		notice(o, "Intruders! %s staff are inside your branch." % state.factions[c.faction].display_name,
+			"intruders", "intruders", i, Defs.INTRUDER_NOTICE_TICKS)
 
 
 func _has_staff(f: int) -> bool:
@@ -510,6 +586,7 @@ func _cmd_summon_imp(f: int, cmd: Dictionary) -> void:
 
 func _cmd_pickup(f: int, cmd: Dictionary) -> void:
 	var c := state.get_creature(int(cmd.get("id", -1)))
+	# Your own creatures, also when knocked out or carried off by an imp (yours or a rival's).
 	if not c or c.faction != f or c.state == Defs.CState.HELD:
 		return
 	var fac := state.factions[f]

@@ -14,7 +14,7 @@ var trap_seq := 0
 var cooldowns: Dictionary = {}
 ## faction -> bitmask of unlocked spells (bit = Defs.Spell). Summon Imp is always unlocked.
 var unlocked: Dictionary = {}
-## faction -> rally flag tile ("Call a Meeting")
+## faction -> rally flag tile (Defs.Spell.MEETING, "Rally Flag")
 var rally: Dictionary = {}
 ## creature id -> {effect name: until tick}. Effects: "overtime", "slow".
 var effects: Dictionary = {}
@@ -61,8 +61,9 @@ func trap_at(p: Vector2i) -> Dictionary:
 	return traps.get(p, {})
 
 
+## Spells needing no research (Summon Imp, the rally flag) are always available.
 func is_unlocked(f: int, spell: int) -> bool:
-	return spell == Defs.Spell.SUMMON_IMP or (int(unlocked.get(f, 1)) & (1 << spell)) != 0
+	return int(Defs.spell_prop(spell, "research", 0)) <= 0 or (int(unlocked.get(f, 1)) & (1 << spell)) != 0
 
 
 ## Tick from which the faction can cast the spell again.

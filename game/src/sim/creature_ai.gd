@@ -2,11 +2,20 @@ class_name CreatureAI
 extends RefCounted
 ## Host-only creature behaviour.
 ##
-## Workers (imps): dig marked walls > deliver gold > claim floor > reinforce walls > wander.
+## Workers (imps): carry knocked-out creatures to the Lair > dig marked walls > deliver gold >
+## claim floor > reinforce walls > wander.
 ## Creatures with needs: quit when furious for too long > sleep when tired > eat when
 ## hungry > brawl when angry > strike when owed wages > train > work a shift in their room > wander.
-## Everyone checks for enemies nearby first: staff engage them, imps and cowards flee
-## (and fight back when cornered). Heroes run on HeroAI; hits and XP go through Combat.
+## Dropped by the hand on its work room (or a fighter on the Training Room), a creature is
+## "assigned": it works there without slacking until it needs sleep, food or pay.
+## Everyone checks for enemies nearby first: staff engage them, imps flee, and cowards (goblins)
+## flee once hurt; everyone hit fights back unless it is a hurt coward that can get away.
+## Heroes run on HeroAI; hits and XP go through Combat.
+##
+## Rescues (Job.RESCUE): an imp walks to a knocked-out creature (Defs.CState.DOWN) and carries it
+## (CState.CARRIED, its tile follows the imp) to a Lair bed. Its own keeper's staff recover there;
+## a rival keeper's staff lie down for an onboarding period (Defs.HEADHUNT_TICKS) and are then
+## headhunted: they switch employer (GameState.Ev.OWNER).
 ## Keeper powers hook in via Spells (rallies, overtime) and Traps (imps install traps;
 ## nobody walks through another keeper's door: Traps.door_at).
 ## Raids on enemy hearts (Job.RAID, Job.HEART) are decided in Raids.
@@ -14,7 +23,7 @@ extends RefCounted
 ## Brains hold host-only data per creature id: job, path, exact needs and mood, owed
 ## wages, rage (seconds spent furious) and complaint cooldowns.
 
-enum Job { DIG, CLAIM, DELIVER, REINFORCE, WANDER, SLEEP, EAT, WORK, FIGHT, STRIKE, QUIT, COMBAT, FLEE, TRAIN, RALLY, INSTALL, RAID, HEART }
+enum Job { DIG, CLAIM, DELIVER, REINFORCE, WANDER, SLEEP, EAT, WORK, FIGHT, STRIKE, QUIT, COMBAT, FLEE, TRAIN, RALLY, INSTALL, RAID, HEART, RESCUE }
 
 const NO_TILE := Vector2i(-1, -1)
 
@@ -28,10 +37,16 @@ var claim_reserved: Dictionary = {}
 var reinforce_reserved: Dictionary = {}
 var eat_reserved: Dictionary = {}
 var work_reserved: Dictionary = {}
+## Knocked-out creature id -> id of the imp fetching or carrying it.
+var rescue_reserved: Dictionary = {}
+## Knocked-out creature id -> tick until which no imp should try to fetch it (unreachable).
+var _rescue_skip: Dictionary = {}
 ## Per faction: tiles of awake charming creatures (succubi), rebuilt every second.
 var _charmers: Array = []
 ## faction -> creatures that can fight or be fought this tick (not held, not down).
 var _combatants: Dictionary = {}
+## Knocked-out keeper staff this tick (imps carry them off).
+var _downed: Array[Creature] = []
 
 
 func _init(simulation: Simulation) -> void:
@@ -70,12 +85,17 @@ func brain(c: Creature) -> Dictionary:
 # --- Hooks from commands --------------------------------------------------------
 
 func on_picked_up(c: Creature) -> void:
-	drop_job(c, brain(c))
+	var b := brain(c)
+	# Snatched from an imp's shoulder, or out of a rival's Lair mid-onboarding.
+	_release_carrier(c)
+	_cancel_onboarding(c, b)
+	drop_job(c, b)
 	_set_state(c, Defs.CState.HELD)
 
 
 func on_dropped(c: Creature) -> void:
 	var b := brain(c)
+	b.erase("assigned")
 	if c.hp <= 0:
 		# Still knocked out: back on the floor for the rest of its count.
 		_set_state(c, Defs.CState.DOWN)
@@ -83,7 +103,25 @@ func on_dropped(c: Creature) -> void:
 		return
 	_set_state(c, Defs.CState.DAZED)
 	b["wait"] = Defs.DAZED_TICKS
+	_assign_room(c, b)
 	sim.raids.on_dropped(c, b)
+
+
+## Dropped on its own work room (a fighter: on the Training Room), a creature gets to work there
+## right away and sticks to it until it needs sleep, food or pay.
+func _assign_room(c: Creature, b: Dictionary) -> void:
+	if not Defs.creature_prop(c.kind, "needs") or Defs.is_hero(c.kind):
+		return
+	var g := state.grid
+	var room := g.get_room(c.tile)
+	if room == Defs.Room.NONE or not g.is_owned_by(c.tile, c.faction):
+		return
+	var work_room: int = Defs.cprop(c.kind, "work_room", Defs.Room.NONE)
+	var trains: float = Defs.cprop(c.kind, "trains", 0.0)
+	if room == work_room or (room == Defs.Room.TRAINING and trains > 0.0 and c.level < Defs.TRAIN_MAX_LEVEL):
+		b["assigned"] = room
+		b["wait"] = 2
+		sim.emit({"t": GameState.Ev.FX, "fx": "assigned", "id": c.id, "p": c.tile, "r": room})
 
 
 func on_slapped(c: Creature) -> void:
@@ -102,7 +140,8 @@ func on_slapped(c: Creature) -> void:
 ## Make idle and wandering workers of a faction look for work right away.
 func wake_idle(f: int) -> void:
 	for c: Creature in state.creatures.values():
-		if c.faction != f or c.state == Defs.CState.HELD or c.state == Defs.CState.DAZED or c.state == Defs.CState.DOWN:
+		if c.faction != f or c.state == Defs.CState.HELD or c.state == Defs.CState.DAZED or c.state == Defs.CState.DOWN \
+				or c.state == Defs.CState.CARRIED:
 			continue
 		if not Defs.creature_prop(c.kind, "worker"):
 			continue
@@ -115,7 +154,7 @@ func wake_idle(f: int) -> void:
 # --- Core loop ----------------------------------------------------------------
 
 func _tick_creature(c: Creature) -> void:
-	if c.state == Defs.CState.HELD or c.is_moving(state.tick):
+	if c.state == Defs.CState.HELD or c.state == Defs.CState.CARRIED or c.is_moving(state.tick):
 		return
 	var b := brain(c)
 	if b["wait"] > 0:
@@ -124,10 +163,14 @@ func _tick_creature(c: Creature) -> void:
 	if c.state == Defs.CState.DAZED:
 		_set_state(c, Defs.CState.IDLE)
 	elif c.state == Defs.CState.DOWN:
+		if b.has("onboard_f"):
+			_finish_onboarding(c, b)
+			return
 		_get_up(c, b)
 
 	var jt: int = b["job"].get("type", -1)
-	if jt != Job.COMBAT and jt != Job.FLEE and not b["quit"] \
+	# Imps with a colleague over the shoulder keep going.
+	if jt != Job.COMBAT and jt != Job.FLEE and not b["quit"] and not b.has("carry_id") \
 			and (jt < 0 or (state.tick + c.id) % Defs.COMBAT_SCAN_TICKS == 0) and _react_to_threats(c, b):
 		return
 
@@ -141,8 +184,12 @@ func _tick_creature(c: Creature) -> void:
 		if c.state != Defs.CState.WALK:
 			_set_state(c, Defs.CState.WALK)
 		var dur := step_ticks(c, c.tile, nxt)
-		sim.emit({"t": GameState.Ev.MOVE, "id": c.id, "from": c.tile, "to": nxt,
+		var from := c.tile
+		sim.emit({"t": GameState.Ev.MOVE, "id": c.id, "from": from, "to": nxt,
 			"t0": state.tick, "t1": state.tick + dur})
+		if b.has("carry_id") and state.creatures.has(b["carry_id"]):
+			sim.emit({"t": GameState.Ev.MOVE, "id": b["carry_id"], "from": from, "to": nxt,
+				"t0": state.tick, "t1": state.tick + dur})
 		b["pi"] += 1
 		return
 
@@ -195,6 +242,8 @@ func _tick_creature(c: Creature) -> void:
 			b["wait"] = 4
 		Job.INSTALL:
 			sim.traps.work_install(c, b, job)
+		Job.RESCUE:
+			_work_rescue(c, b, job)
 
 
 func _assign(b: Dictionary, job: Dictionary) -> void:
@@ -207,6 +256,11 @@ func _assign(b: Dictionary, job: Dictionary) -> void:
 # --- Workers ------------------------------------------------------------------
 
 func _decide_worker(c: Creature, b: Dictionary) -> void:
+	var rescue := _find_rescue(c)
+	if not rescue.is_empty():
+		rescue_reserved[rescue["victim"]] = c.id
+		_assign(b, rescue)
+		return
 	var cap: int = Defs.creature_prop(c.kind, "carry_capacity")
 	var f := c.faction
 	var want_dig := sim.mark_count[f] > 0
@@ -436,7 +490,14 @@ func on_paid(c: Creature) -> void:
 
 
 func forget(c: Creature) -> void:
-	drop_job(c, brain(c))
+	var b := brain(c)
+	if c.state == Defs.CState.CARRIED:
+		var carrier: Dictionary = brains.get(int(b.get("carrier", -1)), {})
+		if not carrier.is_empty() and int(carrier.get("carry_id", -1)) == c.id:
+			carrier.erase("carry_id")
+	drop_job(c, b)
+	rescue_reserved.erase(c.id)
+	_rescue_skip.erase(c.id)
 	brains.erase(c.id)
 
 
@@ -445,7 +506,8 @@ func _collect_charmers() -> void:
 	for f in state.factions.size():
 		_charmers.append([])
 	for c: Creature in state.creatures.values():
-		if Defs.cprop(c.kind, "charm", false) and c.state != Defs.CState.SLEEP and c.state != Defs.CState.HELD:
+		if Defs.cprop(c.kind, "charm", false) and c.state != Defs.CState.SLEEP and c.state != Defs.CState.HELD \
+				and c.state != Defs.CState.DOWN and c.state != Defs.CState.CARRIED:
 			_charmers[c.faction].append(c.tile)
 
 
@@ -502,7 +564,7 @@ func _tick_needs(c: Creature) -> void:
 		b["complain_cd"] = 12 + sim.rng.randi_range(0, 8)
 		var why := gripe if gripe != "" else "grumpy"
 		sim.emit({"t": GameState.Ev.FX, "fx": "complain", "id": c.id, "p": c.tile, "why": why})
-		sim.notice(c.faction, "Your %s is unhappy (%s)." % [Defs.creature_title(c.kind), _gripe_text(why)], "complain")
+		sim.notice(c.faction, "Your %s is unhappy (%s)." % [Defs.creature_title(c.kind), _gripe_text(why)], "complain", "", state.grid.idx(c.tile))
 	if b["mood"] < Defs.MOOD_QUIT:
 		b["rage"] += 1
 	else:
@@ -550,22 +612,29 @@ func _decide_needs(c: Creature, b: Dictionary) -> void:
 		exit["type"] = Job.QUIT
 		_assign(b, exit)
 		return
-	if sim.spells.rally_job(c, b):
+	var assigned := int(b.get("assigned", -1))
+	if assigned < 0 and sim.spells.rally_job(c, b):
 		return
 	if sim.raids.decide(c, b):
 		return
 	var hurt := c.hp < Defs.max_hp(c.kind, c.level) * Defs.HEAL_BELOW
 	if b["energy"] < Defs.ENERGY_LOW or hurt:
+		b.erase("assigned")
 		var bed := _find_bed(c)
 		if bed.is_empty():
 			# No bed: curl up wherever, and resent it.
-			sim.notice(f, "Your staff have nowhere to sleep. Build a Lair!", "no_bed")
+			if sim.rooms_of(f, Defs.Room.LAIR) == 0:
+				sim.notice(f, "Your staff have nowhere to sleep. Build a Lair!", "no_bed")
+			else:
+				sim.notice(f, "The Lair is full: your %s has no bed and sleeps on the floor. Build more Lair!" % \
+					Defs.creature_title(c.kind), "lair_full", "lair_full", _a_room_tile(f, Defs.Room.LAIR), Defs.CAPACITY_NOTICE_TICKS)
 			b["no_bed"] = 60
 			_assign(b, {"type": Job.SLEEP, "stand": c.tile, "path": []})
 		else:
 			_assign(b, bed)
 		return
 	if b["food"] < Defs.FOOD_LOW:
+		b.erase("assigned")
 		var snack := _find(c, func(p: Vector2i, i: int) -> bool:
 			var g := state.grid
 			return g.room[i] == Defs.Room.BREAK_ROOM and g.owner[i] == f + 1 \
@@ -575,17 +644,31 @@ func _decide_needs(c: Creature, b: Dictionary) -> void:
 			snack["type"] = Job.EAT
 			_assign(b, snack)
 			return
-		sim.notice(f, "Your staff are hungry. Build or expand a Break Room!", "no_food")
+		if sim.rooms_of(f, Defs.Room.BREAK_ROOM) == 0:
+			sim.notice(f, "Your staff are hungry. Build or expand a Break Room!", "no_food")
+		else:
+			sim.notice(f, "The Break Room is out of snacks or every seat is taken. Expand it!",
+				"breakroom_full", "breakroom_full", _a_room_tile(f, Defs.Room.BREAK_ROOM), Defs.CAPACITY_NOTICE_TICKS)
 	if b["mood"] < Defs.MOOD_FIGHT and Defs.cprop(c.kind, "brave", false) and sim.rng.randf() < 0.35:
 		var fight := _find_victim(c)
 		if not fight.is_empty():
 			_assign(b, fight)
 			b["hits"] = 0
 			return
-	if b["owed"] > 0 and Defs.cprop(c.kind, "strikes", false):
-		_assign(b, {"type": Job.STRIKE, "path": []})
-		return
+	if b["owed"] > 0:
+		b.erase("assigned")
+		assigned = -1
+		if Defs.cprop(c.kind, "strikes", false):
+			_assign(b, {"type": Job.STRIKE, "path": []})
+			return
+	var room: int = Defs.cprop(c.kind, "work_room", Defs.Room.NONE)
+	# Crafters skip training while blueprints wait for crafting points.
+	var needed: bool = Defs.cprop(c.kind, "output", "") == "craft" and sim.traps.wants_craft(f)
 	var trains: float = Defs.cprop(c.kind, "trains", 0.0)
+	if assigned == Defs.Room.TRAINING:
+		trains = 1.0
+	elif assigned >= 0 or needed:
+		trains = 0.0
 	if trains > 0.0 and c.level < Defs.TRAIN_MAX_LEVEL and b["mood"] >= Defs.MOOD_FIGHT \
 			and sim.rooms_of(f, Defs.Room.TRAINING) > 0 and sim.rng.randf() < trains:
 		var gym := _find(c, func(p: Vector2i, i: int) -> bool:
@@ -596,10 +679,10 @@ func _decide_needs(c: Creature, b: Dictionary) -> void:
 			gym["type"] = Job.TRAIN
 			_assign(b, gym)
 			return
-	var room: int = Defs.cprop(c.kind, "work_room", Defs.Room.NONE)
-	# Furious staff refuse to work: they sulk (or brawl, above).
+		b.erase("assigned")
+	# Furious staff refuse to work: they sulk (or brawl, above). Assigned or needed staff don't slack.
 	if room != Defs.Room.NONE and b["mood"] >= Defs.MOOD_FIGHT \
-			and sim.rng.randf() >= float(Defs.cprop(c.kind, "lazy", 0.0)):
+			and (assigned == room or needed or sim.rng.randf() >= float(Defs.cprop(c.kind, "lazy", 0.0))):
 		var spot := _find(c, func(p: Vector2i, i: int) -> bool:
 			var g := state.grid
 			return g.room[i] == room and g.owner[i] == f + 1 and not work_reserved.has(i))
@@ -608,7 +691,16 @@ func _decide_needs(c: Creature, b: Dictionary) -> void:
 			spot["type"] = Job.WORK
 			_assign(b, spot)
 			return
+	b.erase("assigned")
 	_start_wander(c, b, 8 if room == Defs.Room.NONE else 5)
+
+
+## Some tile of the faction's room (for notices), or -1.
+func _a_room_tile(f: int, room: int) -> int:
+	for i in sim.tiles_of_room(room):
+		if state.grid.owner[i] == f + 1:
+			return i
+	return -1
 
 
 ## Knocked out: lies dazed for a while, wakes up hurt and sulking. Brawls never kill.
@@ -650,7 +742,7 @@ func _find_victim(c: Creature) -> Dictionary:
 	var g := state.grid
 	var at := {}
 	for o: Creature in state.creatures.values():
-		if o.id != c.id and o.faction == c.faction and o.state != Defs.CState.HELD \
+		if o.id != c.id and o.faction == c.faction and o.state != Defs.CState.HELD and o.state != Defs.CState.CARRIED \
 				and o.state != Defs.CState.DAZED and o.state != Defs.CState.DOWN and not Defs.creature_prop(o.kind, "worker"):
 			at[g.idx(o.tile)] = o.id
 	if at.is_empty():
@@ -727,7 +819,7 @@ func _work_strike(c: Creature, b: Dictionary) -> void:
 		_set_state(c, Defs.CState.STRIKE, c.tile)
 		b["work"] = 0
 		sim.emit({"t": GameState.Ev.FX, "fx": "complain", "id": c.id, "p": c.tile, "why": "strike"})
-		sim.notice(c.faction, "Your %s is on strike until wages are paid!" % Defs.creature_title(c.kind), "strike")
+		sim.notice(c.faction, "Your %s is on strike until wages are paid!" % Defs.creature_title(c.kind), "strike", "", state.grid.idx(c.tile))
 	b["work"] += 1
 	if b["work"] >= 200 or b["owed"] == 0:
 		_finish_job(c, b)
@@ -776,8 +868,11 @@ static func is_coward(kind: int) -> bool:
 
 func _collect_combatants() -> void:
 	_combatants.clear()
+	_downed.clear()
 	for c: Creature in state.creatures.values():
-		if c.state == Defs.CState.HELD or c.state == Defs.CState.DOWN:
+		if c.state == Defs.CState.DOWN and not Defs.is_hero(c.kind):
+			_downed.append(c)
+		if c.state == Defs.CState.HELD or c.state == Defs.CState.DOWN or c.state == Defs.CState.CARRIED:
 			continue
 		if not _combatants.has(c.faction):
 			_combatants[c.faction] = []
@@ -805,9 +900,12 @@ func nearest_enemy(c: Creature, radius: int, b: Dictionary = {}, dangerous_only 
 	return best
 
 
-## Engage (staff) or run from (imps, cowards) enemies close by. True if it started a job.
+## Engage (staff) or run from (imps, hurt cowards) enemies close by. True if it started a job.
+## Healthy cowards (goblins) keep working; they only defend themselves when hit (on_attacked).
 func _react_to_threats(c: Creature, b: Dictionary) -> bool:
 	var coward := is_coward(c.kind)
+	if coward and not Defs.creature_prop(c.kind, "worker") and not _hurt_coward(c):
+		return false
 	var radius := Defs.FLEE_RADIUS if coward else Defs.ENGAGE_RADIUS
 	if c.state == Defs.CState.SLEEP:
 		radius = Defs.SLEEP_ENGAGE_RADIUS
@@ -821,22 +919,27 @@ func _react_to_threats(c: Creature, b: Dictionary) -> bool:
 	return true
 
 
+func _hurt_coward(c: Creature) -> bool:
+	return c.hp < Defs.max_hp(c.kind, c.level) * Defs.COWARD_FLEE_HP
+
+
 func engage(c: Creature, b: Dictionary, foe: Creature) -> void:
 	drop_job(c, b)
 	_assign(b, {"type": Job.COMBAT, "target": foe.id, "path": []})
 	b["wait"] = 0
 
 
-## Hit by someone: staff hit back, imps and cowards run (or fight back when cornered).
+## Hit by someone: everyone hits back; imps and goblins below half health run instead (and still
+## fight back when cornered).
 func on_attacked(c: Creature, attacker: Creature) -> void:
-	if c.state == Defs.CState.HELD or c.state == Defs.CState.DOWN or Defs.is_hero(c.kind):
+	if c.state == Defs.CState.HELD or c.state == Defs.CState.DOWN or c.state == Defs.CState.CARRIED or Defs.is_hero(c.kind):
 		return
 	_rally(c, attacker)
 	var b := brain(c)
 	var jt: int = b["job"].get("type", -1)
 	if jt == Job.COMBAT or jt == Job.FLEE:
 		return
-	if is_coward(c.kind):
+	if is_coward(c.kind) and _hurt_coward(c):
 		if not _start_flee(c, b, attacker):
 			engage(c, b, attacker)
 		return
@@ -858,8 +961,8 @@ func _rally(c: Creature, attacker: Creature) -> void:
 
 
 ## Run to the reachable tile (within a few steps) farthest from the threat. When there
-## is nowhere better to go and the threat is in reach, fight back instead.
-func _start_flee(c: Creature, b: Dictionary, foe: Creature) -> bool:
+## is nowhere better to go and the threat is in reach, fight back instead (unless not cornered_fight).
+func _start_flee(c: Creature, b: Dictionary, foe: Creature, cornered_fight := true) -> bool:
 	var g := state.grid
 	var here := cheb(c.tile, foe.tile)
 	var seen := {g.idx(c.tile): -1}
@@ -882,7 +985,7 @@ func _start_flee(c: Creature, b: Dictionary, foe: Creature) -> bool:
 					best = qi
 		frontier = next
 	if best < 0:
-		if here <= 1:
+		if here <= 1 and cornered_fight:
 			engage(c, b, foe)
 			return true
 		return false
@@ -909,7 +1012,14 @@ func _work_combat(c: Creature, b: Dictionary, job: Dictionary) -> void:
 			foe = near
 			job["target"] = near.id
 	if not foe or foe.faction == c.faction or foe.state == Defs.CState.HELD or foe.state == Defs.CState.DOWN \
-			or cheb(c.tile, foe.tile) > Defs.CHASE_GIVE_UP:
+			or foe.state == Defs.CState.CARRIED or cheb(c.tile, foe.tile) > Defs.CHASE_GIVE_UP:
+		_finish_job(c, b)
+		return
+	# A coward that got hurt in the fight makes a run for it.
+	if is_coward(c.kind) and _hurt_coward(c) and _start_flee(c, b, foe, false):
+		return
+	# Cowards only defend themselves: they don't chase.
+	if is_coward(c.kind) and cheb(c.tile, foe.tile) > 1:
 		_finish_job(c, b)
 		return
 	if cheb(c.tile, foe.tile) <= 1:
@@ -1046,6 +1156,237 @@ func send_to_bed(c: Creature, bed: Vector2i) -> void:
 	_set_state(c, Defs.CState.SLEEP, bed)
 
 
+# --- Rescues and headhunting ------------------------------------------------------
+
+## A Lair bed (tile index) of keeper f for creature id: the one it already has there, else a
+## free one (nearest to near), or -1.
+func bed_for(f: int, id: int, near: Vector2i) -> int:
+	var g := state.grid
+	var best := -1
+	var best_d := 1 << 30
+	for i in sim.tiles_of_room(Defs.Room.LAIR):
+		if g.owner[i] != f + 1:
+			continue
+		if g.room_val[i] == id:
+			return i
+		if g.room_val[i] == 0:
+			var d := cheb(g.pos(i), near)
+			if d < best_d:
+				best_d = d
+				best = i
+	return best
+
+
+## Free the Lair beds of keeper f (every keeper: f < 0) that are kept for creature id.
+func release_bed(id: int, f: int = -1) -> void:
+	var g := state.grid
+	for i in sim.tiles_of_room(Defs.Room.LAIR):
+		if g.room_val[i] == id and (f < 0 or g.owner[i] == f + 1):
+			sim.emit({"t": GameState.Ev.ROOM, "p": g.pos(i), "r": Defs.Room.LAIR, "v": 0})
+
+
+## Who an imp of keeper f may carry off: its own keeper's knocked-out staff, or a rival keeper's
+## (to headhunt). Never heroes, never one already being onboarded in f's Lair.
+func _rescuable(v: Creature, f: int) -> bool:
+	if v.state != Defs.CState.DOWN or Defs.is_hero(v.kind) or not Defs.creature_prop(v.kind, "needs") \
+			or v.faction < 0 or v.faction >= state.factions.size():
+		return false
+	return int(brain(v).get("onboard_f", -1)) != f
+
+
+## Job.RESCUE for an idle imp: the nearest knocked-out creature it may carry off, when there is a
+## bed to take it to. {} when there is nothing to do.
+func _find_rescue(c: Creature) -> Dictionary:
+	if _downed.is_empty():
+		return {}
+	var f := c.faction
+	var g := state.grid
+	var targets := {}
+	for v in _downed:
+		if rescue_reserved.has(v.id) or int(_rescue_skip.get(v.id, -1)) > state.tick \
+				or cheb(v.tile, c.tile) > Defs.RESCUE_RANGE or not state.creatures.has(v.id) or not _rescuable(v, f):
+			continue
+		var own := v.faction == f
+		# Lying in its own bed already: it gets up there.
+		if own and g.get_room(v.tile) == Defs.Room.LAIR and g.room_val[g.idx(v.tile)] == v.id:
+			continue
+		if bed_for(f, v.id, v.tile) < 0:
+			var what := Defs.creature_title(v.kind)
+			if own:
+				sim.notice(f, "No free bed in the Lair for your knocked-out %s. Build more Lair!" % what,
+					"lair_full", "lair_full", _a_room_tile(f, Defs.Room.LAIR), Defs.CAPACITY_NOTICE_TICKS)
+			else:
+				sim.notice(f, "No free bed in the Lair to onboard the %s. Build more Lair to headhunt it!" % what,
+					"lair_full", "lair_full", g.idx(v.tile), Defs.CAPACITY_NOTICE_TICKS)
+			continue
+		targets[g.idx(v.tile)] = v.id
+	if targets.is_empty():
+		return {}
+	var job := _find(c, func(_p: Vector2i, i: int) -> bool: return targets.has(i))
+	if job.is_empty() or job["path"].size() > Defs.RESCUE_RANGE:
+		for id: int in targets.values():
+			_rescue_skip[id] = state.tick + 200
+		return {}
+	job["type"] = Job.RESCUE
+	job["victim"] = targets[g.idx(job["stand"])]
+	job["stage"] = "fetch"
+	return job
+
+
+## One step of Job.RESCUE, run when the imp reached the end of its current leg.
+func _work_rescue(c: Creature, b: Dictionary, job: Dictionary) -> void:
+	var g := state.grid
+	var v := state.get_creature(int(job["victim"]))
+	if job["stage"] == "fetch":
+		if not v or not _rescuable(v, c.faction) or cheb(v.tile, c.tile) > 1:
+			_finish_job(c, b)
+			return
+		var bed := bed_for(c.faction, v.id, c.tile)
+		if bed < 0:
+			_finish_job(c, b)
+			return
+		var leg := _find(c, func(_p: Vector2i, i: int) -> bool: return i == bed)
+		if leg.is_empty():
+			_rescue_skip[v.id] = state.tick + 200
+			_finish_job(c, b)
+			return
+		# Snatched out of a rival's Lair: that keeper loses its claim on it.
+		var vb := brain(v)
+		_cancel_onboarding(v, vb)
+		release_bed(v.id)
+		sim.emit({"t": GameState.Ev.ROOM, "p": g.pos(bed), "r": Defs.Room.LAIR, "v": v.id})
+		drop_job(v, vb)
+		vb["carrier"] = c.id
+		b["carry_id"] = v.id
+		sim.emit({"t": GameState.Ev.PLACE, "id": v.id, "p": c.tile})
+		_set_state(v, Defs.CState.CARRIED)
+		sim.emit({"t": GameState.Ev.FX, "fx": "rescue_pickup", "id": c.id, "v": v.id, "p": c.tile, "f": c.faction})
+		job["stage"] = "carry"
+		job["bed"] = g.pos(bed)
+		b["path"] = leg["path"]
+		b["pi"] = 0
+		_set_state(c, Defs.CState.WALK)
+		return
+	# "carry": arrived at the bed (or stopped short).
+	var bed_p: Vector2i = job["bed"]
+	if not v or int(b.get("carry_id", -1)) != v.id or c.tile != bed_p or g.get_room(bed_p) != Defs.Room.LAIR \
+			or not g.is_owned_by(bed_p, c.faction):
+		_finish_job(c, b)
+		return
+	b.erase("carry_id")
+	var vb := brain(v)
+	vb.erase("carrier")
+	sim.emit({"t": GameState.Ev.PLACE, "id": v.id, "p": bed_p})
+	sim.emit({"t": GameState.Ev.FX, "fx": "rescue_drop", "id": c.id, "v": v.id, "p": bed_p, "f": c.faction})
+	var at := g.idx(bed_p)
+	if v.faction == c.faction:
+		# Home: it comes round at once and sleeps it off in bed.
+		sim.emit({"t": GameState.Ev.HP, "id": v.id, "hp": maxi(1, Defs.max_hp(v.kind, v.level) / 4)})
+		send_to_bed(v, bed_p)
+		vb["down_until"] = 0
+		sim.notice(c.faction, "An imp carried your knocked-out %s to the Lair to recover." % Defs.creature_title(v.kind),
+			"rescued", "rescued", at)
+	else:
+		_set_state(v, Defs.CState.DOWN)
+		vb["onboard_f"] = c.faction
+		vb["onboard_bed"] = bed_p
+		vb["wait"] = Defs.HEADHUNT_TICKS
+		vb["down_until"] = state.tick + Defs.HEADHUNT_TICKS
+		var who := state.factions[v.faction].display_name
+		sim.emit({"t": GameState.Ev.FX, "fx": "headhunt_start", "id": v.id, "p": bed_p, "f": c.faction, "from": v.faction})
+		sim.notice(c.faction, "Your imps dragged %s's knocked-out %s into the Lair. Onboarding takes %d seconds..." % [
+			who, Defs.creature_title(v.kind), Defs.HEADHUNT_TICKS / Defs.TICK_RATE], "", "", at)
+		sim.notice(v.faction, "%s dragged your knocked-out %s into their Lair to headhunt it! Get it back!" % [
+			state.factions[c.faction].display_name, Defs.creature_title(v.kind)], "", "", at)
+	rescue_reserved.erase(v.id)
+	_finish_job(c, b)
+
+
+## The imp carrying c (if any) puts it down where it stands.
+func _release_carrier(c: Creature) -> void:
+	if c.state != Defs.CState.CARRIED:
+		return
+	var carrier := state.get_creature(int(brain(c).get("carrier", -1)))
+	if carrier:
+		var cb := brain(carrier)
+		if int(cb.get("carry_id", -1)) == c.id:
+			drop_job(carrier, cb)
+			if carrier.state == Defs.CState.WALK and not carrier.is_moving(state.tick):
+				_set_state(carrier, Defs.CState.IDLE)
+	brain(c).erase("carrier")
+
+
+## Put down the creature an imp was carrying (the job was interrupted): it lies there, still out.
+func _put_down(imp: Creature, b: Dictionary) -> void:
+	var v := state.get_creature(int(b.get("carry_id", -1)))
+	b.erase("carry_id")
+	if not v or v.state != Defs.CState.CARRIED:
+		return
+	var vb := brain(v)
+	vb.erase("carrier")
+	sim.emit({"t": GameState.Ev.PLACE, "id": v.id, "p": imp.tile})
+	_set_state(v, Defs.CState.DOWN)
+	vb["wait"] = maxi(Defs.DAZED_TICKS, int(vb.get("down_until", 0)) - state.tick)
+	sim.emit({"t": GameState.Ev.FX, "fx": "rescue_drop", "id": imp.id, "v": v.id, "p": imp.tile, "f": imp.faction})
+
+
+## Taken out of a rival's Lair before onboarding finished.
+func _cancel_onboarding(c: Creature, b: Dictionary) -> void:
+	if not b.has("onboard_f"):
+		return
+	var f: int = b["onboard_f"]
+	b.erase("onboard_f")
+	b.erase("onboard_bed")
+	release_bed(c.id, f)
+
+
+## Onboarding over: still lying in that keeper's Lair bed, the creature is headhunted.
+func _finish_onboarding(c: Creature, b: Dictionary) -> void:
+	var f: int = b["onboard_f"]
+	var bed: Vector2i = b["onboard_bed"]
+	var g := state.grid
+	if c.tile == bed and g.get_room(bed) == Defs.Room.LAIR and g.is_owned_by(bed, f) and state.factions[f].alive \
+			and c.faction != f:
+		b.erase("onboard_f")
+		b.erase("onboard_bed")
+		headhunt(c, f, bed)
+		return
+	_cancel_onboarding(c, b)
+	_get_up(c, b)
+
+
+## c switches employer to keeper f and wakes up in its new bed: fresh mood, no wages owed.
+func headhunt(c: Creature, f: int, bed: Vector2i) -> void:
+	var old := c.faction
+	var b := brain(c)
+	drop_job(c, b)
+	for key in ["raid", "ignore", "assigned", "onboard_f", "onboard_bed", "carrier"]:
+		b.erase(key)
+	sim.emit({"t": GameState.Ev.OWNER, "id": c.id, "f": f})
+	release_bed(c.id, old)
+	sim.emit({"t": GameState.Ev.ROOM, "p": bed, "r": Defs.Room.LAIR, "v": c.id})
+	b["mood"] = float(Defs.MOOD_START)
+	b["owed"] = 0
+	b["rage"] = 0
+	b["quit"] = false
+	b["no_bed"] = 0
+	sim.emit({"t": GameState.Ev.HP, "id": c.id, "hp": maxi(c.hp, maxi(1, Defs.max_hp(c.kind, c.level) / 4))})
+	send_to_bed(c, bed)
+	b["down_until"] = 0
+	_sync_needs(c, b)
+	sim.rules.add(f, "hired")
+	sim.emit({"t": GameState.Ev.FX, "fx": "headhunted", "id": c.id, "p": bed, "f": f, "from": old})
+	var at := state.grid.idx(bed)
+	var title := Defs.creature_title(c.kind)
+	sim.notice(f, "Headhunted! %s from %s signed with your branch." % [_cap(Defs.with_article(title)),
+		state.factions[old].display_name], "", "headhunted", at)
+	sim.notice(old, "%s poached your %s!" % [state.factions[f].display_name, title], "", "poached", at)
+
+
+static func _cap(s: String) -> String:
+	return s.substr(0, 1).to_upper() + s.substr(1)
+
+
 # --- Shared helpers -----------------------------------------------------------
 
 ## BFS to the nearest walkable tile satisfying pred(p, i). Returns {stand, path} or {}.
@@ -1147,6 +1488,9 @@ func drop_job(c: Creature, b: Dictionary) -> void:
 				_release(work_reserved, g.idx(job["stand"]), c.id)
 			Job.INSTALL:
 				sim.traps.release(c, job)
+			Job.RESCUE:
+				_put_down(c, b)
+				_release(rescue_reserved, int(job["victim"]), c.id)
 	b["job"] = {}
 	b["path"] = []
 	b["pi"] = 0
