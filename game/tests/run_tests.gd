@@ -21,6 +21,9 @@ func _initialize() -> void:
 		"test_mapgen_setups", "test_heal_in_bed", "test_raid_rule", "test_win_lose", "test_ai_progress",
 		"test_ai_defends", "test_ai_vs_ai", "test_lan_ai_fill", "test_replication_ai", "test_perf_ai",
 		"test_replication_local", "test_replication_rooms_needs", "test_replication_enet", "test_perf",
+		"test_balance_schedule", "test_keeper_fights", "test_cowards_defend", "test_rescue", "test_headhunt",
+		"test_headhunt_no_bed", "test_replication_rescue_headhunt", "test_rally_flag", "test_forced_work",
+		"test_recruit_status", "test_boss_wake",
 	]
 	# -- --only=test_a,test_b runs a subset.
 	for a in OS.get_cmdline_user_args():
@@ -1806,4 +1809,439 @@ func test_perf_ai() -> bool:
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0 / ticks
 	print("    %.2f ms per tick (worst %.1f ms) with 4 hard AI keepers, %d creatures" % [ms, worst / 1000.0, s.creatures.size()])
 	check(ms < 10.0, "tick under 10 ms with 4 AI keepers on a large map")
+	return true
+
+
+
+# --- Playtest 1: balance, keeper fights, rescues, headhunting, rally flag, forced work --------
+
+## A fresh map with hero waves off, the starting imps of both keepers left in place.
+func _quiet_map(map_seed: int, size: int = 56) -> Simulation:
+	var s := MapGen.generate(map_seed, size, 2)
+	s.next_wave = -1
+	return Simulation.new(s)
+
+
+## Every event of the next n steps.
+func _run(sim: Simulation, n: int) -> Array:
+	var out := []
+	for i in n:
+		out.append_array(sim.step())
+	return out
+
+
+func _has_fx(events: Array, fx: String, key: String = "", value: Variant = null) -> bool:
+	for ev in events:
+		if ev["t"] == GameState.Ev.FX and ev["fx"] == fx and (key == "" or ev.get(key) == value):
+			return true
+	return false
+
+
+func test_balance_schedule() -> bool:
+	check(Defs.PAYDAY_TICKS == 4 * 60 * Defs.TICK_RATE, "payday every 4 minutes")
+	check(Defs.FIRST_WAVE_TICKS == 10 * 60 * Defs.TICK_RATE and Defs.WAVE_INTERVAL_TICKS == 7 * 60 * Defs.TICK_RATE,
+		"the first audit after 10 minutes, then every 7")
+	check(Defs.WAVE_WARNING_TICKS == 60 * Defs.TICK_RATE, "a minute's warning before an audit")
+	var sim := _quiet_map(91)
+	check(sim.heroes.wave_kinds(1).size() <= 2, "the first audit is small (%s)" % [sim.heroes.wave_kinds(1)])
+	var host := Host.new()
+	host.auto_tick = false
+	host.setup(MapGen.generate(92, 56, 3), [0], KeeperAI.Level.EASY)
+	check(host.sim.heroes.targets == [0], "audits only target the human keeper")
+	host.free()
+	var easy: Dictionary = KeeperAI.TUNING[KeeperAI.Level.EASY]
+	var normal: Dictionary = KeeperAI.TUNING[KeeperAI.Level.NORMAL]
+	var hard: Dictionary = KeeperAI.TUNING[KeeperAI.Level.HARD]
+	check(int(easy["attack_at"]) >= 12 * KeeperAI.MIN and int(easy["attack_size"]) < int(normal["attack_size"]),
+		"Easy raids late and small")
+	check(int(normal["attack_at"]) > int(hard["attack_at"]) and int(normal["regroup"]) > int(hard["regroup"]), "Normal is calmer than Hard")
+	check(Defs.spell_prop(Defs.Spell.MEETING, "research") == 0 and sim.state.arsenal.is_unlocked(0, Defs.Spell.MEETING),
+		"the rally flag is available from the start")
+	return true
+
+
+func test_keeper_fights() -> bool:
+	var sim := _quiet_map(93)
+	var s := sim.state
+	DevScenarios.apply("clash", sim, 0)
+	var mine: Array[Creature] = []
+	var theirs: Array[Creature] = []
+	for c: Creature in s.creatures.values():
+		if Raids.is_fighter(c.kind):
+			(mine if c.faction == 0 else theirs).append(c)
+	check(mine.size() == 3 and theirs.size() == 3, "three fighters a side")
+	var notices := {0: [], 1: []}
+	var hit := {0: false, 1: false}
+	for i in 900:
+		sim.step()
+		for n in sim.take_notices():
+			if n["say"] == "fight":
+				n["tick"] = s.tick
+				notices[n["f"]].append(n)
+		for c in mine + theirs:
+			if s.creatures.has(c.id) and c.hp < Defs.max_hp(c.kind, c.level):
+				hit[c.faction] = true
+	check(hit[0] and hit[1], "staff of two keepers fight on sight, both sides get hurt")
+	for f in [0, 1]:
+		check(not notices[f].is_empty() and int(notices[f][0]["at"]) >= 0, "keeper %d hears about the fight, with a place" % f)
+		var last := {}
+		var spam := 0
+		for n: Dictionary in notices[f]:
+			var area := s.grid.pos(n["at"]) / Defs.FIGHT_AREA_TILES
+			if last.has(area) and int(n["tick"]) - int(last[area]) < Defs.FIGHT_NOTICE_TICKS:
+				spam += 1
+			last[area] = n["tick"]
+		check(spam == 0, "fight notices are throttled per area (%d notices)" % notices[f].size())
+	# Intruders: a rival hellhound walks into keeper 0's base.
+	var sim2 := _quiet_map(94)
+	var h := sim2.state.factions[0].heart
+	var spy := _rested(sim2, Defs.Creature.HELLHOUND, h + Vector2i(1, 2), 1)
+	sim2.ai.brain(spy)["wait"] = 100000
+	var told := {}
+	for i in 40:
+		sim2.step()
+		for n in sim2.take_notices():
+			if n["say"] == "intruders":
+				told[n["f"]] = n["at"]
+	check(told.has(0) and int(told[0]) == sim2.state.grid.idx(spy.tile), "enemy staff in your territory: an intruders notice there")
+	check(not told.has(1), "...only for the keeper being intruded on")
+	return true
+
+
+func test_cowards_defend() -> bool:
+	var sim := _full_base(95)
+	_close_portal(sim)
+	var s := sim.state
+	var h := s.factions[0].heart
+	var goblin := _rested(sim, Defs.Creature.GOBLIN, h + Vector2i(4, 6))
+	var hound := _rested(sim, Defs.Creature.HELLHOUND, h + Vector2i(5, 6), 1)
+	sim.ai.brain(hound)["wait"] = 100000
+	sim.step()
+	sim.combat.hit(hound, goblin)
+	var fought := false
+	for i in 80:
+		sim.step()
+		if hound.hp < Defs.max_hp(hound.kind, hound.level):
+			fought = true
+			break
+	check(fought, "a goblin hit by a rival's hellhound hits back")
+	# Hurt, it runs.
+	sim.emit({"t": GameState.Ev.HP, "id": goblin.id, "hp": 10})
+	var start := CreatureAI.cheb(goblin.tile, hound.tile)
+	sim.combat.hit(hound, goblin)
+	var ran := false
+	for i in 60:
+		sim.step()
+		if CreatureAI.cheb(goblin.tile, hound.tile) > start:
+			ran = true
+	check(ran or not s.creatures.has(goblin.id) or goblin.state == Defs.CState.DOWN, "a hurt goblin flees")
+	# A healthy goblin doesn't run from a rival in sight; it keeps working.
+	var calm := _rested(sim, Defs.Creature.GOBLIN, h + Vector2i(3, 7))
+	var foe := _rested(sim, Defs.Creature.HELLHOUND, h + Vector2i(3, 9), 1)
+	sim.ai.brain(foe)["wait"] = 100000
+	var fled := false
+	for i in 60:
+		sim.step()
+		if sim.ai.brain(calm)["job"].get("type", -1) == CreatureAI.Job.FLEE:
+			fled = true
+	check(not fled, "a healthy goblin doesn't run from a rival in sight")
+	return true
+
+
+func test_rescue() -> bool:
+	var sim := _quiet_map(96, 64)
+	var s := sim.state
+	DevScenarios.apply("rescue", sim, 0)
+	sim.take_notices()
+	var downed: Array[Creature] = []
+	for c: Creature in s.creatures.values():
+		if c.faction == 0 and c.state == Defs.CState.DOWN:
+			downed.append(c)
+	check(downed.size() == 3, "three knocked-out staff")
+	var carried := false
+	var says := []
+	var events := []
+	for i in Defs.DOWN_TICKS - 20:
+		events.append_array(sim.step())
+		says.append_array(_says(sim))
+		for c in downed:
+			if c.state == Defs.CState.CARRIED:
+				carried = true
+				var carrier := s.get_creature(int(sim.ai.brain(c)["carrier"]))
+				check(carrier != null and carrier.tile == c.tile, "a carried creature moves with its imp")
+	check(carried, "imps pick up knocked-out colleagues")
+	check(_has_fx(events, "rescue_pickup") and _has_fx(events, "rescue_drop"), "rescue_pickup and rescue_drop FX")
+	check("rescued" in says, "a rescued notice")
+	var g := s.grid
+	var home := 0
+	for c in downed:
+		if c.state != Defs.CState.DOWN and c.hp > 0 and g.get_room(c.tile) == Defs.Room.LAIR and g.room_val[g.idx(c.tile)] == c.id:
+			home += 1
+	check(home == 3, "all three were carried to their beds before they'd have got up by themselves (%d)" % home)
+	for i in 600:
+		sim.step()
+	var healed := 0
+	for c in downed:
+		if c.hp > Defs.max_hp(c.kind, c.level) / 4:
+			healed += 1
+	check(healed == 3, "they heal in bed")
+	return true
+
+
+func test_headhunt() -> bool:
+	var sim := _quiet_map(97, 64)
+	var s := sim.state
+	DevScenarios.apply("headhunt", sim, 0)
+	sim.take_notices()
+	var suc: Creature = null
+	for c: Creature in s.creatures.values():
+		if c.faction == 1 and c.kind == Defs.Creature.SUCCUBUS:
+			suc = c
+	check(suc != null and suc.state == Defs.CState.DOWN, "a knocked-out rival succubus")
+	var events := []
+	var notices := []
+	var started_at := -1
+	for i in Defs.HEADHUNT_TICKS + 1200:
+		var evs := sim.step()
+		events.append_array(evs)
+		notices.append_array(sim.take_notices())
+		if started_at < 0 and _has_fx(evs, "headhunt_start", "id", suc.id):
+			started_at = s.tick
+			check(suc.state == Defs.CState.DOWN and s.grid.get_room(suc.tile) == Defs.Room.LAIR and s.grid.is_owned_by(suc.tile, 0),
+				"it lies in your Lair for onboarding")
+		if suc.faction == 0:
+			break
+	check(started_at >= 0, "imps carry the rival succubus to the Lair (headhunt_start)")
+	check(suc.faction == 0, "after onboarding it works for you")
+	check(s.tick - started_at >= Defs.HEADHUNT_TICKS, "onboarding takes HEADHUNT_TICKS (%d)" % (s.tick - started_at))
+	check(_has_fx(events, "headhunted", "f", 0), "a headhunted FX")
+	var to := func(f: int, say: String) -> bool:
+		for n in notices:
+			if n["f"] == f and n["say"] == say and int(n["at"]) >= 0:
+				return true
+		return false
+	check(to.call(0, "headhunted"), "you get a headhunted notice")
+	check(to.call(1, "poached"), "the rival gets a poached notice")
+	check(suc.mood >= Defs.MOOD_START - 1 and suc.owed == 0 and suc.hp > 0, "fresh start: mood reset, nothing owed, back on its feet")
+	var g := s.grid
+	check(g.room_val[g.idx(suc.tile)] == suc.id and g.is_owned_by(suc.tile, 0), "it keeps its new bed")
+	# The new employee gets to work in your Library.
+	sim.ai.brain(suc)["energy"] = 100.0
+	sim.emit({"t": GameState.Ev.HP, "id": suc.id, "hp": Defs.max_hp(suc.kind, suc.level)})
+	var worked := false
+	for i in 1200:
+		sim.step()
+		if suc.state == Defs.CState.WORK:
+			worked = true
+			break
+	check(worked, "the headhunted succubus works for its new keeper")
+	# Snatched back with the hand mid-onboarding, the rival frees the bed.
+	var sim2 := _quiet_map(97, 64)
+	DevScenarios.apply("headhunt", sim2, 0)
+	var s2 := sim2.state
+	var suc2: Creature = null
+	for c: Creature in s2.creatures.values():
+		if c.faction == 1 and c.kind == Defs.Creature.SUCCUBUS:
+			suc2 = c
+	for i in 1200:
+		sim2.step()
+		if sim2.ai.brain(suc2).has("onboard_f"):
+			break
+	check(sim2.ai.brain(suc2).has("onboard_f"), "onboarding started")
+	var bed := s2.grid.idx(suc2.tile)
+	sim2.queue_command(1, {"c": Simulation.Cmd.PICKUP, "id": suc2.id})
+	sim2.step()
+	check(suc2.state == Defs.CState.HELD and s2.grid.room_val[bed] == 0, "its keeper takes it back with the hand; the bed is freed")
+	check(sim2.rejected[1] == 0, "picking up your own knocked-out creature from a rival's Lair is allowed")
+	return true
+
+
+func test_headhunt_no_bed() -> bool:
+	var sim := _quiet_map(98, 64)
+	var s := sim.state
+	DevScenarios.apply("headhunt", sim, 0)
+	var g := s.grid
+	# Every bed taken.
+	for i in g.room.size():
+		if g.room[i] == Defs.Room.LAIR and g.owner[i] == 1:
+			sim.emit({"t": GameState.Ev.ROOM, "p": g.pos(i), "r": Defs.Room.LAIR, "v": 99999})
+	sim.take_notices()
+	var says := []
+	var texts := ""
+	for i in 300:
+		sim.step()
+		for n in sim.take_notices():
+			if n["f"] == 0:
+				says.append(n["say"])
+				texts += String(n["text"]) + "\n"
+	var carried := false
+	for c: Creature in s.creatures.values():
+		if c.faction == 1 and c.state == Defs.CState.CARRIED:
+			carried = true
+	check(not carried, "no free bed: nobody is dragged off to onboard")
+	check("lair_full" in says and "onboard" in texts, "a notice says there is no free bed to onboard it")
+	return true
+
+
+func test_replication_rescue_headhunt() -> bool:
+	var host := Host.new()
+	host.auto_tick = false
+	var st := MapGen.generate(99, 64, 2)
+	st.next_wave = -1
+	host.setup(st, [0])
+	var client := Client.new()
+	var _link := LocalLink.new(host, client)
+	DevScenarios.apply("headhunt", host.sim, 0)
+	var h := host.sim.state.factions[0].heart
+	var mine := DevScenarios._fresh(host.sim, Defs.Creature.TROLL, 0, DevScenarios._off(host.sim.state.grid, h, 4, 9), 2)
+	host.sim.ai.knock_down(mine)
+	var switched := false
+	for i in Defs.HEADHUNT_TICKS + 1600:
+		host.step_once()
+		for c: Creature in host.sim.state.creatures.values():
+			if c.kind == Defs.Creature.SUCCUBUS and c.faction == 0:
+				switched = true
+	check(switched, "the headhunt happened")
+	check(client.state.compute_hash() == host.sim.state.compute_hash(), "carrying, onboarding and headhunting replicate exactly")
+	check(client.desync_count == 0, "no desyncs")
+	host.free()
+	client.free()
+	return true
+
+
+func test_rally_flag() -> bool:
+	var sim := _quiet_map(100)
+	var s := sim.state
+	DevScenarios.apply("rally", sim, 0)
+	var events := sim.step()
+	var flag := s.arsenal.rally_of(0)
+	check(flag.x >= 0 and s.grid.is_owned_by(flag, 1), "a rally flag planted in rival territory")
+	check(_has_fx(events, "rally", "p", flag), "a rally FX at the flag")
+	check("rally" in _says(sim), "a rally notice")
+	var reached := false
+	for i in 3000:
+		sim.step()
+		if s.factions[1].heart_hp < Defs.HEART_HP:
+			reached = true
+			break
+	check(reached, "fighters march to a flag near a rival's Boss and raid him")
+	check(sim.rejected[0] == 0, "valid commands")
+	# Dismissed, they come home.
+	_cast(sim, 0, Defs.Spell.MEETING, {"off": true})
+	check(s.arsenal.rally_of(0).x < 0, "cast again: the flag is gone")
+	return true
+
+
+func test_forced_work() -> bool:
+	var sim := _full_base(101)
+	_close_portal(sim)
+	var s := sim.state
+	var h := s.factions[0].heart
+	_claim_area(sim, 0, h + Vector2i(-6, -2), h + Vector2i(-3, 2), s.grid.get_elev(h))
+	sim.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": h + Vector2i(-6, -2), "b": h + Vector2i(-3, 2), "r": Defs.Room.TRAINING})
+	sim.set_resources(0, 50000, s.factions[0].souls)
+	sim.step()
+	var troll := _rested(sim, Defs.Creature.TROLL, h + Vector2i(1, 2))
+	sim.step()
+	sim.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": troll.id})
+	sim.step()
+	sim.queue_command(0, {"c": Simulation.Cmd.DROP, "p": h + Vector2i(8, 4)})
+	var events := sim.step()
+	check(_has_fx(events, "assigned", "id", troll.id), "dropped on its Workshop: assigned (FX)")
+	var working := 0
+	var trained := 0
+	var first_work := -1
+	var craft := s.factions[0].craft
+	for i in 1200:
+		sim.step()
+		if troll.state == Defs.CState.WORK:
+			working += 1
+			if first_work < 0:
+				first_work = i
+		elif troll.state == Defs.CState.TRAIN:
+			trained += 1
+	check(first_work >= 0 and first_work < 60, "it starts working right away (%d ticks)" % first_work)
+	check(trained == 0 and working > 1000, "...and sticks to it (%d work ticks, %d training)" % [working, trained])
+	check(s.factions[0].craft > craft + 40, "crafting points pile up (%d)" % (s.factions[0].craft - craft))
+	# A hellhound dropped on the Training Room trains at once.
+	var hound := _rested(sim, Defs.Creature.HELLHOUND, h + Vector2i(1, 2))
+	sim.step()
+	sim.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": hound.id})
+	sim.step()
+	sim.queue_command(0, {"c": Simulation.Cmd.DROP, "p": h + Vector2i(-4, 0)})
+	var trains := false
+	for i in 80:
+		sim.step()
+		if hound.state == Defs.CState.TRAIN:
+			trains = true
+	check(trains, "a fighter dropped on the Training Room trains right away")
+	# Trolls skip training while blueprints wait for crafting points.
+	var sim2 := _full_base(102)
+	_close_portal(sim2)
+	var s2 := sim2.state
+	var h2 := s2.factions[0].heart
+	_claim_area(sim2, 0, h2 + Vector2i(-6, -2), h2 + Vector2i(-3, 2), s2.grid.get_elev(h2))
+	sim2.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": h2 + Vector2i(-6, -2), "b": h2 + Vector2i(-3, 2), "r": Defs.Room.TRAINING})
+	sim2.set_resources(0, 50000, s2.factions[0].souls)
+	sim2.step()
+	var trolls: Array[Creature] = []
+	for n in 2:
+		trolls.append(_rested(sim2, Defs.Creature.TROLL, h2 + Vector2i(4 + n, 6)))
+	for n in 3:
+		sim2.traps.place(0, Defs.Trap.STEEL_DOOR, h2 + Vector2i(n - 1, 2), Defs.TrapState.BLUEPRINT)
+	var gym := 0
+	for i in 1200:
+		sim2.step()
+		for t in trolls:
+			if t.state == Defs.CState.TRAIN:
+				gym += 1
+	check(gym == 0, "trolls craft instead of training while a blueprint waits (%d training ticks)" % gym)
+	return true
+
+
+func test_recruit_status() -> bool:
+	var sim := _staffed_base(103)
+	var s := sim.state
+	for i in Defs.TICK_RATE + 5:
+		sim.step()
+	var fac := s.factions[0]
+	check(fac.recruit_block == "" and fac.next_recruit_tick > s.tick
+		and fac.next_recruit_tick % Defs.PORTAL_INTERVAL_TICKS == Defs.PORTAL_INTERVAL_TICKS / 2,
+		"a recruiting portal says when the next hire comes (%d, %s)" % [fac.next_recruit_tick, fac.recruit_block])
+	check(s.factions[1].recruit_block in ["no_lair", "no_portal"], "no Lair: the portal says why (%s)" % s.factions[1].recruit_block)
+	var lair := _room_tiles(s, 0, Defs.Room.LAIR)
+	var h := fac.heart
+	while s.count_creatures(0, Defs.Creature.HELLHOUND) < lair:
+		_rested(sim, Defs.Creature.HELLHOUND, h + Vector2i(1, 2))
+	var says := []
+	for i in Defs.PORTAL_INTERVAL_TICKS + 5:
+		sim.step()
+		says.append_array(_says(sim))
+	check(fac.recruit_block == "lair_full" and fac.next_recruit_tick == -1, "a full Lair blocks hiring (%s)" % fac.recruit_block)
+	check("lair_full" in says, "a lair_full notice when the portal can't hire")
+	var snap := GameState.from_dict(bytes_to_var(var_to_bytes(s.to_dict())))
+	check(snap.factions[0].recruit_block == "lair_full" and snap.compute_hash() == s.compute_hash(), "portal status is in snapshots")
+	return true
+
+
+func test_boss_wake() -> bool:
+	var sim := _neighbours(104)
+	var s := sim.state
+	var h1 := s.factions[1].heart
+	_clear_creatures(sim, 1)
+	var troll := _rested(sim, Defs.Creature.TROLL, h1 + Vector2i(-1, -1), 0)
+	var woke := 0
+	var says := []
+	for i in 300:
+		for ev in sim.step():
+			if ev["t"] == GameState.Ev.FX and ev["fx"] == "boss_wake" and int(ev["f"]) == 1:
+				woke += 1
+		for n in sim.take_notices():
+			if n["f"] == 1:
+				says.append(n["say"])
+				check(not "Heart" in String(n["text"]), "player-facing text says Boss, not Heart: " + String(n["text"]))
+	check(s.factions[1].heart_hp < Defs.HEART_HP, "the troll hits the rival's Boss")
+	check(woke == 1, "the first hit wakes the Boss, once (%d)" % woke)
+	check("boss_awake" in says, "a boss_awake notice")
+	check(troll.faction == 0, "sanity")
 	return true

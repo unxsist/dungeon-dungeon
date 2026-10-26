@@ -31,6 +31,14 @@ static func apply(scenario: String, sim: Simulation, f: int) -> void:
 			pass  # Session fast-forwards the match with every keeper on AI (see Session._warmup).
 		"raid":
 			_raid(sim, f)
+		"rescue":
+			_rescue(sim, f)
+		"headhunt":
+			_headhunt(sim, f)
+		"clash":
+			_clash(sim, f)
+		"rally":
+			_rally(sim, f)
 		_:
 			push_warning("Unknown scenario: " + scenario)
 
@@ -446,4 +454,158 @@ static func _raid(sim: Simulation, f: int) -> void:
 		br["raid"] = f
 		sim.emit({"t": GameState.Ev.FX, "fx": "drop", "id": c.id, "p": spot})
 	sim.emit({"t": GameState.Ev.FX, "fx": "raid", "p": at, "f": rival, "target": f})
-	sim.notice(f, "%s is raiding your branch! Defend the Heart!" % s.factions[rival].display_name)
+	sim.notice(f, "%s is raiding your branch! Defend the Boss!" % s.factions[rival].display_name)
+
+
+## h + (dx, dy) turned towards the map centre (the layout the furnished scenarios use).
+static func _off(g: Grid, h: Vector2i, dx: int, dy: int) -> Vector2i:
+	var dir := _toward_centre(g, h)
+	return h + Vector2i(dx * dir.x, dy * dir.y)
+
+
+## The furnished base of "invasion" without staff or heroes: every room, gold and souls.
+static func _furnish(sim: Simulation, f: int) -> void:
+	var s := sim.state
+	var g := s.grid
+	var h := s.factions[f].heart
+	var level := g.get_elev(h)
+	var a := _off(g, h, 3, -3)
+	var b := _off(g, h, 10, 10)
+	for y in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
+		for x in range(mini(a.x, b.x), maxi(a.x, b.x) + 1):
+			var p := Vector2i(x, y)
+			var i := g.idx(p)
+			if g.room[i] == Defs.Room.HEART or g.kind[i] == Defs.Tile.HEART:
+				continue
+			var k := Defs.Tile.PORTAL if g.kind[i] == Defs.Tile.PORTAL else Defs.Tile.FLOOR
+			sim.emit({"t": GameState.Ev.TILE, "p": p, "k": k, "o": f, "h": 0, "e": level})
+	sim.set_resources(f, 30000, s.factions[f].souls + 500)
+	var plan := [
+		[Defs.Room.TREASURY, Vector2i(3, -3), Vector2i(5, -1)],
+		[Defs.Room.LAIR, Vector2i(7, -3), Vector2i(10, -1)],
+		[Defs.Room.BREAK_ROOM, Vector2i(3, 1), Vector2i(6, 3)],
+		[Defs.Room.LIBRARY, Vector2i(8, 1), Vector2i(10, 3)],
+		[Defs.Room.WORKSHOP, Vector2i(3, 5), Vector2i(5, 7)],
+		[Defs.Room.TRAINING, Vector2i(7, 5), Vector2i(10, 8)],
+	]
+	# Built right away (not queued), so the rest of the scenario can use the rooms; the events go
+	# out with the next tick.
+	for r in plan:
+		sim._run_command(f, {"c": Simulation.Cmd.BUILD_ROOM, "a": _off(g, h, r[1].x, r[1].y), "b": _off(g, h, r[2].x, r[2].y), "r": r[0]})
+
+
+## A rested, content creature.
+static func _fresh(sim: Simulation, kind: int, f: int, p: Vector2i, level: int = 1) -> Creature:
+	var c := sim.spawn_creature(kind, f, p, level)
+	var br := sim.ai.brain(c)
+	br["energy"] = 100.0
+	br["food"] = 100.0
+	br["mood"] = 90.0
+	return c
+
+
+static func _say_focus(name: String, p: Vector2i) -> void:
+	print("DevScenarios: %s around %d,%d (use --focus=%d,%d)" % [name, p.x, p.y, p.x, p.y])
+
+
+## A fight at the edge of the furnished base just ended: two of your staff are knocked out on the
+## floor and imps are on their way to carry them to the Lair.
+static func _rescue(sim: Simulation, f: int) -> void:
+	_furnish(sim, f)
+	var g := sim.state.grid
+	var h := sim.state.factions[f].heart
+	var downed := [[Defs.Creature.HELLHOUND, Vector2i(4, 9)], [Defs.Creature.TROLL, Vector2i(6, 10)],
+		[Defs.Creature.HELLHOUND, Vector2i(8, 9)]]
+	for d in downed:
+		var c := _fresh(sim, d[0], f, _off(g, h, d[1].x, d[1].y), 2)
+		sim.ai.knock_down(c)
+		sim.emit({"t": GameState.Ev.FX, "fx": "down", "id": c.id, "p": c.tile})
+	_fresh(sim, Defs.Creature.SUCCUBUS, f, _off(g, h, 9, 2), 2)
+	for n in 3:
+		sim.spawn_creature(Defs.Creature.IMP, f, _off(g, h, 3 + n, 8))
+	_say_focus("rescue", _off(g, h, 6, 6))
+
+
+## A rival's Succubus lies knocked out next to your Lair; your imps drag it in and headhunt it.
+static func _headhunt(sim: Simulation, f: int) -> void:
+	_furnish(sim, f)
+	var s := sim.state
+	var g := s.grid
+	var h := s.factions[f].heart
+	var rival := (f + 1) % s.factions.size()
+	if rival == f:
+		return
+	var suc := _fresh(sim, Defs.Creature.SUCCUBUS, rival, _off(g, h, 6, -2), 3)
+	sim.ai.knock_down(suc)
+	sim.emit({"t": GameState.Ev.FX, "fx": "down", "id": suc.id, "p": suc.tile})
+	var hound := _fresh(sim, Defs.Creature.HELLHOUND, rival, _off(g, h, 6, 0), 2)
+	sim.ai.knock_down(hound)
+	_fresh(sim, Defs.Creature.HELLHOUND, f, _off(g, h, 5, 1), 3)
+	for n in 2:
+		sim.spawn_creature(Defs.Creature.IMP, f, _off(g, h, 4 + n, -1))
+	_say_focus("headhunt", _off(g, h, 7, -2))
+
+
+## A 3-wide level corridor from f's Heart room to the rival's, the near half claimed by f and the
+## far half by the rival. Returns the corridor's centre tiles from f's side to the rival's.
+static func _corridor_to(sim: Simulation, f: int, rival: int) -> Array[Vector2i]:
+	var s := sim.state
+	var g := s.grid
+	var h0 := s.factions[f].heart
+	var h1 := s.factions[rival].heart
+	var e0 := g.get_elev(h0)
+	var e1 := g.get_elev(h1)
+	var line: Array[Vector2i] = []
+	var p := h0
+	while CreatureAI.cheb(p, h1) > 0:
+		p += Vector2i(signi(h1.x - p.x), signi(h1.y - p.y))
+		line.append(p)
+	for n in line.size():
+		var e := e0 + roundi(float(e1 - e0) * n / maxf(1.0, line.size() - 1))
+		var c := line[n]
+		for side in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]:
+			var q: Vector2i = c + side
+			if not g.in_bounds(q):
+				continue
+			var i := g.idx(q)
+			var k := g.kind[i]
+			if g.room[i] == Defs.Room.HEART or k == Defs.Tile.HEART or k == Defs.Tile.PORTAL or k == Defs.Tile.GATE \
+					or g.room[i] != Defs.Room.NONE or q.x < 1 or q.y < 1 or q.x >= g.width - 1 or q.y >= g.height - 1:
+				continue
+			var o := f if n < line.size() / 2 else rival
+			sim.emit({"t": GameState.Ev.TILE, "p": q, "k": Defs.Tile.FLOOR, "o": o, "h": 0, "e": e})
+	return line
+
+
+## Your fighters and a rival's run into each other in the middle of the map.
+static func _clash(sim: Simulation, f: int) -> void:
+	var s := sim.state
+	var rival := (f + 1) % s.factions.size()
+	if rival == f:
+		return
+	var line := _corridor_to(sim, f, rival)
+	var mid := line.size() / 2
+	var mine := [Defs.Creature.HELLHOUND, Defs.Creature.TROLL, Defs.Creature.HELLHOUND]
+	var theirs := [Defs.Creature.HELLHOUND, Defs.Creature.SUCCUBUS, Defs.Creature.TROLL]
+	for n in 3:
+		_fresh(sim, mine[n], f, line[maxi(0, mid - 3 - n)], 3)
+		_fresh(sim, theirs[n], rival, line[mini(line.size() - 1, mid + 3 + n)], 3)
+	_say_focus("clash", line[mid])
+
+
+## A rally flag planted deep in a rival's branch, near its Boss, with your fighters walking there.
+static func _rally(sim: Simulation, f: int) -> void:
+	_furnish(sim, f)
+	var s := sim.state
+	var rival := (f + 1) % s.factions.size()
+	if rival == f:
+		return
+	var line := _corridor_to(sim, f, rival)
+	var flag := line[maxi(0, line.size() - 6)]
+	for n in 5:
+		var kind: int = [Defs.Creature.HELLHOUND, Defs.Creature.TROLL, Defs.Creature.HELLHOUND, Defs.Creature.SUCCUBUS, Defs.Creature.HELLHOUND][n]
+		_fresh(sim, kind, f, line[mini(line.size() - 1, 4 + n)], 3)
+	sim.set_resources(f, s.factions[f].gold, s.factions[f].souls + 200)
+	sim.queue_command(f, {"c": Simulation.Cmd.CAST, "s": Defs.Spell.MEETING, "p": flag})
+	_say_focus("rally (flag)", flag)
+	_say_focus("rally (fighters)", line[mini(line.size() - 1, 12)])
