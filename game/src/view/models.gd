@@ -89,6 +89,11 @@ static func _make_material(src: Material) -> Material:
 		m = sm
 	else:
 		m = src.duplicate()
+		# Plain colours are baked into vertex colours (see props.py); only the shared
+		# "paint", "gloss" and "metal" materials read them.
+		if m is BaseMaterial3D:
+			(m as BaseMaterial3D).vertex_color_use_as_albedo = mat_name in ["paint", "gloss", "metal"]
+			(m as BaseMaterial3D).vertex_color_is_srgb = true
 	var outline := true
 	for prefix: String in NO_OUTLINE:
 		if mat_name.begins_with(prefix):

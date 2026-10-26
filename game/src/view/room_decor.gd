@@ -74,9 +74,11 @@ const SPOTS := {
 }
 ## Big centre pieces: how far from their centre users stand, and how high.
 const RING_SPOTS := {
-	"gold_mountain": [3.3, 0.0], "lounge": [2.9, 0.22], "ping_pong": [2.9, 0.0], "orrery": [2.75, 0.36],
+	"gold_mountain": [3.3, 0.0], "lounge": [2.9, 0.22], "ping_pong": [3.3, 0.0], "orrery": [2.75, 0.36],
 	"forge": [2.5, 0.07], "boxing_ring": [1.7, 0.6],
 }
+## Centre pieces drawn larger than modelled.
+const SCALE := {"ping_pong": 1.25}
 const BLANKETS: Array[Color] = [Color(0.55, 0.25, 0.75), Color(0.15, 0.55, 0.6), Color(0.8, 0.22, 0.2),
 	Color(0.95, 0.55, 0.15), Color(0.25, 0.4, 0.8)]
 
@@ -537,6 +539,7 @@ func _put(r: Dictionary, model: String, pos: Vector3, rot: float, tiles: Array) 
 	var node := Models.instance(model)
 	node.position = pos
 	node.rotation.y = rot
+	node.scale = Vector3.ONE * float(SCALE.get(model, 1.0))
 	(r["root"] as Node3D).add_child(node)
 	var it := {"node": node, "model": model, "pos": pos, "rot": rot, "tiles": tiles}
 	r["items"].append(it)

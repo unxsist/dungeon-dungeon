@@ -1679,8 +1679,53 @@ def reset() -> None:
     _markers.clear()
 
 
+# Plain palette colours are baked into vertex colours and share three materials, so a
+# prop costs a handful of draw calls instead of one per colour. Emissive and special
+# materials (recoloured or animated in the game) stay separate.
+KEEP = set(EMISSIVE) | {"blanket", "faction", "gold"}
+
+
+def _merged_name(name: str) -> str:
+    if name in KEEP:
+        return name
+    _, rough, metal = PALETTE[name]
+    return "metal" if metal > 0.2 else ("gloss" if rough < 0.5 else "paint")
+
+
+def _merged_mat(name: str) -> bpy.types.Material:
+    if name in _mats:
+        return _mats[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (1, 1, 1, 1)
+    bsdf.inputs["Roughness"].default_value = {"metal": 0.35, "gloss": 0.4, "paint": 0.8}[name]
+    bsdf.inputs["Metallic"].default_value = 0.35 if name == "metal" else 0.0
+    attr = m.node_tree.nodes.new("ShaderNodeVertexColor")
+    attr.layer_name = "Col"
+    m.node_tree.links.new(attr.outputs["Color"], bsdf.inputs["Base Color"])
+    _mats[name] = m
+    return m
+
+
+def _bake_colors(o) -> None:
+    """Store the object's palette colour in a "Col" attribute and swap to a shared material."""
+    src = o.data.materials[0].name
+    # Raw sRGB values: the game flags these vertex colours as sRGB (previews look pale).
+    col = (*(PALETTE[src][0] if src in PALETTE else EMISSIVE[src][0]), 1.0)
+    attr = o.data.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+    for d in attr.data:
+        d.color = col
+    merged = _merged_name(src)
+    if merged != src:
+        o.data.materials[0] = _merged_mat(merged)
+
+
 def _join(objs, name, pivot) -> bpy.types.Object:
     """Apply modifiers, join into one mesh named `name` with its origin at `pivot`."""
+    for o in objs:
+        if o.type == "MESH" and o.data.materials:
+            _bake_colors(o)
     bpy.ops.object.select_all(action="DESELECT")
     for o in objs:
         o.select_set(True)
@@ -1713,15 +1758,20 @@ def export(name: str, objs: list) -> None:
         o.select_set(True)
     os.makedirs(OUT, exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), export_format="GLB",
-                              use_selection=True, export_apply=True, export_yup=True)
+                              use_selection=True, export_apply=True, export_yup=True,
+                              export_vertex_color="ACTIVE")
 
 
 def preview(name: str, objs: list) -> None:
+    for o in objs:  # the exported colours are sRGB; Workbench expects linear
+        if o.type == "MESH" and "Col" in o.data.color_attributes:
+            for d in o.data.color_attributes["Col"].data:
+                d.color = (*_lin(tuple(d.color)[:3]), 1.0)
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_WORKBENCH"
     shading = scene.display.shading
     shading.light = "STUDIO"
-    shading.color_type = "MATERIAL"
+    shading.color_type = "VERTEX"
     shading.show_cavity = True
     shading.show_object_outline = True
     shading.show_shadows = True
