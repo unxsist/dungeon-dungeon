@@ -21,6 +21,6 @@ for n in imp goblin succubus troll angel paladin cherub; do
 	[ -f inbox/$n/back_parts.png ] && $P back $n || true
 done
 # Expression heads (head_angry/head_sleep), when faces.png exists.
-for n in imp goblin succubus troll hellhound; do
+for n in imp goblin succubus troll hellhound angel paladin cherub; do
 	[ -f inbox/$n/faces.png ] && $P faces $n || true
 done

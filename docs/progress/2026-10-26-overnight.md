@@ -209,6 +209,7 @@ TAKEOVER!"). It comes in Easy, Normal and Hard, and heroes invade it too.
 - **The AI's route planning** spikes a tick to about 20 ms on large maps.
 - **Audio** is untested by ear.
 - **Spell and trap hotkeys:** only Summon Imp has one.
-- **Heroes don't blink**, and their faces aren't generated yet.
-- **Small UI issues:** the mascot's speech bubble hides behind the Settings panel, and some
-  top-bar tooltips can cover a banner.
+- **Hero faces:** angry and sleeping faces for heroes were added at the very end, so no screenshot shows them yet.
+- **Small UI issue:** some top-bar tooltips can cover a banner.
+- **Fixed at the end:** the UI test overwrote your saved New Game choices. Tests now use
+  their own settings file.
