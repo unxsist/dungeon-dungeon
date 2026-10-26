@@ -15,9 +15,15 @@ const LAYER_GAP := 0.012
 ## Paper silhouettes (one continuous white border around the whole puppet) sit behind all parts.
 const SIL_LAYER := -1.5
 const PAPER_WHITE := Color(1.0, 0.98, 0.94)
-## Seen from behind, these parts move to these layers (arms and tool go behind the torso,
-## tail and wings come to the front).
-const BACK_LAYERS := {"arm_front": 2.6, "tool": 2.55, "tail": 4.6, "wings": 3.6, "sack": 3.4}
+## Seen from behind, these parts move to these layers. The art is a three-quarter view facing
+## right, so the near limbs (arm_front, leg_front) hang on the screen-left; from behind, the
+## screen-right limbs (arm_back, leg_back) are the near ones: the tool arm goes behind the torso,
+## the other arm and leg come forward, tail and wings come to the front.
+const BACK_LAYERS := {"arm_front": 2.6, "tool": 2.55, "arm_back": 3.3, "leg_back": 2.2, "tail": 4.6,
+	"wings": 3.6, "sack": 3.4}
+## Limbs whose shading (far = darker) swaps with the back view.
+const BACK_SWAP := ["arm_front", "arm_back", "leg_front", "leg_back"]
+const FAR_MODULATE := Color(0.86, 0.8, 0.8)
 ## Lean the paper back towards the camera by this fraction of the camera pitch.
 const CAMERA_LEAN := 0.3
 
@@ -104,12 +110,13 @@ static func _biped(dir: String, scale: float, tool_tex: String, tool_pivot: Vect
 		parts.append(["tail", "tail", Vector2(14, 82), Vector2(-34, 95), 0, "", true])
 	parts.append_array([
 		# name, texture, pivot in texture, position (relative to parent pivot), layer, parent, back
-		["leg_back", "leg", Vector2(33, 10), Vector2(-10, 72), 1, "", true],
-		["arm_back", "arm", Vector2(30, 12), Vector2(-24, 150), 2, "", true],
+		# Three-quarter view facing right: the near (front) limbs hang on the screen-left.
+		["leg_back", "leg", Vector2(33, 10), Vector2(10, 72), 1, "", true],
+		["arm_back", "arm", Vector2(30, 12), Vector2(26, 148), 2, "", true],
 		["body", "body", Vector2(70, 118), Vector2(0, 72), 3, "", false],
-		["leg_front", "leg", Vector2(33, 10), Vector2(10, 72), 4, "", false],
+		["leg_front", "leg", Vector2(33, 10), Vector2(-10, 72), 4, "", false],
 		["tool", tool_tex, tool_pivot, Vector2(0, -84), 4.2, "arm_front", false],
-		["arm_front", "arm", Vector2(30, 12), Vector2(26, 148), 4.5, "", false],
+		["arm_front", "arm", Vector2(30, 12), Vector2(-24, 150), 4.5, "", false],
 		["head", "head", Vector2(112, 172), Vector2(4, 160), 5, "", false],
 	])
 	parts.append_array(extras)
@@ -255,13 +262,13 @@ func _make_part(dir: String, part: Array) -> void:
 	s.material_override = paper_material(tex)
 	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if back:
-		s.modulate = Color(0.86, 0.8, 0.8)
+		s.modulate = FAR_MODULATE
 	s.set_meta("base_modulate", s.modulate)
 	pivot.add_child(s)
 	_pivots[name_] = pivot
 	_sprites.append(s)
 	var info := {"sprite": s, "sil": null, "front_tex": tex, "back_tex": null, "front_sil": null,
-		"back_sil": null, "layer": layer, "variants": {}, "shown": ""}
+		"back_sil": null, "layer": layer, "variants": {}, "shown": "", "back": back}
 	# Generated rigs ship a white silhouette per part: draw it far behind every part.
 	var sil_path: String = dir + part[1] + "_sil" + ext
 	if ext == ".png" and ResourceLoader.exists(sil_path):
@@ -313,6 +320,9 @@ func set_back_view(on: bool) -> void:
 		_base_pos[name_] = Vector3(_base_pos[name_].x, _base_pos[name_].y, z)
 		if info["sil"]:
 			(info["sil"] as Sprite3D).position.z = (SIL_LAYER - layer) * LAYER_GAP
+		if name_ in BACK_SWAP:
+			var far: bool = info["back"] != on
+			(info["sprite"] as Sprite3D).set_meta("base_modulate", FAR_MODULATE if far else Color.WHITE)
 
 
 ## Pick each part's texture: back view > sleeping face > angry face > normal.

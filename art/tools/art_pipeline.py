@@ -277,7 +277,8 @@ def _layout_biped(info: dict, tw: dict) -> list:
     Positions are pivot locations in puppet space (y up, feet at 0). Layer order (back to
     front): tail, wings, back arm, back leg, front leg, sack, TORSO, tool, front arm, HEAD.
     Legs and the back arm tuck behind the torso so their joint ends never show; the front arm
-    sits in front of the torso but behind the head, so swings never cover the face.
+    sits in front of the torso but behind the head, so swings never cover the face. Front = near
+    side = screen-left for the right-facing three-quarter art.
     """
     body = info["body"]
     bpx, bpy = body["pivot"]
@@ -320,8 +321,10 @@ def _layout_biped(info: dict, tw: dict) -> list:
     arm_cap = apy - asil.top / RASTER
     arm_w = asil.span(apy + 4)[1] - asil.span(apy + 4)[0]
     inset = arm_w * tw.get("arm_inset", 0.3)
-    front_col = sr - inset
-    back_col = sl + inset
+    # The art is a three-quarter view facing RIGHT: the near shoulder (front arm, drawn over the
+    # torso) is on the screen-LEFT edge, the far one (back arm, behind the torso) on the right.
+    front_col = sl + inset
+    back_col = sr - inset
 
     def shoulder_y(col: float) -> float:
         # Arm top sits just under the torso outline across the arm's width (no poking out).
@@ -356,8 +359,9 @@ def _layout_biped(info: dict, tw: dict) -> list:
     # Wing roots at the torso's back edge, so the wings spread out behind it.
     add("wings", "wings", (wx(sl + 8), wy(sh_row + torso_h * 0.02)), 0.2, back=True)
     add("arm_back", "arm_back", (wx(back_col), shoulder_y(back_col)), 1, back=True)
-    add("leg_back", "leg_back", (wx(mid - leg_off), leg_y), 1.5, back=True)
-    add("leg_front", "leg_front", (wx(mid + leg_off), leg_y), 2)
+    # Same for the legs: the near (front) leg stands on the screen-left side.
+    add("leg_back", "leg_back", (wx(mid + leg_off), leg_y), 1.5, back=True)
+    add("leg_front", "leg_front", (wx(mid - leg_off), leg_y), 2)
     add("sack", "sack", (wx(sl), wy(sh_row + torso_h * 0.25)), 2.5)
     add("body", "body", (0, body_y), 3)
     add("tool", "tool", (0, -arm_len * 0.86), 4.2, parent="arm_front")
