@@ -1,0 +1,200 @@
+{
+	"welcome": [
+		"Welcome to Hell, Incorporated. Your branch opens today. Dig for gold, hire some staff... and keep the Boss asleep.",
+		"Ah. The new branch manager. Dig deep, spend wisely, and remember: head office is always watching."
+	],
+	"wave_warning": [
+		"Heaven's auditors are on their way. Look busy.",
+		"An audit approaches. Hide the paperwork, and prepare the staff."
+	],
+	"wave": [
+		"The auditors have arrived. Do not let them near the Boss.",
+		"Heaven's compliance department is inside your branch. Make them regret it."
+	],
+	"wave_cleared": [
+		"The audit has been... repelled. Marvellous.",
+		"Auditors dispatched. Their report will be strongly worded, and entirely ignored."
+	],
+	"heart": [
+		"The Boss is under attack!",
+		"Somebody is hitting the Boss. Deal with it."
+	],
+	"boss_awake": [
+		"The Boss is awake. And he is not happy.",
+		"You woke the Boss. Somebody is getting fired."
+	],
+	"raided": [
+		"A rival branch is raiding you. Defend the Boss!",
+		"Hostile takeover in progress. Defend the Boss."
+	],
+	"intruders": [
+		"Intruders! Rival staff are inside your branch.",
+		"Rival employees are trespassing in your branch."
+	],
+	"fight": [
+		"Your staff are fighting a rival's employees.",
+		"A brawl with the competition. How... competitive."
+	],
+	"payday_paid": [
+		"Payday. Everyone has been paid. Try not to make a habit of it.",
+		"Wages paid. Morale is up... for now."
+	],
+	"payday_unpaid": [
+		"Payday. And you could not pay everyone. They will remember this.",
+		"Insufficient funds for wages. Expect complaints. Loud ones."
+	],
+	"no_gold": [
+		"You do not have enough gold.",
+		"Insufficient gold. Mine more."
+	],
+	"no_souls": [
+		"You do not have enough souls.",
+		"Not enough souls. Collect more."
+	],
+	"no_bed": [
+		"Your staff have nowhere to sleep. Build a Lair."
+	],
+	"no_food": [
+		"Your staff are hungry. They need a Break Room."
+	],
+	"no_lair": [
+		"Nobody joins a branch without a Lair."
+	],
+	"no_rooms": [
+		"Nobody joins a branch without a Lair and a Break Room."
+	],
+	"lair_full": [
+		"The Lair is full. Make it bigger.",
+		"Someone has no bed. Expand the Lair."
+	],
+	"breakroom_full": [
+		"The Break Room is out of snacks. Expand it.",
+		"There is a queue at the vending machine. Build a bigger Break Room."
+	],
+	"treasury_full": [
+		"Your treasury is full. Build a bigger one."
+	],
+	"strike": [
+		"Your staff have gone on strike. Pay them.",
+		"A strike. How... unionised."
+	],
+	"quit": [
+		"An employee has resigned. How disappointing.",
+		"One of your staff has walked out. Unpaid, unhappy, and now unemployed."
+	],
+	"joined": [
+		"A new recruit has joined your branch.",
+		"Fresh talent has arrived through the portal."
+	],
+	"killed": [
+		"One of your staff has died. HR has been notified.",
+		"A creature has perished. Its desk is now available."
+	],
+	"down": [
+		"One of your staff has been knocked out. Get them out of there."
+	],
+	"rescued": [
+		"An imp has carried a fallen colleague to the Lair. Touching.",
+		"A knocked-out employee is back in bed. The recovery comes out of their holiday."
+	],
+	"headhunted": [
+		"You have headhunted a rival's employee. Welcome aboard.",
+		"A rival's creature has seen sense, and joined us."
+	],
+	"poached": [
+		"A rival has poached one of your staff. How disloyal.",
+		"One of your employees has been headhunted. Rescue your fallen staff next time."
+	],
+	"complain": [
+		"Your staff are unhappy.",
+		"There are... grumblings among the staff."
+	],
+	"spell_unlocked": [
+		"Research and Development have cleared a new spell."
+	],
+	"crafted": [
+		"The Workshop has finished a new trap."
+	],
+	"alarm": [
+		"The alarm bell is ringing."
+	],
+	"trap_broken": [
+		"Your defences have been broken."
+	],
+	"meeting": [
+		"A mandatory meeting has been called. Attendance is compulsory."
+	],
+	"rally": [
+		"The flag is planted. Fighters, to the meeting.",
+		"Rally flag planted. Attendance is mandatory."
+	],
+	"hero_defeated": [
+		"An auditor has been dealt with. Their soul is now company property."
+	],
+	"keeper_defeated": [
+		"A rival branch has been shut down. Excellent."
+	],
+	"defeat": [
+		"The Boss has fallen. Your branch is closed. Please clear your desk."
+	],
+	"victory": [
+		"Victory. Yours is the last branch standing. Head office is... thrilled.",
+		"Every rival branch has been closed. The board is delighted. Do not let it go to your head."
+	],
+	"hand_full": [
+		"Your hand is full."
+	],
+	"cooldown": [
+		"That spell is still recharging."
+	],
+	"tut_welcome": [
+		"Welcome to Orientation Day. I am Head Office. First, have a look around your new branch. Move the camera with W, A, S, D, or drag with the middle mouse button."
+	],
+	"tut_dig": [
+		"Splendid. Now, gold. See that glittering seam next to the Boss's office? Hold the left mouse button and drag over it to mark it for digging."
+	],
+	"tut_haul": [
+		"Your imps will dig it out and carry the gold to the Boss. He is asleep at his desk. Do let him rest."
+	],
+	"tut_treasury": [
+		"The Boss's desk only holds so much gold. Open the Rooms tab, and drag a Treasury onto the floor your imps have claimed."
+	],
+	"tut_rooms": [
+		"Staff expect somewhere to sleep, and something to eat. Build a Lair, and a Break Room. Nothing fancy. They are demons."
+	],
+	"tut_portal": [
+		"Recruits arrive through a portal. Dig a tunnel to the one I have marked, and your imps will claim it. Then we wait for applicants."
+	],
+	"tut_payday": [
+		"A recruit! How exciting. Staff are paid on payday: watch the clock at the top. No gold means no wages, and no wages means... unpleasantness."
+	],
+	"tut_library": [
+		"Knowledge is power, and power is billable. Build a Library. Head Office has pre-approved your first research grant."
+	],
+	"tut_spell": [
+		"Research has cleared Mandatory Overtime. Open the Spells tab, and cast it on one of your staff. They will work harder. They will not thank you."
+	],
+	"tut_hand": [
+		"You can also manage staff personally. Left click a creature to pick it up, and right click to drop it in a room. Right click a creature to slap it. Motivation is everything."
+	],
+	"tut_workshop": [
+		"Every branch needs security. Build a Workshop, then order a trap or a door from the Traps tab. Your imps will install it."
+	],
+	"tut_audit": [
+		"Ah. Heaven has scheduled an audit. The auditors will come through the Pearly Gate, and head straight for the Boss. Keep your fighters close to him."
+	],
+	"tut_rescue": [
+		"One of your staff has been knocked out. Imps carry fallen colleagues to a Lair bed. Or pick them up yourself, and drop them in the Lair."
+	],
+	"tut_takeover": [
+		"Final exercise: a hostile takeover. Plant the meeting flag on the rival branch's ground, and send your fighters to close it down."
+	],
+	"tut_done": [
+		"Orientation complete. You closed a rival branch on your very first day. Head Office is... cautiously impressed."
+	],
+	"tut_good": [
+		"Adequate.",
+		"Very good. Moving on.",
+		"Head Office approves."
+	]
+}

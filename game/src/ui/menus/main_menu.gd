@@ -1,10 +1,10 @@
 class_name MainMenu
 extends UiRoot
-## Title screen over a live attract-mode dungeon: logo, New Game, Host LAN, Join LAN,
-## Settings, Quit. New Game and Host LAN open a setup dialog (map size, keepers, AI rivals,
-## seed, hero waves). Emits start(boot) with a boot dictionary for main.gd:
-##   {"mode": "single", + MatchConfig keys} | {"mode": "host", "port": P, + MatchConfig keys}
-##   | {"mode": "join", "address": A, "port": P}
+## Title screen over a live attract-mode dungeon: logo, New Game, Orientation Day (the
+## tutorial), Host LAN, Join LAN, Settings, Quit. New Game and Host LAN open a setup dialog (map
+## size, keepers, AI rivals, seed, hero waves). Emits start(boot) with a boot dictionary for main.gd:
+##   {"mode": "single", + MatchConfig keys} | {"mode": "tutorial"}
+##   | {"mode": "host", "port": P, + MatchConfig keys} | {"mode": "join", "address": A, "port": P}
 
 signal start(boot: Dictionary)
 
@@ -30,6 +30,7 @@ const QUIPS := [
 	"Quarterly torment targets\nwon't meet themselves!",
 	"Remember: unpaid interns\nare still interns.",
 	"HR says morale is \"fine\".\nHR is a succubus.",
+	"First day? Orientation Day\nis mandatory. And unpaid.",
 ]
 
 
@@ -78,10 +79,12 @@ func _ready() -> void:
 	add_child(logo)
 
 	_menu = VBoxContainer.new()
-	_menu.position = Vector2(150, 430)
-	_menu.add_theme_constant_override("separation", 14)
+	_menu.position = Vector2(150, 420)
+	_menu.add_theme_constant_override("separation", 12)
 	add_child(_menu)
 	_button("New Game", "heart", func() -> void: _open(_new_dialog))
+	_button("Orientation Day", "", func() -> void: start.emit({"mode": "tutorial"}),
+		UiTheme.texture("res://assets/ui/tutorial/orientation.png"), "Tutorial: your first day on the job")
 	_button("Host LAN", "staff", func() -> void: _open(_host_dialog))
 	_button("Join LAN", "exit", func() -> void: _open(_join_dialog))
 	_button("Settings", "craft", func() -> void: _open(_settings))
@@ -155,10 +158,10 @@ func _ready() -> void:
 	_close_dialogs()
 
 
-func _button(text: String, icon_name: String, action: Callable) -> void:
+func _button(text: String, icon_name: String, action: Callable, tex: Texture2D = null, caption := "") -> void:
 	var b := Button.new()
 	b.text = text
-	b.icon = UiTheme.icon(icon_name)
+	b.icon = tex if tex else UiTheme.icon(icon_name)
 	b.expand_icon = true
 	b.add_theme_constant_override("icon_max_width", 46)
 	b.theme_type_variation = "BigButton"
@@ -166,6 +169,21 @@ func _button(text: String, icon_name: String, action: Callable) -> void:
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.custom_minimum_size = Vector2(440, 84)
 	b.pressed.connect(action)
+	if caption != "":
+		# A small sticker in the corner says what it is.
+		var tag := Label.new()
+		tag.text = caption
+		tag.theme_type_variation = "Small"
+		tag.add_theme_font_override("font", UiTheme.font(700))
+		tag.add_theme_font_size_override("font_size", 14)
+		tag.add_theme_color_override("font_color", UiTheme.DEEP_RED)
+		tag.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		tag.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		tag.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		tag.offset_right = -22
+		tag.offset_bottom = -6
+		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(tag)
 	b.mouse_entered.connect(func() -> void:
 		b.create_tween().tween_property(b, "position:x", 14.0, 0.12))
 	b.mouse_exited.connect(func() -> void:

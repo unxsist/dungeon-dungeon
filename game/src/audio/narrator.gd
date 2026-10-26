@@ -1,38 +1,70 @@
 class_name Narrator
 extends Node
-## Head Office: the narrator who reads out what matters ("Your Heart is under attack!").
+## Head Office: the narrator who reads out what matters ("The Boss is under attack!").
 ##
-## Lines are ElevenLabs voice takes in res://assets/audio/voice/<key>_<n>.ogg (generated). Keys come from Client.announce (the `say` key of a sim notice)
-## plus "welcome" when a match starts. One line at a time on the Voice bus, which ducks Music and
-## Ambience. Each key has a cooldown; a queued line goes stale after a few seconds, and urgent
-## keys jump the queue.
+## Lines are ElevenLabs voice takes in res://assets/audio/voice/<key>_<n>.ogg (generated), with their texts in voice/lines.json for the subtitles. Keys come
+## from Client.announce (the `say` key of a sim notice), the tutorial (tut_*) and "welcome" when a
+## match starts. One line at a time on the Voice bus, which ducks Music and Ambience. Each key has
+## a cooldown; a queued line goes stale after a few seconds (unless it keeps), and urgent keys
+## jump the queue. Every spoken line fires `spoke` (Subtitles shows it), also when the Voice bus is
+## muted or a key has a text but no takes, so the player always sees what Head Office said.
+
+## A line starts (text: what is said, seconds: how long it lasts).
+signal spoke(key: String, text: String, seconds: float)
+## The current line ended (or was cut short).
+signal finished
 
 const VOICE_DIR := "res://assets/audio/voice/"
-## key: [cooldown seconds, priority (higher speaks first, 3+ cuts in)]
+const TEXTS := "res://assets/audio/voice/lines.json"
+## key: [cooldown seconds, priority (higher speaks first, 3+ cuts in), keeps (never goes stale)]
 const LINES := {
-	"welcome": [999.0, 1],
+	"welcome": [999.0, 1, true],
 	"defeat": [999.0, 4], "victory": [999.0, 4], "keeper_defeated": [20.0, 3],
-	"heart": [25.0, 3], "raided": [30.0, 3], "wave": [20.0, 3], "wave_warning": [20.0, 2],
-	"wave_cleared": [20.0, 2], "payday_paid": [20.0, 1], "payday_unpaid": [20.0, 2],
+	"heart": [25.0, 3], "boss_awake": [60.0, 3], "raided": [30.0, 3], "intruders": [45.0, 3],
+	"wave": [20.0, 3], "wave_warning": [20.0, 2], "wave_cleared": [20.0, 2], "fight": [45.0, 2],
+	"payday_paid": [20.0, 1], "payday_unpaid": [20.0, 2],
 	"strike": [60.0, 2], "quit": [45.0, 2], "killed": [30.0, 2], "down": [30.0, 2],
+	"rescued": [45.0, 1], "headhunted": [30.0, 2], "poached": [30.0, 2], "rally": [20.0, 1],
 	"spell_unlocked": [10.0, 1], "crafted": [90.0, 0], "alarm": [30.0, 2], "trap_broken": [40.0, 1],
 	"meeting": [30.0, 1], "hero_defeated": [60.0, 0], "joined": [75.0, 0], "complain": [120.0, 0],
 	"no_gold": [12.0, 1], "no_souls": [12.0, 1], "no_bed": [90.0, 1], "no_food": [90.0, 1],
-	"no_lair": [120.0, 1], "no_rooms": [120.0, 1], "treasury_full": [90.0, 1], "hand_full": [15.0, 0],
-	"cooldown": [15.0, 0],
+	"no_lair": [120.0, 1], "no_rooms": [120.0, 1], "lair_full": [90.0, 1], "breakroom_full": [90.0, 1],
+	"treasury_full": [90.0, 1], "hand_full": [15.0, 0], "cooldown": [15.0, 0],
+	# Orientation Day (Tutorial): every step's briefing, in order, plus a pat on the back.
+	"tut_welcome": [0.0, 2, true], "tut_dig": [0.0, 2, true], "tut_haul": [0.0, 2, true],
+	"tut_treasury": [0.0, 2, true], "tut_rooms": [0.0, 2, true], "tut_portal": [0.0, 2, true],
+	"tut_payday": [0.0, 2, true], "tut_library": [0.0, 2, true], "tut_spell": [0.0, 2, true],
+	"tut_hand": [0.0, 2, true], "tut_workshop": [0.0, 2, true], "tut_audit": [0.0, 2, true],
+	"tut_rescue": [0.0, 2, true], "tut_takeover": [0.0, 2, true], "tut_done": [0.0, 4, true],
+	"tut_good": [4.0, 2],
 }
 const STALE := 6.0  # seconds a queued line may wait
 const GAP := 0.6  # silence between two lines
+## Frame times are clamped to this, so a loading hitch (the first frame of a match can take
+## seconds) does not age the queue and drop the welcome as stale.
+const MAX_DELTA := 0.1
+## The welcome waits this long after the match is on screen.
+const WELCOME_DELAY := 1.5
+## A take that "plays" this much longer than its length is stuck: stop it.
+const STUCK_MARGIN := 2.0
 
 var client: Client
+## Line spoken when a match starts ("": none, e.g. the tutorial has its own).
+var welcome_key := "welcome"
 var _player: AudioStreamPlayer
 var _takes := {}  # key -> Array[AudioStream]
+var _texts := {}  # key -> Array[String]
 var _last_take := {}
 var _last_said := {}  # key -> time
 var _queue: Array = []  # [{key, at, prio}]
 var _current := ""
 var _now := 0.0
 var _idle_at := 0.0
+## A line shown as subtitles only (no take, or the voice is silent) ends at this time.
+var _silent_until := -1.0
+var _play_until := 0.0
+var _play_from := 0.0
+var _welcome_at := -1.0
 var said: Array[String] = []  # every key spoken (tests)
 
 
@@ -46,25 +78,34 @@ func setup(c: Client) -> void:
 
 
 func _ready() -> void:
+	# Keep talking under the pause menu and the results screen.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_player = AudioStreamPlayer.new()
-	_player.bus = "Voice"
+	_player.bus = "Voice" if AudioServer.get_bus_index("Voice") >= 0 else "Master"
 	add_child(_player)
-	_player.finished.connect(func() -> void:
-		_current = ""
-		_idle_at = _now + GAP)
+	_player.finished.connect(_end_line)
+	var f: Variant = load(TEXTS) if ResourceLoader.exists(TEXTS) else null
+	if f is JSON and (f as JSON).data is Dictionary:
+		_texts = (f as JSON).data
+	var bus := AudioServer.get_bus_index(_player.bus)
+	print("Narrator: %d lines with text, bus %s at %.1f dB%s, master %.1f dB%s" % [_texts.size(), _player.bus,
+		AudioServer.get_bus_volume_db(bus), " (muted)" if AudioServer.is_bus_mute(bus) else "",
+		AudioServer.get_bus_volume_db(0), " (muted)" if AudioServer.is_bus_mute(0) else ""])
 
 
 func _welcome() -> void:
-	if client.state.tick < Defs.TICK_RATE * 10:
-		say("welcome")
+	if welcome_key != "" and client.state.tick < Defs.TICK_RATE * 10:
+		_welcome_at = _now + WELCOME_DELAY
 
 
-## Queue a line (ignored if the key has no takes or is cooling down).
+## Queue a line (ignored if the key has neither takes nor text, or is cooling down).
 func say(key: String) -> void:
-	if not LINES.has(key) or takes(key).is_empty():
+	if not LINES.has(key) or (takes(key).is_empty() and texts(key).is_empty()):
 		return
 	var spec: Array = LINES[key]
 	if _now - float(_last_said.get(key, -INF)) < float(spec[0]):
+		return
+	if _current == key:
 		return
 	for q in _queue:
 		if q["key"] == key:
@@ -74,10 +115,15 @@ func say(key: String) -> void:
 	_queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a["prio"] > b["prio"] or (a["prio"] == b["prio"] and a["at"] < b["at"]))
 	# Urgent news cuts a chatty line short.
-	if _player.playing and prio >= 3 and int(LINES.get(_current, [0, 0])[1]) < 3:
+	if is_speaking() and prio >= 3 and int(LINES.get(_current, [0, 0])[1]) < 3:
 		_player.stop()
-		_current = ""
+		_end_line()
 		_idle_at = _now + 0.2
+
+
+## Forget queued lines (e.g. the tutorial moved on).
+func clear_queue(prefix := "") -> void:
+	_queue = _queue.filter(func(q: Dictionary) -> bool: return prefix != "" and not String(q["key"]).begins_with(prefix))
 
 
 func takes(key: String) -> Array:
@@ -92,31 +138,88 @@ func takes(key: String) -> Array:
 	return out
 
 
+## The subtitle texts of a key's takes (lines.json).
+func texts(key: String) -> Array:
+	return _texts.get(key, [])
+
+
+## The text of take i of a key ("" if unknown).
+func text_of(key: String, i: int = 0) -> String:
+	var t := texts(key)
+	return String(t[i]) if i >= 0 and i < t.size() else ""
+
+
 func is_speaking() -> bool:
-	return _player.playing
+	return _current != ""
+
+
+func current_key() -> String:
+	return _current
 
 
 func _process(delta: float) -> void:
-	_now += delta
-	if _player.playing or _now < _idle_at or _queue.is_empty():
+	_now += minf(delta, MAX_DELTA)
+	if _welcome_at >= 0.0 and _now >= _welcome_at:
+		_welcome_at = -1.0
+		say(welcome_key)
+	if _current != "":
+		var silent_done := _silent_until >= 0.0 and _now >= _silent_until
+		var stuck := _player.playing and _now > _play_until
+		var lost := _silent_until < 0.0 and not _player.playing and _now > _play_from + 0.5
+		if silent_done or stuck or lost:
+			if stuck:
+				push_warning("Narrator: %s did not finish, stopping it" % _current)
+			_player.stop()
+			_end_line()
+		return
+	if _now < _idle_at or _queue.is_empty():
 		return
 	var q: Dictionary = _queue.pop_front()
-	while _now - float(q["at"]) > STALE and int(q["prio"]) < 3:
+	while _now - float(q["at"]) > STALE and int(q["prio"]) < 3 and not _keeps(q["key"]):
 		if _queue.is_empty():
 			return
 		q = _queue.pop_front()
 	_speak(q["key"])
 
 
+func _keeps(key: String) -> bool:
+	var spec: Array = LINES.get(key, [])
+	return spec.size() > 2 and bool(spec[2])
+
+
+func _end_line() -> void:
+	if _current == "":
+		return
+	_current = ""
+	_silent_until = -1.0
+	_idle_at = _now + GAP
+	finished.emit()
+
+
 func _speak(key: String) -> void:
 	var ts := takes(key)
-	var i := randi() % ts.size()
-	if ts.size() > 1 and i == int(_last_take.get(key, -1)):
-		i = (i + 1) % ts.size()
+	var n := maxi(ts.size(), texts(key).size())
+	var i := randi() % n
+	if n > 1 and i == int(_last_take.get(key, -1)):
+		i = (i + 1) % n
 	_last_take[key] = i
 	_last_said[key] = _now
 	_current = key
 	said.append(key)
-	print("Narrator: ", key)
-	_player.stream = ts[i]
-	_player.play()
+	var text := text_of(key, i)
+	var secs := 0.0
+	if i < ts.size():
+		var stream: AudioStream = ts[i]
+		secs = stream.get_length()
+		_player.stream = stream
+		_player.play()
+		_silent_until = -1.0
+		_play_from = _now
+		_play_until = _now + secs + STUCK_MARGIN
+		print("Narrator: ", key)
+	else:
+		# No take for this text: subtitles only, for as long as it would take to read.
+		secs = clampf(text.length() * 0.06, 1.5, 8.0)
+		_silent_until = _now + secs
+		print("Narrator (text only): ", key)
+	spoke.emit(key, text, maxf(secs, 1.5))
