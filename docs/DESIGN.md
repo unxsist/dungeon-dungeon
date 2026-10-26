@@ -63,23 +63,35 @@ Win condition: destroy the enemy Heart (campaign levels may add objectives).
 | Paladin of HR Compliance | Tank | From wave 2. Gold rubber-stamp hammer. |
 | Cherub Intern | Very weak, comic | "Is this the break room?" |
 
-- **Waves:** the first wave comes after 4 minutes, then every 3 minutes, announced 15 s ahead
-  ("WAVE INCOMING"). Wave n spends a points budget (2 + 2n; cherub 1, angel 2, paladin 5) and
-  its heroes are level 1 + (n - 1) / 2. Heroes invade every keeper, human or AI (only idle
-  placeholder keepers in tests are left alone); each wave comes through that keeper's own Pearly
+- **Waves (audits):** rare and gentle since playtest 1. The first comes after 10 minutes, then
+  one every 7 minutes, announced a minute ahead (narrator warning, notice pointing at the gate).
+  Wave n spends a points budget (1 + 2n; cherub 1, angel 2, paladin 5: wave 1 is an angel and a
+  cherub) and its heroes are level 1 + (n - 1) / 2. Heroes only audit human keepers; AI rivals
+  are never audited, so you beat them yourself. Each wave comes through that keeper's own Pearly
   Gate, which MapGen carves about 17 tiles from its heart, away from its rivals. The HUD shows
-  them as "audits" with a countdown.
+  them as "audits" with a countdown. "Hero waves" stays a setup toggle.
 - **Hero pathing:** one shared Dijkstra field from every invaded heart. Walls cost extra, so
   heroes prefer the player's tunnels but dig through earth, gold and, slowly, reinforced walls
   when they must: they always arrive. Heroes float over cliffs (holy levitation).
-- **Combat:** melee only for now, hits on a timer per creature, damage from `Defs`. Staff engage
-  enemies within 4 tiles and call colleagues within 7 tiles for backup; imps and the Accountant
-  Goblin flee and only fight back when cornered. HP 0: a hero is defeated (soul bounty for the
-  keeper whose creature landed the blow), an imp dies, staff are knocked out (lie down for 20 s)
-  and die only if hit again while down; pick them up to rescue them. Brawls stay non-lethal.
-- **The Heart** has 2000 HP and regenerates when not hit for 10 s. At 0 the branch is closed:
-  its creatures walk out and the keeper is out of the game (last keeper standing: victory).
-  Hurt staff (below half HP) go to bed and sleep until they're healed.
+- **Combat:** melee only for now, hits on a timer per creature, damage from `Defs`. Staff of
+  different sides fight on sight (within 6 tiles) wherever they meet and call colleagues within
+  7 tiles for backup. Everyone hit fights back; imps run from fighters they see, and imps and the
+  Accountant Goblin run once below half HP (fighting back when cornered). Both keepers get a
+  "fight" notice (at most once per 8x8 area every 20 s) and a keeper gets an "intruders" notice
+  when rival staff walk into its territory (every 30 s at most). HP 0: a hero is defeated (soul
+  bounty for the keeper whose creature landed the blow), an imp dies, staff are knocked out (lie
+  down for 30 s) and die only if hit again while down. Brawls stay non-lethal.
+- **Rescues and headhunting** (DK's prison and conversion, the corporate way): imps carry
+  knocked-out staff within 40 steps to a free Lair bed. Your own staff come round at once in bed
+  (25% HP) and sleep it off. A rival keeper's staff are dragged into your Lair and lie there for a
+  30 s onboarding period; then they switch employer to you (fresh mood, no wages owed). Their
+  keeper can snatch them back with the hand, or its imps can carry them home, before that. No free
+  bed: nobody is carried off (a "lair full" notice says so). Heroes are never headhunted.
+- **The Heart** (player-facing: **the Boss**, a demon CEO asleep at his desk) has 2000 HP and
+  regenerates when not hit for 10 s. The first hit after 30 quiet seconds wakes him up (a
+  narrator line). At 0 the branch is closed: its creatures walk out and the keeper is out of the
+  game (last keeper standing: victory). Hurt staff (below half HP) go to bed and sleep until
+  they're healed.
 
 ## Rival keepers (M3 chunk 5A)
 
@@ -93,13 +105,16 @@ Win condition: destroy the enemy Heart (campaign levels may add objectives).
   Training Room, Library and Workshop, grows them with its staff and gold, summons imps, slaps
   loafers, drops fighters onto heroes and intruders, rescues knocked-out staff, and once its strike
   force is ready tunnels towards a rival and drops it near the enemy. Easy / Normal / Hard differ in
-  reaction time, room sizes, imp count, how early (16 / 10 / 7 min) and how hard it attacks.
+  reaction time, room sizes, imp count, how early (18 / 13 / 7 min), how often (every 8 / 5 / 2.5
+  min) and how hard it attacks (strike forces of 4 / 6 / 5 fighters, Hard picks the weakest
+  rival). Easy digs its war tunnel a few marks at a time instead of all at once. Against an idle
+  keeper on a small map the first strike lands at about 20:00 (Easy), 15:20 (Normal), 11:20 (Hard).
 - **Raids (all keepers):** fighters dropped within 10 tiles of an enemy's territory charge its
   Heart, fighting whoever stands in the way, and hit the Heart when nobody defends it. Raiders turn
   back when exhausted, starving, hurt or fed up. Imps claim enemy floor three times slower than
   neutral floor, and nobody can claim another keeper's heart room.
-- **Winning:** close every rival branch (heroes are a third party: they invade AI keepers too and
-  don't count). Victory or defeat opens a performance review: time, gold mined, staff hired, heroes
+- **Winning:** close every rival branch (heroes are a third party: they only audit human keepers
+  and don't count). Victory or defeat opens a performance review: time, gold mined, staff hired, heroes
   and enemy staff defeated, staff lost, how every branch fared.
 - **Training Room** (150 gold/tile): staff train in shifts for XP (Hellhounds love it, Trolls
   like it, Goblins avoid it). Combat gives XP too. Levels 1-10, each +12% HP and attack and +5%
@@ -113,16 +128,27 @@ passes a threshold:
 | Spell | Souls | Cooldown | Research | Effect |
 |---|---|---|---|---|
 | Summon Imp | 60 + 20/imp | - | 0 | Another intern on your territory. |
+| Rally Flag | 20 | 3 s | 0 | A flag on any open tile, rival territory included: fighters (not imps or cowards) march there and fight anyone nearby; with a rival's Boss within 10 tiles of the flag they go on to raid him. Worn-out fighters see to their needs first. Cast again to adjourn. |
 | Mandatory Overtime | 40 | 10 s | 15 | Your creature: +50% speed and work for 30 s, -12 mood. |
 | Performance Review | 60 | 6 s | 45 | A strike of red tape: 60 damage to enemies on the tile, 25 next to it. |
 | Coffee Break | 80 | 30 s | 90 | Your creatures within 3 tiles: +50% HP, +50 energy. |
-| Call a Meeting | 50 | 3 s | 150 | Rally flag: fighters (not imps or cowards) gather and fight nearby enemies; cast again to adjourn. |
-| Sick Day | 50 | 15 s | 220 | A knocked-out creature is sent to its bed (60% HP) to sleep it off. |
+| Sick Day | 50 | 15 s | 150 | A knocked-out creature is sent to its bed (60% HP) to sleep it off. |
 
 Traps and doors are DK style: place a blueprint on your claimed floor (no rooms; doors only in a
 1-wide corridor between walls). The Workshop crafts the oldest blueprint once there are enough
 crafting points (Trolls), and an imp carries the crate over and installs it (after digging and
-hauling gold). Dismantling refunds 50% of the crafting points.
+hauling gold). Dismantling refunds 50% of the crafting points. While blueprints wait, Trolls skip
+the Training Room and don't slack.
+
+**Forcing work:** drop a creature on its work room (Succubus: Library, Troll: Workshop, Goblin:
+Treasury; any fighter: Training Room) and it starts there at once and sticks to it until it needs
+sleep, food or pay.
+
+**Economy pacing:** payday every 4 minutes (wages unchanged). The portal recruits every 20 s
+while it can; every hire needs a Lair bed, and the portal's status (next hire, or why not: no
+portal, no Lair, Lair full, staff cap, no room mix that attracts anyone) is replicated for the
+HUD. Dead staff never come back; a free bed lets the portal hire someone new (a random kind your
+rooms attract, level 1).
 
 | Item | Craft | Effect |
 |---|---|---|

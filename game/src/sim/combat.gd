@@ -37,6 +37,8 @@ func tick() -> void:
 
 ## One melee hit.
 func hit(attacker: Creature, victim: Creature) -> void:
+	if victim.state == Defs.CState.HELD or victim.state == Defs.CState.CARRIED:
+		return
 	var dmg := Defs.attack_damage(attacker.kind, attacker.level)
 	sim.emit({"t": GameState.Ev.FX, "fx": "strike", "id": attacker.id, "victim": victim.id, "p": victim.tile, "dmg": dmg})
 	_fight_notice(attacker, victim)

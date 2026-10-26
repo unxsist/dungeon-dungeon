@@ -159,7 +159,8 @@ func rally_job(c: Creature, b: Dictionary) -> bool:
 func _call_fighters(f: int) -> void:
 	var ai := sim.ai
 	for c: Creature in state.creatures.values():
-		if c.faction != f or not is_fighter(c.kind) or c.state == Defs.CState.HELD or c.state == Defs.CState.DOWN:
+		if c.faction != f or not is_fighter(c.kind) or c.state == Defs.CState.HELD or c.state == Defs.CState.DOWN \
+				or c.state == Defs.CState.CARRIED:
 			continue
 		var b := ai.brain(c)
 		var jt: int = b["job"].get("type", -1)

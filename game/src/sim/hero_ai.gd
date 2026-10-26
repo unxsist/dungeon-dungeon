@@ -220,7 +220,7 @@ func _swing(c: Creature, b: Dictionary, at: Vector2i) -> bool:
 ## Standing enemies within aggro range first; otherwise finish off a downed one in reach.
 func _pick_foe(c: Creature, b: Dictionary) -> Creature:
 	var cur := state.get_creature(int(b.get("foe", -1)))
-	if cur and cur.state != Defs.CState.HELD and (state.tick + c.id) % Defs.COMBAT_SCAN_TICKS != 0 \
+	if cur and cur.state != Defs.CState.HELD and cur.state != Defs.CState.CARRIED and (state.tick + c.id) % Defs.COMBAT_SCAN_TICKS != 0 \
 			and CreatureAI.cheb(c.tile, cur.tile) <= Defs.CHASE_GIVE_UP:
 		if cur.state != Defs.CState.DOWN or CreatureAI.cheb(c.tile, cur.tile) <= 1:
 			return cur

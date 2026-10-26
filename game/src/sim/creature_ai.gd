@@ -506,7 +506,8 @@ func _collect_charmers() -> void:
 	for f in state.factions.size():
 		_charmers.append([])
 	for c: Creature in state.creatures.values():
-		if Defs.cprop(c.kind, "charm", false) and c.state != Defs.CState.SLEEP and c.state != Defs.CState.HELD:
+		if Defs.cprop(c.kind, "charm", false) and c.state != Defs.CState.SLEEP and c.state != Defs.CState.HELD \
+				and c.state != Defs.CState.DOWN and c.state != Defs.CState.CARRIED:
 			_charmers[c.faction].append(c.tile)
 
 
@@ -741,7 +742,7 @@ func _find_victim(c: Creature) -> Dictionary:
 	var g := state.grid
 	var at := {}
 	for o: Creature in state.creatures.values():
-		if o.id != c.id and o.faction == c.faction and o.state != Defs.CState.HELD \
+		if o.id != c.id and o.faction == c.faction and o.state != Defs.CState.HELD and o.state != Defs.CState.CARRIED \
 				and o.state != Defs.CState.DAZED and o.state != Defs.CState.DOWN and not Defs.creature_prop(o.kind, "worker"):
 			at[g.idx(o.tile)] = o.id
 	if at.is_empty():
