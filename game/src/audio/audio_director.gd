@@ -428,10 +428,45 @@ func _voice(kind: int) -> String:
 	return String(SoundBank.VOICE_OF.get(kind, "imp"))
 
 
+## Global (non-positional) FX: waves, victory, unlocks.
+const GLOBAL_FX := {
+	"wave_warning": ["payday_unpaid", -2.0, 0.8], "wave": ["portal_spawn", 0.0, 0.6],
+	"wave_cleared": ["payday", 0.0, 1.0], "victory": ["payday", 2.0, 1.0],
+	"keeper_defeated": ["payday_unpaid", 0.0, 0.7], "spell_unlocked": ["level_up", -2.0, 1.15],
+}
+## Chunk 4/5 FX mapped onto the synthesised bank: [sound, dB, pitch] (+ optional second layer).
+const MAPPED_FX := {
+	"smite": [["wall_dug", 0.0, 1.3], ["punch", -2.0, 0.7]],
+	"coffee": [["claim", -2.0, 1.25]], "coffee_sip": [["munch", -4.0, 1.3]],
+	"overtime": [["summon", -3.0, 1.6]], "meeting": [["build", 0.0, 0.8]], "meeting_over": [["sell", -3.0, 1.0]],
+	"sick_day": [["summon", -3.0, 0.8]], "sick_day_home": [["hand_drop", -4.0, 1.1]],
+	"trap_fire": [["dig_gold", 0.0, 0.75], ["punch", -3.0, 1.3]], "door_hit": [["reinforce_tap", 0.0, 0.7]],
+	"trap_installed": [["reinforce_done", 0.0, 1.1]], "crafted": [["build", -3.0, 1.2]],
+	"blueprint": [["ui_click", -4.0, 0.9]], "trap_pickup": [["hand_pickup", -4.0, 0.9]],
+	"bounty": [["coins", 0.0, 1.2]], "level_up": [["level_up", 0.0, 1.0]], "down": [["ko", -2.0, 0.9]],
+	"heart_hit": [["wall_dug", -1.0, 0.55]], "hero_arrive": [["portal_spawn", -2.0, 1.35]],
+}
+
+
 func _on_fx(ev: Dictionary) -> void:
 	var g := client.state.grid
+	var fx_name := String(ev["fx"])
+	if GLOBAL_FX.has(fx_name):
+		var gl: Array = GLOBAL_FX[fx_name]
+		play_2d(gl[0], gl[1], gl[2])
+		return
 	var p: Vector2i = ev.get("p", Vector2i(-1, -1))
 	if not g.in_bounds(p):
+		return
+	if MAPPED_FX.has(fx_name):
+		var at0 := _creature_pos(ev.get("id", -1), _tile_pos(p))
+		var layers: Array = MAPPED_FX[fx_name]
+		for n in layers.size():
+			var l: Array = layers[n]
+			if n == 0:
+				play_at(l[0], at0, l[1], l[2])
+			else:
+				later(0.06 * n, play_at.bind(l[0], at0, l[1], l[2], false))
 		return
 	var at := _tile_pos(p)
 	var id: int = ev.get("id", -1)
