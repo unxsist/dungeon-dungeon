@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bb5ug1iplkq7i"
-path="res://.godot/imported/claimed_player.png-8e694f3083c5157b2b46462b1870a682.ctex"
+uid="uid://bghstq568hgya"
+path="res://.godot/imported/rock_n.png-2bcc0efed480edcd84925cb5033b3f06.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/claimed_player.png"
-dest_files=["res://.godot/imported/claimed_player.png-8e694f3083c5157b2b46462b1870a682.ctex"]
+source_file="res://assets/textures/terrain/rock_n.png"
+dest_files=["res://.godot/imported/rock_n.png-2bcc0efed480edcd84925cb5033b3f06.ctex"]
 
 [params]
 
@@ -21,9 +21,9 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=2
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

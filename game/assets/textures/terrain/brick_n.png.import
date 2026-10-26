@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d35nfbi3rpxla"
-path="res://.godot/imported/rock.png-4414553b1441c7eab60f78bb4079c903.ctex"
+uid="uid://b4nmkjuia1a5p"
+path="res://.godot/imported/brick_n.png-ee6f498bfd9486c75f161acb7009e8e8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/rock.png"
-dest_files=["res://.godot/imported/rock.png-4414553b1441c7eab60f78bb4079c903.ctex"]
+source_file="res://assets/textures/terrain/brick_n.png"
+dest_files=["res://.godot/imported/brick_n.png-ee6f498bfd9486c75f161acb7009e8e8.ctex"]
 
 [params]
 
@@ -21,9 +21,9 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=2
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

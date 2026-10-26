@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dqqqqjkce4fc4"
-path="res://.godot/imported/diggable_wall.png-57a154a8cbec59b9bf3bee2013e80589.ctex"
+uid="uid://b6nri8p5670ju"
+path="res://.godot/imported/claimed_floor_n.png-4fa9873872c9f96beb649404d10cccbf.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/diggable_wall.png"
-dest_files=["res://.godot/imported/diggable_wall.png-57a154a8cbec59b9bf3bee2013e80589.ctex"]
+source_file="res://assets/textures/terrain/claimed_floor_n.png"
+dest_files=["res://.godot/imported/claimed_floor_n.png-4fa9873872c9f96beb649404d10cccbf.ctex"]
 
 [params]
 
@@ -21,9 +21,9 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=2
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
