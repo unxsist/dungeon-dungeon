@@ -16,7 +16,7 @@ static func load_settings() -> void:
 		return
 	master_volume = float(cfg.get_value("audio", "master_volume", master_volume))
 	fullscreen = bool(cfg.get_value("video", "fullscreen", fullscreen))
-	ui_scale = clampf(float(cfg.get_value("video", "ui_scale", ui_scale)), 0.75, 1.5)
+	ui_scale = clampf(float(cfg.get_value("video", "ui_scale", ui_scale)), 0.75, 1.25)
 	edge_pan = bool(cfg.get_value("controls", "edge_pan", edge_pan))
 
 

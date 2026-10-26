@@ -75,6 +75,16 @@ func _init(title: String, tex: Texture2D, hotkey: String = "", cost_icon_name: S
 	badge.position = Vector2(8, 6)
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(badge)
+	# Paper pop on hover.
+	mouse_entered.connect(func() -> void: _pop(1.12, -0.06))
+	mouse_exited.connect(func() -> void: _pop(1.0, 0.0))
+
+
+func _pop(k: float, tilt: float) -> void:
+	icon_rect.pivot_offset = icon_rect.size * Vector2(0.5, 0.8)
+	var tw := icon_rect.create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(icon_rect, "scale", Vector2(k, k), 0.16)
+	tw.tween_property(icon_rect, "rotation", tilt, 0.16)
 
 
 func set_cost(text: String, ok: bool = true) -> void:

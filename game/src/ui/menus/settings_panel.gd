@@ -39,7 +39,7 @@ func _ready() -> void:
 		GameSettings.master_volume = v
 		_refresh_values()
 		_commit())
-	var ui := _slider(grid, "UI scale", 0.75, 1.5, 0.05, GameSettings.ui_scale)
+	var ui := _slider(grid, "UI scale", 0.75, 1.25, 0.05, GameSettings.ui_scale)
 	_scale_value = ui[1]
 	(ui[0] as HSlider).drag_ended.connect(func(_c: bool) -> void:
 		GameSettings.ui_scale = (ui[0] as HSlider).value
@@ -60,7 +60,11 @@ func _ready() -> void:
 	back.theme_type_variation = "BigButton"
 	back.custom_minimum_size = Vector2(240, 70)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	back.pressed.connect(func() -> void: closed.emit())
+	back.pressed.connect(func() -> void:
+		if not is_equal_approx(GameSettings.ui_scale, (ui[0] as HSlider).value):
+			GameSettings.ui_scale = (ui[0] as HSlider).value
+			_commit()
+		closed.emit())
 	vb.add_child(back)
 
 

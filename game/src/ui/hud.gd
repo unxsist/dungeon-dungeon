@@ -88,9 +88,17 @@ func _ready() -> void:
 	map_panel.add_theme_stylebox_override("panel", UiTheme.paper_panel(14))
 	_place(map_panel, Control.PRESET_BOTTOM_LEFT, Vector2(14, -14), Control.GROW_DIRECTION_END, Control.GROW_DIRECTION_BEGIN)
 	add_child(map_panel)
+	var map_box := VBoxContainer.new()
+	map_box.add_theme_constant_override("separation", 4)
+	map_panel.add_child(map_box)
+	var map_title := Label.new()
+	map_title.theme_type_variation = "Title"
+	map_title.text = "Site Plan"
+	map_title.add_theme_font_size_override("font_size", 20)
+	map_box.add_child(map_title)
 	minimap = Minimap.new()
 	minimap.custom_minimum_size = Vector2(250, 250)
-	map_panel.add_child(minimap)
+	map_box.add_child(minimap)
 
 	commands = CommandPanel.new()
 	_place(commands, Control.PRESET_CENTER_BOTTOM, Vector2(0, -10), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BEGIN)
@@ -251,18 +259,20 @@ func _build_help() -> Control:
 	var memo := TextureRect.new()
 	memo.texture = UiTheme.texture("res://assets/ui/memo.png")
 	memo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	memo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
-	memo.custom_minimum_size = Vector2(520, 578)
-	_place(memo, Control.PRESET_CENTER, Vector2(-260, -300), Control.GROW_DIRECTION_END, Control.GROW_DIRECTION_END)
-	memo.size = Vector2(520, 578)
+	memo.stretch_mode = TextureRect.STRETCH_SCALE
+	memo.set_anchors_preset(Control.PRESET_CENTER)
+	memo.offset_left = -256
+	memo.offset_right = 256
+	memo.offset_top = -370
+	memo.offset_bottom = 298
 	memo.mouse_filter = Control.MOUSE_FILTER_STOP
 	memo.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed:
 			memo.visible = false)
 	var vb := VBoxContainer.new()
-	vb.position = Vector2(56, 92)
-	vb.size = Vector2(410, 440)
-	vb.add_theme_constant_override("separation", 6)
+	vb.position = Vector2(46, 124)
+	vb.size = Vector2(420, 480)
+	vb.add_theme_constant_override("separation", 9)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	memo.add_child(vb)
 	var title := Label.new()
@@ -271,7 +281,7 @@ func _build_help() -> Control:
 	title.add_theme_font_size_override("font_size", 30)
 	vb.add_child(title)
 	var rows := [
-		["Left drag", "mark earth and gold for digging"],
+		["Left drag", "mark earth or gold to dig"],
 		["Left click", "pick up your creature"],
 		["Right click", "drop / slap a creature"],
 		["1", "Summon Imp"],
@@ -291,13 +301,13 @@ func _build_help() -> Control:
 		k.theme_type_variation = "Bold"
 		k.text = r[0]
 		k.add_theme_color_override("font_color", UiTheme.DEEP_RED)
-		k.add_theme_font_size_override("font_size", 17)
-		k.custom_minimum_size = Vector2(170, 0)
+		k.add_theme_font_size_override("font_size", 18)
+		k.custom_minimum_size = Vector2(176, 0)
 		hb.add_child(k)
 		var d := Label.new()
 		d.theme_type_variation = "Body"
 		d.text = r[1]
-		d.add_theme_font_size_override("font_size", 17)
+		d.add_theme_font_size_override("font_size", 18)
 		hb.add_child(d)
 		vb.add_child(hb)
 	var foot := Label.new()
@@ -361,6 +371,8 @@ func _process(delta: float) -> void:
 	if not client or not client.is_ready():
 		_not_ready_time += delta
 		_connecting.visible = _not_ready_time > 0.6
+		if _not_ready_time > 10.0:
+			_connect_label.text = "Head office isn't answering.\nCheck the address and try again."
 		_connecting.reset_size()
 		_connecting.offset_left = 0
 		_connecting.offset_right = 0

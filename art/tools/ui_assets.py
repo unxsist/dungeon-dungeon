@@ -32,11 +32,22 @@ def magick(*args: str) -> None:
     subprocess.run(["magick", *args], check=True)
 
 
+def bbox(path: pathlib.Path) -> str:
+    """Crop geometry of the visible art: ignores the faint alpha haze the generator leaves around it."""
+    out = subprocess.run(["magick", str(path), "-alpha", "extract", "-threshold", "8%", "-format", "%@", "info:"],
+                         check=True, capture_output=True, text=True)
+    return out.stdout.strip()
+
+
+def cut(path: pathlib.Path) -> list[str]:
+    return [str(path), "-crop", bbox(path), "+repage"]
+
+
 def icons() -> None:
     (OUT / "icons").mkdir(parents=True, exist_ok=True)
     for group in ["resources", "status", "rooms", "rooms2", "spells"]:
         for f in sorted((SRC / group).glob("*.png")):
-            magick(str(f), "-trim", "+repage", "-resize", "240x240", "-gravity", "center",
+            magick(*cut(f), "-resize", "240x240", "-gravity", "center",
                    "-background", "none", "-extent", "256x256", str(OUT / "icons" / f.name))
 
 
@@ -45,14 +56,14 @@ def frames() -> None:
     for name in ["panel", "panel_dark", "button", "ribbon"]:
         f = SRC / "panels" / f"{name}.png"
         width = 768 if name == "ribbon" else 384
-        magick(str(f), "-trim", "+repage", "-resize", f"{width}x", str(OUT / "frames" / f"{name}.png"))
+        magick(*cut(f), "-resize", f"{width}x", str(OUT / "frames" / f"{name}.png"))
 
 
 def singles() -> None:
-    magick(str(SRC / "logo/logo.png"), "-trim", "+repage", "-resize", "1400x", str(OUT / "logo.png"))
-    magick(str(SRC / "logo/logo_small.png"), "-trim", "+repage", "-resize", "256x256", str(OUT / "logo_small.png"))
-    magick(str(SRC / "mascot/mascot.png"), "-trim", "+repage", "-resize", "x900", str(OUT / "mascot.png"))
-    magick(str(SRC / "mascot/memo.png"), "-trim", "+repage", "-resize", "512x", str(OUT / "memo.png"))
+    magick(*cut(SRC / "logo/logo.png"), "-resize", "1400x", str(OUT / "logo.png"))
+    magick(*cut(SRC / "logo/logo_small.png"), "-resize", "256x256", str(OUT / "logo_small.png"))
+    magick(*cut(SRC / "mascot/mascot.png"), "-resize", "x900", str(OUT / "mascot.png"))
+    magick(*cut(SRC / "mascot/memo.png"), "-resize", "512x", str(OUT / "memo.png"))
 
 
 def portraits() -> None:

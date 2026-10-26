@@ -25,7 +25,7 @@ const SPELLS := [
 ]
 ## Locked spell slots shown after the real ones, so the tab reads as a growing spellbook.
 const LOCKED_SPELLS := [
-	{"name": "Mandatory Overtime", "icon": "spell_overtime", "blurb": "Speeds up a creature. Classified: needs research."},
+	{"name": "Overtime", "icon": "spell_overtime", "blurb": "Mandatory overtime: speeds up a creature. Classified: needs research."},
 	{"name": "Smite", "icon": "spell_smite", "blurb": "A lightning bolt from upper management. Classified: needs research."},
 	{"name": "Sick Day", "icon": "spell_heal", "blurb": "Patches up the wounded. Classified: needs research."},
 ]

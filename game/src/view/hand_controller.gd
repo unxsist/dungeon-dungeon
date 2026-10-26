@@ -112,9 +112,13 @@ func _process(_delta: float) -> void:
 	# Floor tools look through walls to the floor under the cursor.
 	var floor_tool := mode != Mode.HAND or (me != null and not me.hand.is_empty())
 	var hit := raycast_tile(g, cam.project_ray_origin(mouse), cam.project_ray_normal(mouse), floor_tool)
+	# The pointer is over a HUD panel: no hover in the world underneath.
+	var over_ui := pointer_override.x < 0 and get_viewport().gui_get_hovered_control() != null
+	if over_ui:
+		hit = {}
 	hover_tile = hit.get("tile", Vector2i(-1, -1))
 	hover_point = hit.get("point", hover_point)
-	hover_creature = creatures.pick(cam, mouse, client.faction) if mode == Mode.HAND else -1
+	hover_creature = creatures.pick(cam, mouse, client.faction) if mode == Mode.HAND and not over_ui else -1
 	creatures.set_hovered(hover_creature)
 	creatures.hand_world = hover_point
 	creatures.hand_visible = hit.has("tile")

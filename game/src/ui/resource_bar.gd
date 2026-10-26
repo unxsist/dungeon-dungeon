@@ -144,6 +144,11 @@ func _wage_bill() -> int:
 
 func _set_value(key: String, text: String, color := UiTheme.CREAM) -> void:
 	var l: Label = _items[key]["value"]
+	if l.text != text and l.text != "-":
+		# Bounce the number when it changes.
+		l.pivot_offset = l.size * Vector2(0.0, 0.5)
+		l.scale = Vector2(1.18, 1.18)
+		l.create_tween().tween_property(l, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	l.text = text
 	l.add_theme_color_override("font_color", color)
 

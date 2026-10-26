@@ -98,6 +98,7 @@ func push(text: String) -> void:
 
 func _update_header() -> void:
 	_header.text = "Memos (%d)" % _entries.size()
+	_header.visible = not _entries.is_empty()
 
 
 func _slip(e: Dictionary, timed: bool) -> PanelContainer:
