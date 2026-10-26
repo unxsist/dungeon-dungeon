@@ -106,19 +106,19 @@ static func rival(st: GameState, f: int) -> int:
 	return -1
 
 
-## A floor tile of the rival's base, on the side facing you (where the flag goes).
+## Where the flag goes: the edge of the rival Boss's office on the side facing you (or the
+## nearest floor of theirs beyond it).
 static func rival_ground(st: GameState, f: int) -> Vector2i:
 	var r := rival(st, f)
 	if r < 0:
 		return Vector2i(-1, -1)
 	var h := st.factions[r].heart
 	var dir := toward_centre(st.grid, h)
-	var best := Vector2i(-1, -1)
-	for d in range(3, 9):
-		var p := h + dir * d
+	for d in [2, 3, 4, 5, 6]:
+		var p: Vector2i = h + dir * d
 		if st.grid.in_bounds(p) and st.grid.is_owned_by(p, r) and st.grid.is_walkable(p):
-			best = p
-	return best if best.x >= 0 else h + dir * 3
+			return p
+	return h + dir * 3
 
 
 static func room_tiles(st: GameState, f: int, room: int) -> int:

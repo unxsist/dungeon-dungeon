@@ -16,9 +16,10 @@ const AUDIT_DELAY := 45
 const RESCUE_DOWN := 45
 ## The rival's Boss starts the takeover at this share of his hit points.
 const RIVAL_BOSS_HP := 0.35
-## Staff standing at a flag on the rival's ground this long (seconds) without the rival's Boss
-## taking damage are sent at him.
-const RAID_NUDGE := 8
+## The takeover: the rival keeps this many staff, and Head Office lends you a strike team.
+const RIVAL_GUARDS := 1
+const STRIKE_TEAM := 2
+const STRIKE_LEVEL := 3
 
 var sim: Simulation
 var state: GameState
@@ -27,7 +28,6 @@ var rival := 1
 var step := ""
 ## The audit: tick the auditors are due (-1: not scheduled), and whether it went out.
 var _audit_at := -1
-var _gather_since := -1
 var _rival_hp := 0
 
 
@@ -48,6 +48,20 @@ func setup() -> void:
 	sim.heroes.targets.clear()
 	sim.heroes.targets.append(f)
 	_rival_base()
+	_open_seam()
+
+
+## The gold seam starts a tile away from the Boss's office: open that gap, so marking just the
+## gold is enough for the imps to reach it.
+func _open_seam() -> void:
+	var g := state.grid
+	var h := state.factions[f].heart
+	var dir := Tutorial.toward_centre(g, h)
+	var level := g.get_elev(h)
+	for d in [Vector2i(3, 2), Vector2i(3, 3), Vector2i(3, 4)]:
+		var p := h + Vector2i(d.x * dir.x, d.y * dir.y)
+		if g.in_bounds(p) and g.get_kind(p) != Defs.Tile.GOLD and g.get_owner(p) < 0:
+			sim.emit({"t": GameState.Ev.TILE, "p": p, "k": Defs.Tile.FLOOR, "o": Defs.NO_FACTION, "h": 0, "e": level})
 
 
 ## A small furnished base for the rival, facing you, with two guard hounds and a goblin.
@@ -260,6 +274,23 @@ func _takeover() -> void:
 	_rival_hp = int(Defs.HEART_HP * RIVAL_BOSS_HP)
 	if rf.heart_hp > _rival_hp:
 		sim.emit({"t": GameState.Ev.HEART, "f": rival, "hp": _rival_hp})
+	# A fair fight for a first day: the rival keeps one guard, you get a seasoned strike team.
+	var guards := 0
+	for c: Creature in state.creatures.values().duplicate():
+		if c.faction == rival and Tutorial.is_recruit(c):
+			guards += 1
+			if guards > RIVAL_GUARDS:
+				sim.despawn_creature(c, "quit")
+	var at := Tutorial.portal(state, f)
+	if not state.grid.is_owned_by(at, f):
+		at = state.factions[f].heart + Vector2i(0, 2)
+	for i in STRIKE_TEAM:
+		var c := sim.spawn_creature(Defs.Creature.HELLHOUND, f, at, STRIKE_LEVEL)
+		var b := sim.ai.brain(c)
+		b["energy"] = 100.0
+		b["food"] = 100.0
+		sim.emit({"t": GameState.Ev.FX, "fx": "portal_spawn", "id": c.id, "p": at})
+	sim.notice(f, "Head Office lent you its strike team: %d seasoned hellhounds." % STRIKE_TEAM, "", "joined")
 
 
 ## The spell that plants a rally flag (target "flag"): Call a Meeting, or its successor.
@@ -270,46 +301,40 @@ static func _flag_spell() -> int:
 	return Defs.Spell.MEETING
 
 
-## Staff at your flag on the rival's ground with nothing happening to the rival's Boss: send
-## them at him (as if dropped there for a raid) and take the flag down so they go.
+## Staff standing about at your flag on the rival's ground are sent at the rival's Boss (the
+## jobs a raid uses): next to him they hit him, the others walk up to him. Once a second; staff
+## that are fighting, knocked out or in your hand are left alone.
 func _nudge_raid() -> void:
-	if rival < 0 or not state.factions[rival].alive:
+	if rival < 0 or not state.factions[rival].alive or state.tick % Defs.TICK_RATE != 0:
 		return
 	var flag := state.arsenal.rally_of(f)
 	var g := state.grid
 	if not g.in_bounds(flag) or g.get_owner(flag) != rival:
-		_gather_since = -1
 		return
-	var rf := state.factions[rival]
-	if rf.heart_hp < _rival_hp:
-		_rival_hp = rf.heart_hp
-		_gather_since = state.tick
-		return
-	var at_flag: Array[Creature] = []
+	var boss := state.factions[rival].heart
+	var ai := sim.ai
 	for c: Creature in state.creatures.values():
-		if c.faction == f and Tutorial.is_fighter(c) and c.state != Defs.CState.DOWN and c.state != Defs.CState.HELD \
-				and maxi(absi(c.tile.x - flag.x), absi(c.tile.y - flag.y)) <= 2:
-			at_flag.append(c)
-	if at_flag.is_empty():
-		_gather_since = -1
-		return
-	if _gather_since < 0:
-		_gather_since = state.tick
-		return
-	if state.tick - _gather_since < RAID_NUDGE * Defs.TICK_RATE:
-		return
-	_gather_since = state.tick
-	sim.spells._dismiss_meeting(f)
-	for c in at_flag:
-		var b := sim.ai.brain(c)
-		b["raid"] = rival
-		sim.ai.drop_job(c, b)
-	sim.emit({"t": GameState.Ev.FX, "fx": "raid", "p": flag, "f": f, "target": rival})
-	sim.notice(f, "Meeting over: your staff are charging %s's Boss!" % rf.display_name, "", "", g.idx(flag))
+		if c.faction != f or not Tutorial.is_fighter(c) or c.state == Defs.CState.DOWN or c.state == Defs.CState.HELD \
+				or CreatureAI.cheb(c.tile, flag) > Defs.spell_prop(_flag_spell(), "radius", 2) + 1:
+			continue
+		var b := ai.brain(c)
+		var jt: int = b["job"].get("type", -1)
+		if jt == CreatureAI.Job.COMBAT or jt == CreatureAI.Job.FLEE or jt == CreatureAI.Job.HEART or jt == CreatureAI.Job.RAID:
+			continue
+		if CreatureAI.cheb(c.tile, boss) <= 1:
+			ai._assign(b, {"type": CreatureAI.Job.HEART, "target": rival, "path": []})
+			continue
+		var job := ai._find(c, func(p: Vector2i, _i: int) -> bool: return CreatureAI.cheb(p, boss) == 1)
+		if not job.is_empty():
+			job["type"] = CreatureAI.Job.RAID
+			b["raid"] = rival
+			ai._assign(b, job)
 
 
-## Unclaimed floor from a tile towards p until it reaches your territory (keeps owned tiles,
-## rooms, portals and gates as they are).
+## A walkable, level path from a tile towards p (first along x, then along y; creatures can't
+## cut corners) until it reaches your territory. Earth and gold become unclaimed floor, claimed
+## floor keeps its owner, and everything on the way is brought to your level so there are no
+## cliffs. Rooms, hearts, portals and gates stay as they are.
 func _tunnel(from: Vector2i, to: Vector2i) -> void:
 	var g := state.grid
 	var level := g.get_elev(state.factions[f].heart)
@@ -317,21 +342,15 @@ func _tunnel(from: Vector2i, to: Vector2i) -> void:
 	var guard := 0
 	while p != to and guard < 200:
 		guard += 1
-		var step_v := Vector2i(signi(to.x - p.x), signi(to.y - p.y))
-		if absi(to.x - p.x) > absi(to.y - p.y):
-			step_v.y = 0
-		elif absi(to.y - p.y) > absi(to.x - p.x):
-			step_v.x = 0
-		p += step_v
-		if g.is_owned_by(p, f) and not Defs.is_solid(g.get_kind(p)):
+		p += Vector2i(signi(to.x - p.x), 0) if p.x != to.x else Vector2i(0, signi(to.y - p.y))
+		if not g.in_bounds(p) or p.x < 2 or p.y < 2 or p.x >= g.width - 2 or p.y >= g.height - 2:
+			continue
+		var k := g.get_kind(p)
+		var o := g.get_owner(p)
+		if k == Defs.Tile.GATE or k == Defs.Tile.PORTAL or k == Defs.Tile.HEART or g.get_room(p) != Defs.Room.NONE:
+			continue
+		if o == f and not Defs.is_solid(k) and g.get_elev(p) == level:
 			break
-		for side in [Vector2i.ZERO, Vector2i(step_v.y, step_v.x)]:
-			var q: Vector2i = p + side
-			if not g.in_bounds(q) or q.x < 2 or q.y < 2 or q.x >= g.width - 2 or q.y >= g.height - 2:
-				continue
-			var k := g.get_kind(q)
-			if k == Defs.Tile.GATE or k == Defs.Tile.PORTAL or k == Defs.Tile.HEART or g.get_room(q) != Defs.Room.NONE \
-					or g.get_owner(q) >= 0:
-				continue
-			if Defs.is_solid(k) or k == Defs.Tile.LAVA or g.get_elev(q) != level:
-				sim.emit({"t": GameState.Ev.TILE, "p": q, "k": Defs.Tile.FLOOR, "o": Defs.NO_FACTION, "h": 0, "e": level})
+		if Defs.is_solid(k) or k == Defs.Tile.LAVA or g.get_elev(p) != level:
+			var floor_owner := o if not Defs.is_solid(k) and k != Defs.Tile.LAVA else Defs.NO_FACTION
+			sim.emit({"t": GameState.Ev.TILE, "p": p, "k": Defs.Tile.FLOOR, "o": floor_owner, "h": 0, "e": level})
