@@ -40,21 +40,24 @@ const MIN := 60 * Defs.TICK_RATE
 ## attack_size / attack_level: the strike force it waits for (the level demand lapses after
 ## patience); regroup: time between attack waves; defend: defenders sent per threat
 ## rescue: picks up knocked-out staff; slap: ticks between slaps; weakest: targets the weakest keeper
+## war_rush: marks the whole war tunnel at once (else it is dug a few marks per imp at a time)
 const TUNING := {
 	Level.EASY: {
 		"react": 70, "plan": 120, "sloppy": 0.3, "imps": 5, "max_imps": 8, "marks": 2,
 		"order": [[Defs.Room.TREASURY, 6], [Defs.Room.LAIR, 5], [Defs.Room.BREAK_ROOM, 5], [Defs.Room.LIBRARY, 5],
 			[Defs.Room.WORKSHOP, 5], [Defs.Room.TRAINING, 5], [Defs.Room.LAIR, 10], [Defs.Room.TREASURY, 12]],
-		"attack_at": 16 * MIN, "prep": 3 * MIN, "attack_size": 6, "attack_level": 3, "patience": 6 * MIN,
-		"regroup": 6 * MIN, "defend": 0.6, "rescue": false, "slap": 90 * Defs.TICK_RATE, "weakest": false,
+		"attack_at": 18 * MIN, "prep": 3 * MIN, "attack_size": 4, "attack_level": 3, "patience": 6 * MIN,
+		"regroup": 8 * MIN, "defend": 0.6, "rescue": false, "slap": 90 * Defs.TICK_RATE, "weakest": false,
+		"war_rush": false,
 	},
 	Level.NORMAL: {
 		"react": 30, "plan": 60, "sloppy": 0.1, "imps": 8, "max_imps": 12, "marks": 3,
 		"order": [[Defs.Room.TREASURY, 9], [Defs.Room.LAIR, 10], [Defs.Room.BREAK_ROOM, 8], [Defs.Room.TRAINING, 10],
 			[Defs.Room.LIBRARY, 8], [Defs.Room.WORKSHOP, 8], [Defs.Room.LAIR, 16], [Defs.Room.TREASURY, 16],
 			[Defs.Room.BREAK_ROOM, 12], [Defs.Room.TRAINING, 16]],
-		"attack_at": 10 * MIN, "prep": 3 * MIN, "attack_size": 6, "attack_level": 2, "patience": 4 * MIN,
-		"regroup": 4 * MIN, "defend": 1.0, "rescue": true, "slap": 45 * Defs.TICK_RATE, "weakest": false,
+		"attack_at": 13 * MIN, "prep": 3 * MIN, "attack_size": 6, "attack_level": 2, "patience": 4 * MIN,
+		"regroup": 5 * MIN, "defend": 1.0, "rescue": true, "slap": 45 * Defs.TICK_RATE, "weakest": false,
+		"war_rush": true,
 	},
 	Level.HARD: {
 		"react": 12, "plan": 30, "sloppy": 0.0, "imps": 10, "max_imps": 16, "marks": 3,
@@ -63,6 +66,7 @@ const TUNING := {
 			[Defs.Room.TREASURY, 20], [Defs.Room.BREAK_ROOM, 16]],
 		"attack_at": 7 * MIN, "prep": 3 * MIN, "attack_size": 5, "attack_level": 2, "patience": 3 * MIN,
 		"regroup": 150 * Defs.TICK_RATE, "defend": 1.5, "rescue": true, "slap": 25 * Defs.TICK_RATE, "weakest": true,
+		"war_rush": true,
 	},
 }
 
@@ -250,7 +254,7 @@ func _threats() -> Array[Creature]:
 	var g := state.grid
 	var heart := state.factions[f].heart
 	for c: Creature in state.creatures.values():
-		if c.faction == f or c.state == Defs.CState.HELD or c.state == Defs.CState.DOWN:
+		if c.faction == f or c.state == Defs.CState.HELD or c.state == Defs.CState.DOWN or c.state == Defs.CState.CARRIED:
 			continue
 		var d := CreatureAI.cheb(c.tile, heart)
 		if CreatureAI.is_coward(c.kind) and not Defs.is_hero(c.kind):
@@ -383,7 +387,8 @@ func _dig() -> void:
 	# unless money is short.
 	var at_war := _has_project("war")
 	if at_war:
-		budget = FAR
+		if tune["war_rush"]:
+			budget = FAR
 		order = ["war", "gold"] if me.gold < _reserve() + 400 else ["war"]
 	for kind in order:
 		for p in projects:

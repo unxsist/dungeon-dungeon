@@ -67,7 +67,8 @@ func tick() -> void:
 			var gate := gate_for(f)
 			if gate.x >= 0:
 				sim.emit({"t": GameState.Ev.FX, "fx": "wave_warning", "p": gate, "f": f, "n": state.wave + 1})
-				sim.notice(f, "WAVE INCOMING! The Heavenly Compliance Department is coming for an audit.", "", "wave_warning")
+				sim.notice(f, "AUDIT INCOMING! The Heavenly Compliance Department arrives at your Pearly Gate in %d seconds. Get your fighters ready to defend the Boss." % \
+					[(state.next_wave - t) / Defs.TICK_RATE], "", "wave_warning", state.grid.idx(gate))
 	if state.next_wave >= 0 and t >= state.next_wave:
 		start_wave()
 	while not _queue.is_empty() and int(_queue[0]["at"]) <= t:
@@ -93,7 +94,7 @@ func start_wave() -> void:
 			_queue.append({"kind": k, "level": level, "gate": gate, "at": at})
 			at += Defs.WAVE_SPAWN_GAP
 		sim.emit({"t": GameState.Ev.FX, "fx": "wave", "p": gate, "f": f, "n": n})
-		sim.notice(f, "Wave %d: %d heroes from the Heavenly Compliance Department came through the Pearly Gate!" % [n, kinds.size()], "", "wave")
+		sim.notice(f, "Audit %d: %d heroes from the Heavenly Compliance Department came through the Pearly Gate!" % [n, kinds.size()], "", "wave", state.grid.idx(gate))
 		_wave_open = true
 	_queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["at"]) < int(b["at"]))
 	field_dirty = true
@@ -152,7 +153,7 @@ func on_hero_gone() -> void:
 	_wave_open = false
 	for f in invaded_alive():
 		sim.emit({"t": GameState.Ev.FX, "fx": "wave_cleared", "p": state.factions[f].heart, "f": f, "n": state.wave})
-		sim.notice(f, "Wave %d repelled! Heaven's auditors will file a strongly worded report." % state.wave, "", "wave_cleared")
+		sim.notice(f, "Audit %d repelled! Heaven's auditors will file a strongly worded report." % state.wave, "", "wave_cleared", state.grid.idx(state.factions[f].heart))
 
 
 # --- Hero behaviour -------------------------------------------------------------

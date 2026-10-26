@@ -7,8 +7,9 @@ extends RefCounted
 ##   Mandatory Overtime . your creature moves and works faster for a while; mood takes a hit
 ##   Performance Review . a strike of red tape: damages enemies on and around a tile
 ##   Coffee Break ....... heals and refreshes your creatures in an area
-##   Call a Meeting ..... a rally flag: your fighters gather there and fight enemies nearby;
-##                        cast again to dismiss
+##   Rally Flag ......... (Spell.MEETING, from the start) a flag on any open tile, rival territory
+##                        included: your fighters march there and fight enemies nearby; with a
+##                        rival's Boss close to the flag they raid him (Raids). Cast again to dismiss.
 ##   Sick Day ........... sends a knocked-out creature home to its bed to recover
 ##
 ## Rallies (the meeting flag, or an Alarm Bell trap ringing) steer fighters through
@@ -105,17 +106,42 @@ static func is_fighter(kind: int) -> bool:
 	return Defs.creature_prop(kind, "needs") and not CreatureAI.is_coward(kind) and not Defs.is_hero(kind)
 
 
+## The alive rival keeper whose Boss (heart) is within the flag's raid range of p, or -1.
+func rival_boss_near(f: int, p: Vector2i) -> int:
+	var r: int = Defs.spell_prop(Defs.Spell.MEETING, "raid", 10)
+	var best := -1
+	var best_d := r + 1
+	for fac in state.factions:
+		if fac.id != f and fac.alive:
+			var d := CreatureAI.cheb(p, fac.heart)
+			if d < best_d:
+				best_d = d
+				best = fac.id
+	return best
+
+
 ## CreatureAI._decide_needs hook: send a fighter to its faction's rally point, or keep it
-## standing by there. True when it took care of the creature.
+## standing by there. True when it took care of the creature. Worn-out fighters (tired, hungry,
+## hurt) see to their needs first. At a flag near a rival's Boss they go on to raid him.
 func rally_job(c: Creature, b: Dictionary) -> bool:
 	if not is_fighter(c.kind):
 		return false
 	var p := rally_point(c.faction)
 	if p.x < 0:
 		return false
+	if b["energy"] < Defs.ENERGY_LOW or b["food"] < Defs.FOOD_LOW \
+			or c.hp < Defs.max_hp(c.kind, c.level) * Raids.RETREAT_HP:
+		return false
 	var ai := sim.ai
 	var radius: int = Defs.spell_prop(Defs.Spell.MEETING, "radius", 2)
+	var boss := rival_boss_near(c.faction, p) if p == state.arsenal.rally_of(c.faction) else -1
+	if boss >= 0 and int(b.get("raid", -1)) == boss:
+		return false  # Raids.decide marches it on to the Boss
 	if CreatureAI.cheb(c.tile, p) <= radius:
+		if boss >= 0:
+			b["raid"] = boss
+			sim.raids.announce(c, boss)
+			return false
 		# At the meeting: stand by (threat scans still make it fight anyone close).
 		ai._set_state(c, Defs.CState.IDLE)
 		b["wait"] = 10 + c.id % 7
@@ -137,6 +163,7 @@ func _call_fighters(f: int) -> void:
 			continue
 		var b := ai.brain(c)
 		var jt: int = b["job"].get("type", -1)
+		b.erase("assigned")
 		if jt == CreatureAI.Job.COMBAT or jt == CreatureAI.Job.FLEE or b["quit"]:
 			continue
 		ai._finish_job(c, b)
@@ -275,8 +302,17 @@ func _meeting(f: int, cmd: Dictionary) -> bool:
 	if p.x < 0:
 		return false
 	sim.emit({"t": GameState.Ev.RALLY, "f": f, "p": p})
-	sim.emit({"t": GameState.Ev.FX, "fx": "meeting", "p": p, "f": f})
-	sim.notice(f, "Mandatory meeting called! All fighting staff to the flag.", "", "meeting")
+	sim.emit({"t": GameState.Ev.FX, "fx": "rally", "p": p, "f": f})
+	var boss := rival_boss_near(f, p)
+	if boss >= 0:
+		sim.notice(f, "Hostile takeover! Your fighters gather at the flag, then go for %s's Boss." % state.factions[boss].display_name,
+			"", "rally", state.grid.idx(p))
+	else:
+		sim.notice(f, "All-hands meeting at the flag! Your fighters gather there and fight anyone nearby.", "", "rally", state.grid.idx(p))
+	# Fighters already raiding elsewhere answer the new flag.
+	for c: Creature in state.creatures.values():
+		if c.faction == f:
+			sim.ai.brain(c).erase("raid")
 	_call_fighters(f)
 	return true
 
@@ -287,7 +323,7 @@ func _dismiss_meeting(f: int) -> void:
 		return
 	sim.emit({"t": GameState.Ev.RALLY, "f": f, "p": CreatureAI.NO_TILE})
 	sim.emit({"t": GameState.Ev.FX, "fx": "meeting_over", "p": flag, "f": f})
-	sim.notice(f, "Meeting adjourned. Back to work, everyone.")
+	sim.notice(f, "Meeting adjourned. Back to work, everyone.", "", "", state.grid.idx(flag))
 
 
 func _sick_day(f: int, cmd: Dictionary) -> bool:

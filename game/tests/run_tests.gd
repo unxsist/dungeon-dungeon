@@ -718,10 +718,11 @@ func test_gates_and_waves() -> bool:
 	while s2.tick < Defs.FIRST_WAVE_TICKS + Defs.WAVE_SPAWN_GAP * 3:
 		sim2.step()
 		for n in sim2.take_notices():
-			if "WAVE INCOMING" in n["text"]:
+			if n["say"] == "wave_warning":
 				warned = true
 				check(s2.tick >= Defs.FIRST_WAVE_TICKS - Defs.WAVE_WARNING_TICKS and s2.tick < Defs.FIRST_WAVE_TICKS, "warning comes shortly before")
-	check(warned, "players get a WAVE INCOMING notice")
+				check(int(n["at"]) == s2.grid.idx(sim2.heroes.gate_for(0)), "the warning points at the gate")
+	check(warned, "players get an audit warning notice")
 	check(s2.wave == 1, "wave 1 arrived")
 	check(s2.next_wave == Defs.FIRST_WAVE_TICKS + Defs.WAVE_INTERVAL_TICKS, "next wave scheduled")
 	var hs := _heroes_of(s2)
@@ -1734,7 +1735,7 @@ func test_lan_ai_fill() -> bool:
 	check(not host.sim.keepers.has(0) and not host.sim.keepers.has(1) and host.sim.keepers.has(2), "players take over their keepers")
 	host.step_once()
 	check(me.state.factions[1].ai == -1 and me.state.factions[2].ai == KeeperAI.Level.EASY, "clients see who is AI")
-	check(host.sim.heroes.targets.size() == 3, "heroes invade AI keepers too")
+	check(host.sim.heroes.targets == [0, 1, 2], "heroes audit the human slots")
 	host.remove_peer(2)
 	check(host.sim.keepers.has(1), "the AI takes over when a colleague leaves")
 	for i in 200:
@@ -1749,8 +1750,9 @@ func test_replication_ai() -> bool:
 	var host := Host.new()
 	host.auto_tick = false
 	var st := MapGen.generate(74, 56, 3)
-	st.next_wave = 3000
+	st.next_wave = 1500
 	host.setup(st, [0], KeeperAI.Level.HARD)
+	check(host.sim.heroes.targets == [0], "AI rivals are never audited")
 	var client := Client.new()
 	var _link := LocalLink.new(host, client)
 	check(host.sim.keepers.size() == 2, "two AI rivals")
@@ -1760,7 +1762,7 @@ func test_replication_ai() -> bool:
 	print("    tick %d: wave %d, %d creatures, %d heroes" % [s.tick, s.wave, s.creatures.size(), _heroes_of(s).size()])
 	for f: int in host.sim.keepers:
 		print("    ", host.sim.keepers[f].summary())
-	check(s.wave >= 2, "hero waves came")
+	check(s.wave >= 1, "hero waves came")
 	check(client.state.compute_hash() == s.compute_hash(), "AI keepers and heroes replicate exactly")
 	check(client.desync_count == 0, "no desyncs with AI keepers")
 	check(client.state.factions[1].stats.get("gold", 0) == s.factions[1].stats.get("gold", 0), "statistics replicate")

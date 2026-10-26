@@ -25,6 +25,11 @@ var stats: Dictionary = {}
 ## Who closed this branch (a keeper faction or Defs.HEROES) and when; -1 while alive.
 var defeated_by := -1
 var defeated_at := -1
+## Portal: tick the next recruit is due (-1: not recruiting), and why not when blocked:
+## "" (recruiting), "no_portal", "no_lair", "lair_full", "max_staff", "no_rooms" (no room mix
+## attracts anyone yet).
+var next_recruit_tick := -1
+var recruit_block := ""
 
 
 func to_dict() -> Dictionary:
@@ -32,6 +37,7 @@ func to_dict() -> Dictionary:
 		"id": id, "name": display_name, "color": color, "gold": gold, "souls": souls, "research": research, "craft": craft,
 		"heart": heart, "heart_hp": heart_hp, "hand": hand.duplicate(), "alive": alive,
 		"gate": gate, "ai": ai, "stats": stats.duplicate(), "defeated_by": defeated_by, "defeated_at": defeated_at,
+		"next_recruit": next_recruit_tick, "recruit_block": recruit_block,
 	}
 
 
@@ -53,4 +59,6 @@ static func from_dict(d: Dictionary) -> Faction:
 	f.stats = (d["stats"] as Dictionary).duplicate()
 	f.defeated_by = d["defeated_by"]
 	f.defeated_at = d["defeated_at"]
+	f.next_recruit_tick = d.get("next_recruit", -1)
+	f.recruit_block = d.get("recruit_block", "")
 	return f

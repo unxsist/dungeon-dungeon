@@ -36,6 +36,8 @@ enum Ev {
 	STATS,     ## {f, s} a keeper's match statistics (MatchRules.STAT_KEYS -> int)
 	KEEPER,    ## {f, ai} who runs a keeper: KeeperAI difficulty, or -1 for a human
 	GAME_OVER, ## {w, at} the match is decided: w is the winning keeper (-1: nobody)
+	OWNER,     ## {id, f} a creature changes employer (headhunted by keeper f)
+	RECRUIT,   ## {f, n, b} portal status: tick of the next recruit (-1: none) and why not (Faction.recruit_block)
 }
 
 var tick := 0
@@ -145,6 +147,14 @@ func apply(ev: Dictionary) -> void:
 		Ev.GAME_OVER:
 			winner = ev["w"]
 			ended_at = ev["at"]
+		Ev.OWNER:
+			var c: Creature = creatures[ev["id"]]
+			c.faction = ev["f"]
+			arsenal.forget_creature(c.id)
+		Ev.RECRUIT:
+			var fac := factions[ev["f"]]
+			fac.next_recruit_tick = ev["n"]
+			fac.recruit_block = ev["b"]
 		Ev.FX:
 			pass
 

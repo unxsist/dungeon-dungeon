@@ -61,7 +61,7 @@ enum Room {
 
 const ROOM_PROPS := {
 	Room.NONE:       {"name": "",           "cost": 0,  "color": Color.WHITE},
-	Room.HEART:      {"name": "Heart",      "cost": 0,  "color": Color.WHITE},
+	Room.HEART:      {"name": "Boss's Office", "cost": 0,  "color": Color.WHITE},
 	Room.TREASURY:   {"name": "Treasury",   "cost": 60, "color": Color(1.0, 0.78, 0.2)},
 	Room.LAIR:       {"name": "Lair",       "cost": 50, "color": Color(0.62, 0.42, 0.95)},
 	Room.BREAK_ROOM: {"name": "Break Room", "cost": 80, "color": Color(0.2, 0.85, 0.72)},
@@ -110,14 +110,14 @@ const MOOD_RATES := {
 }
 const CHARM_RADIUS := 3
 
-## Payday: every this many ticks each recruit is owed its wage.
-const PAYDAY_TICKS := 2400
+## Payday: every this many ticks (4 minutes) each recruit is owed its wage.
+const PAYDAY_TICKS := 4800
 const PAY_RETRY_TICKS := 100
 ## A work shift in the creature's room, and brawls.
 const WORK_SHIFT_TICKS := 240
 const FIGHT_HIT_TICKS := 16
 const FIGHT_HITS := 3
-## Ticks a knocked-out creature lies dazed.
+## Ticks a knocked-out creature lies dazed (brawls).
 const KO_TICKS := 200
 const SLEEP_HEAL_PER_SEC := 3
 ## Staff below this fraction of max HP go to bed to heal, and sleep until HEALED_AT.
@@ -250,8 +250,24 @@ const HERO_AGGRO := 3        ## heroes pick fights with creatures this close
 const RALLY_RADIUS := 7      ## staff hit by an enemy call colleagues this close for backup
 const CHASE_GIVE_UP := 7
 ## Knocked out in combat: lies down this long; a hit while down kills.
-const DOWN_TICKS := 400
+const DOWN_TICKS := 600
 const COMBAT_SCAN_TICKS := 5
+## Cowards (imps, goblins) defend themselves when hit, and run once below this share of their HP.
+const COWARD_FLEE_HP := 0.5
+## Keeper staff fighting each other: a "fight" notice at most this often per area (AREA_TILES square).
+const FIGHT_NOTICE_TICKS := 20 * TICK_RATE
+const FIGHT_AREA_TILES := 8
+## Enemy keeper staff inside your territory: an "intruders" notice at most this often.
+const INTRUDER_NOTICE_TICKS := 30 * TICK_RATE
+
+## Rescues and headhunting. Imps carry knocked-out staff of their own keeper to a free Lair bed
+## (they recover there at once and sleep it off), and knocked-out staff of rival keepers to their
+## own Lair, where after HEADHUNT_TICKS of onboarding they switch employer. Imps only go for
+## knocked-out creatures within RESCUE_RANGE steps.
+const RESCUE_RANGE := 40
+const HEADHUNT_TICKS := 30 * TICK_RATE
+## Capacity notices (lair_full, breakroom_full) at most this often per keeper.
+const CAPACITY_NOTICE_TICKS := 45 * TICK_RATE
 
 ## Experience and levels (1..MAX_LEVEL). Each level adds these fractions to base stats.
 const MAX_LEVEL := 10
@@ -263,18 +279,22 @@ const TRAIN_MAX_LEVEL := 10
 const XP_PER_HIT := 3
 const XP_PER_KO := 25
 
-## The Heart: heroes damage it, it regenerates when left alone, 0 HP = branch closed.
+## The Heart (player-facing: "the Boss", asleep at his desk): heroes and rival staff damage it,
+## it regenerates when left alone, 0 HP = branch closed. A hit wakes the Boss; he nods off again
+## after BOSS_SLEEP_TICKS without hits.
 const HEART_HP := 2000
 const HEART_REGEN_PER_SEC := 4
 const HEART_REGEN_DELAY_TICKS := 200
+const BOSS_SLEEP_TICKS := 30 * TICK_RATE
 
-## Hero waves through the Pearly Gate. Wave n gets a budget of WAVE_BUDGET_BASE +
-## WAVE_BUDGET_STEP * n points (cherub 1, angel 2, paladin 5) and heroes of level 1 + (n - 1) / 2.
-const FIRST_WAVE_TICKS := 4 * 60 * TICK_RATE
-const WAVE_INTERVAL_TICKS := 3 * 60 * TICK_RATE
-const WAVE_WARNING_TICKS := 15 * TICK_RATE
+## Hero waves (audits) through the Pearly Gate, for human keepers only. Wave n gets a budget of
+## WAVE_BUDGET_BASE + WAVE_BUDGET_STEP * n points (cherub 1, angel 2, paladin 5) and heroes of
+## level 1 + (n - 1) / 2. The first comes after 10 minutes, then one every 7, with a minute's warning.
+const FIRST_WAVE_TICKS := 10 * 60 * TICK_RATE
+const WAVE_INTERVAL_TICKS := 7 * 60 * TICK_RATE
+const WAVE_WARNING_TICKS := 60 * TICK_RATE
 const WAVE_SPAWN_GAP := 12
-const WAVE_BUDGET_BASE := 2
+const WAVE_BUDGET_BASE := 1
 const WAVE_BUDGET_STEP := 2
 const PALADIN_FROM_WAVE := 2
 const MAX_WAVE_HEROES := 14
@@ -295,6 +315,7 @@ enum CState {
 	STRIKE,
 	TRAIN,   ## working out in the Training Room
 	DOWN,    ## knocked out in combat; one more hit kills
+	CARRIED, ## knocked out and slung over an imp's shoulder (its tile follows the imp)
 }
 
 ## Ticks between two pickaxe hits.
@@ -396,7 +417,7 @@ enum Spell { SUMMON_IMP, OVERTIME, REVIEW, COFFEE, MEETING, SICK_DAY }
 ##   own_down      one of your knocked-out creatures
 ##   tile          any walkable tile
 ##   area          any walkable tile; affects your creatures within "radius" (Chebyshev)
-##   flag          any walkable tile; cast again to dismiss
+##   flag          any walkable tile, rival territory included; cast again to dismiss
 const SPELL_PROPS := {
 	Spell.SUMMON_IMP: {"name": "Summon Imp", "souls": 0, "cooldown": 0, "research": 0, "target": "own_floor"},
 	Spell.OVERTIME: {"name": "Mandatory Overtime", "souls": 40, "cooldown": 10 * TICK_RATE, "research": 15,
@@ -405,9 +426,11 @@ const SPELL_PROPS := {
 		"target": "tile", "damage": 60, "splash": 25, "radius": 1},
 	Spell.COFFEE: {"name": "Coffee Break", "souls": 80, "cooldown": 30 * TICK_RATE, "research": 90,
 		"target": "area", "radius": 3, "heal": 0.5, "energy": 50},
-	Spell.MEETING: {"name": "Call a Meeting", "souls": 50, "cooldown": 3 * TICK_RATE, "research": 150,
-		"target": "flag", "radius": 2},
-	Spell.SICK_DAY: {"name": "Sick Day", "souls": 50, "cooldown": 15 * TICK_RATE, "research": 220,
+	## The rally flag. Fighters march there and fight anyone within "radius" + ENGAGE_RADIUS; with a
+	## rival's Boss within "raid" tiles of the flag they go on to raid him.
+	Spell.MEETING: {"name": "Rally Flag", "souls": 20, "cooldown": 3 * TICK_RATE, "research": 0,
+		"target": "flag", "radius": 2, "raid": 10},
+	Spell.SICK_DAY: {"name": "Sick Day", "souls": 50, "cooldown": 15 * TICK_RATE, "research": 150,
 		"target": "own_down", "heal": 0.6},
 }
 
