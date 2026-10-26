@@ -67,14 +67,14 @@ void fragment() {
 	// Two layers of noise sliding against each other look like slowly churning magma.
 	float n = fbm(p * 1.6 + vec3(0.0, -t * 0.35, t * 0.12));
 	float m = fbm(p * 3.2 + vec3(n * 1.4, t * 0.5, -t * 0.2));
-	float heat = clamp(n * 0.6 + m * 0.55 - 0.15 + beat * 0.25, 0.0, 1.0);
+	float heat = clamp(n * 0.6 + m * 0.55 - 0.15 + beat * 0.15, 0.0, 1.0);
 	vec3 col = mix(dark.rgb, mid.rgb, smoothstep(0.2, 0.5, heat));
 	// Thin hot veins where the two noise layers meet.
 	float vein = 1.0 - smoothstep(0.0, 0.05, abs(n - m + 0.02));
 	col = mix(col, hot.rgb, max(smoothstep(0.72, 0.95, heat), vein * 0.8));
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	col += mid.rgb * rim * (0.5 + beat * 0.8);
-	float e = energy * (0.75 + beat * 0.9);
+	float e = energy * (0.8 + beat * 0.45);
 	if (damage > 0.0) {
 		float c = 1.0 - smoothstep(0.0, 0.06 + damage * 0.05, cracks(p * 2.2));
 		float flicker = 0.75 + 0.25 * sin(t * 37.0) * sin(t * 13.0);

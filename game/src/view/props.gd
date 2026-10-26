@@ -11,7 +11,8 @@ const CORE_Y := 4.45
 const BEAT_PERIOD := 1.15            ## seconds per heartbeat (~52 bpm)
 const BRAZIER_OFFSET := 9.0          ## corner pillars sit this far from the heart (room is 5x5 tiles)
 const SIGIL_SIZE := 17.0
-const VORTEX_Y := 2.5
+const VORTEX_Y := 2.5                ## vortex centre in model units
+const PORTAL_SCALE := 1.2
 
 var client: Client
 var _hearts: Array[Dictionary] = []
@@ -209,6 +210,7 @@ func _make_portal(p: Vector2i) -> Dictionary:
 	add_child(root)
 	var model := Models.instance("portal")
 	model.name = "Model"
+	model.scale = Vector3.ONE * PORTAL_SCALE
 	root.add_child(model)
 
 	var vortex: MeshInstance3D = model.find_child("Vortex", true, false)
@@ -220,7 +222,7 @@ func _make_portal(p: Vector2i) -> Dictionary:
 	var light := OmniLight3D.new()
 	light.light_color = NEUTRAL
 	light.omni_range = 13.0
-	light.position = Vector3(0, VORTEX_Y, 1.3)
+	light.position = Vector3(0, VORTEX_Y, 1.3) * PORTAL_SCALE
 	root.add_child(light)
 
 	var debris: Array[Dictionary] = []
@@ -247,7 +249,7 @@ func _make_portal(p: Vector2i) -> Dictionary:
 	swirl.radial_accel_max = -2.0
 	swirl.tangential_accel_min = 3.0
 	swirl.tangential_accel_max = 4.5
-	root.add_child(swirl)
+	model.add_child(swirl)
 
 	return {
 		"root": root, "model": model, "vortex": vortex, "vortex_mat": vortex_mat, "light": light,
@@ -307,7 +309,7 @@ func _flare(d: Dictionary) -> void:
 	burst.initial_velocity_min = 3.0
 	burst.initial_velocity_max = 6.0
 	burst.gravity = Vector3(0, -3.0, 0)
-	(d["root"] as Node3D).add_child(burst)
+	(d["model"] as Node3D).add_child(burst)
 	burst.emitting = true
 	burst.finished.connect(burst.queue_free)
 
@@ -328,7 +330,7 @@ func _shock(d: Dictionary, at: Vector3, tilt: float, radius: float, grow: float,
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ring.position = at
 	ring.rotation.x = tilt
-	(d["root"] as Node3D).add_child(ring)
+	(d["model"] as Node3D).add_child(ring)
 	var tw := ring.create_tween().set_parallel(true)
 	tw.tween_property(ring, "scale", Vector3(grow, 1.0, grow), life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tw.tween_property(m, "albedo_color:a", 0.0, life).set_ease(Tween.EASE_IN)
