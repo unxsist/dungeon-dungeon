@@ -16,13 +16,29 @@ var hand_visible := false
 
 var _puppets: Dictionary = {}   # id -> PaperPuppet
 var _hovered := -1
-## Combat overlays: id -> {root, fg, bg, lv, ko} floating HP bars, level tags and K.O. marks;
+## The creature the HUD has selected (its card is open): its tag shows the HP bar.
+var selected_id := -1
+## Level/HP tags over creatures (off: none are shown; for perf comparisons and clean shots).
+var show_tags := true
+## Height of a tag's centre above a head (badge half height at the current tag scale).
+var _tag_lift := 0.42
+## Tags over creatures (CreatureTag): id -> tag, plus spares from despawned creatures;
 ## id -> render time (seconds) of the creature's last hit given or taken.
-var _bars: Dictionary = {}
+var _tags: Dictionary = {}
+var _spare_tags: Array[CreatureTag] = []
 var _fought_at: Dictionary = {}
 var _clock := 0.0
-const BAR_WIDTH := 1.1
 const BAR_SHOW_SEC := 5.0
+## Tags are drawn at their CreatureTag size at this camera distance and keep about the same
+## size on screen when zooming out (they shrink a little when zooming in).
+const TAG_REF_DIST := 22.0
+## id -> faction the puppet is dressed for (paper border, tie, ring); re-dressed on a change.
+var _dressed: Dictionary = {}
+const CARRIED_SCALE := 0.7
+## Carried creature id -> id of the imp carrying it (rescue_pickup / rescue_drop FX).
+var _carrier: Dictionary = {}
+## Creatures being onboarded by a rival keeper (headhunt_start until headhunted).
+var _onboarding: Dictionary = {}
 
 
 ## Ring materials per keeper colour.
@@ -33,8 +49,11 @@ func setup(c: Client) -> void:
 	for p in _puppets.values():
 		p.queue_free()
 	_puppets.clear()
-	for id in _bars.keys():
-		_drop_bar(id)
+	for id in _tags.keys():
+		_drop_tag(id)
+	_dressed.clear()
+	_carrier.clear()
+	_onboarding.clear()
 	for cr: Creature in client.state.creatures.values():
 		_add(cr)
 
@@ -50,14 +69,33 @@ func on_event(ev: Dictionary) -> void:
 			if p:
 				p.queue_free()
 				_puppets.erase(ev["id"])
-			_drop_bar(ev["id"])
+			_drop_tag(ev["id"])
+			_dressed.erase(ev["id"])
+			_carrier.erase(ev["id"])
+			_onboarding.erase(ev["id"])
 		GameState.Ev.FX:
-			if ev["fx"] == "strike":
-				_fought_at[ev.get("id", -1)] = _clock
-				_fought_at[ev.get("victim", -1)] = _clock
-				var v: PaperPuppet = _puppets.get(ev.get("victim", -1))
-				if v:
-					v.play_slap()
+			match String(ev["fx"]):
+				"strike":
+					_fought_at[ev.get("id", -1)] = _clock
+					_fought_at[ev.get("victim", -1)] = _clock
+					var v: PaperPuppet = _puppets.get(ev.get("victim", -1))
+					if v:
+						v.play_hurt()
+				"rescue_pickup":
+					_carrier[int(ev.get("v", -1))] = int(ev.get("id", -1))
+				"rescue_drop":
+					_carrier.erase(int(ev.get("v", -1)))
+					var dropped: PaperPuppet = _puppets.get(int(ev.get("v", -1)))
+					if dropped:
+						dropped.land()
+				"headhunt_start":
+					_onboarding[int(ev.get("id", -1))] = true
+				"headhunted":
+					_onboarding.erase(int(ev.get("id", -1)))
+					var hired: PaperPuppet = _puppets.get(int(ev.get("id", -1)))
+					if hired:
+						hired.play_hurt()
+						hired.land()
 			var p: PaperPuppet = _puppets.get(ev.get("id", -1))
 			if not p:
 				return
@@ -122,7 +160,28 @@ func _add(cr: Creature) -> void:
 	add_child(p)
 	_puppets[cr.id] = p
 	p.position = _tile_pos(cr.tile, cr.id)
-	if cr.faction != client.faction and not Defs.is_hero(cr.kind) and cr.faction < client.state.factions.size():
+	_dress(cr, p)
+
+
+## Who a creature works for, at a glance: rival keepers' staff get a paper border and a ring in
+## their keeper's colour; every keeper's staff wear a tie in it (yours: plain white border).
+## Heroes keep their own heavenly look.
+func _dress(cr: Creature, p: PaperPuppet) -> void:
+	_dressed[cr.id] = cr.faction
+	var old := p.get_node_or_null("TeamRing")
+	if old:
+		p.remove_child(old)
+		old.queue_free()
+	var staff := not Defs.is_hero(cr.kind) and cr.faction >= 0 and cr.faction < client.state.factions.size()
+	if not staff:
+		p.set_paper_color(Color.WHITE)
+		p.set_tie(false)
+		return
+	var col: Color = client.state.factions[cr.faction].color
+	var rival := cr.faction != client.faction
+	p.set_paper_color(col.lerp(Color.WHITE, 0.12) * 1.15 if rival else Color.WHITE)
+	p.set_tie(true, col)
+	if rival:
 		p.add_child(_team_ring(cr))
 
 
@@ -176,6 +235,18 @@ func _process(_delta: float) -> void:
 	var me := client.my_faction()
 	if me:
 		my_hand = me.hand
+	# Tags face the camera and follow the puppets' lean towards it (one basis for all), and
+	# keep a readable size when zoomed out.
+	var tag_basis := Basis.IDENTITY
+	var lean := Basis.IDENTITY
+	var tag_scale := 1.0
+	if cam:
+		var cb := cam.global_transform.basis
+		lean = Basis.from_euler(Vector3(cam.global_rotation.x * PaperPuppet.CAMERA_LEAN, atan2(cb.z.x, cb.z.z), 0.0))
+		var ground := cam.global_position.y / maxf(0.2, cb.z.y) if cb.z.y > 0.05 else TAG_REF_DIST
+		tag_scale = clampf(ground / TAG_REF_DIST, 0.8, 2.6)
+		tag_basis = cb.scaled(Vector3.ONE * tag_scale)
+	_tag_lift = 0.1 + CreatureTag.BADGE_H * 0.5 * tag_scale
 
 	for id in _puppets:
 		var p: PaperPuppet = _puppets[id]
@@ -191,7 +262,14 @@ func _process(_delta: float) -> void:
 		else:
 			p.mood_icon = ""
 		p.slapped = client.state.tick < cr.slapped_until
+		if _dressed.get(id, -99) != cr.faction:
+			_dress(cr, p)
 
+		if cr.state == PaperPuppet.CARRIED:
+			_place_carried(id, cr, p, cam_away)
+			_hide_tag(id)
+			continue
+		p.scale = Vector3.ONE
 		if cr.state == Defs.CState.HELD:
 			var slot := my_hand.find(id)
 			p.visible = slot >= 0 and hand_visible
@@ -199,8 +277,7 @@ func _process(_delta: float) -> void:
 				var offs := Vector3((slot - (my_hand.size() - 1) * 0.5) * 0.7, 2.2 + slot * 0.15, 0)
 				p.position = p.position.lerp(hand_world + cam_right * offs.x + Vector3(0, offs.y, 0), 0.35)
 				p.hop = 0.0
-			if _bars.has(id):
-				_bars[id]["root"].visible = false
+			_hide_tag(id)
 			continue
 		p.visible = true
 
@@ -235,7 +312,7 @@ func _process(_delta: float) -> void:
 			p.lying_on_furniture = false
 		p.position = pos
 		p.hop = hop
-		_update_bar(id, cr, p, cam)
+		_update_tag(id, cr, p, tag_basis, lean)
 
 
 ## Back view while heading clearly away from the camera, front view when clearly towards it;
@@ -267,100 +344,89 @@ func _tile_pos(t: Vector2i, id: int) -> Vector3:
 	return base + Vector3(cos(a) * r, 0, sin(a) * r)
 
 
-# --- Combat overlays ------------------------------------------------------------
+# --- Carrying ------------------------------------------------------------------------
 
-## HP bar above heroes, fighters and the knocked-out; "Lv N" tag; "K.O." over downed staff.
-func _update_bar(id: int, cr: Creature, p: PaperPuppet, cam: Camera3D) -> void:
+## A KO'd creature carried by an imp lies across the imp's shoulders, facing its way.
+func _place_carried(id: int, cr: Creature, p: PaperPuppet, cam_away: Vector3) -> void:
+	p.visible = true
+	p.lying_on_furniture = true  # no ground shadow
+	var imp: PaperPuppet = _puppets.get(_carrier.get(id, -1))
+	if not imp:
+		imp = _find_carrier(cr)
+	var base := imp.position if imp else _tile_pos(cr.tile, id)
+	var shoulder := (imp.top() if imp else 2.3) * 0.74 + (imp.hop if imp else 0.0)
+	if p.kind == Defs.Creature.HELLHOUND:
+		shoulder -= p.top() * 0.35
+	# Just behind the carrier, so its head stays in front of the load.
+	p.position = base + Vector3(0, shoulder, 0) + cam_away * 0.3
+	p.hop = 0.0
+	# Whatever an imp lugs around is drawn a bit smaller, so a troll still fits on its back.
+	p.scale = Vector3.ONE * CARRIED_SCALE
+	p.carried_facing = imp.facing() if imp else 1.0
+
+
+## Without the pickup FX (e.g. joined late): an imp on the same tile.
+func _find_carrier(cr: Creature) -> PaperPuppet:
+	for c: Creature in client.state.creatures.values():
+		if c.kind == Defs.Creature.IMP and c.tile == cr.tile and c.id != cr.id:
+			_carrier[cr.id] = c.id
+			return _puppets.get(c.id)
+	return null
+
+
+# --- Tags: level badge, HP bar, fighting, K.O., onboarding ----------------------------
+
+func _update_tag(id: int, cr: Creature, p: PaperPuppet, basis: Basis, lean: Basis) -> void:
 	var max_hp := Defs.max_hp(cr.kind, cr.level)
 	var down := cr.state == Defs.CState.DOWN
-	var show := Defs.is_hero(cr.kind) or down or cr.state == Defs.CState.FIGHT \
-		or (_clock - float(_fought_at.get(id, -100.0)) < BAR_SHOW_SEC and cr.hp < max_hp)
-	var bar: Dictionary = _bars.get(id, {})
-	if not show:
-		if not bar.is_empty():
-			bar["root"].visible = false
+	var fighting := cr.state == Defs.CState.FIGHT
+	var hurt := cr.hp < max_hp
+	var focus := id == _hovered or id == selected_id
+	var recent := _clock - float(_fought_at.get(id, -100.0)) < BAR_SHOW_SEC
+	var onboarding: bool = _onboarding.has(id) and show_tags
+	# At full health the bar only shows on the hovered/selected creature or in a fight;
+	# imps only get a tag once they are hurt.
+	var show_bar := show_tags and (hurt or fighting or focus or down or recent)
+	var show_badge := show_tags and (cr.kind != Defs.Creature.IMP or hurt or focus or down)
+	var tag: CreatureTag = _tags.get(id)
+	if not (show_bar or show_badge or onboarding):
+		if tag:
+			tag.visible = false
 		return
-	if bar.is_empty():
-		bar = _make_bar()
-		_bars[id] = bar
-	var root: Node3D = bar["root"]
-	root.visible = true
-	var top := float(PaperPuppet.rig_for(cr.kind)["height"]) * PaperPuppet.UNIT
-	var up := Vector3(0, (0.9 if down else top + 0.25) + p.hop, 0)
-	if cam:
-		# Follow the puppet's lean towards the camera so the bar stays over its head.
-		var cb := cam.global_transform.basis
-		up = Basis.from_euler(Vector3(cam.global_rotation.x * PaperPuppet.CAMERA_LEAN, atan2(cb.z.x, cb.z.z), 0.0)) * up
-	root.position = p.position + up
-	if cam:
-		root.global_basis = cam.global_basis
+	if not tag:
+		tag = _spare_tags.pop_back() if not _spare_tags.is_empty() else null
+		if not tag:
+			tag = CreatureTag.new()
+			add_child(tag)
+		_tags[id] = tag
+	tag.visible = true
+	var lying := down or cr.state == Defs.CState.SLEEP
+	var up := Vector3(0, (1.0 if lying else p.top() + _tag_lift) + p.hop, 0)
+	tag.position = p.position + lean * up
+	tag.basis = basis
 	var frac := clampf(float(cr.hp) / float(max_hp), 0.0, 1.0)
-	var fg: MeshInstance3D = bar["fg"]
-	fg.scale.x = maxf(frac, 0.001)
-	fg.position.x = -BAR_WIDTH * (1.0 - frac) * 0.5
-	var col := Color(0.35, 0.85, 1.0) if Defs.is_hero(cr.kind) else Color(0.3, 0.9, 0.3).lerp(Color(1.0, 0.25, 0.15), 1.0 - frac)
-	(fg.material_override as StandardMaterial3D).albedo_color = col
-	var lv: Label3D = bar["lv"]
-	lv.visible = cr.level > 1
-	lv.text = "Lv%d" % cr.level
-	var ko: Label3D = bar["ko"]
-	ko.visible = down
-	if down:
-		ko.modulate.a = 0.65 + 0.35 * sin(_clock * 6.0)
+	var hero := Defs.is_hero(cr.kind)
+	var side: Color = Defs.HERO_COLOR if hero or cr.faction < 0 or cr.faction >= client.state.factions.size() \
+		else client.state.factions[cr.faction].color
+	tag.set_badge(show_badge, cr.level, side)
+	var col := Color(0.35, 0.85, 1.0) if hero else Color(0.3, 0.9, 0.3).lerp(Color(1.0, 0.25, 0.15), 1.0 - frac)
+	tag.set_bar(show_bar, frac, col)
+	tag.set_fighting(fighting, _clock)
+	tag.set_ko(down, _clock)
+	tag.set_contract(onboarding, _clock)
 
 
-func _make_bar() -> Dictionary:
-	var root := Node3D.new()
-	add_child(root)
-	var bg := _bar_quad(Vector2(BAR_WIDTH + 0.08, 0.2), Color(0.12, 0.05, 0.06), 0)
-	root.add_child(bg)
-	var fg := _bar_quad(Vector2(BAR_WIDTH, 0.12), Color(0.3, 0.9, 0.3), 1)
-	fg.position.z = 0.01
-	root.add_child(fg)
-	var lv := Label3D.new()
-	lv.font_size = 48
-	lv.outline_size = 12
-	lv.pixel_size = 0.005
-	lv.modulate = Color(1.0, 0.9, 0.4)
-	lv.outline_modulate = Color(0.15, 0.05, 0.0)
-	lv.no_depth_test = true
-	lv.render_priority = 2
-	lv.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	lv.position = Vector3(-BAR_WIDTH * 0.5 - 0.08, 0, 0.02)
-	root.add_child(lv)
-	var ko := Label3D.new()
-	ko.text = "K.O."
-	ko.font_size = 64
-	ko.outline_size = 16
-	ko.pixel_size = 0.006
-	ko.modulate = Color(1.0, 0.85, 0.25)
-	ko.outline_modulate = Color(0.35, 0.0, 0.05)
-	ko.no_depth_test = true
-	ko.render_priority = 2
-	ko.position = Vector3(0, 0.35, 0.02)
-	root.add_child(ko)
-	return {"root": root, "fg": fg, "bg": bg, "lv": lv, "ko": ko}
+func _hide_tag(id: int) -> void:
+	var tag: CreatureTag = _tags.get(id)
+	if tag:
+		tag.visible = false
 
 
-func _bar_quad(size: Vector2, color: Color, priority: int) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = size
-	mi.mesh = q
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = color
-	m.no_depth_test = true
-	m.render_priority = priority
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mi.material_override = m
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mi
-
-
-func _drop_bar(id: int) -> void:
-	var bar: Dictionary = _bars.get(id, {})
-	if not bar.is_empty():
-		bar["root"].queue_free()
-	_bars.erase(id)
+func _drop_tag(id: int) -> void:
+	var tag: CreatureTag = _tags.get(id)
+	if tag:
+		tag.visible = false
+		tag.set_contract(false, 0.0)
+		_spare_tags.append(tag)
+	_tags.erase(id)
 	_fought_at.erase(id)

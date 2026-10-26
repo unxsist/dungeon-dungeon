@@ -26,6 +26,12 @@
   art_pipeline.py prop NAME SRC
       Trims a prop image and copies it to game/assets/props/NAME.png.
 
+  art_pipeline.py overlays
+      Trims the creature overlay art (art/inbox/fx_badges, fx_icons: level badge, HP bar,
+      faction tie, fight bubble, KO star and bird, NEW HIRE contract, HIRED stamp, rally ring,
+      hit impact; fx_impact)
+      and writes game-sized copies to game/assets/fx/overlay/ (sizes in OVERLAYS).
+
 Needs ImageMagick 7 (`magick`). No Python packages beyond the standard library.
 """
 import glob
@@ -277,7 +283,8 @@ def _layout_biped(info: dict, tw: dict) -> list:
     Positions are pivot locations in puppet space (y up, feet at 0). Layer order (back to
     front): tail, wings, back arm, back leg, front leg, sack, TORSO, tool, front arm, HEAD.
     Legs and the back arm tuck behind the torso so their joint ends never show; the front arm
-    sits in front of the torso but behind the head, so swings never cover the face.
+    sits in front of the torso but behind the head, so swings never cover the face. Front = near
+    side = screen-left for the right-facing three-quarter art.
     """
     body = info["body"]
     bpx, bpy = body["pivot"]
@@ -320,8 +327,10 @@ def _layout_biped(info: dict, tw: dict) -> list:
     arm_cap = apy - asil.top / RASTER
     arm_w = asil.span(apy + 4)[1] - asil.span(apy + 4)[0]
     inset = arm_w * tw.get("arm_inset", 0.3)
-    front_col = sr - inset
-    back_col = sl + inset
+    # The art is a three-quarter view facing RIGHT: the near shoulder (front arm, drawn over the
+    # torso) is on the screen-LEFT edge, the far one (back arm, behind the torso) on the right.
+    front_col = sl + inset
+    back_col = sr - inset
 
     def shoulder_y(col: float) -> float:
         # Arm top sits just under the torso outline across the arm's width (no poking out).
@@ -356,8 +365,9 @@ def _layout_biped(info: dict, tw: dict) -> list:
     # Wing roots at the torso's back edge, so the wings spread out behind it.
     add("wings", "wings", (wx(sl + 8), wy(sh_row + torso_h * 0.02)), 0.2, back=True)
     add("arm_back", "arm_back", (wx(back_col), shoulder_y(back_col)), 1, back=True)
-    add("leg_back", "leg_back", (wx(mid - leg_off), leg_y), 1.5, back=True)
-    add("leg_front", "leg_front", (wx(mid + leg_off), leg_y), 2)
+    # Same for the legs: the near (front) leg stands on the screen-left side.
+    add("leg_back", "leg_back", (wx(mid + leg_off), leg_y), 1.5, back=True)
+    add("leg_front", "leg_front", (wx(mid - leg_off), leg_y), 2)
     add("sack", "sack", (wx(sl), wy(sh_row + torso_h * 0.25)), 2.5)
     add("body", "body", (0, body_y), 3)
     add("tool", "tool", (0, -arm_len * 0.86), 4.2, parent="arm_front")
@@ -443,6 +453,27 @@ def prop(name: str, src: str) -> None:
     print(f"prop {name}: {size_of(out)}")
 
 
+# name -> (inbox job, longest side in px). Billboards are drawn at a fixed pixel_size in game.
+OVERLAYS = {
+    "badge": ("fx_badges", 128), "bar": ("fx_badges", 256), "tie": ("fx_badges", 96),
+    "fight": ("fx_icons", 160), "star": ("fx_icons", 96), "bird": ("fx_icons", 112),
+    "contract": ("fx_icons", 256), "stamp": ("fx_icons", 320), "ring": ("fx_icons", 512),
+    "impact": ("fx_impact", 192),
+}
+
+
+def overlays() -> None:
+    dest = os.path.join(ROOT, "game", "assets", "fx", "overlay")
+    os.makedirs(dest, exist_ok=True)
+    for name, (job, size) in OVERLAYS.items():
+        src = os.path.join(INBOX, job, f"{name}.png")
+        out = os.path.join(dest, f"{name}.png")
+        # The ring stays square (it is centred on a tile); everything else is trimmed.
+        trim = [] if name == "ring" else ["-trim", "+repage"]
+        run(src, *trim, "-filter", "Lanczos", "-resize", f"{size}x{size}", out)
+        print(f"overlay {name}: {size_of(out)}")
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
     if cmd == "split":
@@ -454,6 +485,8 @@ if __name__ == "__main__":
         back(sys.argv[2])
     elif cmd == "faces":
         faces(sys.argv[2])
+    elif cmd == "overlays":
+        overlays()
     elif cmd == "prop":
         prop(sys.argv[2], sys.argv[3])
     else:

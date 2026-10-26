@@ -15,11 +15,23 @@ const LAYER_GAP := 0.012
 ## Paper silhouettes (one continuous white border around the whole puppet) sit behind all parts.
 const SIL_LAYER := -1.5
 const PAPER_WHITE := Color(1.0, 0.98, 0.94)
-## Seen from behind, these parts move to these layers (arms and tool go behind the torso,
-## tail and wings come to the front).
-const BACK_LAYERS := {"arm_front": 2.6, "tool": 2.55, "tail": 4.6, "wings": 3.6, "sack": 3.4}
+## Seen from behind, these parts move to these layers. The art is a three-quarter view facing
+## right, so the near limbs (arm_front, leg_front) hang on the screen-left; from behind, the
+## screen-right limbs (arm_back, leg_back) are the near ones: the tool arm goes behind the torso,
+## the other arm and leg come forward, tail and wings come to the front.
+const BACK_LAYERS := {"arm_front": 2.6, "tool": 2.55, "arm_back": 3.3, "leg_back": 2.2, "tail": 4.6,
+	"wings": 3.6, "sack": 3.4}
+## Limbs whose shading (far = darker) swaps with the back view.
+const BACK_SWAP := ["arm_front", "arm_back", "leg_front", "leg_back"]
+const FAR_MODULATE := Color(0.86, 0.8, 0.8)
 ## Lean the paper back towards the camera by this fraction of the camera pitch.
 const CAMERA_LEAN := 0.3
+## Overlay art (art_pipeline.py overlays).
+const STAR_TEX := "res://assets/fx/overlay/star.png"
+const BIRD_TEX := "res://assets/fx/overlay/bird.png"
+const TIE_TEX := "res://assets/fx/overlay/tie.png"
+## Carried over an imp's shoulder (the SIM's Defs.CState.CARRIED; -1 until it exists).
+static var CARRIED: int = Defs.CState.get("CARRIED", -1)
 
 ## Rigs are built once by rig_for(); see _biped() for the shared humanoid layout.
 static var _rigs: Dictionary = {}
@@ -104,12 +116,13 @@ static func _biped(dir: String, scale: float, tool_tex: String, tool_pivot: Vect
 		parts.append(["tail", "tail", Vector2(14, 82), Vector2(-34, 95), 0, "", true])
 	parts.append_array([
 		# name, texture, pivot in texture, position (relative to parent pivot), layer, parent, back
-		["leg_back", "leg", Vector2(33, 10), Vector2(-10, 72), 1, "", true],
-		["arm_back", "arm", Vector2(30, 12), Vector2(-24, 150), 2, "", true],
+		# Three-quarter view facing right: the near (front) limbs hang on the screen-left.
+		["leg_back", "leg", Vector2(33, 10), Vector2(10, 72), 1, "", true],
+		["arm_back", "arm", Vector2(30, 12), Vector2(26, 148), 2, "", true],
 		["body", "body", Vector2(70, 118), Vector2(0, 72), 3, "", false],
-		["leg_front", "leg", Vector2(33, 10), Vector2(10, 72), 4, "", false],
+		["leg_front", "leg", Vector2(33, 10), Vector2(-10, 72), 4, "", false],
 		["tool", tool_tex, tool_pivot, Vector2(0, -84), 4.2, "arm_front", false],
-		["arm_front", "arm", Vector2(30, 12), Vector2(26, 148), 4.5, "", false],
+		["arm_front", "arm", Vector2(30, 12), Vector2(-24, 150), 4.5, "", false],
 		["head", "head", Vector2(112, 172), Vector2(4, 160), 5, "", false],
 	])
 	parts.append_array(extras)
@@ -139,6 +152,8 @@ var highlighted := false
 var hop := 0.0
 ## Lying on a bed: hides the ground shadow (the bed is the shadow).
 var lying_on_furniture := false
+## Facing of the imp carrying this creature (CARRIED): slung across its shoulders.
+var carried_facing := 1.0
 
 var _rig: Dictionary
 ## World units per viewBox unit for this creature (UNIT * rig scale)
@@ -151,6 +166,8 @@ var _flip: Node3D
 var _body_root: Node3D
 var _pivots: Dictionary = {}
 var _base_pos: Dictionary = {}
+## Highest point of the assembled parts above the feet (world units), see top().
+var _top := 0.0
 var _sprites: Array[Sprite3D] = []
 ## part name -> {sprite, sil, front_tex, back_tex, layer}
 var _parts: Dictionary = {}
@@ -160,12 +177,16 @@ var _blink_in := 2.0
 var _blink_left := 0.0
 var _shadow: MeshInstance3D
 var _stars: Node3D
+var _birds: Array[Sprite3D] = []
+var _tie: Sprite3D
 var _zzz: Label3D
 var _t := 0.0
 var _facing := 1.0
 var _dig_phase := 0.0
 var _squash := 0.0
 var _flash := 0.0
+## White "hit" flash (taking a blow), next to the red slap flash.
+var _hit_flash := 0.0
 var _lie := 0.0
 
 
@@ -202,7 +223,7 @@ func _ready() -> void:
 			_pivots[hidden].visible = false
 	var top: float = _rig["height"] * _unit
 	_stars = _make_stars(top + 0.1)
-	_body_root.add_child(_stars)
+	_flip.add_child(_stars)
 	_zzz = Label3D.new()
 	_zzz.text = "z Z z"
 	_zzz.font_size = 64
@@ -245,6 +266,10 @@ func _make_part(dir: String, part: Array) -> void:
 	pivot.set_meta("layer", layer)
 	parent.add_child(pivot)
 	_base_pos[name_] = pivot.position
+	var abs_y: float = pivot.position.y + (float(parent.get_meta("abs_y", 0.0)) if parent_name != "" else 0.0)
+	pivot.set_meta("abs_y", abs_y)
+	if parent_name == "" and name_ != "wings":
+		_top = maxf(_top, abs_y + pivot_px.y * _unit)
 
 	var s := Sprite3D.new()
 	s.texture = tex
@@ -255,13 +280,13 @@ func _make_part(dir: String, part: Array) -> void:
 	s.material_override = paper_material(tex)
 	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if back:
-		s.modulate = Color(0.86, 0.8, 0.8)
+		s.modulate = FAR_MODULATE
 	s.set_meta("base_modulate", s.modulate)
 	pivot.add_child(s)
 	_pivots[name_] = pivot
 	_sprites.append(s)
 	var info := {"sprite": s, "sil": null, "front_tex": tex, "back_tex": null, "front_sil": null,
-		"back_sil": null, "layer": layer, "variants": {}, "shown": ""}
+		"back_sil": null, "layer": layer, "variants": {}, "shown": "", "back": back}
 	# Generated rigs ship a white silhouette per part: draw it far behind every part.
 	var sil_path: String = dir + part[1] + "_sil" + ext
 	if ext == ".png" and ResourceLoader.exists(sil_path):
@@ -313,6 +338,9 @@ func set_back_view(on: bool) -> void:
 		_base_pos[name_] = Vector3(_base_pos[name_].x, _base_pos[name_].y, z)
 		if info["sil"]:
 			(info["sil"] as Sprite3D).position.z = (SIL_LAYER - layer) * LAYER_GAP
+		if name_ in BACK_SWAP:
+			var far: bool = info["back"] != on
+			(info["sprite"] as Sprite3D).set_meta("base_modulate", FAR_MODULATE if far else Color.WHITE)
 
 
 ## Pick each part's texture: back view > sleeping face > angry face > normal.
@@ -361,6 +389,8 @@ static func silhouette_material(tex: Texture2D) -> StandardMaterial3D:
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.albedo_color = PAPER_WHITE
+	# The sprite's modulate tints the paper border (faction colour), see set_paper_color().
+	m.vertex_color_use_as_albedo = true
 	_mat_cache[key] = m
 	return m
 
@@ -417,19 +447,67 @@ static func _make_shadow(size: Vector2) -> MeshInstance3D:
 	return mi
 
 
+## Dizzy stars and birds circling the head (dazed, knocked out).
 func _make_stars(y: float) -> Node3D:
 	var n := Node3D.new()
 	n.position = Vector3(0, y, 0.1)
-	var tex := _texture("res://assets/fx/star.svg")
-	for i in 3:
+	for i in 5:
+		var bird := i >= 3
 		var s := Sprite3D.new()
-		s.texture = tex
-		s.pixel_size = 0.004
+		s.texture = _texture(BIRD_TEX if bird else STAR_TEX)
+		s.pixel_size = 0.0034 if bird else 0.0028
 		s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 		s.shaded = false
+		s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.add_child(s)
+		if bird:
+			_birds.append(s)
 	n.visible = false
 	return n
+
+
+## Tint the paper border around the whole puppet (white = own staff, keeper colour = rivals).
+func set_paper_color(c: Color) -> void:
+	for info: Dictionary in _parts.values():
+		if info["sil"]:
+			(info["sil"] as Sprite3D).modulate = c
+
+
+## A necktie in the keeper's colour on the chest (bipeds only; hidden from behind).
+func set_tie(on: bool, c: Color = Color.WHITE) -> void:
+	if not on or _rig["style"] != "biped" or not _pivots.has("body") or not _pivots.has("head"):
+		if _tie:
+			_tie.visible = false
+		return
+	if not _tie:
+		var body: Node3D = _pivots["body"]
+		var body_tex: Texture2D = _parts["body"]["front_tex"]
+		var body_h := body_tex.get_height() / RASTER_SCALE
+		var tex := _texture(TIE_TEX)
+		_tie = Sprite3D.new()
+		_tie.texture = tex
+		_tie.pixel_size = body_h * 0.4 * _unit / tex.get_height()
+		_tie.centered = true
+		_tie.offset = Vector2(0, -tex.get_height() * 0.5)
+		_tie.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		_tie.shaded = false
+		_tie.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Hang it from the collar, a little towards the facing side (three-quarter view).
+		var neck: Vector3 = _base_pos["head"] - _base_pos["body"]
+		_tie.position = Vector3(neck.x + body_h * 0.06 * _unit, neck.y - body_h * 0.04 * _unit, 0.6 * LAYER_GAP)
+		body.add_child(_tie)
+	_tie.modulate = c
+	_tie.visible = not _back
+
+
+func facing() -> float:
+	return _facing
+
+
+## Height of the puppet's head top above its feet, world units (measured on the parts).
+func top() -> float:
+	return _top if _top > 0.0 else float(_rig["height"]) * _unit
 
 
 ## Face right (+1) or left (-1) relative to the screen. Turning is a paper flip.
@@ -453,11 +531,18 @@ func play_slap() -> void:
 	_squash = 0.9
 
 
+## Took a blow in a fight: a white flash and a jolt.
+func play_hurt() -> void:
+	_hit_flash = 1.0
+	_squash = maxf(_squash, 0.6)
+
+
 func _process(delta: float) -> void:
 	var speed := 1.6 if slapped else 1.0
 	_t += delta * speed
 	_squash = move_toward(_squash, 0.0, delta * 4.0)
 	_flash = move_toward(_flash, 0.0, delta * 2.5)
+	_hit_flash = move_toward(_hit_flash, 0.0, delta * 6.0)
 
 	# Face the camera (yaw), lean back a bit so the paper reads from above.
 	var cam := get_viewport().get_camera_3d()
@@ -479,7 +564,9 @@ func _process(delta: float) -> void:
 		# Lettering must stay readable when the paper flips.
 		_pivots["sign"].scale.x = signf(_flip.scale.x)
 		_pivots["tool"].visible = anim_state != Defs.CState.STRIKE
-	_stars.visible = anim_state == Defs.CState.DAZED
+	_stars.visible = anim_state == Defs.CState.DAZED or anim_state == Defs.CState.DOWN or anim_state == CARRIED
+	if _tie:
+		_tie.visible = not _back and anim_state != Defs.CState.STRIKE
 	# Blink now and then (the sleeping face doubles as closed eyes).
 	_blink_left = maxf(0.0, _blink_left - delta)
 	_blink_in -= delta
@@ -514,9 +601,15 @@ func _process(delta: float) -> void:
 
 	var tint := Color(1.6, 0.6, 0.6) if _flash > 0.0 else Color.WHITE
 	var hi := 1.35 if highlighted else 1.0
+	# Knocked out: washed-out grey paper.
+	var ko := anim_state == Defs.CState.DOWN
 	for s in _sprites:
 		var base: Color = s.get_meta("base_modulate")
 		var c := base.lerp(base * tint, _flash) * hi
+		if ko:
+			c = c.lerp(Color(0.62, 0.6, 0.66), 0.45)
+		if _hit_flash > 0.0:
+			c = c.lerp(Color(3.0, 3.0, 3.0), _hit_flash * 0.8)
 		c.a = 1.0
 		s.modulate = c
 
@@ -630,7 +723,6 @@ func _animate_biped(delta: float) -> void:
 			_rot("tail", -40.0)
 			_rot("tool", 40.0)
 			body_rot = 76.0 + sin(t * 1.5) * 2.0
-			_spin_stars(t)
 		Defs.CState.HELD:
 			_rot("leg_front", sin(t * 18.0) * 40.0)
 			_rot("leg_back", -sin(t * 18.0) * 40.0)
@@ -647,7 +739,6 @@ func _animate_biped(delta: float) -> void:
 			_rot("head", sin(t * 5.0) * 14.0)
 			_rot("tail", -20.0)
 			body_rot = sin(t * 5.0) * 8.0
-			_spin_stars(t)
 		_:
 			_rot("leg_front", 0.0)
 			_rot("leg_back", 0.0)
@@ -657,9 +748,27 @@ func _animate_biped(delta: float) -> void:
 			_rot("tail", sin(t * 4.0) * 14.0)
 			_rot("tool", 10.0)
 			body_y = sin(t * 3.0) * 2.0
+	if anim_state == CARRIED:
+		# Slung across the carrier's shoulders, belly down, limbs dangling.
+		_rot("arm_front", 90.0 + sin(t * 9.0) * 14.0)
+		_rot("arm_back", 80.0 - sin(t * 9.0) * 14.0)
+		_rot("leg_front", 90.0 + sin(t * 9.0 + 1.0) * 10.0)
+		_rot("leg_back", 85.0 - sin(t * 9.0 + 1.0) * 10.0)
+		_rot("head", 30.0 + sin(t * 4.5) * 6.0)
+		_rot("tail", sin(t * 9.0) * 20.0)
+		_rot("tool", 60.0)
+		_carried_pose(t)
+		_spin_stars(t, Vector2(top() * 0.45, 0.3))
+		return
 	_bob(body_y)
 	# Lying down (sleep) tips the whole puppet onto its back.
 	_body_root.rotation.z = deg_to_rad(lerpf(body_rot, 80.0, _lie))
+	_body_root.position.x = 0.0
+	if anim_state == Defs.CState.DOWN:
+		# Stars and birds over the head, which lies on the floor behind the puppet.
+		_spin_stars(t, Vector2(0, top() * 0.8).rotated(deg_to_rad(body_rot)) + Vector2(0, 0.35))
+	elif anim_state == Defs.CState.DAZED:
+		_spin_stars(t, Vector2(0, top() + 0.1))
 
 
 func _animate_quad(delta: float) -> void:
@@ -716,7 +825,7 @@ func _animate_quad(delta: float) -> void:
 			_rot("head", -26.0 + sin(t * 1.5) * 3.0)
 			_rot("tail", -40.0)
 			body_y = -50.0
-			_spin_stars(t)
+			_spin_stars(t, Vector2(float(_rig["height"]) * 0.3 * _unit, top() * 0.55))
 		Defs.CState.HELD:
 			_rot("leg_fn", sin(t * 16.0) * 40.0)
 			_rot("leg_ff", -sin(t * 16.0) * 40.0)
@@ -729,7 +838,7 @@ func _animate_quad(delta: float) -> void:
 			_rot("head", sin(t * 5.0) * 16.0)
 			_rot("tail", -25.0)
 			body_rot = sin(t * 5.0) * 6.0
-			_spin_stars(t)
+			_spin_stars(t, Vector2(float(_rig["height"]) * 0.3 * _unit, top() + 0.1))
 		_:
 			_rot("head", sin(t * 1.3) * 5.0)
 			_rot("tail", 15.0 + sin(t * 5.0) * 20.0)
@@ -748,19 +857,44 @@ func _animate_quad(delta: float) -> void:
 		_rot("head", lerpf(0.0, -18.0, _lie) + sin(t * 1.5) * 2.0)
 		_rot("tail", lerpf(15.0, -40.0, _lie))
 		body_y = lerpf(body_y, -55.0 + sin(t * 1.5) * 3.0, _lie)
+	if anim_state == CARRIED:
+		for leg in ["leg_fn", "leg_ff", "leg_hn", "leg_hf"]:
+			_rot(leg, sin(t * 9.0 + leg.length()) * 14.0)
+		_rot("head", -30.0 + sin(t * 4.5) * 6.0)
+		_rot("tail", -50.0)
+		_carried_pose(t)
+		return
 	_bob(body_y)
 	if _lie > 0.0:
 		for leg in ["leg_fn", "leg_ff", "leg_hn", "leg_hf"]:
 			if _pivots.has(leg):
 				_pivots[leg].position.y = _base_pos[leg].y - 40.0 * _unit * _lie
 	_body_root.rotation.z = deg_to_rad(body_rot)
+	_body_root.position.x = 0.0
 
 
-func _spin_stars(t: float) -> void:
+## Held horizontal, centred over the carrier's shoulders (the puppet's origin; CreatureLayer
+## places it). Bipeds lie belly down with the head forward; quads lie across.
+func _carried_pose(_t: float) -> void:
+	_lie = 0.0
+	_bob(0.0)
+	_facing = carried_facing
+	var biped: bool = _rig["style"] == "biped"
+	_body_root.rotation.z = deg_to_rad(-90.0 if biped else 0.0)
+	_body_root.position.x = -top() * 0.5 if biped else 0.0
+
+
+## Stars (and birds) circling a point given in paper space (x along the facing, y up).
+func _spin_stars(t: float, at: Vector2 = Vector2.ZERO) -> void:
+	_stars.position = Vector3(at.x, at.y, 0.1)
+	var n := _stars.get_child_count()
 	var i := 0
 	for s: Sprite3D in _stars.get_children():
-		var ang := t * 4.0 + i * TAU / 3.0
-		s.position = Vector3(cos(ang) * 0.35, sin(t * 6.0 + i) * 0.05, sin(ang) * 0.35)
+		var ang := t * (3.2 if i >= 3 else 4.0) + i * TAU / n
+		s.position = Vector3(cos(ang) * 0.42, sin(t * 6.0 + i) * 0.06, sin(ang) * 0.42)
+		if i >= 3:
+			# Birds fly round the circle: face the way they move (the sprite looks right).
+			s.flip_h = (-sin(ang) * signf(_flip.scale.x)) < 0.0
 		i += 1
 
 
