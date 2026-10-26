@@ -1,16 +1,18 @@
 class_name Props
 extends Node3D
-## Landmarks (models from art/blender/landmarks.py): each faction's Dungeon Heart ("Branch
-## Furnace") with its dressed heart room, and the recruitment portals. Everything here is
-## animated in code: the heart's core beats (lub-dub) with its light and the floor sigil,
-## rings and chains orbit it, braziers flicker, portals swirl, their debris floats, the NOW
-## HIRING marquee chases, and a portal flares when a creature arrives through it.
+## Landmarks (models from art/blender/landmarks.py): each keeper's Heart tile is the Boss's
+## corner office (his desk, rug, floor lamps and easels, and the Boss himself: BossView), and
+## the recruitment portals. Animated in code: the Boss sleeps, wakes up angry when hit and
+## packs his things when the branch closes, the phone rattles, the lamp flickers as he takes
+## damage; portals swirl, their debris floats, the NOW HIRING marquee chases, and a portal
+## flares when a creature arrives through it.
 
 const NEUTRAL := Color(0.7, 0.3, 1.0)
-const CORE_Y := 4.45
 const BEAT_PERIOD := 1.15            ## seconds per heartbeat (~52 bpm)
-const BRAZIER_OFFSET := 9.0          ## corner pillars sit this far from the heart (room is 5x5 tiles)
-const SIGIL_SIZE := 17.0
+const CORNER_OFFSET := 8.6           ## corner lamps and easels sit this far from the desk (room is 5x5 tiles)
+const BOSS_TEX := "res://assets/textures/boss/"
+## The motivational poster on the second easel, per keeper.
+const POSTERS := ["poster_leadership.jpg", "poster_door.jpg"]
 const VORTEX_Y := 2.5                ## vortex centre in model units
 const PORTAL_SCALE := 1.2
 
@@ -47,17 +49,26 @@ func on_event(ev: Dictionary) -> void:
 		_color_portal(ev["p"], ev["o"])
 
 
-## View hook for heart damage (0 = intact, 1 = about to fall): cracks in the core, a
-## flickering light, smoke and wobbling rings. Purely cosmetic.
+## View hook for heart damage (0 = intact, 1 = about to fall): the Boss sweats and his tie
+## loosens, the desk cracks and smokes, the lamp flickers. Purely cosmetic.
 func set_heart_damage(faction: int, fraction: float) -> void:
 	for h in _hearts:
 		if h["faction"] == faction:
 			h["damage"] = clampf(fraction, 0.0, 1.0)
-			(h["core_mat"] as ShaderMaterial).set_shader_parameter("damage", h["damage"])
-			(h["smoke"] as CPUParticles3D).emitting = h["damage"] > 0.25
+			(h["boss"] as BossView).set_damage(h["damage"])
+			(h["cracks"] as Node3D).visible = h["damage"] > 0.6
+			(h["smoke"] as CPUParticles3D).emitting = h["damage"] > 0.75 and h["alive"]
 
 
-## Lub-dub: a strong beat and a softer echo, 0..1.
+## The Boss of a keeper (null if there is none), e.g. for sounds that follow his mood.
+func boss_of(faction: int) -> BossView:
+	for h in _hearts:
+		if h["faction"] == faction:
+			return h["boss"]
+	return null
+
+
+## Lub-dub: a strong beat and a softer echo, 0..1. (The old heart's pulse; kept for callers.)
 static func heartbeat(t: float) -> float:
 	var ph := fposmod(t, BEAT_PERIOD) / BEAT_PERIOD
 	var lub := exp(-pow(minf(ph, 1.0 - ph) / 0.05, 2.0))
@@ -67,28 +78,32 @@ static func heartbeat(t: float) -> float:
 
 func _on_events(events: Array) -> void:
 	for ev: Dictionary in events:
-		if ev["t"] == GameState.Ev.FX and ev["fx"] == "portal_spawn" and _portals.has(ev.get("p")):
+		if ev["t"] != GameState.Ev.FX:
+			continue
+		if ev["fx"] == "portal_spawn" and _portals.has(ev.get("p")):
 			_flare(_portals[ev["p"]])
+		elif ev["fx"] in ["heart_hit", "boss_wake"]:
+			_boss_hit(int(ev.get("f", -1)))
 
 
 func _process(delta: float) -> void:
 	_t += delta
-	var beat := heartbeat(_t)
-	var wave := fposmod(_t, BEAT_PERIOD) / BEAT_PERIOD * 1.5
 	for h in _hearts:
 		var fac: Faction = client.state.factions[h["faction"]]
-		# Heroes wear the heart down; a closed branch's furnace goes cold.
+		# Heroes and raiders wear the Boss down; a closed branch's Boss packs his things.
+		if fac.alive != h["alive"]:
+			h["alive"] = fac.alive
+			(h["boss"] as BossView).set_defeated(not fac.alive)
+			(h["fired_box"] as Node3D).visible = not fac.alive
 		var dmg := 1.0 - clampf(float(fac.heart_hp) / Defs.HEART_HP, 0.0, 1.0)
 		if absf(dmg - float(h["damage"])) > 0.01:
 			set_heart_damage(h["faction"], dmg)
-		_animate_heart(h, beat if fac.alive else 0.0, wave if fac.alive else 0.0)
-		if not fac.alive:
-			(h["light"] as OmniLight3D).light_energy = 0.15
+		_animate_heart(h, delta)
 	for p: Dictionary in _portals.values():
 		_animate_portal(p, delta)
 
 
-# --- the heart -------------------------------------------------------------------------
+# --- the Boss's desk ---------------------------------------------------------------------
 
 func _make_heart(f: Faction) -> Dictionary:
 	var root := Node3D.new()
@@ -97,117 +112,111 @@ func _make_heart(f: Faction) -> Dictionary:
 	add_child(root)
 	var model := Models.instance("heart")
 	model.name = "Model"
-	Models.tint(model, "faction", f.color, 0.5)
+	Models.tint(model, "faction", f.color, 0.3)
+	_picture(model, "nameplate", "nameplate.jpg")
+	_picture(model, "photo", "portrait_eon_old.jpg")
+	_picture(model, "box_label", "box_label.jpg")
 	root.add_child(model)
+	var fired_box: Node3D = model.find_child("FiredBox", true, false)
+	fired_box.visible = false
+	var cracks: Node3D = model.find_child("Cracks", true, false)
+	cracks.visible = false
 
-	var core: MeshInstance3D = model.find_child("Core", true, false)
-	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var core_mat := ShaderMaterial.new()
-	core_mat.shader = load("res://shaders/landmark_core.gdshader")
-	for s in core.mesh.get_surface_count():
-		if core.get_active_material(s).resource_name.begins_with("heart_core"):
-			core.set_surface_override_material(s, core_mat)
-
-	# The core light sits inside the cage, so it must not cast shadows (the collar would
-	# black out the room); a second, higher light gives the heart its shadow on the floor.
+	# The banker's lamp lights the desk; a higher key light gives the office its shadows.
+	var lamp_at: Node3D = model.find_child("LampFx", true, false)
 	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.5, 0.18)
-	light.omni_range = 15.0
-	light.omni_attenuation = 1.2
-	light.position = Vector3(0, CORE_Y, 0.4)
-	root.add_child(light)
+	light.light_color = Color(1.0, 0.78, 0.45)
+	light.light_energy = 1.6
+	light.omni_range = 9.0
+	light.omni_attenuation = 1.3
+	lamp_at.add_child(light)
 	var key := OmniLight3D.new()
-	key.light_color = Color(1.0, 0.62, 0.3)
-	key.light_energy = 0.6
-	key.omni_range = 18.0
+	key.light_color = Color(1.0, 0.7, 0.45)
+	key.light_energy = 0.9
+	key.omni_range = 20.0
 	key.shadow_enabled = true
-	key.position = Vector3(0, 8.5, 1.5)
+	key.position = Vector3(0, 10.5, 4.0)
 	root.add_child(key)
 
-	var sigil := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(SIGIL_SIZE, SIGIL_SIZE)
-	sigil.mesh = plane
-	sigil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	sigil.position.y = 0.1
-	var sigil_mat := ShaderMaterial.new()
-	sigil_mat.shader = load("res://shaders/landmark_sigil.gdshader")
-	sigil_mat.set_shader_parameter("tint", f.color)
-	sigil.material_override = sigil_mat
-	root.add_child(sigil)
+	var seat: Node3D = model.find_child("BossSeat", true, false)
+	var boss := BossView.new(f.color)
+	boss.name = "Boss"
+	boss.position = seat.position
+	root.add_child(boss)
 
-	var braziers: Array[Dictionary] = []
-	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-		braziers.append(_make_brazier(root, corner * BRAZIER_OFFSET, f.color))
+	# Corner office: floor lamps in front, the Employee of the Eon portrait and a motivational
+	# poster on easels at the back, all turned half towards the desk.
+	var corners: Array[Node3D] = []
+	for c: Vector2 in [Vector2(-1, 1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, -1)]:
+		var off := c * CORNER_OFFSET
+		var piece := Models.instance("landmark_lamp" if c.y > 0 else "landmark_easel")
+		piece.position = Vector3(off.x, 0, off.y)
+		piece.rotation.y = atan2(-off.x, -off.y) * 0.5 if c.y < 0 else 0.0
+		Models.tint(piece, "faction", f.color, 0.3)
+		if c.y < 0:
+			_picture(piece, "canvas", "portrait_eon.jpg" if c.x < 0 else POSTERS[f.id % POSTERS.size()])
+		root.add_child(piece)
+		corners.append(piece)
 
-	var embers: Array[CPUParticles3D] = []
-	for m in ["EmberL", "EmberR"]:
-		var at: Node3D = model.find_child(m, true, false)
-		embers.append(_embers(at, Color(1.0, 0.55, 0.15), 10, 0.16))
-	var smoke := _smoke(model.find_child("EmberL", true, false))
-	var core_fx: Node3D = model.find_child("CoreFx", true, false)
-	var sparks := _embers(core_fx, Color(1.0, 0.7, 0.25), 18, 0.1)
-	sparks.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE_SURFACE
-	sparks.emission_sphere_radius = 1.3
-	sparks.initial_velocity_min = 0.3
-	sparks.initial_velocity_max = 0.9
-	sparks.lifetime = 1.4
+	var steam := _particles(Color(1, 1, 1, 0.5), 8, 2.2, 0.35)
+	((steam.mesh as QuadMesh).material as StandardMaterial3D).albedo_color = Color(1.4, 1.4, 1.4, 0.5)
+	steam.direction = Vector3.UP
+	steam.spread = 8.0
+	steam.initial_velocity_min = 0.35
+	steam.initial_velocity_max = 0.6
+	steam.gravity = Vector3(0.05, 0.1, 0)
+	(model.find_child("MugFx", true, false) as Node3D).add_child(steam)
+	var smoke := _smoke(cracks)
+	smoke.position = Vector3(0, 0.2, 0.4)
 
 	return {
-		"faction": f.id, "root": root, "model": model, "core": core, "core_mat": core_mat,
-		"ring_a": model.find_child("RingA", true, false), "ring_b": model.find_child("RingB", true, false),
-		"light": light, "sigil_mat": sigil_mat, "braziers": braziers, "smoke": smoke,
-		"mouths": _own_materials(model, "glow"), "damage": 0.0,
+		"faction": f.id, "root": root, "model": model, "boss": boss, "light": light, "smoke": smoke,
+		"handset": model.find_child("Handset", true, false), "shade": model.find_child("Shade", true, false),
+		"fired_box": fired_box, "cracks": cracks, "steam": steam, "corners": corners,
+		"bulbs": _own_materials(model, "lamp_bulb"), "damage": 0.0, "alive": true,
 	}
 
 
-func _make_brazier(parent: Node3D, offset: Vector2, color: Color) -> Dictionary:
-	var b := Models.instance("landmark_brazier")
-	b.position = Vector3(offset.x, 0, offset.y)
-	b.rotation.y = atan2(-offset.x, -offset.y)  # banner faces the heart
-	Models.tint(b, "faction", color, 0.35)
-	parent.add_child(b)
-	var flame: MeshInstance3D = b.find_child("Flame", true, false)
-	var fm := ShaderMaterial.new()
-	fm.shader = load("res://shaders/landmark_flame.gdshader")
-	fm.set_shader_parameter("seed", randf() * 10.0)
-	for s in flame.mesh.get_surface_count():
-		var inner := flame.get_active_material(s).resource_name.begins_with("flame_inner")
-		var m := fm if not inner else fm.duplicate() as ShaderMaterial
-		if inner:
-			m.set_shader_parameter("edge", Color(1.0, 0.62, 0.12))
-			m.set_shader_parameter("core", Color(1.0, 0.95, 0.6))
-			m.render_priority = 1
-		flame.set_surface_override_material(s, m)
-	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_embers(b.find_child("FlameFx", true, false), Color(1.0, 0.6, 0.2), 6, 0.12)
-	return {"flame": flame, "banner": b.find_child("Banner", true, false), "phase": randf() * TAU}
+## Put an office texture (assets/textures/boss/) on every surface named `material_name`.
+func _picture(node: Node3D, material_name: String, file: String) -> void:
+	var tex: Texture2D = load(BOSS_TEX + file)
+	for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		for s in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(s) as StandardMaterial3D
+			if m and m.resource_name.begins_with(material_name):
+				var c: StandardMaterial3D = m.duplicate()
+				c.albedo_texture = tex
+				c.albedo_color = Color.WHITE
+				c.next_pass = null
+				mi.set_surface_override_material(s, c)
 
 
-func _animate_heart(h: Dictionary, beat: float, wave: float) -> void:
+func _boss_hit(faction: int) -> void:
+	for h in _hearts:
+		if h["faction"] == faction:
+			(h["boss"] as BossView).hit()
+			h["ring"] = 1.2
+
+
+func _animate_heart(h: Dictionary, delta: float) -> void:
 	var dmg: float = h["damage"]
-	var core: Node3D = h["core"]
-	core.scale = Vector3.ONE * (1.0 + beat * 0.09)
-	(h["core_mat"] as ShaderMaterial).set_shader_parameter("beat", beat)
+	var boss: BossView = h["boss"]
+	var alive: bool = h["alive"]
 	var flicker := 1.0
 	if dmg > 0.0:
 		flicker = lerpf(1.0, 0.55 + 0.45 * absf(sin(_t * 23.0) * sin(_t * 7.0)), dmg)
-	(h["light"] as OmniLight3D).light_energy = (1.5 + beat * 2.2) * flicker
-	var sigil: ShaderMaterial = h["sigil_mat"]
-	sigil.set_shader_parameter("beat", beat)
-	sigil.set_shader_parameter("wave", wave)
-	for m: StandardMaterial3D in h["mouths"]:
-		m.emission_energy_multiplier = (1.6 + beat * 1.8 + sin(_t * 9.0) * 0.3) * flicker
-	var wobble := dmg * 0.12 * sin(_t * 5.0)
-	var ra: Node3D = h["ring_a"]
-	ra.basis = Basis(Vector3.UP, _t * 0.35) * Basis(Vector3.RIGHT, 0.3 + wobble) * Basis(Vector3.UP, _t * 0.8)
-	var rb: Node3D = h["ring_b"]
-	rb.basis = Basis(Vector3.UP, -_t * 0.22) * Basis(Vector3.BACK, 0.2 - wobble) * Basis(Vector3.UP, -_t * 0.45)
-	for b: Dictionary in h["braziers"]:
-		var ph: float = b["phase"]
-		var s := 1.0 + sin(_t * 11.0 + ph) * 0.06 + sin(_t * 17.3 + ph * 2.0) * 0.04
-		(b["flame"] as Node3D).scale = Vector3(s, 1.0 + (s - 1.0) * 2.5 + beat * 0.06, s)
-		(b["banner"] as Node3D).rotation.x = sin(_t * 1.4 + ph) * 0.07
+	(h["light"] as OmniLight3D).light_energy = (1.6 if alive else 0.25) * flicker
+	for m: StandardMaterial3D in h["bulbs"]:
+		m.emission_energy_multiplier = (4.0 if alive else 0.3) * flicker
+	# Head Office rings while he is being hit: the handset rattles on its cradle.
+	var ring: float = maxf(0.0, float(h.get("ring", 0.0)) - delta)
+	h["ring"] = ring
+	var handset: Node3D = h["handset"]
+	var buzz := sin(_t * 60.0) * 0.08 * minf(ring, 1.0) if fposmod(_t, 0.5) < 0.3 else 0.0
+	handset.rotation = Vector3(buzz, 0, buzz * 0.6)
+	handset.position.y = absf(buzz) * 0.5
+	(h["shade"] as Node3D).rotation.z = sin(_t * 30.0) * 0.03 * dmg * flicker
+	(h["steam"] as CPUParticles3D).emitting = alive and boss.mood != BossView.Mood.ANGRY
 
 
 # --- portals -----------------------------------------------------------------------------
@@ -403,22 +412,6 @@ func _particles(col: Color, amount: int, life: float, size: float) -> CPUParticl
 	mesh.material = m
 	p.mesh = mesh
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return p
-
-
-## Embers rising from a marker.
-func _embers(at: Node3D, col: Color, amount: int, size: float) -> CPUParticles3D:
-	var p := _particles(col, amount, 2.0, size)
-	p.direction = Vector3.UP
-	p.spread = 20.0
-	p.initial_velocity_min = 1.0
-	p.initial_velocity_max = 2.2
-	p.gravity = Vector3(0, 0.4, 0)
-	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	p.emission_sphere_radius = 0.15
-	p.scale_amount_min = 0.6
-	p.scale_amount_max = 1.3
-	at.add_child(p)
 	return p
 
 

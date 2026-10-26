@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cevh7ws0atovo"
-path="res://.godot/imported/landmark_brazier.glb-5ca17ec549b1b2fdaa7de190c4d83de5.scn"
+uid="uid://bhsq04nwml3o8"
+path="res://.godot/imported/landmark_easel.glb-7d1c8994a78d713520bd5464799d9aa5.scn"
 
 [deps]
 
-source_file="res://assets/models/landmark_brazier.glb"
-dest_files=["res://.godot/imported/landmark_brazier.glb-5ca17ec549b1b2fdaa7de190c4d83de5.scn"]
+source_file="res://assets/models/landmark_easel.glb"
+dest_files=["res://.godot/imported/landmark_easel.glb-7d1c8994a78d713520bd5464799d9aa5.scn"]
 
 [params]
 

@@ -1,4 +1,5 @@
-"""Hell, Inc. landmarks (Dungeon Heart, portals, heart-room dressing), modelled procedurally.
+"""Hell, Inc. landmarks (the Boss's desk on the Heart tile, the corner-office dressing, portals),
+modelled procedurally.
 
   blender -b --factory-startup --python art/blender/landmarks.py -- [--only NAME,...] [--preview]
 
@@ -7,8 +8,10 @@ Exports game/assets/models/<name>.glb and, with --preview, renders art/work/land
 
 Same conventions as props.py (1 unit = 1 game unit, a tile is 4x4, walls are 3 high, the
 model stands on z = 0 centred on the origin, its FRONT faces -Y = +Z in Godot). Material names
-matter: "faction" is recoloured per owner, "heart_core" / "portal_vortex" are replaced by
-shaders (landmark_*.gdshader), "portal_rune" / "portal_crystal" take the portal's colour.
+matter: "faction" is recoloured per owner, "portal_vortex" is replaced by a shader
+(landmark_vortex.gdshader), "portal_rune" / "portal_crystal" take the portal's colour, and the
+picture planes ("nameplate", "photo", "canvas", "box_label") get their textures from
+game/assets/textures/boss/ in the game.
 
 Animated parts are separate nodes that the game moves in code (src/view/props.gd): every part
 is created inside a `group(name, pivot)` block, and each group is joined into ONE mesh object
@@ -55,9 +58,26 @@ PALETTE = {
     "cream": ((0.98, 0.92, 0.78), 0.7, 0.0),
     "black": ((0.06, 0.05, 0.06), 0.6, 0.0),
     "faction": ((0.0, 1.0, 1.0), 0.45, 0.0),
+    "mahogany": ((0.42, 0.13, 0.08), 0.45, 0.0),
+    "leather_red": ((0.62, 0.08, 0.07), 0.4, 0.0),
+    "leather_green": ((0.13, 0.33, 0.2), 0.6, 0.0),
+    "rug": ((0.36, 0.06, 0.1), 0.95, 0.0),
+    "paper": ((0.97, 0.95, 0.88), 0.9, 0.0),
+    "cardboard": ((0.72, 0.52, 0.3), 0.95, 0.0),
+    "terracotta": ((0.78, 0.38, 0.2), 0.9, 0.0),
+    "plant": ((0.45, 0.42, 0.16), 0.8, 0.0),
+    "coffee": ((0.2, 0.1, 0.05), 0.2, 0.0),
+    "frame_dark": ((0.2, 0.08, 0.06), 0.6, 0.0),
+    "shade": ((0.93, 0.72, 0.45), 0.85, 0.0),
+    "glass_green": ((0.1, 0.55, 0.3), 0.15, 0.0),
+    "nameplate": ((1.0, 1.0, 1.0), 0.4, 0.0),
+    "photo": ((1.0, 1.0, 1.0), 0.6, 0.0),
+    "canvas": ((1.0, 1.0, 1.0), 0.7, 0.0),
+    "box_label": ((1.0, 1.0, 1.0), 0.9, 0.0),
 }
 EMISSIVE = {
     "glow": ((1.0, 0.45, 0.08), 6.0),
+    "lamp_bulb": ((1.0, 0.82, 0.5), 4.0),
     "heart_core": ((1.0, 0.32, 0.08), 6.0),
     "heart_rune": ((1.0, 0.6, 0.15), 5.0),
     "flame_outer": ((1.0, 0.42, 0.06), 2.2),
@@ -145,12 +165,12 @@ def _finish(obj, material: str, bevel: float, segments: int = 2, smooth: bool = 
     return obj
 
 
-def box(size, loc, material, bevel=0.06, rot=(0, 0, 0)):
+def box(size, loc, material, bevel=0.06, rot=(0, 0, 0), segments=2):
     bpy.ops.mesh.primitive_cube_add(size=1, location=loc, rotation=rot)
     o = bpy.context.active_object
     o.scale = size
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    return _finish(o, material, bevel)
+    return _finish(o, material, bevel, segments)
 
 
 def cyl(r, h, loc, material, verts=20, bevel=0.04, r2=None, rot=(0, 0, 0)):
@@ -343,163 +363,203 @@ def landmark(fn):
     return fn
 
 
-CORE_Z = 4.45
+DESK_TOP = 1.75
+
+
+def panel(w, h, loc, material, rot=(math.radians(90), 0, 0)):
+    """A flat picture plane (UV 0..1, image upright) facing -Y by default: nameplates,
+    canvases and labels whose texture the game assigns (src/view/props.gd)."""
+    bpy.ops.mesh.primitive_plane_add(size=1, location=loc, rotation=rot)
+    o = bpy.context.active_object
+    o.scale = (w, h, 1)
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    return _finish(o, material, 0, smooth=False)
+
+
+def tufted(w, h, d, loc, material, rows, cols, button="gold_dark"):
+    """A button-tufted leather cushion facing -Y."""
+    box((w, d, h), loc, material, bevel=min(w, h, d) * 0.3, segments=3)
+    for r in range(rows):
+        for c in range(cols):
+            x = loc[0] + (c - (cols - 1) / 2 + (r % 2) * 0.5) * w / cols
+            z = loc[2] + (r - (rows - 1) / 2) * h / rows
+            if abs(x - loc[0]) < w / 2 - 0.15:
+                ball(0.06, (x, loc[1] - d / 2 - 0.01, z), button, seg=8)
 
 
 @landmark
 def heart():
-    """The Branch Furnace: a clawed cast-iron furnace holding a beating, horned ember heart in
-    a gold prong setting, orbited by a rune ring and a padlocked chain."""
-    # Stepped octagonal dais.
-    cyl(2.95, 0.26, (0, 0, 0), "stone_dark", verts=8, bevel=0.07, rot=(0, 0, math.pi / 8))
-    cyl(2.5, 0.26, (0, 0, 0.26), "stone", verts=8, bevel=0.07, rot=(0, 0, math.pi / 8))
+    """The Boss's executive desk (the faction's Heart tile; the Boss himself is a paper puppet
+    seated behind it, src/view/boss_view.gd): a mahogany partners' desk on clawed feet with the
+    company seal, a green leather blotter, a THE BOSS nameplate, in/out trays, a banker's lamp,
+    a red phone, a coffee mug and a framed photo, a tufted throne of a desk chair, and the
+    corporate rug in the owner's colour. Groups the game animates or toggles: Handset (rattles
+    when the phone rings), Shade (lamp flicker), FiredBox (shown when the branch closes),
+    Cracks (shown when the Boss is badly hurt)."""
+    top = DESK_TOP
+    # The corporate rug: owner-coloured border, burgundy field, gold seal.
+    box((12.6, 9.6, 0.05), (0, 0.4, 0.025), "faction", bevel=0.02)
+    box((11.7, 8.7, 0.07), (0, 0.4, 0.035), "rug", bevel=0.02)
+    for (w, h) in ((11.2, 8.2), (10.8, 7.8)):
+        for sx in (-1, 1):
+            box((0.06, h, 0.08), (sx * w / 2, 0.4, 0.04), "gold_dark", bevel=0)
+        for sy in (-1, 1):
+            box((w, 0.06, 0.08), (0, 0.4 + sy * h / 2, 0.04), "gold_dark", bevel=0)
+    for k in range(4):
+        a = math.pi / 4 + k * math.pi / 2
+        gem(0.22, (math.cos(a) * 6.0, 0.4 + math.sin(a) * 4.45, 0.08), "gold_dark", scale=(1, 1, 0.2))
+    # Pedestals with drawers and brass pulls.
+    for sx in (-1, 1):
+        x = sx * 2.3
+        box((1.9, 2.5, top - 0.35), (x, -0.55, 0.3 + (top - 0.35) / 2), "mahogany", bevel=0.07)
+        box((2.0, 2.6, 0.12), (x, -0.55, 0.32), "wood_dark", bevel=0.04)
+        for j, z in enumerate((0.75, 1.15, 1.5)):
+            box((1.6, 0.06, 0.32 if j < 2 else 0.28), (x, -1.81, z), "wood", bevel=0.03)
+            box((0.42, 0.08, 0.06), (x, -1.86, z), "brass", bevel=0.02)
+        # Clawed feet.
+        for fx in (-0.75, 0.75):
+            cx = x + fx
+            ball(0.2, (cx, -1.55, 0.18), "gold", scale=(1, 1, 0.9), seg=12)
+            for j in (-1, 0, 1):
+                tube([(cx + j * 0.12, -1.6, 0.18), (cx + j * 0.16, -1.82, 0.1), (cx + j * 0.17, -1.9, 0.02)],
+                     [0.07, 0.05, 0.02], "iron_dark", verts=8)
+    # Modesty panel with the company seal (an H medallion in the owner's colour, tiny horns).
+    box((2.7, 0.2, top - 0.55), (0, -1.2, 0.55 + (top - 0.55) / 2), "wood", bevel=0.05)
+    for z in (0.62, top - 0.12):
+        box((2.75, 0.24, 0.08), (0, -1.22, z), "gold_dark", bevel=0.02)
+    cyl(0.5, 0.12, (0, -1.32, 1.12), "gold", verts=28, bevel=0.03, rot=(math.pi / 2, 0, 0))
+    cyl(0.42, 0.1, (0, -1.4, 1.12), "faction", verts=28, bevel=0.02, rot=(math.pi / 2, 0, 0))
+    text("H", 0.56, (0, -1.47, 1.12), "gold", depth=0.04)
+    for side in (-1, 1):
+        horn((side * 0.32, -1.36, 1.52), (side, -0.2), 0.45, 0.08, curl=0.6)
+    # The desk top: a thick mahogany slab with a gold edge and a leather blotter.
+    box((6.7, 2.9, 0.2), (0, -0.5, top - 0.02), "mahogany", bevel=0.06)
+    box((6.82, 3.02, 0.06), (0, -0.5, top - 0.13), "gold_dark", bevel=0.02)
+    box((3.2, 1.5, 0.03), (0, -0.4, top + 0.09), "leather_green", bevel=0.01)
+    # Nameplate: a walnut wedge with a brass plate (texture: nameplate.png).
+    box((2.0, 0.42, 0.2), (0, -1.6, top + 0.18), "wood_dark", bevel=0.03, rot=(math.radians(-25), 0, 0))
+    panel(1.86, 0.62, (0, -1.73, top + 0.2), "nameplate", rot=(math.radians(90 - 25), 0, 0))
+    # In and out trays, stacked high with forms.
+    for k, (x, n) in enumerate(((-2.5, 9), (-1.75, 2))):
+        for z in (top + 0.12, top + 0.62):
+            box((0.95, 1.2, 0.05), (x, -0.55, z), "brass", bevel=0.01)
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                cyl(0.025, 0.55, (x + sx * 0.42, -0.55 + sy * 0.55, top + 0.1), "brass", verts=6, bevel=0)
+        rnd = random.Random(5 + k)
+        for j in range(n):
+            z = top + 0.17 + j * 0.05 if j < 9 else top + 0.67
+            box((0.82, 1.06, 0.04), (x + rnd.uniform(-0.05, 0.05), -0.55 + rnd.uniform(-0.04, 0.04), z),
+                "paper", bevel=0.005, rot=(0, 0, rnd.uniform(-0.12, 0.12)))
+        for j in range(5):
+            box((0.82, 1.06, 0.04), (x + rnd.uniform(-0.05, 0.05), -0.55, top + 0.67 + j * 0.05), "paper", bevel=0.005,
+                rot=(0, 0, rnd.uniform(-0.15, 0.15)))
+    # A framed photo of the Boss in his first job (texture: portrait_eon_old.png), facing out.
+    box((0.62, 0.06, 0.8), (-1.0, -1.15, top + 0.48), "gold", bevel=0.02, rot=(math.radians(-12), 0, 0.35))
+    panel(0.5, 0.66, (-1.0, -1.19, top + 0.48), "photo", rot=(math.radians(90 - 12), 0, 0.35))
+    box((0.06, 0.4, 0.06), (-0.92, -0.95, top + 0.28), "gold", bevel=0, rot=(math.radians(30), 0, 0.35))
+    # The coffee mug (steam rises from MugFx).
+    cyl(0.24, 0.5, (1.0, -1.15, top + 0.1), "black", verts=18, bevel=0.03)
+    cyl(0.2, 0.04, (1.0, -1.15, top + 0.56), "coffee", verts=18, bevel=0)
+    ring(0.15, 0.05, (1.27, -1.15, top + 0.36), "black", rot=(math.pi / 2, 0, 0), seg=14, minor_seg=6)
+    marker("MugFx", (1.0, -1.15, top + 0.65))
+    # The red phone; the handset is its own node so the game can rattle it.
+    box((0.9, 0.7, 0.32), (2.2, -1.1, top + 0.26), "red", bevel=0.12, segments=3)
+    cyl(0.25, 0.06, (2.2, -1.45, top + 0.3), "gold", verts=20, bevel=0.02, rot=(math.radians(65), 0, 0))
     for k in range(8):
-        a = math.pi / 8 + k * math.tau / 8
-        ball(0.12, (math.cos(a) * 2.78, math.sin(a) * 2.78, 0.27), "brass", seg=12)
-    # Clawed feet.
-    for k in range(4):
-        a = math.pi / 4 + k * math.pi / 2
-        c, s = math.cos(a), math.sin(a)
-        ball(0.5, (c * 1.6, s * 1.6, 0.72), "iron", scale=(1.2, 1.2, 0.75))
-        for j in (-1, 0, 1):
-            b = a + j * 0.32
-            tube([(math.cos(b) * 1.95, math.sin(b) * 1.95, 0.7), (math.cos(b) * 2.3, math.sin(b) * 2.3, 0.62),
-                  (math.cos(b) * 2.45, math.sin(b) * 2.45, 0.53)], [0.13, 0.09, 0.03], "bone", verts=10)
-    # Furnace drum.
-    cyl(1.72, 2.08, (0, 0, 0.52), "iron", verts=28, bevel=0.08, r2=1.55)
-    ring(1.74, 0.09, (0, 0, 0.62), "brass")
-    ring(1.57, 0.09, (0, 0, 2.55), "brass")
-    for k in range(16):
-        a = k * math.tau / 16
-        ball(0.07, (math.cos(a) * 1.6, math.sin(a) * 1.6, 2.33), "brass", seg=10)
-    # Fire mouths: a big one in front, smaller ones left/right/back.
-    for k, (w, h) in enumerate([(1.2, 0.95), (0.75, 0.7), (0.9, 0.7), (0.75, 0.7)]):
-        a = -math.pi / 2 + k * math.pi / 2
-        c, s = math.cos(a), math.sin(a)
-        rot = (0, 0, a + math.pi / 2)
-        z = 1.42
-        box((w + 0.24, 0.2, h + 0.24), (c * 1.56, s * 1.56, z), "brass", bevel=0.06, rot=rot)
-        box((w, 0.2, h), (c * 1.63, s * 1.63, z), "glow", bevel=0.03, rot=rot)
-        nb = 4 if k == 0 else 3
-        for b in range(nb):
-            off = (b - (nb - 1) / 2) * w / nb
-            px, py = c * 1.74 + -s * off, s * 1.74 + c * off
-            cyl(0.045, h + 0.1, (px, py, z - (h + 0.1) / 2), "iron_dark", verts=8, bevel=0)
-    # Collar cup holding the heart, banded in the owner's colour, with the logo medallion in
-    # front, tilted up towards the camera.
-    cyl(1.4, 0.68, (0, 0, 2.58), "iron", verts=28, bevel=0.06, r2=1.62)
-    ring(1.63, 0.1, (0, 0, 3.26), "gold")
-    ball(1.5, (0, 0, 3.22), "coals", scale=(1, 1, 0.12))
-    cyl(1.52, 0.4, (0, 0, 2.72), "faction", verts=28, bevel=0.03, r2=1.63)
-    tilt = math.radians(90 - 35)
-    cyl(0.64, 0.16, (0, -1.48, 2.9), "gold", verts=28, bevel=0.04, rot=(tilt, 0, 0))
-    cyl(0.54, 0.1, (0, -1.56, 2.94), "black", verts=28, bevel=0.02, rot=(tilt, 0, 0))
-    cyl(0.46, 0.1, (0, -1.6, 2.97), "faction", verts=28, bevel=0.02, rot=(tilt, 0, 0))
-    text("H", 0.8, (0, -1.7, 3.03), "gold", rot=(tilt, 0, 0), depth=0.05)
-    for side in (-1, 1):
-        horn((side * 0.4, -1.4, 3.43), (side, -0.4), 0.55, 0.1, curl=0.6)
-    # Gold prongs hold the heart like a gem in a ring setting.
-    for k in range(4):
-        a = math.pi / 4 + k * math.pi / 2
-        c, s = math.cos(a), math.sin(a)
-        pts = [(c * r, s * r, z) for r, z in ((1.45, 3.2), (1.7, 3.75), (1.68, 4.4), (1.4, 5.0))]
-        tube(pts, [0.12, 0.11, 0.09, 0.07], "gold", verts=12)
-        ball(0.13, pts[-1], "gold", seg=12)
-    # Exhaust vents at the back of the drum (embers and, when hurt, smoke).
-    for side in (-1, 1):
-        a = math.pi / 2 + side * 0.65
-        c, s = math.cos(a), math.sin(a)
-        tube([(c * 1.42, s * 1.42, 1.95), (c * 1.85, s * 1.85, 2.1), (c * 1.98, s * 1.98, 2.5),
-              (c * 1.98, s * 1.98, 2.8)], [0.17, 0.17, 0.17, 0.17], "iron", verts=14)
-        cyl(0.24, 0.16, (c * 1.98, s * 1.98, 2.72), "brass", verts=14, bevel=0.03)
-        marker("Ember" + ("L" if side < 0 else "R"), (c * 1.98, s * 1.98, 2.95))
-    # The beating heart itself, with little devil horns.
-    with group("Core", (0, 0, CORE_Z)):
-        w = 3.2
-        heart_shape((0, 0, CORE_Z + 2 * w / 32), w, 1.7, "heart_core", tilt=-0.22)
-        for side in (-1, 1):
-            horn((side * 0.85, 0.2, CORE_Z + 1.1), (side, 0.1), 1.5, 0.25, curl=0.8)
-    # Rune ring (spun by the game).
-    with group("RingA", (0, 0, CORE_Z)):
-        ring(2.2, 0.12, (0, 0, CORE_Z), "brass", seg=48)
-        ring(2.2, 0.05, (0, 0, CORE_Z + 0.13), "gold_dark", seg=48, minor_seg=6)
-        for k in range(12):
-            a = k * math.tau / 12
-            c, s = math.cos(a), math.sin(a)
-            box((0.12, 0.34, 0.34), (c * 2.33, s * 2.33, CORE_Z), "gold", bevel=0.04, rot=(0, 0, a))
-            box((0.08, 0.2, 0.2), (c * 2.4, s * 2.4, CORE_Z), "heart_rune", bevel=0.02, rot=(0, 0, a))
-    # Padlocked chain ring.
-    with group("RingB", (0, 0, CORE_Z)):
-        n = 44
-        for k in range(n):
-            a = k * math.tau / n
-            c, s = math.cos(a), math.sin(a)
-            rot = (0, 0, a + math.pi / 2) if k % 2 == 0 else (math.pi / 2, 0, a + math.pi / 2)
-            ring(0.2, 0.055, (c * 2.9, s * 2.9, CORE_Z), "iron_dark", rot=rot, seg=12, minor_seg=6)
-        for k in range(4):
-            a = k * math.pi / 2 + math.pi / 4
-            c, s = math.cos(a), math.sin(a)
-            ring(0.14, 0.04, (c * 2.9, s * 2.9, CORE_Z - 0.2), "brass", rot=(math.pi / 2, 0, a + math.pi / 2), seg=12)
-            box((0.38, 0.18, 0.32), (c * 2.9, s * 2.9, CORE_Z - 0.42), "gold", bevel=0.05, rot=(0, 0, a + math.pi / 2))
-            box((0.06, 0.2, 0.1), (c * 2.9, s * 2.9, CORE_Z - 0.45), "black", bevel=0.01, rot=(0, 0, a + math.pi / 2))
-    marker("CoreFx", (0, 0, CORE_Z))
+        a = k * math.tau / 10 - 0.6
+        cyl(0.04, 0.03, (2.2 + math.cos(a) * 0.16, -1.48, top + 0.3 + math.sin(a) * 0.16 * 0.42), "black", verts=8,
+            bevel=0, rot=(math.radians(65), 0, 0))
+    with group("Handset", (2.2, -1.0, top + 0.5)):
+        tube([(1.78, -1.0, top + 0.52), (1.9, -1.0, top + 0.6), (2.5, -1.0, top + 0.6), (2.62, -1.0, top + 0.52)],
+             [0.13, 0.1, 0.1, 0.13], "red", verts=14)
+    tube([(2.65, -0.85, top + 0.2), (2.9, -0.7, top + 0.1), (2.85, -0.4, top + 0.12)], [0.03, 0.03, 0.03], "black", verts=6)
+    # Banker's lamp: brass stem, green glass shade, a warm bulb under it.
+    cyl(0.32, 0.08, (2.3, 0.1, top + 0.08), "brass", verts=20, bevel=0.02)
+    cyl(0.05, 0.9, (2.3, 0.1, top + 0.12), "brass", verts=10, bevel=0)
+    with group("Shade", (2.3, 0.1, top + 1.05)):
+        tube([(1.75, -0.1, top + 1.0), (2.85, -0.1, top + 1.0)], [0.2, 0.2], "glass_green", verts=18)
+        ball(0.2, (1.75, -0.1, top + 1.0), "glass_green", scale=(0.25, 1, 1), seg=12)
+        ball(0.2, (2.85, -0.1, top + 1.0), "glass_green", scale=(0.25, 1, 1), seg=12)
+        cyl(0.08, 1.0, (1.8, -0.1, top + 0.9), "lamp_bulb", verts=10, bevel=0, rot=(0, math.pi / 2, 0))
+    marker("LampFx", (2.3, -0.2, top + 0.8))
+    # The chair: a tufted red leather throne with horns, behind the desk.
+    cz = 1.1
+    box((2.6, 1.8, 0.45), (0, 1.75, cz), "leather_red", bevel=0.18, segments=3)
+    cyl(0.12, cz - 0.2, (0, 1.75, 0.2), "iron_dark", verts=10, bevel=0)
+    for k in range(5):
+        a = k * math.tau / 5
+        box((1.0, 0.12, 0.1), (math.cos(a) * 0.5, 1.75 + math.sin(a) * 0.5, 0.18), "iron_dark", bevel=0.02, rot=(0, 0, a))
+    tufted(3.0, 4.0, 0.6, (0, 2.5, cz + 2.2), "leather_red", 4, 4)
+    box((3.25, 0.5, 0.22), (0, 2.55, cz + 4.25), "gold_dark", bevel=0.08)
+    for sx in (-1, 1):
+        box((0.35, 1.7, 0.35), (sx * 1.55, 1.75, cz + 0.65), "leather_red", bevel=0.12)
+        horn((sx * 1.2, 2.5, cz + 4.3), (sx, 0.1), 1.1, 0.2, curl=0.75, material="black")
+    # Cracks in the desk (shown when the Boss is badly hurt).
+    with group("Cracks", (0, -1.4, top)):
+        rnd = random.Random(9)
+        for start in ((-2.6, top - 0.05), (1.4, top - 0.1), (-0.6, top - 0.3)):
+            x, z = start
+            for j in range(4):
+                nx, nz = x + rnd.uniform(-0.25, 0.25), z - rnd.uniform(0.2, 0.32)
+                l = math.hypot(nx - x, nz - z)
+                box((0.05, 0.05, l), ((x + nx) / 2, -1.88 if abs(x) > 1.4 else -1.34, (z + nz) / 2), "black",
+                    bevel=0, rot=(0, math.atan2(nx - x, nz - z) * -1 + math.pi, 0))
+                x, z = nx, nz
+    # A cardboard box of belongings (shown when the branch closes): a sad plant and a mug.
+    with group("FiredBox", (-0.4, -0.7, top + 0.1)):
+        box((1.3, 0.95, 0.75), (-0.4, -0.7, top + 0.47), "cardboard", bevel=0.03)
+        for sx in (-1, 1):
+            box((0.62, 0.95, 0.03), (-0.4 + sx * 0.88, -0.7, top + 0.95), "cardboard", bevel=0.01, rot=(0, sx * 0.6, 0))
+        panel(1.1, 0.6, (-0.4, -1.185, top + 0.47), "box_label")
+        cyl(0.13, 0.5, (-0.7, -0.6, top + 0.6), "terracotta", verts=12, bevel=0.02, r2=0.17)
+        for k in range(5):
+            a = k * 1.3
+            tube([(-0.7, -0.6, top + 1.05), (-0.7 + math.cos(a) * 0.25, -0.6 + math.sin(a) * 0.2, top + 1.35),
+                  (-0.7 + math.cos(a) * 0.45, -0.6 + math.sin(a) * 0.3, top + 1.2)], [0.04, 0.03, 0.01], "plant", verts=6)
+        cyl(0.15, 0.32, (-0.1, -0.75, top + 0.75), "red", verts=14, bevel=0.02)
+    marker("BossSeat", (0, 0.25, top))
 
 
 @landmark
-def landmark_brazier():
-    """Heart-room corner pillar: a stone column with a fire bowl and the owner's banner."""
-    box((1.25, 1.25, 0.32), (0, 0, 0.16), "stone_dark", bevel=0.07)
-    box((1.05, 1.05, 0.22), (0, 0, 0.42), "stone", bevel=0.06)
-    box((0.82, 0.82, 2.25), (0, 0, 1.63), "stone_light", bevel=0.08)
-    for z in (0.95, 2.35):
-        box((0.9, 0.9, 0.12), (0, 0, z), "brass", bevel=0.03)
-    box((1.12, 1.12, 0.26), (0, 0, 2.86), "stone", bevel=0.07)
-    # Fire bowl with little horns.
-    cyl(0.28, 0.2, (0, 0, 2.98), "iron", verts=16, bevel=0.03)
-    cyl(0.38, 0.5, (0, 0, 3.15), "brass", verts=20, bevel=0.04, r2=0.72)
-    ring(0.72, 0.07, (0, 0, 3.65), "gold")
-    ball(0.62, (0, 0, 3.58), "iron_dark", scale=(1, 1, 0.22))
-    rnd = random.Random(2)
-    for k in range(11):
-        a = k * 2.4
-        d = 0.18 + (k % 3) * 0.16
-        rock(rnd.uniform(0.12, 0.17), (math.cos(a) * d, math.sin(a) * d, 3.68), "coals" if k % 3 else "iron_dark", seed=k)
-    for k in range(4):
-        a = k * math.pi / 2 + math.pi / 4
-        horn((math.cos(a) * 0.62, math.sin(a) * 0.62, 3.55), (math.cos(a), math.sin(a)), 0.55, 0.08, curl=0.5)
-    with group("Flame", (0, 0, 3.6)):
-        flame((0, 0, 3.55), 1.65, 0.5, 0.0)
-        flame((0.3, 0.05, 3.6), 0.95, 0.27, 0.35)
-        flame((-0.28, -0.1, 3.6), 1.1, 0.3, -0.3)
-        flame((0.05, 0.3, 3.6), 0.85, 0.25, 0.2)
-    marker("FlameFx", (0, 0, 4.2))
-    # Banner on the front face, hanging from a brass rod (swayed by the game).
-    with group("Banner", (0, -0.55, 2.62)):
-        cyl(0.05, 1.15, (-0.575, -0.55, 2.62), "brass", verts=10, bevel=0, rot=(0, math.pi / 2, 0))
-        for x in (-0.6, 0.6):
-            ball(0.09, (x, -0.55, 2.62), "gold", seg=10)
-        bm = bmesh.new()
-        w, top, bot, notch = 0.42, 2.55, 0.85, 0.3
-        outline = [(-w, top), (w, top), (w, bot), (0, bot + notch), (-w, bot)]
-        front = [bm.verts.new((x, -0.58, z)) for x, z in outline]
-        back = [bm.verts.new((x, -0.52, z)) for x, z in outline]
-        bm.faces.new(front)
-        bm.faces.new(list(reversed(back)))
-        for i in range(len(outline)):
-            j = (i + 1) % len(outline)
-            bm.faces.new((front[i], back[i], back[j], front[j]))
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        me = bpy.data.meshes.new("banner")
-        bm.to_mesh(me)
-        bm.free()
-        o = bpy.data.objects.new("banner", me)
-        bpy.context.collection.objects.link(o)
-        _finish(o, "faction", 0.015, smooth=False)
-        box((0.9, 0.1, 0.1), (0, -0.55, 2.48), "gold", bevel=0.02)
-        for y, r in ((-0.6, math.radians(90)), (-0.5, math.radians(-90))):
-            ring(0.25, 0.035, (0, y, 1.85), "gold", rot=(r, 0, 0), seg=24, minor_seg=6)
-            text("H", 0.42, (0, y - (0.01 if y < -0.55 else -0.01), 1.85), "gold",
-                 rot=(math.radians(90), 0, 0 if y < -0.55 else math.pi), depth=0.02)
+def landmark_lamp():
+    """Corner-office floor lamp: a brass column with a pleated shade trimmed in the owner's
+    colour; the bulb glows through it."""
+    cyl(0.62, 0.12, (0, 0, 0), "iron_dark", verts=24, bevel=0.03)
+    cyl(0.5, 0.1, (0, 0, 0.12), "faction", verts=24, bevel=0.03)
+    cyl(0.09, 3.6, (0, 0, 0.2), "brass", verts=12, bevel=0)
+    for z in (1.2, 2.4):
+        ring(0.12, 0.04, (0, 0, z), "gold", seg=14, minor_seg=6)
+    cyl(0.18, 0.25, (0, 0, 3.6), "brass", verts=12, bevel=0.02)
+    with group("Bulb", (0, 0, 3.95)):
+        ball(0.22, (0, 0, 3.95), "lamp_bulb", seg=12)
+    cyl(0.9, 1.0, (0, 0, 3.66), "shade", verts=24, bevel=0.02, r2=0.6)
+    ring(0.92, 0.05, (0, 0, 3.66), "faction", seg=32, minor_seg=6)
+    ring(0.6, 0.04, (0, 0, 4.64), "faction", seg=24, minor_seg=6)
+    marker("LightFx", (0, 0, 3.95))
+
+
+@landmark
+def landmark_easel():
+    """A gilt display easel holding a framed canvas (texture assigned by the game: the
+    Employee of the Eon portrait or a motivational poster), banner rope in the owner's colour."""
+    lean = math.radians(-12)
+    for sx in (-1, 1):
+        cyl(0.07, 4.6, (sx * 0.75, 0.0, 0.0), "gold_dark", verts=8, bevel=0, rot=(lean, sx * -0.12, 0))
+    cyl(0.06, 3.9, (0, 0.95, 0.0), "gold_dark", verts=8, bevel=0, rot=(math.radians(16), 0, 0))
+    box((2.0, 0.3, 0.12), (0, -0.33, 1.45), "gold_dark", bevel=0.03, rot=(lean, 0, 0))
+    # The frame and canvas, tilted with the easel.
+    cx, cz = 0, 2.95
+    rot = (lean, 0, 0)
+    box((2.45, 0.16, 3.1), (cx, -0.02 - math.sin(-lean) * 1.5, cz), "gold", bevel=0.06, rot=rot)
+    box((2.2, 0.18, 2.85), (cx, -0.05 - math.sin(-lean) * 1.5, cz), "frame_dark", bevel=0.03, rot=rot)
+    panel(2.0, 2.65, (cx, -0.16 - math.sin(-lean) * 1.5, cz), "canvas", rot=(math.radians(90) + lean, 0, 0))
+    # A velvet rope in front, on two brass posts.
+    for sx in (-1, 1):
+        cyl(0.08, 1.0, (sx * 1.1, -1.0, 0), "brass", verts=10, bevel=0.01)
+        ball(0.12, (sx * 1.1, -1.0, 1.05), "gold", seg=10)
+    tube([(-1.1, -1.0, 0.95), (-0.5, -1.02, 0.7), (0.5, -1.02, 0.7), (1.1, -1.0, 0.95)], [0.05] * 4, "faction", verts=8)
+
 
 
 @landmark
