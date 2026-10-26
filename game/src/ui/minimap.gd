@@ -1,9 +1,11 @@
 class_name Minimap
 extends Control
 ## Top-down map of the client mirror: terrain, ownership, rooms, creatures and the camera's
-## view on the ground. Click or drag to move the camera there.
+## view on the ground, with expanding pings where something happens (AlertLayer). Click or
+## drag to move the camera there.
 
 const REFRESH_SEC := 0.25
+const PING_SEC := 2.4
 
 var client: Client
 var hand: HandController
@@ -16,7 +18,8 @@ var _tex: ImageTexture
 var _timer := 0.0
 var _dragging := false
 var _heart_icon: Texture2D
-var _portal_icon: Texture2D
+## {tile: Vector2i, color, born (sec)}
+var _pings: Array = []
 
 
 func setup(c: Client, h: HandController) -> void:
@@ -28,7 +31,14 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	clip_contents = true
-	_heart_icon = UiTheme.icon("heart")
+	_heart_icon = UiTheme.icon("boss")
+
+
+## An expanding ring at a tile for a couple of seconds.
+func ping(tile: Vector2i, color: Color) -> void:
+	_pings.append({"tile": tile, "color": color, "born": Time.get_ticks_msec() / 1000.0})
+	if _pings.size() > 12:
+		_pings.pop_front()
 
 
 func _process(delta: float) -> void:
@@ -96,7 +106,7 @@ func _draw() -> void:
 	draw_texture_rect(_tex, Rect2(Vector2.ZERO, size), false)
 	var g := client.state.grid
 	var px := size.x / g.width
-	# Portals and hearts
+	# The Bosses' desks
 	for f: Faction in client.state.factions:
 		if f.heart.x >= 0 and _heart_icon:
 			var c := _tile_to_local(Vector2(f.heart) + Vector2(0.5, 0.5))
@@ -114,6 +124,19 @@ func _draw() -> void:
 		draw_circle(p, r + 1.2, UiTheme.INK)
 		draw_circle(p, r, col)
 	_draw_view()
+	var now := Time.get_ticks_msec() / 1000.0
+	for pg: Dictionary in _pings.duplicate():
+		var t := (now - float(pg["born"])) / PING_SEC
+		if t >= 1.0:
+			_pings.erase(pg)
+			continue
+		var c := _tile_to_local(Vector2(pg["tile"]) + Vector2(0.5, 0.5))
+		var col: Color = pg["color"]
+		for k in 2:
+			var tt := fmod(t * 2.0 + k * 0.5, 1.0)
+			draw_arc(c, 4.0 + 26.0 * tt, 0.0, TAU, 28, Color(col, (1.0 - tt) * (1.0 - t * 0.5)), 3.0, true)
+		draw_circle(c, 4.0, UiTheme.INK)
+		draw_circle(c, 2.8, col)
 
 
 ## Outline of the ground area the camera sees.

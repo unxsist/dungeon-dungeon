@@ -8,6 +8,7 @@ Writes into game/assets/ui/:
   frames/<name>.png     panel / button / ribbon 9-patch sources, 512 px wide (2x)
   logo.png, logo_small.png, mascot.png, memo.png, results_victory.png, results_defeat.png
   portraits/<creature>.png  round badge portraits cut from art/inbox/<creature>/sheet.png
+and game/assets/cursors/cursor_<name>.png (128 px; prints the hotspots for HandController.CURSORS).
 Needs ImageMagick 7 (`magick`).
 """
 import pathlib
@@ -48,7 +49,7 @@ def cut(path: pathlib.Path) -> list[str]:
 
 def icons() -> None:
     (OUT / "icons").mkdir(parents=True, exist_ok=True)
-    for group in ["resources", "status", "rooms", "rooms2", "spells", "spells2", "traps", "conflict"]:
+    for group in ["resources", "status", "rooms", "rooms2", "spells", "spells2", "traps", "conflict", "hud", "hud2"]:
         for f in sorted((SRC / group).glob("*.png")):
             magick(*cut(f), "-resize", "240x240", "-gravity", "center",
                    "-background", "none", "-extent", "256x256", str(OUT / "icons" / f.name))
@@ -96,7 +97,41 @@ def portraits() -> None:
     tmp.unlink()
 
 
+# Cursors whose hotspot is a tip in the top-left corner; the others click at their centre.
+TIP_CURSORS = ["point", "dig", "build", "sell", "trap"]
+CURSOR_PX = 128
+
+
+def alpha_mask(path: pathlib.Path) -> bytes:
+    out = subprocess.run(["magick", str(path), "-alpha", "extract", "-depth", "8", "gray:-"],
+                         check=True, capture_output=True)
+    return out.stdout
+
+
+def cursors() -> None:
+    """Trimmed, fitted into 128 px squares: tip cursors pinned to the top-left corner (the tip is
+    the hotspot), the rest centred. Prints the hotspots."""
+    out_dir = ROOT / "game/assets/cursors"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for f in sorted(list((SRC / "cursors").glob("cursor_*.png")) + list((SRC / "cursors2").glob("cursor_*.png"))):
+        name = f.stem.removeprefix("cursor_")
+        dst = out_dir / f.name
+        tip = name in TIP_CURSORS
+        magick(*cut(f), "-resize", f"{CURSOR_PX - 4}x{CURSOR_PX - 4}", "-background", "none",
+               "-gravity", "northwest" if tip else "center",
+               *(["-splice", "2x2"] if tip else []), "-extent", f"{CURSOR_PX}x{CURSOR_PX}", str(dst))
+        if tip:
+            a = alpha_mask(dst)
+            best = min(((x + y, x, y) for y in range(CURSOR_PX) for x in range(CURSOR_PX)
+                        if a[y * CURSOR_PX + x] > 160), default=(0, 0, 0))
+            hot = (best[1] + 3, best[2] + 3)
+        else:
+            hot = (CURSOR_PX // 2, CURSOR_PX // 2)
+        print(f'cursor {name}: Vector2({hot[0]}, {hot[1]})')
+
+
 if __name__ == "__main__":
+    cursors()
     icons()
     frames()
     singles()

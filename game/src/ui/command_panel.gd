@@ -1,13 +1,11 @@
 class_name CommandPanel
 extends VBoxContainer
 ## Bottom command panel with tabs: Rooms (data-driven from Defs, plus Sell), Spells
-## (Defs.SPELL_PROPS: cost, cooldown shutter, padlock until researched), Traps
-## (Defs.TRAP_PROPS: crafting cost, plus Dismantle) and Staff (one card per creature type;
-## click to jump to the next one). Flavour and icons come from UiCatalog.
+## (Defs.SPELL_PROPS: cost, cooldown shutter, padlock until researched) and Traps
+## (Defs.TRAP_PROPS: crafting cost, plus Dismantle). Staff live in the RosterPanel. Texts and
+## icons come from UiCatalog.
 
-signal creature_requested(id: int)
-
-enum Tab { ROOMS, SPELLS, TRAPS, STAFF }
+enum Tab { ROOMS, SPELLS, TRAPS }
 
 var client: Client
 var hand: HandController
@@ -18,8 +16,6 @@ var _pages: Array[Control] = []
 var _room_btns: Dictionary = {}  # room (or -1 for sell) -> CommandButton
 var _spell_btns: Array[CommandButton] = []
 var _trap_btns: Dictionary = {}  # trap kind (or -1 for dismantle) -> CommandButton
-var _staff_btns: Dictionary = {}  # creature kind -> CommandButton
-var _staff_cycle: Dictionary = {}
 var _tab := Tab.ROOMS
 
 
@@ -42,7 +38,7 @@ func _build() -> void:
 	tab_margin.add_child(tab_row)
 	add_child(tab_margin)
 	var group := ButtonGroup.new()
-	for entry in [["Rooms", "room_workshop"], ["Spells", "spell_summon_imp"], ["Traps", "trap_shredder"], ["Staff", "staff"]]:
+	for entry in [["Rooms", "room_workshop"], ["Spells", "spell_summon_imp"], ["Traps", "trap_shredder"]]:
 		var b := Button.new()
 		b.text = entry[0]
 		b.icon = UiTheme.icon(entry[1])
@@ -52,7 +48,7 @@ func _build() -> void:
 		b.toggle_mode = true
 		b.button_group = group
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(130, 46)
+		b.custom_minimum_size = Vector2(118, 40)
 		b.size_flags_vertical = Control.SIZE_SHRINK_END
 		var idx := _tabs.size()
 		b.pressed.connect(func() -> void: show_tab(idx))
@@ -60,11 +56,11 @@ func _build() -> void:
 		_tabs.append(b)
 
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UiTheme.paper_panel(16))
+	panel.add_theme_stylebox_override("panel", UiTheme.paper_panel(10))
 	add_child(panel)
 	for i in Tab.size():
 		var page := HBoxContainer.new()
-		page.add_theme_constant_override("separation", 10)
+		page.add_theme_constant_override("separation", 6)
 		page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_pages.append(page)
 		panel.add_child(page)
@@ -84,7 +80,7 @@ func _build() -> void:
 		hand.set_mode(HandController.Mode.SELL if on else HandController.Mode.HAND))
 	tooltip.attach(sell, func() -> Dictionary: return {
 		"title": "Sell Rooms", "icon": UiTheme.icon("sell"),
-		"body": "Drag over your rooms to sell the tiles back to head office.",
+		"body": "Drag over your rooms to sell the tiles back to head office. Whatever stood there goes too.",
 		"lines": [["gold", "Refund: %d%% of the build cost" % int(Defs.SELL_REFUND * 100)]],
 		"hint": "Right-click or Esc to stop selling."}, self)
 	_pages[Tab.ROOMS].add_child(sell)
@@ -122,14 +118,6 @@ func _build() -> void:
 	_pages[Tab.TRAPS].add_child(dismantle)
 	_trap_btns[-1] = dismantle
 
-	# Staff
-	for kind: int in Defs.CREATURE_PROPS:
-		var b := CommandButton.new(String(Defs.creature_prop(kind, "name")), UiTheme.portrait(kind), "", "staff")
-		b.toggle_mode = false
-		b.pressed.connect(_cycle_kind.bind(kind))
-		tooltip.attach(b, _staff_tip.bind(kind), self)
-		_pages[Tab.STAFF].add_child(b)
-		_staff_btns[kind] = b
 	# Keep the panel as wide as its widest page so the tabs don't jump around.
 	var widest := 0.0
 	for page in _pages:
@@ -194,7 +182,7 @@ func _on_spell_toggled(on: bool, spell: int, b: CommandButton) -> void:
 		hand.set_mode(HandController.Mode.SUMMON if on else HandController.Mode.HAND)
 		return
 	# A meeting in progress: the button adjourns it.
-	if spell == Defs.Spell.MEETING and on and client.state.arsenal.rally_of(client.faction).x >= 0:
+	if spell == UiCatalog.rally_spell() and on and client.state.arsenal.rally_of(client.faction).x >= 0:
 		client.send_command({"c": Simulation.Cmd.CAST, "s": spell, "off": true})
 		b.set_pressed_no_signal(false)
 		if hand.mode == HandController.Mode.SPELL:
@@ -208,22 +196,25 @@ func _spell_tip(spell: int) -> Dictionary:
 	var me := client.my_faction()
 	var a := client.state.arsenal
 	var cost := UiCatalog.spell_cost(spell, client)
-	var lines: Array = [["soul", "Costs %d souls" % cost, UiTheme.INK if _souls() >= cost else UiTheme.BAD]]
+	var lines: Array = [["soul", "Costs %d souls (you have %d)" % [cost, _souls()], UiTheme.INK if _souls() >= cost else UiTheme.BAD]]
 	var cd := int(Defs.spell_prop(spell, "cooldown", 0))
 	if cd > 0:
 		var wait := UiCatalog.spell_wait(spell, client)
-		lines.append(["clock", "Recharges in %d s" % (cd / Defs.TICK_RATE) if wait <= 0.0 else "Ready in %d s" % ceili(wait),
+		lines.append(["clock", "Recharges for %d s after each cast" % (cd / Defs.TICK_RATE) if wait <= 0.0 else "Ready in %d s" % ceili(wait),
 			UiTheme.INK if wait <= 0.0 else UiTheme.BAD])
-	var hint: String = info.get("hint", "")
+	var hint := UiCatalog.spell_how(spell)
 	if not a.is_unlocked(client.faction, spell):
 		var need := int(Defs.spell_prop(spell, "research"))
-		lines.append(["research", "Classified: unlocks at %d research (you have %d)" % [need, me.research if me else 0], UiTheme.BAD])
+		lines.append(["research", "Locked: unlocks at %d research (you have %d)" % [need, me.research if me else 0], UiTheme.BAD])
 		hint = "Succubi research in the Library to unlock it."
-	elif spell == Defs.Spell.MEETING and a.rally_of(client.faction).x >= 0:
-		lines.append(["warning", "A meeting is in progress."])
-		hint = "Press to adjourn the meeting."
+	elif spell == UiCatalog.rally_spell() and a.rally_of(client.faction).x >= 0:
+		lines.append(["warning", "Your fighters are gathered at the flag."])
+		hint = "Press to call them back to work."
+	var body := UiCatalog.spell_text(spell)
+	if info.has("flavour"):
+		body += "\n" + String(info["flavour"])
 	return {"title": UiCatalog.spell_name(spell), "icon": UiCatalog.spell_icon(spell),
-		"body": info.get("blurb", ""), "lines": lines, "hint": hint}
+		"body": body, "lines": lines, "hint": hint}
 
 
 func _trap_tip(kind: int) -> Dictionary:
@@ -241,8 +232,6 @@ func _trap_tip(kind: int) -> Dictionary:
 				armed += 1
 	if placed > 0:
 		lines.append(["staff", "%d installed, %d on order" % [armed, placed - armed]])
-	if Defs.is_door(kind):
-		lines.append(["warning", "Only in a corridor 1 tile wide, between two walls."])
 	var has_shop := false
 	var g := client.state.grid
 	for i in g.room.size():
@@ -251,38 +240,12 @@ func _trap_tip(kind: int) -> Dictionary:
 			break
 	if not has_shop:
 		lines.append(["room_workshop", "No Workshop: nothing gets crafted!", UiTheme.BAD])
-	return {"title": UiCatalog.trap_name(kind), "icon": UiCatalog.trap_icon(kind), "body": info.get("blurb", ""),
-		"lines": lines, "hint": "Click on your claimed floor to order one. Trolls craft it, an imp installs it."}
-
-
-func _staff_tip(kind: int) -> Dictionary:
-	var n := client.state.count_creatures(client.faction, kind) if client.is_ready() else 0
-	var lines: Array = [["staff", "On payroll: %d" % n]]
-	var wage: int = Defs.cprop(kind, "wage", 0)
-	if wage > 0:
-		lines.append(["gold", "Wage: %d gold per payday" % wage])
-	var attract: Dictionary = Defs.cprop(kind, "attract", {})
-	if not attract.is_empty():
-		var rooms: Array[String] = []
-		for r: int in attract:
-			rooms.append(UiCatalog.room_name(r) + ("" if int(attract[r]) <= 1 else " (%d tiles)" % attract[r]))
-		lines.append(["room_lair", "Needs: " + ", ".join(rooms)])
-	return {"title": Defs.creature_title(kind), "icon": UiTheme.portrait(kind),
-		"body": UiCatalog.CREATURE_BLURBS.get(kind, ""), "lines": lines,
-		"hint": "Click to find the next one." if n > 0 else "None on payroll yet."}
-
-
-func _cycle_kind(kind: int) -> void:
-	var ids: Array[int] = []
-	for c: Creature in client.state.creatures.values():
-		if c.faction == client.faction and c.kind == kind:
-			ids.append(c.id)
-	if ids.is_empty():
-		return
-	ids.sort()
-	var i := (int(_staff_cycle.get(kind, -1)) + 1) % ids.size()
-	_staff_cycle[kind] = i
-	creature_requested.emit(ids[i])
+	var body := UiCatalog.trap_text(kind)
+	if info.has("flavour"):
+		body += "\n" + String(info["flavour"])
+	var where := "a corridor 1 tile wide on your claimed floor" if Defs.is_door(kind) else "your claimed floor"
+	return {"title": UiCatalog.trap_name(kind), "icon": UiCatalog.trap_icon(kind), "body": body, "lines": lines,
+		"hint": "Click on %s to order one. Trolls in the Workshop craft it with crafting points, then an imp installs it." % where}
 
 
 func _on_mode_changed(m: int, room: int) -> void:
@@ -343,16 +306,3 @@ func _process(_delta: float) -> void:
 			continue
 		var cost := int(Defs.trap_prop(kind, "craft"))
 		(_trap_btns[kind] as CommandButton).set_cost("%d" % cost, me.craft >= cost)
-	if _tab == Tab.STAFF:
-		var counts := {}
-		var working := {}
-		for c: Creature in client.state.creatures.values():
-			if c.faction == client.faction:
-				counts[c.kind] = int(counts.get(c.kind, 0)) + 1
-				if c.state in [Defs.CState.WORK, Defs.CState.DIG, Defs.CState.CLAIM, Defs.CState.REINFORCE]:
-					working[c.kind] = int(working.get(c.kind, 0)) + 1
-		for kind: int in _staff_btns:
-			var b: CommandButton = _staff_btns[kind]
-			var n := int(counts.get(kind, 0))
-			b.set_cost("×%d   %d busy" % [n, int(working.get(kind, 0))] if n > 0 else "none yet")
-			b.locked = n == 0

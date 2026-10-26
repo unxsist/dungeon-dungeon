@@ -1,7 +1,7 @@
 class_name ResourceBar
 extends PanelContainer
 ## Top resource strip on oxblood leather: gold (with storage capacity), souls, research,
-## crafting, the payday clock, staff and imps. Each item has a tooltip.
+## crafting and the payday clock. Each item has a tooltip. (Head counts are in the Staff panel.)
 
 var client: Client
 var tooltip: UiTooltip
@@ -14,16 +14,16 @@ var _pulse := 0.0
 
 func _ready() -> void:
 	var sb := UiTheme.dark_panel(0)
-	sb.content_margin_left = 26
-	sb.content_margin_right = 26
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 10
+	sb.content_margin_left = 20
+	sb.content_margin_right = 20
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 6
 	add_theme_stylebox_override("panel", sb)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 6)
 	add_child(hb)
-	_add(hb, "gold", "gold", "GOLD", 150)
+	_add(hb, "gold", "gold", "GOLD", 128)
 	_gold_bar = ProgressBar.new()
 	_gold_bar.show_percentage = false
 	_gold_bar.custom_minimum_size = Vector2(0, 7)
@@ -34,15 +34,12 @@ func _ready() -> void:
 	_gold_bar.add_theme_stylebox_override("background", UiTheme.flat(Color("2a0c0b"), UiTheme.INK, 1, 4, Vector4.ZERO))
 	(_items["gold"]["text"] as VBoxContainer).add_child(_gold_bar)
 	_sep(hb)
-	_add(hb, "souls", "soul", "SOULS", 80)
+	_add(hb, "souls", "soul", "SOULS", 62)
 	_sep(hb)
-	_add(hb, "research", "research", "RESEARCH", 80)
-	_add(hb, "craft", "craft", "CRAFTING", 80)
+	_add(hb, "research", "research", "RESEARCH", 66)
+	_add(hb, "craft", "craft", "CRAFTING", 66)
 	_sep(hb)
-	_add(hb, "payday", "clock", "PAYDAY IN", 80)
-	_sep(hb)
-	_add(hb, "staff", "staff", "STAFF", 54)
-	_add(hb, "imps", "imp", "IMPS", 54)
+	_add(hb, "payday", "clock", "PAYDAY IN", 70)
 
 
 func setup(c: Client, tip: UiTooltip) -> void:
@@ -52,7 +49,7 @@ func setup(c: Client, tip: UiTooltip) -> void:
 		"title": "Gold", "icon": UiTheme.icon("gold"),
 		"body": "Imps mine it from gold veins and carry it home. Pays for rooms and wages.",
 		"lines": [["gold", "Stored %s of %s" % [UiTheme.num(_gold()), UiTheme.num(_cap)]],
-			["room_treasury", "Heart holds %s, each Treasury tile %s more" % [UiTheme.num(Defs.HEART_GOLD_CAPACITY), UiTheme.num(Defs.TREASURY_TILE_CAPACITY)]]],
+			["room_treasury", "The Boss's desk holds %s, each Treasury tile %s more" % [UiTheme.num(Defs.HEART_GOLD_CAPACITY), UiTheme.num(Defs.TREASURY_TILE_CAPACITY)]]],
 	})
 	tooltip.attach(_items["souls"]["box"], func() -> Dictionary: return {
 		"title": "Souls", "icon": UiTheme.icon("soul"),
@@ -60,24 +57,16 @@ func setup(c: Client, tip: UiTooltip) -> void:
 	})
 	tooltip.attach(_items["research"]["box"], func() -> Dictionary: return {
 		"title": "Research", "icon": UiTheme.icon("research"),
-		"body": "Paperwork filed by the Succubus from HR in the Library. Will unlock new spells.",
+		"body": "Paperwork filed by the Succubus from HR in the Library. Unlocks new spells: hover a locked spell to see how much it needs.",
 	})
 	tooltip.attach(_items["craft"]["box"], func() -> Dictionary: return {
 		"title": "Crafting", "icon": UiTheme.icon("craft"),
-		"body": "Made by the Union Rep Troll in the Workshop. Will build traps and doors.",
+		"body": "Made by the Union Rep Troll in the Workshop. Spent on the traps and doors you order on the Traps tab.",
 	})
 	tooltip.attach(_items["payday"]["box"], func() -> Dictionary: return {
 		"title": "Payday", "icon": UiTheme.icon("clock"),
 		"body": "Every recruit expects their wage when the clock runs out. Unpaid staff sulk, strike, brawl and quit.",
 		"lines": [["gold", "Wage bill: %s gold" % UiTheme.num(_wage_bill()), UiTheme.BAD if _wage_bill() > _gold() else UiTheme.INK]],
-	})
-	tooltip.attach(_items["staff"]["box"], func() -> Dictionary: return {
-		"title": "Staff", "icon": UiTheme.icon("staff"),
-		"body": "Recruits on your payroll. They arrive through a claimed portal when your rooms attract them.",
-	})
-	tooltip.attach(_items["imps"]["box"], func() -> Dictionary: return {
-		"title": "Imps", "icon": UiTheme.icon("imp"),
-		"body": "Interns: they dig, claim, haul gold and fortify walls. Summon more from the Spells tab.",
 	})
 
 
@@ -88,10 +77,11 @@ func _add(parent: Control, key: String, icon_name: String, caption: String, min_
 	parent.add_child(box)
 	var ic := TextureRect.new()
 	ic.texture = UiTheme.icon(icon_name)
-	ic.custom_minimum_size = Vector2(50, 50)
+	ic.custom_minimum_size = Vector2(38, 38)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ic.pivot_offset = Vector2(25, 25)
+	ic.pivot_offset = Vector2(19, 19)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(ic)
 	var vb := VBoxContainer.new()
@@ -102,6 +92,7 @@ func _add(parent: Control, key: String, icon_name: String, caption: String, min_
 	box.add_child(vb)
 	var v := Label.new()
 	v.theme_type_variation = "Value"
+	v.add_theme_font_size_override("font_size", 23)
 	v.text = "-"
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(v)
@@ -116,12 +107,12 @@ func _add(parent: Control, key: String, icon_name: String, caption: String, min_
 func _sep(parent: Control) -> void:
 	var s := ColorRect.new()
 	s.color = Color(UiTheme.GOLD, 0.3)
-	s.custom_minimum_size = Vector2(2, 44)
+	s.custom_minimum_size = Vector2(2, 34)
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var m := MarginContainer.new()
-	m.add_theme_constant_override("margin_left", 8)
-	m.add_theme_constant_override("margin_right", 8)
+	m.add_theme_constant_override("margin_left", 5)
+	m.add_theme_constant_override("margin_right", 5)
 	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	m.add_child(s)
 	parent.add_child(m)
@@ -173,16 +164,9 @@ func _process(delta: float) -> void:
 	_set_value("research", UiTheme.num(me.research))
 	_set_value("craft", UiTheme.num(me.craft))
 	var staff := 0
-	var imps := 0
 	for c: Creature in client.state.creatures.values():
-		if c.faction != client.faction:
-			continue
-		if Defs.creature_prop(c.kind, "worker"):
-			imps += 1
-		else:
+		if c.faction == client.faction and not Defs.creature_prop(c.kind, "worker"):
 			staff += 1
-	_set_value("staff", str(staff))
-	_set_value("imps", str(imps))
 	var secs := ceili(Simulation.ticks_to_payday(client.state.tick) / float(Defs.TICK_RATE))
 	var soon := secs <= 15 and staff > 0
 	_set_value("payday", "%d:%02d" % [secs / 60, secs % 60], Color("ff8a6a") if soon else UiTheme.CREAM)

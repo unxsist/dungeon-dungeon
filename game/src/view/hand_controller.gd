@@ -3,7 +3,9 @@ extends Node3D
 ## The keeper's hand: turns mouse/keyboard input into commands.
 ##
 ##   LMB on own creature ........ pick up (up to 8)
-##   LMB / drag on earth or gold  mark for digging (drag again to unmark)
+##   LMB / drag on earth or gold  mark for digging (drag again to unmark); a drag may start on
+##                                floor too, then it marks the walls inside (or unmarks them
+##                                when they are all marked already)
 ##   RMB with full hand ......... drop the last picked creature
 ##   RMB on own creature ........ slap
 ##   1 / button ................. Summon Imp spell, then LMB on own territory
@@ -16,6 +18,8 @@ extends Node3D
 ##   Esc / RMB .................. back to the hand
 
 signal mode_changed(mode: int, room: int)
+## A left click (no drag) on a tile with nothing to dig, in hand mode (the HUD shows room info).
+signal tile_clicked(tile: Vector2i)
 
 enum Mode { HAND, SUMMON, BUILD, SELL, SPELL, TRAP, DISMANTLE }
 
@@ -25,12 +29,27 @@ const ROOM_KEYS := {
 }
 const SELL_KEY := KEY_7
 
+## Cursor art (128 px squares made by art/tools/ui_assets.py) and its hotspot in those pixels.
+## main.gd also uses "point" for the menus.
 const CURSORS := {
-	"point": ["res://assets/cursors/cursor.png", Vector2(22, 52)],
-	"dig": ["res://assets/cursors/digging_cursor.png", Vector2(276, 30)],
-	"grab": ["res://assets/cursors/pickup_cursor.png", Vector2(60, 120)],
+	"point": ["res://assets/cursors/cursor_point.png", Vector2(6, 8)],
+	"open": ["res://assets/cursors/cursor_open.png", Vector2(64, 64)],
+	"grab": ["res://assets/cursors/cursor_grab.png", Vector2(64, 64)],
+	"slap": ["res://assets/cursors/cursor_slap.png", Vector2(64, 64)],
+	"dig": ["res://assets/cursors/cursor_dig.png", Vector2(5, 7)],
+	"build": ["res://assets/cursors/cursor_build.png", Vector2(5, 8)],
+	"sell": ["res://assets/cursors/cursor_sell.png", Vector2(6, 6)],
+	"spell": ["res://assets/cursors/cursor_spell.png", Vector2(64, 64)],
+	"trap": ["res://assets/cursors/cursor_trap.png", Vector2(7, 7)],
+	"no": ["res://assets/cursors/cursor_no.png", Vector2(64, 64)],
 }
-const CURSOR_WIDTH := 64.0
+const CURSOR_WIDTH := 56.0
+## Screen radius (px at the default zoom) for clicking a creature; tighter over a diggable wall
+## so imps working at the rock face don't swallow dig clicks.
+const PICK_RADIUS := 34.0
+const PICK_RADIUS_WALL := 20.0
+## _drag_on for a dig drag that began on floor.
+const DRAG_AUTO := 2
 
 var client: Client
 var rig: CameraRig
@@ -51,7 +70,13 @@ var hover_creature := -1
 var pointer_override := Vector2(-1, -1)
 
 var _drag_start := Vector2i(-1, -1)
-var _drag_on := true
+## Last tile the drag was over in the world: the drag ends there when the button comes up over
+## the HUD or off the map.
+var _drag_end := Vector2i(-1, -1)
+## Dig drags: true marks, false unmarks; DRAG_AUTO (a drag that began on floor) decides on
+## release from what is inside.
+var _drag_on := 1
+var _slap_time := 0.0
 var _marker: MeshInstance3D
 var _rect: MeshInstance3D
 var _light: OmniLight3D
@@ -96,7 +121,7 @@ func set_mode(m: Mode, arg: int = Defs.Room.NONE) -> void:
 	build_room = arg if m == Mode.BUILD else Defs.Room.NONE
 	spell = arg if m == Mode.SPELL else -1
 	trap_kind = arg if m == Mode.TRAP else -1
-	_drag_start = Vector2i(-1, -1)
+	cancel_drag()
 	mode_changed.emit(mode, mode_arg())
 
 
@@ -134,10 +159,27 @@ func _make_marker(col: Color) -> MeshInstance3D:
 	return mi
 
 
-func _process(_delta: float) -> void:
+func cancel_drag() -> void:
+	_drag_start = Vector2i(-1, -1)
+	_drag_end = Vector2i(-1, -1)
+
+
+func dragging() -> bool:
+	return _drag_start.x >= 0
+
+
+func _process(delta: float) -> void:
 	if not client or not client.is_ready() or not rig.camera:
 		return
+	_slap_time = maxf(0.0, _slap_time - delta)
 	var g := client.state.grid
+	# The button came up where we never heard of it (outside the window, or the window lost
+	# focus mid-drag): finish the drag on the last tile instead of leaving it stuck to the mouse.
+	if dragging() and pointer_override.x < 0 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		if get_window().has_focus():
+			_finish_drag(g)
+		else:
+			cancel_drag()
 	var mouse := pointer_override if pointer_override.x >= 0 else get_viewport().get_mouse_position()
 	var cam := rig.camera
 	var me := client.my_faction()
@@ -150,8 +192,15 @@ func _process(_delta: float) -> void:
 		hit = {}
 	hover_tile = hit.get("tile", Vector2i(-1, -1))
 	hover_point = hit.get("point", hover_point)
+	if dragging() and g.in_bounds(hover_tile):
+		_drag_end = hover_tile
 	var aims_creature := spell_target() in ["own_creature", "own_down"]
-	hover_creature = creatures.pick(cam, mouse, client.faction) if (mode == Mode.HAND or aims_creature) and not over_ui else -1
+	var radius: float = PICK_RADIUS
+	if mode == Mode.HAND and g.in_bounds(hover_tile) and Defs.is_diggable(g.get_kind(hover_tile)):
+		radius = PICK_RADIUS_WALL
+	hover_creature = -1
+	if (mode == Mode.HAND or aims_creature) and not over_ui and not dragging():
+		hover_creature = creatures.pick(cam, mouse, client.faction, radius)
 	creatures.set_hovered(hover_creature)
 	creatures.hand_world = hover_point
 	creatures.hand_visible = hit.has("tile")
@@ -179,11 +228,11 @@ func _process(_delta: float) -> void:
 			col = Color(1.0, 0.3, 0.25) if _can_dismantle(hover_tile) else Color(0.6, 0.6, 0.6, 0.6)
 		(_marker.material_override as ShaderMaterial).set_shader_parameter("color", col)
 
-	# Drag rectangle
-	_rect.visible = _drag_start.x >= 0 and g.in_bounds(hover_tile)
+	# Drag rectangle (it stays on the last tile while the pointer is over the HUD)
+	_rect.visible = dragging() and g.in_bounds(_drag_end)
 	if _rect.visible:
-		var lo := Vector2i(mini(_drag_start.x, hover_tile.x), mini(_drag_start.y, hover_tile.y))
-		var hi := Vector2i(maxi(_drag_start.x, hover_tile.x), maxi(_drag_start.y, hover_tile.y))
+		var lo := Vector2i(mini(_drag_start.x, _drag_end.x), mini(_drag_start.y, _drag_end.y))
+		var hi := Vector2i(maxi(_drag_start.x, _drag_end.x), maxi(_drag_start.y, _drag_end.y))
 		var size := hi - lo + Vector2i.ONE
 		var top := 0.0
 		for y in range(lo.y, hi.y + 1):
@@ -193,19 +242,21 @@ func _process(_delta: float) -> void:
 		_rect.scale = Vector3(size.x, 1, size.y)
 		var mat := _rect.material_override as ShaderMaterial
 		mat.set_shader_parameter("size_tiles", Vector2(size))
-		var col := Color(1.0, 0.55, 0.15) if _drag_on else Color(0.75, 0.75, 0.8)
+		var col := Color(0.75, 0.75, 0.8) if _drag_on == 0 else Color(1.0, 0.55, 0.15)
+		if size.x * size.y > Simulation.MAX_MARK_AREA and mode == Mode.HAND:
+			col = Color(0.55, 0.5, 0.5)
 		if mode == Mode.BUILD:
 			col = Defs.room_prop(build_room, "color")
 		elif mode == Mode.SELL:
 			col = Color(1.0, 0.3, 0.25)
 		mat.set_shader_parameter("color", col)
 		_update_cost_label(lo, hi, _rect.position)
-	_cost_label.visible = _rect.visible and (mode == Mode.BUILD or mode == Mode.SELL)
+	_cost_label.visible = _rect.visible and (mode == Mode.BUILD or mode == Mode.SELL or _cost_label.text != "")
 	# Area spells: show the radius around the cursor.
-	var radius := int(Defs.spell_prop(spell, "radius", 0)) if spell_target() in ["area", "tile"] else 0
-	if radius > 0 and _drag_start.x < 0 and g.in_bounds(hover_tile):
-		var size := Vector2i.ONE * (2 * radius + 1)
-		var lo := hover_tile - Vector2i.ONE * radius
+	radius = int(Defs.spell_prop(spell, "radius", 0)) if spell_target() in ["area", "tile"] else 0
+	if radius > 0 and not dragging() and g.in_bounds(hover_tile):
+		var size := Vector2i.ONE * (2 * int(radius) + 1)
+		var lo := hover_tile - Vector2i.ONE * int(radius)
 		_rect.visible = true
 		_rect.position = Vector3((lo.x + size.x * 0.5) * Defs.TILE_SIZE, TerrainMesher.base_y(g, hover_tile) + 0.35, (lo.y + size.y * 0.5) * Defs.TILE_SIZE)
 		_rect.scale = Vector3(size.x, 1, size.y)
@@ -219,7 +270,12 @@ func _process(_delta: float) -> void:
 
 
 func _update_cost_label(lo: Vector2i, hi: Vector2i, at: Vector3) -> void:
+	_cost_label.position = at + Vector3(0, 2.0, 0)
 	if mode != Mode.BUILD and mode != Mode.SELL:
+		# Dig drags only get a label when they are too big to send.
+		var area := (hi.x - lo.x + 1) * (hi.y - lo.y + 1)
+		_cost_label.text = "too big: %d of %d tiles" % [area, Simulation.MAX_MARK_AREA] if area > Simulation.MAX_MARK_AREA else ""
+		_cost_label.modulate = Color(1.0, 0.45, 0.4)
 		return
 	var n := 0
 	var gold := 0
@@ -240,17 +296,41 @@ func _update_cost_label(lo: Vector2i, hi: Vector2i, at: Vector3) -> void:
 	else:
 		_cost_label.text = "sell %d tiles  +%d gold" % [n, gold]
 		_cost_label.modulate = Color(1.0, 0.85, 0.5)
-	_cost_label.position = at + Vector3(0, 2.0, 0)
+
+
+## The cursor for what a click would do here.
+func cursor_name() -> String:
+	var g := client.state.grid
+	var me := client.my_faction()
+	var on_map := g.in_bounds(hover_tile)
+	match mode:
+		Mode.BUILD:
+			return "build" if not on_map or dragging() or _can_build(hover_tile) else "no"
+		Mode.SELL:
+			return "sell"
+		Mode.SUMMON:
+			return "spell" if not on_map or _can_place(hover_tile) else "no"
+		Mode.SPELL:
+			if spell_target() in ["own_creature", "own_down"]:
+				return "spell" if hover_creature >= 0 and _can_cast_at(hover_tile) else "no"
+			return "spell" if not on_map or _can_cast_at(hover_tile) else "no"
+		Mode.TRAP:
+			return "trap" if not on_map or _can_trap(hover_tile) else "no"
+		Mode.DISMANTLE:
+			return "sell" if not on_map or _can_dismantle(hover_tile) else "no"
+	if _slap_time > 0.0:
+		return "slap"
+	if me and not me.hand.is_empty():
+		return "grab"
+	if hover_creature >= 0:
+		return "open"
+	if dragging() or (on_map and Defs.is_diggable(g.get_kind(hover_tile))):
+		return "dig"
+	return "point"
 
 
 func _update_cursor() -> void:
-	var want := "point"
-	var g := client.state.grid
-	var me := client.my_faction()
-	if hover_creature >= 0 or (me and not me.hand.is_empty()):
-		want = "grab"
-	elif mode == Mode.HAND and g.in_bounds(hover_tile) and Defs.is_diggable(g.get_kind(hover_tile)):
-		want = "dig"
+	var want := cursor_name()
 	if want == _cursor:
 		return
 	_cursor = want
@@ -275,7 +355,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				set_mode(Mode.SELL)
 			KEY_ESCAPE:
 				set_mode(Mode.HAND)
-				_drag_start = Vector2i(-1, -1)
+				cancel_drag()
 			KEY_SPACE:
 				var me := client.my_faction()
 				if me:
@@ -289,21 +369,51 @@ func _unhandled_input(event: InputEvent) -> void:
 	var g := client.state.grid
 	if mb.button_index == MOUSE_BUTTON_LEFT:
 		if mb.pressed:
+			# A press always starts over: a drag whose release we never saw is dropped.
+			cancel_drag()
 			_on_left_press(g)
-		elif _drag_start.x >= 0:
-			if g.in_bounds(hover_tile):
-				match mode:
-					Mode.BUILD:
-						client.send_command({"c": Simulation.Cmd.BUILD_ROOM, "a": _drag_start, "b": hover_tile, "r": build_room})
-					Mode.SELL:
-						client.send_command({"c": Simulation.Cmd.SELL_ROOM, "a": _drag_start, "b": hover_tile})
-					_:
-						client.send_command({"c": Simulation.Cmd.MARK_DIG, "a": _drag_start, "b": hover_tile, "on": _drag_on})
-			_drag_start = Vector2i(-1, -1)
+		elif dragging():
+			_finish_drag(g)
 		get_viewport().set_input_as_handled()
 	elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 		_on_right_press(g)
 		get_viewport().set_input_as_handled()
+
+
+## Send the drag's command, ending on the tile under the pointer or the last one it was over.
+func _finish_drag(g: Grid) -> void:
+	var a := _drag_start
+	var b := hover_tile if g.in_bounds(hover_tile) else _drag_end
+	cancel_drag()
+	if not g.in_bounds(b):
+		return
+	match mode:
+		Mode.BUILD:
+			client.send_command({"c": Simulation.Cmd.BUILD_ROOM, "a": a, "b": b, "r": build_room})
+		Mode.SELL:
+			client.send_command({"c": Simulation.Cmd.SELL_ROOM, "a": a, "b": b})
+		Mode.HAND:
+			var on := _drag_on
+			if on == DRAG_AUTO:
+				on = _auto_mark(g, a, b)
+			if on < 0 and a == b:
+				tile_clicked.emit(a)
+			if on >= 0:
+				client.send_command({"c": Simulation.Cmd.MARK_DIG, "a": a, "b": b, "on": on == 1})
+
+
+## For drags that began on floor: 1 to mark when some diggable tile inside is still unmarked,
+## 0 to unmark when they all are, -1 when there is nothing to dig.
+func _auto_mark(g: Grid, a: Vector2i, b: Vector2i) -> int:
+	var any := false
+	for y in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
+		for x in range(mini(a.x, b.x), maxi(a.x, b.x) + 1):
+			var p := Vector2i(x, y)
+			if Defs.is_diggable(g.get_kind(p)):
+				if not g.is_marked_by(p, client.faction):
+					return 1
+				any = true
+	return 0 if any else -1
 
 
 func _on_left_press(g: Grid) -> void:
@@ -330,21 +440,26 @@ func _on_left_press(g: Grid) -> void:
 	if mode == Mode.BUILD or mode == Mode.SELL:
 		if g.in_bounds(hover_tile):
 			_drag_start = hover_tile
+			_drag_end = hover_tile
 		return
 	if hover_creature >= 0:
 		client.send_command({"c": Simulation.Cmd.PICKUP, "id": hover_creature})
 		return
-	if g.in_bounds(hover_tile) and Defs.is_diggable(g.get_kind(hover_tile)):
+	if g.in_bounds(hover_tile):
 		_drag_start = hover_tile
-		_drag_on = not g.is_marked_by(hover_tile, client.faction)
+		_drag_end = hover_tile
+		if Defs.is_diggable(g.get_kind(hover_tile)):
+			_drag_on = 0 if g.is_marked_by(hover_tile, client.faction) else 1
+		else:
+			_drag_on = DRAG_AUTO
 
 
 func _on_right_press(g: Grid) -> void:
 	if mode != Mode.HAND:
 		set_mode(Mode.HAND)
 		return
-	if _drag_start.x >= 0:
-		_drag_start = Vector2i(-1, -1)
+	if dragging():
+		cancel_drag()
 		return
 	var me := client.my_faction()
 	if me and not me.hand.is_empty():
@@ -353,6 +468,7 @@ func _on_right_press(g: Grid) -> void:
 		return
 	if hover_creature >= 0:
 		client.send_command({"c": Simulation.Cmd.SLAP, "id": hover_creature})
+		_slap_time = 0.3
 
 
 func _can_build(p: Vector2i) -> bool:
