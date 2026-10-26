@@ -1,10 +1,15 @@
 class_name Hud
 extends UiRoot
-## In-game HUD: resource bar, tabbed command panel, mode banner, minimap, staff directory,
-## creature card, memo log, tooltips, help (F1), debug overlay (F3) and the pause menu (Esc).
+## In-game HUD: resource bar, Heart and audit status, tabbed command panel, mode banner, event
+## banners, minimap, staff directory, creature card, memo log, tooltips, help (F1), debug
+## overlay (F3), the pause menu (Esc) and the results screen when the match is decided for you.
 ## Reads the client mirror only; tools go through the HandController.
 
 signal quit_to_menu
+signal play_again
+
+## Seconds between your branch closing (or winning) and the results screen.
+const RESULTS_DELAY := 2.5
 
 var client: Client
 var hand: HandController
@@ -20,6 +25,9 @@ var roster: RosterPanel
 var card: CreatureCard
 var notices: NoticeLog
 var pause_menu: PauseMenu
+var status: BranchStatus
+var banners: EventBanner
+var results: ResultsScreen
 
 var _banner: PanelContainer
 var _banner_icon: TextureRect
@@ -31,12 +39,15 @@ var _debug: Label
 var _connecting: PanelContainer
 var _connect_label: Label
 var _not_ready_time := 0.0
+var _results_at := -1.0
+var _results_shown := false
 
 
 func setup(c: Client, hand_controller: HandController) -> void:
 	client = c
 	hand = hand_controller
 	client.notice.connect(show_notice)
+	client.events_applied.connect(_on_events)
 	client.desync.connect(func(t: int) -> void: show_notice("Desync at tick %d!" % t))
 	hand.mode_changed.connect(func(_m: int, _r: int) -> void: _update_banner())
 	resources.setup(client, tooltip)
@@ -44,6 +55,7 @@ func setup(c: Client, hand_controller: HandController) -> void:
 	commands.creature_requested.connect(select_creature)
 	minimap.setup(client, hand)
 	roster.client = client
+	status.setup(client, tooltip)
 
 
 func _ready() -> void:
@@ -79,8 +91,16 @@ func _ready() -> void:
 
 	_build_banner()
 
+	status = BranchStatus.new()
+	status.position = Vector2(16, 92)
+	add_child(status)
+
+	banners = EventBanner.new()
+	_place(banners, Control.PRESET_CENTER_TOP, Vector2(0, 176), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
+	add_child(banners)
+
 	notices = NoticeLog.new()
-	notices.position = Vector2(18, 104)
+	notices.position = Vector2(18, 178)
 	add_child(notices)
 
 	# Bottom left: the map.
@@ -160,6 +180,13 @@ func _ready() -> void:
 	pause_menu.quit_to_menu.connect(func() -> void: quit_to_menu.emit())
 	pause_menu.settings_changed.connect(_on_settings_changed)
 	add_child(pause_menu)
+
+	results = ResultsScreen.new()
+	results.visible = false
+	results.z_index = 5
+	results.play_again.connect(func() -> void: play_again.emit())
+	results.quit_to_menu.connect(func() -> void: quit_to_menu.emit())
+	add_child(results)
 
 
 ## Anchor a control at a preset with an offset, growing in the given directions.
@@ -302,8 +329,8 @@ func _build_help() -> Control:
 		["Left click", "pick up your creature"],
 		["Right click", "drop / slap a creature"],
 		["1", "Summon Imp"],
-		["2 - 6", "build rooms (drag on floor)"],
-		["7", "sell rooms"],
+		[_room_keys_text(), "build rooms (drag on floor)"],
+		[OS.get_keycode_string(HandController.SELL_KEY), "sell rooms"],
 		["Spells / Traps tabs", "cast, order traps and doors"],
 		["Tab", "switch command tab"],
 		["WASD / middle drag", "move the camera"],
@@ -337,6 +364,22 @@ func _build_help() -> Control:
 	return memo
 
 
+## The room hotkeys as compact ranges ("2 - 6, 8"), from HandController.ROOM_KEYS.
+static func _room_keys_text() -> String:
+	var keys: Array = HandController.ROOM_KEYS.keys()
+	keys.sort()
+	var parts: Array[String] = []
+	var i := 0
+	while i < keys.size():
+		var j := i
+		while j + 1 < keys.size() and int(keys[j + 1]) == int(keys[j]) + 1:
+			j += 1
+		var a := OS.get_keycode_string(keys[i])
+		parts.append(a if j == i else "%s - %s" % [a, OS.get_keycode_string(keys[j])])
+		i = j + 1
+	return ", ".join(parts)
+
+
 func toggle_help() -> void:
 	_help.visible = not _help.visible
 
@@ -357,6 +400,64 @@ func select_creature(id: int) -> void:
 
 func show_notice(text: String) -> void:
 	notices.push(text)
+
+
+## Big moments get a banner: audits, raids, branches closing.
+func _on_events(events: Array) -> void:
+	for ev: Dictionary in events:
+		if ev["t"] != GameState.Ev.FX:
+			continue
+		var f := int(ev.get("f", -1))
+		var mine := f == client.faction
+		match String(ev["fx"]):
+			"wave_warning":
+				if mine:
+					banners.show_banner("AUDIT INCOMING!", "The Heavenly Compliance Department arrives in %d seconds" % (Defs.WAVE_WARNING_TICKS / Defs.TICK_RATE), "audit", Color("bfeeff"))
+			"wave":
+				if mine:
+					banners.show_banner("AUDIT %d!" % int(ev.get("n", 1)), "Heroes are coming through your Pearly Gate", "audit", Color("ffe08a"))
+			"spell_unlocked":
+				if mine:
+					var spell := int(ev.get("s", 0))
+					banners.show_banner("NEW SPELL: %s" % String(Defs.spell_prop(spell, "name")).to_upper(),
+						"R&D cleared it for use. Find it on the Spells tab", "research", Color("e2c2ff"))
+			"wave_cleared":
+				if mine:
+					banners.show_banner("AUDIT %d REPELLED!" % int(ev.get("n", 1)), "Heaven will file a strongly worded report", "halo_broken", Color("ffd36a"))
+			"raid":
+				var target := int(ev.get("target", -1))
+				var st := client.state
+				if target == client.faction and f >= 0 and f < st.factions.size():
+					banners.show_banner("HOSTILE TAKEOVER!", "%s is raiding your branch. Defend the Heart!" % st.factions[f].display_name, "raid", Color("ff9a7a"))
+				elif mine and target >= 0 and target < st.factions.size():
+					banners.show_banner("RAID!", "Your staff are charging %s's Heart" % st.factions[target].display_name, "raid", Color("ffe08a"), 2.5)
+			"keeper_defeated":
+				var st := client.state
+				if not mine and f >= 0 and f < st.factions.size():
+					var by := int(ev.get("by", Defs.HEROES))
+					var who := "Heavenly Compliance" if by == Defs.HEROES else ("you" if by == client.faction else st.factions[by].display_name)
+					banners.show_banner("%s CLOSED" % st.factions[f].display_name.to_upper(), "Shut down by %s" % who, "trophy" if by == client.faction else "raid", UiTheme.CREAM, 4.0)
+
+
+func _check_results(delta: float) -> void:
+	if _results_shown:
+		return
+	var st := client.state
+	var me := client.my_faction()
+	var decided := (me != null and (not me.alive or st.winner == client.faction)) or (me == null and st.ended_at >= 0)
+	if not decided:
+		return
+	if _results_at < 0.0:
+		_results_at = RESULTS_DELAY
+	_results_at -= delta
+	if _results_at <= 0.0:
+		_results_shown = true
+		show_results(st)
+
+
+func show_results(st: GameState) -> void:
+	pause_menu.close()
+	results.open(st, client.faction, Session.enet == null)
 
 
 func _on_settings_changed() -> void:
@@ -396,6 +497,8 @@ func _process(delta: float) -> void:
 		_connecting.offset_right = 0
 		return
 	_connecting.visible = false
+	_check_results(delta)
+	banners.visible = not (_help.visible or pause_menu.visible or results.visible)
 	var me := client.my_faction()
 	if me:
 		_branch.text = me.display_name
@@ -421,10 +524,31 @@ func _process(delta: float) -> void:
 
 
 ## Dev flags for screenshots: --ui-tip=room:N|spell:N|trap:N|sell|staff:N|gold|payday,
-## --ui-select=KIND, --ui-pause, --ui-settings, --ui-help, --ui-memos, --ui-tab=N
+## --ui-select=KIND, --ui-pause, --ui-settings, --ui-help, --ui-memos, --ui-tab=N,
+## --ui-banner=wave|warning|cleared|raid|closed, --ui-results=victory|defeat (shows the review
+## on a local copy of the state with that outcome; the match itself carries on underneath).
 func dev(args: Dictionary) -> void:
 	# Scenario creatures arrive with the next ticks.
 	await get_tree().create_timer(0.5).timeout
+	if args.has("ui-banner"):
+		var f := client.faction
+		var other := (f + 1) % client.state.factions.size()
+		var fx: Array = {"warning": ["wave_warning", f], "wave": ["wave", f], "cleared": ["wave_cleared", f],
+			"raid": ["raid", other], "closed": ["keeper_defeated", other]}.get(String(args["ui-banner"]), ["wave", f])
+		_on_events([{"t": GameState.Ev.FX, "fx": fx[0], "f": fx[1], "target": f, "by": f, "n": client.state.wave + 1}])
+	if args.has("ui-results"):
+		var st := GameState.from_dict(client.state.to_dict())
+		var won := String(args["ui-results"]) != "defeat"
+		for fac in st.factions:
+			var out := (fac.id != client.faction) == won
+			if out:
+				fac.alive = false
+				fac.defeated_at = maxi(0, st.tick - 600 * (fac.id + 1))
+				fac.defeated_by = client.faction if won and fac.id % 2 == 1 else (Defs.HEROES if won else (client.faction + 1) % st.factions.size())
+		st.winner = client.faction if won else (client.faction + 1) % st.factions.size()
+		st.ended_at = st.tick
+		_results_shown = true
+		show_results(st)
 	if args.has("ui-tab"):
 		commands.show_tab(int(args["ui-tab"]))
 	if args.has("ui-select"):

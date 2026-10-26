@@ -1,6 +1,11 @@
 class_name MapGen
 extends RefCounted
 ## Procedural skirmish map generator. Runs on the host only; clients receive a snapshot.
+##
+## Keepers start at fair spots (2: opposite corners, 3: a triangle around the centre,
+## 4: the corners), each with a starter portal and a gold seam towards the centre and its own
+## Pearly Gate (Faction.gate) on the far side from its rivals. Neutral portals sit in the
+## centre and, with 3-4 keepers, between neighbouring keepers.
 
 const START_INSET := 11
 const HEART_ROOM_RADIUS := 2  ## 5x5 claimed room around the heart
@@ -9,8 +14,10 @@ const START_IMPS := 4
 const START_GOLD := 3000
 const START_SOULS := 200
 const STARTER_PORTAL_DISTANCE := 9
-## Each keeper gets a Pearly Gate this far from its heart, along a map edge.
+## Each keeper gets a Pearly Gate about this far from its heart, away from its rivals.
 const GATE_DISTANCE := 17
+## Gates and neutral portals keep at least this far from any keeper's start area.
+const START_KEEP_OUT := START_CLEAR_RADIUS + 4
 
 
 static func generate(map_seed: int, size: int, faction_count: int) -> GameState:
@@ -53,8 +60,8 @@ static func generate(map_seed: int, size: int, faction_count: int) -> GameState:
 		s.factions.append(fac)
 		_build_start(s, f, starts[f])
 
-	_place_portals(s, starts)
-	_place_gates(s, starts)
+	var portal_spots := _place_portals(s, starts)
+	_place_gates(s, starts, portal_spots)
 	return s
 
 
@@ -78,7 +85,16 @@ static func _put(g: Grid, p: Vector2i, k: int, faction: int = Defs.NO_FACTION) -
 static func _start_positions(size: int, count: int) -> Array[Vector2i]:
 	var a := START_INSET
 	var b := size - 1 - START_INSET
-	# 1v1 on opposite corners, then fill the remaining corners.
+	if count == 3:
+		# An equilateral triangle around the centre: every keeper equally far from the others.
+		var c := (size - 1) / 2.0
+		var r := c - START_INSET
+		var out: Array[Vector2i] = []
+		for k in 3:
+			var ang := -PI / 2.0 + TAU * k / 3.0
+			out.append(Vector2i(roundi(c + cos(ang) * r), roundi(c + sin(ang) * r * 0.95 + r * 0.05)))
+		return out
+	# 1v1 on opposite corners; four keepers get a corner each.
 	var corners: Array[Vector2i] = [Vector2i(a, a), Vector2i(b, b), Vector2i(b, a), Vector2i(a, b)]
 	return corners.slice(0, count)
 
@@ -126,7 +142,7 @@ static func _build_start(s: GameState, f: int, center: Vector2i) -> void:
 			_put(g, seam + Vector2i(dx, dy), Defs.Tile.GOLD)
 
 	# A small step up next to the heart room so height is visible from the start.
-	var ledge := center + Vector2i(-toward.x * 4, 0)
+	var ledge := center + Vector2i(-toward.x * 4 if toward.x != 0 else 4, 0)
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
 			g.elev[g.idx(ledge + Vector2i(dx, dy))] = level + 1
@@ -145,13 +161,23 @@ static func _build_start(s: GameState, f: int, center: Vector2i) -> void:
 		s.creatures[c.id] = c
 
 
-static func _place_portals(s: GameState, starts: Array[Vector2i]) -> void:
+## Neutral portals: one in the centre and, with 3-4 keepers, one between each pair of
+## neighbouring keepers. Returns their positions.
+static func _place_portals(s: GameState, starts: Array[Vector2i]) -> Array[Vector2i]:
 	var g := s.grid
 	var c := Vector2i(g.width / 2, g.height / 2)
 	var spots: Array[Vector2i] = [c]
 	if starts.size() > 2:
-		spots.append(Vector2i(c.x, START_INSET))
-		spots.append(Vector2i(c.x, g.height - 1 - START_INSET))
+		var ring := starts.duplicate()
+		var mid := Vector2(c)
+		ring.sort_custom(func(p: Vector2i, q: Vector2i) -> bool:
+			return (Vector2(p) - mid).angle() < (Vector2(q) - mid).angle())
+		for k in ring.size():
+			var m := (Vector2(ring[k]) + Vector2(ring[(k + 1) % ring.size()])) / 2.0
+			# Four corners: pull it in from the map edge. A triangle's edges run close to the
+			# centre and the starter portals: push it out instead.
+			var at := m.lerp(mid, 0.2 if starts.size() == 4 else -0.7)
+			spots.append(Vector2i(clampi(roundi(at.x), 5, g.width - 6), clampi(roundi(at.y), 5, g.height - 6)))
 	for p in spots:
 		var level := g.get_elev(p)
 		for dy in range(-2, 3):
@@ -160,23 +186,60 @@ static func _place_portals(s: GameState, starts: Array[Vector2i]) -> void:
 				g.elev[g.idx(q)] = level
 				_put(g, q, Defs.Tile.FLOOR)
 		_put(g, p, Defs.Tile.PORTAL)
+	return spots
 
 
-## Pearly Gates: a small cave of holy ground per keeper where hero waves arrive. Factions
-## 0 and 1 get theirs along the top/bottom edge, 2 and 3 along the left/right edge.
-static func _place_gates(s: GameState, starts: Array[Vector2i]) -> void:
+## Pearly Gates: a small cave of holy ground per keeper where its hero waves arrive. Each sits
+## about GATE_DISTANCE from its keeper's heart, as far as possible from the other keepers (so
+## the waves are clearly that keeper's), clear of start areas and portals. Candidates are tried
+## clockwise from the direction of the map centre, so symmetric starts get symmetric gates.
+static func _place_gates(s: GameState, starts: Array[Vector2i], portal_spots: Array[Vector2i]) -> void:
 	var g := s.grid
+	var mid := Vector2(g.width / 2.0, g.height / 2.0)
+	var placed: Array[Vector2i] = []
 	for f in starts.size():
 		var h := starts[f]
-		var toward := Vector2i(signi(g.width / 2 - h.x), signi(g.height / 2 - h.y))
-		var p := h + (Vector2i(toward.x, 0) if f < 2 else Vector2i(0, toward.y)) * GATE_DISTANCE
-		var level := g.get_elev(p)
+		var base := (mid - Vector2(h)).angle()
+		var best := Vector2i(-1, -1)
+		var best_score := -INF
+		for dist in [GATE_DISTANCE, GATE_DISTANCE - 2, GATE_DISTANCE - 4]:
+			for k in 72:
+				var ang := base + TAU * k / 72.0
+				var p := Vector2i((Vector2(h) + Vector2.from_angle(ang) * dist).round())
+				if p.x < 4 or p.y < 4 or p.x >= g.width - 4 or p.y >= g.height - 4:
+					continue
+				var ok := true
+				for o in starts:
+					if o != h and CreatureAI.cheb(p, o) <= START_KEEP_OUT + 2:
+						ok = false
+				if CreatureAI.cheb(p, h) <= START_KEEP_OUT:
+					ok = false
+				for q in portal_spots + placed:
+					if CreatureAI.cheb(p, q) <= 5:
+						ok = false
+				if not ok:
+					continue
+				var rival := INF
+				for o in starts:
+					if o != h:
+						rival = minf(rival, (Vector2(p) - Vector2(o)).length())
+				var score := rival - (Vector2(p) - Vector2(h)).length()
+				if score > best_score + 0.01:
+					best_score = score
+					best = p
+			if best.x >= 0:
+				break
+		if best.x < 0:
+			continue
+		placed.append(best)
+		s.factions[f].gate = best
+		var level := g.get_elev(best)
 		for dy in range(-1, 2):
 			for dx in range(-1, 2):
-				var q := p + Vector2i(dx, dy)
+				var q := best + Vector2i(dx, dy)
 				var i := g.idx(q)
 				if g.room[i] != Defs.Room.NONE or g.kind[i] == Defs.Tile.PORTAL:
 					continue
 				g.elev[i] = level
 				_put(g, q, Defs.Tile.FLOOR)
-		_put(g, p, Defs.Tile.GATE)
+		_put(g, best, Defs.Tile.GATE)

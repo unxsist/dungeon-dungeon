@@ -6,7 +6,7 @@
 Writes into game/assets/ui/:
   icons/<name>.png      trimmed, square, 256 px (resources, rooms, spells, status)
   frames/<name>.png     panel / button / ribbon 9-patch sources, 512 px wide (2x)
-  logo.png, logo_small.png, mascot.png, memo.png
+  logo.png, logo_small.png, mascot.png, memo.png, results_victory.png, results_defeat.png
   portraits/<creature>.png  round badge portraits cut from art/inbox/<creature>/sheet.png
 Needs ImageMagick 7 (`magick`).
 """
@@ -24,6 +24,9 @@ PORTRAITS = {
     "succubus": ((150, 10, 680), "#F0A6C8"),
     "troll": ((150, 30, 600), "#F2C94C"),
     "hellhound": ((540, 60, 680), "#F08A3C"),
+    "angel": ((210, 110, 640), "#9FD3F2"),
+    "paladin": ((380, 110, 500), "#9FD3F2"),
+    "cherub": ((250, 110, 700), "#9FD3F2"),
 }
 INK = "#2A1414"
 
@@ -45,7 +48,7 @@ def cut(path: pathlib.Path) -> list[str]:
 
 def icons() -> None:
     (OUT / "icons").mkdir(parents=True, exist_ok=True)
-    for group in ["resources", "status", "rooms", "rooms2", "spells", "spells2", "traps"]:
+    for group in ["resources", "status", "rooms", "rooms2", "spells", "spells2", "traps", "conflict"]:
         for f in sorted((SRC / group).glob("*.png")):
             magick(*cut(f), "-resize", "240x240", "-gravity", "center",
                    "-background", "none", "-extent", "256x256", str(OUT / "icons" / f.name))
@@ -64,6 +67,8 @@ def singles() -> None:
     magick(*cut(SRC / "logo/logo_small.png"), "-resize", "256x256", str(OUT / "logo_small.png"))
     magick(*cut(SRC / "mascot/mascot.png"), "-resize", "x900", str(OUT / "mascot.png"))
     magick(*cut(SRC / "mascot/memo.png"), "-resize", "512x", str(OUT / "memo.png"))
+    for name in ["victory", "defeat"]:
+        magick(*cut(SRC / f"results/{name}.png"), "-resize", "x760", str(OUT / f"results_{name}.png"))
 
 
 def portraits() -> None:

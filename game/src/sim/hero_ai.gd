@@ -59,6 +59,8 @@ func invaded_alive() -> Array[int]:
 func tick() -> void:
 	var t := state.tick
 	var victims := invaded_alive()
+	if state.next_wave < 0:
+		victims = []  # hero waves are off for this match
 	if not _warned and t >= state.next_wave - Defs.WAVE_WARNING_TICKS and not victims.is_empty():
 		_warned = true
 		for f in victims:
@@ -66,7 +68,7 @@ func tick() -> void:
 			if gate.x >= 0:
 				sim.emit({"t": GameState.Ev.FX, "fx": "wave_warning", "p": gate, "f": f, "n": state.wave + 1})
 				sim.notice(f, "WAVE INCOMING! The Heavenly Compliance Department is coming for an audit.")
-	if t >= state.next_wave:
+	if state.next_wave >= 0 and t >= state.next_wave:
 		start_wave()
 	while not _queue.is_empty() and int(_queue[0]["at"]) <= t:
 		var q: Dictionary = _queue.pop_front()
@@ -120,9 +122,13 @@ func wave_kinds(n: int) -> Array[int]:
 	return out
 
 
-## The Pearly Gate closest to a faction's heart, or (-1, -1).
+## The faction's own Pearly Gate (MapGen assigns one per keeper), else the one closest to its
+## heart, or (-1, -1).
 func gate_for(f: int) -> Vector2i:
 	var g := state.grid
+	var own := state.factions[f].gate
+	if g.in_bounds(own) and g.get_kind(own) == Defs.Tile.GATE:
+		return own
 	var h := state.factions[f].heart
 	var best := Vector2i(-1, -1)
 	var best_d := 1 << 30

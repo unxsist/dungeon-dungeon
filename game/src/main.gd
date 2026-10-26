@@ -7,7 +7,7 @@ extends Node
 ##
 ## Dev flags (after `--`):
 ##   --menu                 show the main menu even with other flags (for screenshots);
-##                          --menu-dialog=settings|host|join opens a dialog
+##                          --menu-dialog=new|settings|host|join opens a dialog
 ##   --ui-tip=..., --ui-select=KIND, --ui-pause, --ui-settings, --ui-help, --ui-memos,
 ##   --ui-tab=N             HUD states for screenshots (see Hud.dev)
 ##   --demo                 mark a dig area around the heart on start
@@ -18,7 +18,10 @@ extends Node
 ##   --follow-imp           camera follows your first imp
 ##   --focus=X,Y            camera looks at tile X,Y
 ##   --hand-demo            pick up two imps; the pointer sits mid-screen (shows the hand)
-##   --scenario=NAME        host-side setup from DevScenarios (e.g. rooms)
+##   --scenario=NAME        host-side setup from DevScenarios (e.g. rooms); rival fast-forwards
+##                          the match with every keeper on AI and looks at the rival's base
+##   --players=N --ai=easy|normal|hard --size=small|medium|large --seed=N --no-heroes
+##                          match settings (see Session / MatchConfig)
 ##   --build-demo=X,Y,X2,Y2 show a Lair build drag from tile X,Y to X2,Y2
 ##   --hover-kind=N         keep the pointer on your first creature of kind N (Defs.Creature)
 ##   --back-view            show every puppet from behind (art review)
@@ -80,23 +83,35 @@ func _ready() -> void:
 		_world.rig.set_process(false)
 		_world.rig.set_process_unhandled_input(false)
 		_set_pointer_cursor()
-		Session.start_singleplayer(MENU_SEED)
+		Session.start_singleplayer({"seed": MENU_SEED, "heroes": false, "ai": "easy"})
 		return
 	_hud = Hud.new()
 	_hud.name = "Hud"
 	ui.add_child(_hud)
 	_hud.setup(client, _world.hand)
 	_hud.quit_to_menu.connect(_restart.bind({"mode": "menu"}))
-	var map_seed := int(args.get("seed", randi() % 100000))
+	_hud.play_again.connect(func() -> void: _restart(_replay_boot()))
+	if not boot.is_empty():
+		Session.set_meta("last_boot", boot)
 	match String(boot.get("mode", "")):
 		"single":
-			Session.start_singleplayer(map_seed)
+			Session.start_singleplayer(boot)
 		"host":
-			Session.start_lan_host(map_seed, 72, int(boot.get("players", 2)), int(boot.get("port", EnetLinks.DEFAULT_PORT)))
+			Session.start_lan_host(boot, int(boot.get("port", EnetLinks.DEFAULT_PORT)))
 		"join":
 			Session.join_lan(String(boot["address"]), int(boot.get("port", EnetLinks.DEFAULT_PORT)))
 		_:
 			Session.start_from_cmdline()
+
+
+## The same match settings again (a fresh map unless a seed was set).
+func _replay_boot() -> Dictionary:
+	var b: Dictionary = Session.get_meta("last_boot", {})
+	if b.is_empty():
+		b = Session.config.duplicate()
+		b.erase("seed_used")
+		b["mode"] = "single"
+	return b
 
 
 ## Restart this scene with a new boot dictionary (from the menu, or back to it).
@@ -120,6 +135,11 @@ func _on_started(client: Client) -> void:
 		_start_attract(client, args)
 	elif args.has("scenario") and Session.host:
 		DevScenarios.apply(String(args["scenario"]), Session.host.sim, client.faction)
+		if String(args["scenario"]) == "rival" and not args.has("focus"):
+			# Look at the rival's base (and its war tunnel towards you).
+			var rival := client.state.factions[(client.faction + 1) % client.state.factions.size()]
+			var dir := Vector2i(signi(client.state.grid.width / 2 - rival.heart.x), signi(client.state.grid.height / 2 - rival.heart.y))
+			_world.rig.focus(TerrainMesher.tile_center(client.state.grid, rival.heart + dir * 2), true)
 	if args.has("demo") and client.my_faction():
 		var h := client.my_faction().heart
 		client.send_command({"c": Simulation.Cmd.MARK_DIG, "a": h + Vector2i(-6, -6), "b": h + Vector2i(6, 6), "on": true})
@@ -173,6 +193,8 @@ func _start_attract(client: Client, args: Dictionary) -> void:
 		match String(args["menu-dialog"]):
 			"settings":
 				_menu.open_settings()
+			"new":
+				_menu._open(_menu._new_dialog)
 			"host":
 				_menu._open(_menu._host_dialog)
 			"join":

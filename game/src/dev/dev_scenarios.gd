@@ -27,6 +27,10 @@ static func apply(scenario: String, sim: Simulation, f: int) -> void:
 			var h := sim.state.factions[f].heart
 			sim.queue_command(f, {"c": Simulation.Cmd.CAST, "s": Defs.Spell.REVIEW, "p": h + Vector2i(1, 2)})
 			sim.queue_command(f, {"c": Simulation.Cmd.CAST, "s": Defs.Spell.MEETING, "p": h + Vector2i(-2, 1)})
+		"rival":
+			pass  # Session fast-forwards the match with every keeper on AI (see Session._warmup).
+		"raid":
+			_raid(sim, f)
 		_:
 			push_warning("Unknown scenario: " + scenario)
 
@@ -38,7 +42,7 @@ static func _rooms(sim: Simulation, f: int) -> void:
 	var g := s.grid
 	var h := s.factions[f].heart
 	var level := g.get_elev(h)
-	var dir := Vector2i(signi(g.width / 2 - h.x), signi(g.height / 2 - h.y))
+	var dir := _toward_centre(g, h)
 	var a := h + Vector2i(3 * dir.x, -3 * dir.y)
 	var b := h + Vector2i(10 * dir.x, 10 * dir.y)
 	for y in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
@@ -69,7 +73,7 @@ static func _staff(sim: Simulation, f: int) -> void:
 	var g := s.grid
 	var h := s.factions[f].heart
 	var level := g.get_elev(h)
-	var dir := Vector2i(signi(g.width / 2 - h.x), signi(g.height / 2 - h.y))
+	var dir := _toward_centre(g, h)
 	var o := func(dx: int, dy: int) -> Vector2i: return h + Vector2i(dx * dir.x, dy * dir.y)
 	var a: Vector2i = o.call(3, -3)
 	var b: Vector2i = o.call(10, 10)
@@ -136,7 +140,7 @@ static func _invasion(sim: Simulation, f: int, staffed: bool) -> void:
 	var g := s.grid
 	var h := s.factions[f].heart
 	var level := g.get_elev(h)
-	var dir := Vector2i(signi(g.width / 2 - h.x), signi(g.height / 2 - h.y))
+	var dir := _toward_centre(g, h)
 	var o := func(dx: int, dy: int) -> Vector2i: return h + Vector2i(dx * dir.x, dy * dir.y)
 	var a: Vector2i = o.call(3, -3)
 	var b: Vector2i = o.call(10, 10)
@@ -256,7 +260,7 @@ static func _showrooms(sim: Simulation, f: int) -> void:
 	var g := s.grid
 	var h := s.factions[f].heart
 	var level := g.get_elev(h)
-	var dir := Vector2i(signi(g.width / 2 - h.x), signi(g.height / 2 - h.y))
+	var dir := _toward_centre(g, h)
 	var o := func(dx: int, dy: int) -> Vector2i: return h + Vector2i(dx * dir.x, dy * dir.y)
 	var carve := func(a: Vector2i, b: Vector2i) -> void:
 		for y in range(a.y, b.y + 1):
@@ -391,3 +395,55 @@ static func _defenses(sim: Simulation, f: int) -> void:
 			sim.queue_command(f, {"c": Simulation.Cmd.CAST, "s": Defs.Spell.OVERTIME, "id": c.id})
 	sim.emit({"t": GameState.Ev.WAVE, "n": 3, "next": s.tick})
 	sim.heroes.start_wave()
+
+
+## Diagonal direction from a heart towards the map centre (both components non-zero, so
+## layouts work for corner and triangle starts alike).
+static func _toward_centre(g: Grid, h: Vector2i) -> Vector2i:
+	var d := Vector2i(signi(g.width / 2 - h.x), signi(g.height / 2 - h.y))
+	return Vector2i(d.x if d.x != 0 else 1, d.y if d.y != 0 else 1)
+
+
+## A rival keeper's strike force charging your furnished, staffed base: the rival's imps have
+## claimed a tunnel up to your branch and its fighters were just dropped at the end of it.
+static func _raid(sim: Simulation, f: int) -> void:
+	_invasion(sim, f, true)
+	var s := sim.state
+	var g := s.grid
+	var rival := (f + 1) % s.factions.size()
+	if rival == f:
+		return
+	# No heroes this time: cancel the wave and push the next one back.
+	sim.heroes._queue.clear()
+	sim.take_notices()
+	for c: Creature in s.creatures.values().duplicate():
+		if Defs.is_hero(c.kind):
+			sim.despawn_creature(c, "hero_leave")
+	sim.emit({"t": GameState.Ev.WAVE, "n": s.wave, "next": s.tick + Defs.WAVE_INTERVAL_TICKS})
+	var h := s.factions[f].heart
+	var level := g.get_elev(h)
+	var dir := _toward_centre(g, h)
+	# A tunnel from the edge of the base towards the rival, the far end claimed by the rival.
+	var p := h + Vector2i(11 * dir.x, 2 * dir.y)
+	var tunnel: Array[Vector2i] = []
+	for n in 12:
+		for side in [Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var q: Vector2i = p + Vector2i(n * dir.x, 0) + side
+			if g.in_bounds(q) and g.get_kind(q) != Defs.Tile.PORTAL and g.get_room(q) == Defs.Room.NONE:
+				var owner := rival if n >= 4 else Defs.NO_FACTION
+				sim.emit({"t": GameState.Ev.TILE, "p": q, "k": Defs.Tile.FLOOR, "o": owner, "h": 0, "e": level})
+				tunnel.append(q)
+	var cast := [[Defs.Creature.TROLL, 4], [Defs.Creature.HELLHOUND, 4], [Defs.Creature.HELLHOUND, 3],
+		[Defs.Creature.SUCCUBUS, 3], [Defs.Creature.HELLHOUND, 3], [Defs.Creature.TROLL, 3]]
+	var at := p + Vector2i(6 * dir.x, 0)
+	for n in cast.size():
+		var spot := at + Vector2i((n % 3) * dir.x, n / 3 - 1)
+		var c := sim.spawn_creature(cast[n][0], rival, spot, cast[n][1])
+		var br := sim.ai.brain(c)
+		br["energy"] = 100.0
+		br["food"] = 100.0
+		br["mood"] = 90.0
+		br["raid"] = f
+		sim.emit({"t": GameState.Ev.FX, "fx": "drop", "id": c.id, "p": spot})
+	sim.emit({"t": GameState.Ev.FX, "fx": "raid", "p": at, "f": rival, "target": f})
+	sim.notice(f, "%s is raiding your branch! Defend the Heart!" % s.factions[rival].display_name)

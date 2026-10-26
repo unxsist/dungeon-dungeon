@@ -25,6 +25,9 @@ const BAR_WIDTH := 1.1
 const BAR_SHOW_SEC := 5.0
 
 
+## Ring materials per keeper colour.
+var _ring_mats: Dictionary = {}
+
 func setup(c: Client) -> void:
 	client = c
 	for p in _puppets.values():
@@ -119,6 +122,42 @@ func _add(cr: Creature) -> void:
 	add_child(p)
 	_puppets[cr.id] = p
 	p.position = _tile_pos(cr.tile, cr.id)
+	if cr.faction != client.faction and not Defs.is_hero(cr.kind) and cr.faction < client.state.factions.size():
+		p.add_child(_team_ring(cr))
+
+
+## A rival keeper's creature stands in a ring of its keeper's colour.
+func _team_ring(cr: Creature) -> MeshInstance3D:
+	var col: Color = client.state.factions[cr.faction].color
+	var key := "ring:%s" % col.to_html()
+	if not _ring_mats.has(key):
+		var grad := Gradient.new()
+		grad.offsets = PackedFloat32Array([0.0, 0.6, 0.7, 0.86, 1.0])
+		grad.colors = PackedColorArray([Color(col, 0.0), Color(col, 0.0), Color(col.lightened(0.15), 0.95), Color(col, 0.8), Color(col, 0.0)])
+		var gt := GradientTexture2D.new()
+		gt.gradient = grad
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.5)
+		gt.fill_to = Vector2(1.0, 0.5)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_texture = gt
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		mat.render_priority = 1
+		_ring_mats[key] = mat
+	var size: Vector2 = PaperPuppet.rig_for(cr.kind)["shadow"]
+	var d := maxf(size.x, size.y * 1.6) * 1.15
+	var mi := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(d, d * 0.75)
+	quad.orientation = PlaneMesh.FACE_Y
+	mi.mesh = quad
+	mi.material_override = _ring_mats[key]
+	mi.position.y = 0.06
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.name = "TeamRing"
+	return mi
 
 
 func _process(_delta: float) -> void:

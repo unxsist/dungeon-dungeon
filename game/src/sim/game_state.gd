@@ -26,13 +26,16 @@ enum Ev {
 	STOCK,     ## {f, research, craft}
 	XP,        ## {id, xp, lv}
 	HEART,     ## {f, hp} heart hit points
-	DEFEAT,    ## {f} the faction's heart fell: it is out of the game
-	WAVE,      ## {n, next} hero waves sent so far and the tick of the next one
+	DEFEAT,    ## {f, by, at} the faction's heart fell (by: keeper faction or Defs.HEROES): it is out
+	WAVE,      ## {n, next} hero waves sent so far and the tick of the next one (-1: waves off)
 	TRAP,      ## {p, k, f, s, hp, n, seen, by} a trap or door record (k < 0: removed); see Arsenal
 	SPELL_CD,  ## {f, s, u} spell s of faction f can be cast again from tick u
 	UNLOCK,    ## {f, u} bitmask of spells the faction has unlocked
 	RALLY,     ## {f, p} the faction's rally flag (p.x < 0: none)
 	EFFECT,    ## {id, e, u} creature effect e lasts until tick u (0: removed)
+	STATS,     ## {f, s} a keeper's match statistics (MatchRules.STAT_KEYS -> int)
+	KEEPER,    ## {f, ai} who runs a keeper: KeeperAI difficulty, or -1 for a human
+	GAME_OVER, ## {w, at} the match is decided: w is the winning keeper (-1: nobody)
 }
 
 var tick := 0
@@ -47,6 +50,9 @@ var wave := 0
 var next_wave := Defs.FIRST_WAVE_TICKS
 ## Traps, doors, spell cooldowns and unlocks, rally flags, creature effects.
 var arsenal := Arsenal.new()
+## The match result: the winning keeper and the tick it was decided (-1 while running).
+var winner := Defs.NO_FACTION
+var ended_at := -1
 
 
 func apply(ev: Dictionary) -> void:
@@ -125,11 +131,20 @@ func apply(ev: Dictionary) -> void:
 			var fac := factions[ev["f"]]
 			fac.alive = false
 			fac.hand.clear()
+			fac.defeated_by = ev.get("by", Defs.HEROES)
+			fac.defeated_at = ev.get("at", tick)
 		Ev.WAVE:
 			wave = ev["n"]
 			next_wave = ev["next"]
 		Ev.TRAP, Ev.SPELL_CD, Ev.UNLOCK, Ev.RALLY, Ev.EFFECT:
 			arsenal.apply(ev)
+		Ev.STATS:
+			factions[ev["f"]].stats = (ev["s"] as Dictionary).duplicate()
+		Ev.KEEPER:
+			factions[ev["f"]].ai = ev["ai"]
+		Ev.GAME_OVER:
+			winner = ev["w"]
+			ended_at = ev["at"]
 		Ev.FX:
 			pass
 
@@ -157,6 +172,7 @@ func to_dict() -> Dictionary:
 		fs.append(f.to_dict())
 	return {
 		"tick": tick, "seed": map_seed, "next_id": next_id, "wave": wave, "next_wave": next_wave,
+		"winner": winner, "ended_at": ended_at,
 		"grid": grid.to_dict(), "factions": fs, "creatures": cs, "arsenal": arsenal.to_dict(),
 	}
 
@@ -168,6 +184,8 @@ static func from_dict(d: Dictionary) -> GameState:
 	s.next_id = d["next_id"]
 	s.wave = d["wave"]
 	s.next_wave = d["next_wave"]
+	s.winner = d["winner"]
+	s.ended_at = d["ended_at"]
 	s.grid = Grid.from_dict(d["grid"])
 	for fd in d["factions"]:
 		s.factions.append(Faction.from_dict(fd))

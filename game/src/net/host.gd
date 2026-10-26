@@ -21,18 +21,31 @@ var _peers: Dictionary = {}
 var _accum := 0.0
 ## Factions handed out to peers, in join order.
 var _free_factions: Array[int] = []
+## KeeperAI difficulty for keepers without a player (-1: they stay idle).
+var ai_level := -1
 
 
-func setup(initial_state: GameState, human_slots: Array[int]) -> void:
+## human_slots: factions players can take. With ai >= 0 (KeeperAI.Level) the computer runs every
+## keeper nobody plays, including a LAN slot until someone joins (and again if they leave), and
+## heroes invade all keepers; without AI, idle placeholder keepers are left alone by heroes.
+func setup(initial_state: GameState, human_slots: Array[int], ai: int = -1) -> void:
 	sim = Simulation.new(initial_state)
-	# Heroes invade the players' branches, not idle placeholder keepers.
-	sim.heroes.targets = human_slots.duplicate()
+	ai_level = ai
 	_free_factions = human_slots.duplicate()
+	if ai >= 0:
+		sim.heroes.targets.clear()
+		for f in sim.state.factions.size():
+			sim.heroes.targets.append(f)
+			sim.set_keeper_ai(f, ai)
+	else:
+		sim.heroes.targets = human_slots.duplicate()
 
 
 func add_peer(peer_id: int, send: Callable) -> int:
 	var faction: int = _free_factions.pop_front() if not _free_factions.is_empty() else Defs.NO_FACTION
 	_peers[peer_id] = {"send": send, "faction": faction}
+	if faction >= 0 and ai_level >= 0:
+		sim.set_keeper_ai(faction, -1)
 	send.call({"m": "welcome", "faction": faction, "snapshot": sim.state.to_dict()})
 	print("Host: peer %d joined as faction %d" % [peer_id, faction])
 	return faction
@@ -44,6 +57,8 @@ func remove_peer(peer_id: int) -> void:
 		return
 	if p["faction"] >= 0:
 		_free_factions.push_front(p["faction"])
+		if ai_level >= 0 and sim.state.factions[p["faction"]].alive:
+			sim.set_keeper_ai(p["faction"], ai_level)
 	_peers.erase(peer_id)
 	print("Host: peer %d left" % peer_id)
 

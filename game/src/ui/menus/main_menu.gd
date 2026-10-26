@@ -1,18 +1,25 @@
 class_name MainMenu
 extends UiRoot
 ## Title screen over a live attract-mode dungeon: logo, New Game, Host LAN, Join LAN,
-## Settings, Quit. Emits start(boot) with a boot dictionary for main.gd:
-##   {"mode": "single"} | {"mode": "host", "players": N, "port": P} | {"mode": "join", "address": A, "port": P}
+## Settings, Quit. New Game and Host LAN open a setup dialog (map size, keepers, AI rivals,
+## seed, hero waves). Emits start(boot) with a boot dictionary for main.gd:
+##   {"mode": "single", + MatchConfig keys} | {"mode": "host", "port": P, + MatchConfig keys}
+##   | {"mode": "join", "address": A, "port": P}
 
 signal start(boot: Dictionary)
 
 var _menu: VBoxContainer
 var _dialogs: CenterContainer
 var _settings: SettingsPanel
+var _new_dialog: PanelContainer
 var _host_dialog: PanelContainer
 var _join_dialog: PanelContainer
 var _address: LineEdit
-var _players := 2
+var _seed_edit: LineEdit
+var _summary: Label
+var _bubble_panel: Control
+## Settings being edited in the New Game / Host LAN dialogs (MatchConfig keys).
+var _cfg := MatchConfig.defaults()
 var _bubble: Label
 var _mascot: TextureRect
 var _t := 0.0
@@ -74,7 +81,7 @@ func _ready() -> void:
 	_menu.position = Vector2(150, 430)
 	_menu.add_theme_constant_override("separation", 14)
 	add_child(_menu)
-	_button("New Game", "heart", func() -> void: start.emit({"mode": "single"}))
+	_button("New Game", "heart", func() -> void: _open(_new_dialog))
 	_button("Host LAN", "staff", func() -> void: _open(_host_dialog))
 	_button("Join LAN", "exit", func() -> void: _open(_join_dialog))
 	_button("Settings", "craft", func() -> void: _open(_settings))
@@ -115,6 +122,7 @@ func _ready() -> void:
 	bubble.offset_bottom = -720
 	bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bubble)
+	_bubble_panel = bubble
 	_bubble = Label.new()
 	_bubble.theme_type_variation = "Bold"
 	_bubble.add_theme_font_size_override("font_size", 23)
@@ -139,6 +147,9 @@ func _ready() -> void:
 	_settings = SettingsPanel.new()
 	_settings.closed.connect(_close_dialogs)
 	_dialogs.add_child(_settings)
+	_cfg = MatchConfig.normalized(GameSettings.last_match)
+	_cfg["seed"] = -1
+	_new_dialog = _build_new_game()
 	_host_dialog = _build_host()
 	_join_dialog = _build_join()
 	_close_dialogs()
@@ -203,29 +214,154 @@ func _row_buttons(vb: VBoxContainer, ok_text: String, ok: Callable) -> void:
 	hb.add_child(go)
 
 
-func _build_host() -> PanelContainer:
-	var d := _dialog("Host a LAN game", "Open a branch for colleagues on your network (port %d)." % EnetLinks.DEFAULT_PORT)
+func _build_new_game() -> PanelContainer:
+	var d := _dialog("New Branch", "Head office needs a few details before your grand opening.")
 	var vb: VBoxContainer = d[1]
-	var hb := HBoxContainer.new()
-	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb.add_theme_constant_override("separation", 10)
-	vb.add_child(hb)
+	var grid := _setup_grid(vb)
+	_choice_row(grid, "Site", "size", [["small", "Small"], ["medium", "Medium"], ["large", "Large"]])
+	_choice_row(grid, "Keepers", "keepers", [[2, "2"], [3, "3"], [4, "4"]], "you + AI rivals")
+	_choice_row(grid, "Rivals", "ai", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]])
+	_audits_row(grid)
+	var label := _row_label(grid, "Seed")
+	label.tooltip_text = "Same seed, same map. Leave empty for a fresh one."
+	_seed_edit = LineEdit.new()
+	_seed_edit.placeholder_text = "random"
+	_seed_edit.add_theme_color_override("font_placeholder_color", Color(UiTheme.INK, 0.4))
+	_seed_edit.custom_minimum_size = Vector2(250, 52)
+	_seed_edit.max_length = 9
+	_seed_edit.text_changed.connect(func(t: String) -> void:
+		var digits := ""
+		for ch in t:
+			if ch >= "0" and ch <= "9":
+				digits += ch
+		if digits != t:
+			_seed_edit.text = digits
+			_seed_edit.caret_column = digits.length())
+	_seed_edit.text_submitted.connect(func(_t: String) -> void: _start_single())
+	grid.add_child(_seed_edit)
+	_summary = Label.new()
+	_summary.theme_type_variation = "Small"
+	_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_summary.custom_minimum_size = Vector2(440, 0)
+	_summary.add_theme_color_override("font_color", UiTheme.MUTED)
+	vb.add_child(_summary)
+	_update_summary()
+	_row_buttons(vb, "Open branch", _start_single)
+	return d[0]
+
+
+const RIVAL_NOTES := {
+	"easy": "takes its time and attacks late",
+	"normal": "builds steadily and attacks after about ten minutes",
+	"hard": "reacts fast, builds big and attacks early",
+}
+
+
+func _update_summary() -> void:
+	if not _summary:
+		return
+	var rivals := int(_cfg["keepers"]) - 1
+	_summary.text = "%s site, %d rival branch%s. The AI %s.%s" % [MatchConfig.SIZE_TITLES.get(_cfg["size"], "Medium"),
+		rivals, "" if rivals == 1 else "es", RIVAL_NOTES.get(_cfg["ai"], ""),
+		" Heaven audits everyone every few minutes." if _cfg["heroes"] else " No heavenly audits."]
+
+
+func _start_single() -> void:
+	var cfg := _cfg.duplicate()
+	cfg["seed"] = int(_seed_edit.text) if _seed_edit.text.is_valid_int() else -1
+	_remember(cfg)
+	cfg["mode"] = "single"
+	start.emit(cfg)
+
+
+func _remember(cfg: Dictionary) -> void:
+	var keep := cfg.duplicate()
+	keep.erase("seed")
+	GameSettings.last_match = keep
+	GameSettings.save_settings()
+
+
+func _setup_grid(vb: VBoxContainer) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 12)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vb.add_child(grid)
+	return grid
+
+
+func _row_label(grid: GridContainer, text: String) -> Label:
 	var l := Label.new()
-	l.theme_type_variation = "Bold"
-	l.text = "Keepers"
-	hb.add_child(l)
+	l.theme_type_variation = "Title"
+	l.add_theme_font_size_override("font_size", 24)
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	l.custom_minimum_size = Vector2(120, 0)
+	l.mouse_filter = Control.MOUSE_FILTER_PASS
+	grid.add_child(l)
+	return l
+
+
+## A row of toggle buttons that sets _cfg[key]; an optional caption follows the buttons.
+func _choice_row(grid: GridContainer, title: String, key: String, options: Array, caption := "") -> void:
+	_row_label(grid, title)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	grid.add_child(hb)
 	var group := ButtonGroup.new()
-	for n in [2, 3, 4]:
+	for o: Array in options:
 		var b := Button.new()
-		b.text = str(n)
+		b.text = String(str(o[1]))
 		b.toggle_mode = true
 		b.button_group = group
-		b.button_pressed = n == _players
-		b.custom_minimum_size = Vector2(70, 60)
-		b.pressed.connect(func() -> void: _players = n)
+		b.focus_mode = Control.FOCUS_NONE
+		b.button_pressed = str(_cfg.get(key)) == str(o[0])
+		b.custom_minimum_size = Vector2(118 if String(str(o[1])).length() > 2 else 64, 54)
+		var value: Variant = o[0]
+		b.set_meta("key", key)
+		b.set_meta("value", value)
+		b.pressed.connect(func() -> void:
+			_cfg[key] = value
+			_update_summary())
 		hb.add_child(b)
+	if caption != "":
+		var c := Label.new()
+		c.theme_type_variation = "Small"
+		c.text = caption
+		c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hb.add_child(c)
+
+
+func _audits_row(grid: GridContainer) -> void:
+	_row_label(grid, "Audits")
+	var cb := CheckButton.new()
+	cb.text = "Heavenly hero waves"
+	cb.button_pressed = bool(_cfg.get("heroes", true))
+	cb.focus_mode = Control.FOCUS_NONE
+	cb.set_meta("key", "heroes")
+	cb.toggled.connect(func(on: bool) -> void:
+		_cfg["heroes"] = on
+		_update_summary())
+	grid.add_child(cb)
+
+
+func _build_host() -> PanelContainer:
+	var d := _dialog("Host a LAN game", "Open a branch for colleagues on your network (port %d). The AI minds empty desks until they arrive." % EnetLinks.DEFAULT_PORT)
+	var vb: VBoxContainer = d[1]
+	var grid := _setup_grid(vb)
+	_choice_row(grid, "Keepers", "keepers", [[2, "2"], [3, "3"], [4, "4"]])
+	_choice_row(grid, "Site", "size", [["small", "Small"], ["medium", "Medium"], ["large", "Large"]])
+	_choice_row(grid, "AI", "ai", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]])
+	_audits_row(grid)
 	_row_buttons(vb, "Open branch", func() -> void:
-		start.emit({"mode": "host", "players": _players, "port": EnetLinks.DEFAULT_PORT}))
+		var cfg := _cfg.duplicate()
+		cfg["seed"] = -1
+		_remember(cfg)
+		cfg["mode"] = "host"
+		cfg["port"] = EnetLinks.DEFAULT_PORT
+		start.emit(cfg))
 	return d[0]
 
 
@@ -257,9 +393,24 @@ func _join() -> void:
 func _open(dialog: Control) -> void:
 	_close_dialogs()
 	_menu.visible = false
+	_bubble_panel.visible = false
 	dialog.visible = true
 	if dialog == _join_dialog:
 		_address.grab_focus()
+	_sync_choices(dialog)
+	_update_summary()
+
+
+## Both setup dialogs edit the same settings: refresh their toggles when one opens.
+func _sync_choices(dialog: Control) -> void:
+	for b: Button in dialog.find_children("*", "Button", true, false):
+		if not b.has_meta("key"):
+			continue
+		var v: Variant = _cfg.get(b.get_meta("key"))
+		if b is CheckButton:
+			b.set_pressed_no_signal(bool(v))
+		else:
+			b.set_pressed_no_signal(str(v) == str(b.get_meta("value")))
 
 
 func _close_dialogs() -> void:
@@ -267,6 +418,7 @@ func _close_dialogs() -> void:
 		(d as Control).visible = false
 	if _menu:
 		_menu.visible = true
+		_bubble_panel.visible = true
 
 
 func open_settings() -> void:
