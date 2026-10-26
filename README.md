@@ -12,6 +12,8 @@ for up to 4 keepers. Working title.
 
 ## Play
 
+Download a build for Linux, Windows or macOS from [Releases](https://github.com/unxsist/dungeon-dungeon/releases), or run from source:
+
 Requires Godot 4.7.
 
 ```sh

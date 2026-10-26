@@ -4,3 +4,4 @@
 
 # Art pipeline intermediates (regenerate with art/tools/art_pipeline.py split)
 art/work/
+build/
