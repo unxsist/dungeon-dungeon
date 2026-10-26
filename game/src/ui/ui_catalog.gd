@@ -32,7 +32,7 @@ const SPELL_INFO := {
 	Defs.Spell.COFFEE: {"icon": "spell_coffee_break",
 		"flavour": "Free coffee and donuts. Perks everyone right up."},
 	Defs.Spell.MEETING: {"icon": "spell_rally",
-		"flavour": "Attendance is mandatory. Snacks are not provided."},
+		"flavour": "All-hands meeting. Attendance is mandatory, survival is not."},
 	Defs.Spell.SICK_DAY: {"icon": "spell_sick_day",
 		"flavour": "Doctor's note included."},
 }
@@ -181,7 +181,7 @@ static func spell_text(spell: int) -> String:
 		"own_floor":
 			return "Creates a new imp on your territory. Imps dig, claim floor, haul gold and fortify walls. Every imp you have makes the next one cost more."
 		"flag":
-			return "Plants a flag. All your fighters (not imps or goblins) drop what they are doing, walk to it and fight anything that comes within %d tiles. Cast it again to call them back to work." % r
+			return "Plants a flag anywhere, even inside a rival's branch. All your fighters (not imps or goblins) drop what they are doing, march to it and fight anything within %d tiles. Next to a rival's Boss, the meeting becomes a hostile takeover. Cast it again to call them back to work." % r
 		"own_down":
 			return "Teleports one of your knocked-out creatures to a free Lair bed and heals it to %s, so nobody can finish it off." % _pct(p.get("heal", 0))
 	if p.has("duration"):
@@ -205,7 +205,7 @@ static func spell_how(spell: int) -> String:
 		"own_down":
 			return "Click on a knocked-out creature of yours."
 		"flag":
-			return "Click on open floor to plant the flag. Press the button again to call the meeting off."
+			return "Click on any open floor, yours or a rival's, to plant the flag. Press the button again to call the meeting off."
 		"area":
 			return "Click on the floor: everyone of yours in the square gets it."
 	return "Click on a floor tile."
