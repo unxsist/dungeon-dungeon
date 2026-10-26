@@ -139,5 +139,20 @@ func _run() -> void:
 	check(beds >= 6, "the new Lair is furnished (%d pieces)" % beds)
 	check(world.room_decor.use_spot(la)["lie"], "sleepers lie down on Lair furniture")
 
+	# Order a trap: trap mode, click on claimed floor -> a blueprint (with a ghost in the view).
+	var spot := me.heart + Vector2i(5, 0)
+	sim.emit({"t": GameState.Ev.TILE, "p": spot, "k": Defs.Tile.FLOOR, "o": client.faction, "h": 0, "e": g.get_elev(me.heart)})
+	await _wait(0.3)
+	hand.set_mode(HandController.Mode.TRAP, Defs.Trap.RED_TAPE)
+	await _click(hand, cam.unproject_position(TerrainMesher.tile_center(g, spot)), MOUSE_BUTTON_LEFT)
+	await _wait(0.3)
+	var rec := client.state.arsenal.trap_at(spot)
+	check(rec.get("s", -1) == Defs.TrapState.BLUEPRINT, "LMB in trap mode places a blueprint")
+	check(world.traps._items.has(spot) and world.traps._items[spot]["ghost"], "the blueprint shows as a ghost")
+	hand.set_mode(HandController.Mode.DISMANTLE)
+	await _click(hand, cam.unproject_position(TerrainMesher.tile_center(g, spot)), MOUSE_BUTTON_LEFT)
+	await _wait(0.3)
+	check(not client.state.arsenal.traps.has(spot), "LMB in dismantle mode cancels it")
+
 	print("VIEW SMOKE: ", "PASSED" if _fails == 0 else "FAILED (%d)" % _fails)
 	quit(1 if _fails > 0 else 0)

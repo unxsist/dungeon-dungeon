@@ -2,6 +2,8 @@ class_name CommandButton
 extends Button
 ## Big illustrated tool button for the command panel: icon, name, cost and a hotkey badge.
 ## A selected (toggled) button gets a glowing red and gold rim; an unaffordable one dims.
+## Spells: a dark shutter with the seconds left covers the card while it recharges
+## (cooldown), and a padlock marks one still locked (show_lock).
 
 var icon_rect: TextureRect
 var name_label: Label
@@ -17,6 +19,15 @@ var locked := false:
 	set(v):
 		locked = v
 		_restyle()
+## Remaining cooldown as a fraction of the full time (0 = ready) and its label.
+var cooldown := 0.0:
+	set(v):
+		if absf(v - cooldown) > 0.001:
+			cooldown = v
+			_shutter.queue_redraw()
+var cooldown_text := ""
+var _shutter: Control
+var _lock_icon: TextureRect
 
 
 func _init(title: String, tex: Texture2D, hotkey: String = "", cost_icon_name: String = "gold") -> void:
@@ -75,6 +86,11 @@ func _init(title: String, tex: Texture2D, hotkey: String = "", cost_icon_name: S
 	badge.position = Vector2(8, 6)
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(badge)
+	_shutter = Control.new()
+	_shutter.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_shutter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shutter.draw.connect(_draw_shutter)
+	add_child(_shutter)
 	# Paper pop on hover.
 	mouse_entered.connect(func() -> void: _pop(1.12, -0.06))
 	mouse_exited.connect(func() -> void: _pop(1.0, 0.0))
@@ -90,6 +106,38 @@ func _pop(k: float, tilt: float) -> void:
 func set_cost(text: String, ok: bool = true) -> void:
 	cost_label.text = text
 	affordable = ok
+
+
+func show_lock(on: bool) -> void:
+	if on and not _lock_icon:
+		_lock_icon = TextureRect.new()
+		_lock_icon.texture = UiTheme.icon("spell_locked")
+		_lock_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_lock_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_lock_icon.size = Vector2(44, 44)
+		_lock_icon.position = Vector2(72, 44)
+		_lock_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_lock_icon)
+	if _lock_icon:
+		_lock_icon.visible = on
+
+
+func _draw_shutter() -> void:
+	if cooldown <= 0.0:
+		return
+	var r := Rect2(Vector2(6, 6), Vector2(size.x - 12, (size.y - 16) * cooldown))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.16, 0.05, 0.1, 0.62)
+	sb.set_corner_radius_all(12)
+	_shutter.draw_style_box(sb, r)
+	_shutter.draw_line(Vector2(10, r.end.y), Vector2(size.x - 10, r.end.y), Color(UiTheme.GOLD, 0.9), 3.0)
+	if cooldown_text != "":
+		var font := UiTheme.font("title")
+		var fs := 34
+		var w := font.get_string_size(cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var at := Vector2((size.x - w) * 0.5, 66)
+		_shutter.draw_string_outline(font, at, cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, UiTheme.INK)
+		_shutter.draw_string(font, at, cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.CREAM)
 
 
 func _restyle() -> void:

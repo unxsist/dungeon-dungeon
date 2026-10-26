@@ -376,3 +376,66 @@ static func attack_damage(kind: int, level: int) -> int:
 ## XP needed to go from level to level + 1.
 static func xp_to_next(level: int) -> int:
 	return XP_PER_LEVEL * level
+
+
+# --- Keeper powers: spells and traps ------------------------------------------------
+
+## Spells cost souls and unlock in this order as the Library's research points (cumulative,
+## Faction.research) pass each threshold. Summon Imp is always available.
+enum Spell { SUMMON_IMP, OVERTIME, REVIEW, COFFEE, MEETING, SICK_DAY }
+
+## souls: cost (Summon Imp: summon_imp_cost). cooldown: ticks. research: points to unlock.
+## target, what the hand clicks on:
+##   own_floor     your own walkable territory
+##   own_creature  one of your creatures (not imps' hands: not held)
+##   own_down      one of your knocked-out creatures
+##   tile          any walkable tile
+##   area          any walkable tile; affects your creatures within "radius" (Chebyshev)
+##   flag          any walkable tile; cast again to dismiss
+const SPELL_PROPS := {
+	Spell.SUMMON_IMP: {"name": "Summon Imp", "souls": 0, "cooldown": 0, "research": 0, "target": "own_floor"},
+	Spell.OVERTIME: {"name": "Mandatory Overtime", "souls": 40, "cooldown": 10 * TICK_RATE, "research": 15,
+		"target": "own_creature", "duration": 30 * TICK_RATE, "speed": 1.5, "work": 1.5, "mood": -12},
+	Spell.REVIEW: {"name": "Performance Review", "souls": 60, "cooldown": 6 * TICK_RATE, "research": 45,
+		"target": "tile", "damage": 60, "splash": 25, "radius": 1},
+	Spell.COFFEE: {"name": "Coffee Break", "souls": 80, "cooldown": 30 * TICK_RATE, "research": 90,
+		"target": "area", "radius": 3, "heal": 0.5, "energy": 50},
+	Spell.MEETING: {"name": "Call a Meeting", "souls": 50, "cooldown": 3 * TICK_RATE, "research": 150,
+		"target": "flag", "radius": 2},
+	Spell.SICK_DAY: {"name": "Sick Day", "souls": 50, "cooldown": 15 * TICK_RATE, "research": 220,
+		"target": "own_down", "heal": 0.6},
+}
+
+## Traps and doors: blueprints on claimed floor, crafted in the Workshop with crafting
+## points (Faction.craft, made by Trolls) and installed by an imp. craft: points per item.
+## Doors (door: true) only go in a 1-wide corridor between walls; your creatures pass,
+## enemies (heroes, other keepers) must break them (hp). Traps fire on enemies stepping on
+## them, then rearm after "rearm" ticks; they stay hidden from enemies until they first fire.
+enum Trap { WOOD_DOOR, STEEL_DOOR, RED_TAPE, SHREDDER, ALARM }
+enum TrapState { BLUEPRINT, CRAFTED, CARRIED, ARMED }
+
+const TRAP_PROPS := {
+	Trap.WOOD_DOOR: {"name": "Wooden Door", "craft": 30, "door": true, "hp": 300, "model": "door_wood"},
+	Trap.STEEL_DOOR: {"name": "Reinforced Door", "craft": 80, "door": true, "hp": 900, "model": "door_reinforced"},
+	Trap.RED_TAPE: {"name": "Red Tape", "craft": 25, "rearm": 10 * TICK_RATE, "slow": 0.4,
+		"slow_ticks": 6 * TICK_RATE, "model": "trap_red_tape"},
+	Trap.SHREDDER: {"name": "Shredder", "craft": 60, "rearm": 3 * TICK_RATE, "damage": 45, "model": "trap_shredder"},
+	Trap.ALARM: {"name": "Alarm Bell", "craft": 20, "rearm": 20 * TICK_RATE, "radius": 2,
+		"rally_ticks": 20 * TICK_RATE, "model": "trap_alarm"},
+}
+## Ticks an imp hammers to install a delivered trap or door.
+const TRAP_INSTALL_TICKS := 40
+## Share of the crafting points refunded when a crafted or installed trap is dismantled.
+const TRAP_REFUND := 0.5
+
+
+static func spell_prop(spell: int, prop: String, default: Variant = null) -> Variant:
+	return SPELL_PROPS[spell].get(prop, default)
+
+
+static func trap_prop(kind: int, prop: String, default: Variant = null) -> Variant:
+	return TRAP_PROPS[kind].get(prop, default)
+
+
+static func is_door(kind: int) -> bool:
+	return TRAP_PROPS.has(kind) and TRAP_PROPS[kind].get("door", false)

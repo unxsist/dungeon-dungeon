@@ -6,7 +6,7 @@ extends RefCounted
 ## All replicated state changes go through emit(), which applies the event to
 ## the host state and records it for broadcasting. Creature behaviour lives in
 ## CreatureAI, heroes and their waves in HeroAI, hits and XP in Combat; this class owns
-## commands, economy, rooms and portals.
+## commands, economy, rooms and portals. Spells and Traps hold the keepers' powers.
 
 enum Cmd {
 	MARK_DIG,    ## {a: Vector2i, b: Vector2i, on: bool}
@@ -17,6 +17,9 @@ enum Cmd {
 	CHEAT,       ## {gold: int, souls: int} (debug builds only)
 	BUILD_ROOM,  ## {a: Vector2i, b: Vector2i, r: Defs.Room}
 	SELL_ROOM,   ## {a: Vector2i, b: Vector2i}
+	CAST,        ## {s: Defs.Spell, p: Vector2i, id: int, off: bool} (see Spells.cast)
+	PLACE_TRAP,  ## {k: Defs.Trap, p: Vector2i} a blueprint (see Traps)
+	REMOVE_TRAP, ## {p: Vector2i} cancel a blueprint or dismantle a trap
 }
 
 const MAX_MARK_AREA := 900
@@ -31,6 +34,8 @@ var allow_cheats := true
 var ai: CreatureAI
 var heroes: HeroAI
 var combat: Combat
+var spells: Spells
+var traps: Traps
 
 ## Number of tiles marked for digging, per faction
 var mark_count: Array[int] = []
@@ -65,6 +70,8 @@ func _init(initial_state: GameState) -> void:
 	ai = CreatureAI.new(self)
 	heroes = HeroAI.new(self)
 	combat = Combat.new(self)
+	spells = Spells.new(self)
+	traps = Traps.new(self)
 	_count_owned()
 
 
@@ -81,6 +88,8 @@ func step() -> Array:
 	ai.tick_all()
 	heroes.tick()
 	combat.tick()
+	spells.tick()
+	traps.tick()
 	_tick_economy()
 	_tick_rooms()
 	_tick_portals()
@@ -110,6 +119,8 @@ func emit(ev: Dictionary) -> void:
 				heroes.field_dirty = true
 		elif state.grid.room[i] != ev["r"]:
 			_rooms_dirty = true
+	elif t == GameState.Ev.TRAP and traps:
+		traps.dirty = true
 	state.apply(ev)
 	out_events.append(ev)
 
@@ -333,6 +344,12 @@ func _apply_command(f: int, cmd: Dictionary) -> void:
 			_cmd_build_room(f, cmd)
 		Cmd.SELL_ROOM:
 			_cmd_sell_room(f, cmd)
+		Cmd.CAST:
+			spells.cast(f, cmd)
+		Cmd.PLACE_TRAP:
+			traps.place_cmd(f, cmd)
+		Cmd.REMOVE_TRAP:
+			traps.remove_cmd(f, cmd)
 		Cmd.CHEAT:
 			if allow_cheats:
 				var fac := state.factions[f]

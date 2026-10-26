@@ -45,7 +45,7 @@ def cut(path: pathlib.Path) -> list[str]:
 
 def icons() -> None:
     (OUT / "icons").mkdir(parents=True, exist_ok=True)
-    for group in ["resources", "status", "rooms", "rooms2", "spells"]:
+    for group in ["resources", "status", "rooms", "rooms2", "spells", "spells2", "traps"]:
         for f in sorted((SRC / group).glob("*.png")):
             magick(*cut(f), "-resize", "240x240", "-gravity", "center",
                    "-background", "none", "-extent", "256x256", str(OUT / "icons" / f.name))

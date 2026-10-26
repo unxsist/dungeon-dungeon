@@ -244,6 +244,23 @@ func _update_banner() -> void:
 			_banner_icon.texture = UiTheme.icon("spell_summon_imp")
 			_banner_title.text = "Summon Imp"
 			_banner_hint.text = "Click on your territory  ·  %d souls  ·  Right-click to stop" % cost
+		HandController.Mode.SPELL:
+			var s := hand.spell
+			_banner_icon.texture = UiCatalog.spell_icon(s)
+			_banner_title.text = UiCatalog.spell_name(s)
+			var what: String = {"own_creature": "Click on your creature", "own_down": "Click on your knocked-out creature",
+				"area": "Click: your creatures in the square", "flag": "Click to plant the flag"}.get(
+				String(Defs.spell_prop(s, "target", "")), "Click on a tile")
+			_banner_hint.text = "%s  ·  %d souls  ·  Right-click to stop" % [what, UiCatalog.spell_cost(s, client)]
+		HandController.Mode.TRAP:
+			_banner_icon.texture = UiCatalog.trap_icon(hand.trap_kind)
+			_banner_title.text = "Order: " + UiCatalog.trap_name(hand.trap_kind)
+			_banner_hint.text = "Click on your claimed floor%s  ·  %d crafting points  ·  Right-click to stop" % [
+				" (a 1-wide corridor)" if Defs.is_door(hand.trap_kind) else "", int(Defs.trap_prop(hand.trap_kind, "craft"))]
+		HandController.Mode.DISMANTLE:
+			_banner_icon.texture = UiTheme.icon("sell")
+			_banner_title.text = "Dismantle"
+			_banner_hint.text = "Click on your trap or door  ·  %d%% of its crafting points back  ·  Right-click to stop" % int(Defs.TRAP_REFUND * 100)
 		_:
 			show = held > 0
 			_banner_icon.texture = UiTheme.icon("hand")
@@ -287,6 +304,7 @@ func _build_help() -> Control:
 		["1", "Summon Imp"],
 		["2 - 6", "build rooms (drag on floor)"],
 		["7", "sell rooms"],
+		["Spells / Traps tabs", "cast, order traps and doors"],
 		["Tab", "switch command tab"],
 		["WASD / middle drag", "move the camera"],
 		["Wheel / Q E", "zoom / rotate"],
@@ -402,7 +420,7 @@ func _process(delta: float) -> void:
 			client.faction, client.state.creatures.size(), client.desync_count]
 
 
-## Dev flags for screenshots: --ui-tip=room:N|spell|sell|staff:N|gold|payday,
+## Dev flags for screenshots: --ui-tip=room:N|spell:N|trap:N|sell|staff:N|gold|payday,
 ## --ui-select=KIND, --ui-pause, --ui-settings, --ui-help, --ui-memos, --ui-tab=N
 func dev(args: Dictionary) -> void:
 	# Scenario creatures arrive with the next ticks.
@@ -433,7 +451,10 @@ func dev(args: Dictionary) -> void:
 				target = commands._room_btns.get(-1)
 			"spell":
 				commands.show_tab(CommandPanel.Tab.SPELLS)
-				target = commands._spell_btns[0]
+				target = commands._spell_btns[int(spec[1]) if spec.size() > 1 else 0]
+			"trap":
+				commands.show_tab(CommandPanel.Tab.TRAPS)
+				target = commands._trap_btns.get(int(spec[1]) if spec.size() > 1 else 0)
 			"staff":
 				commands.show_tab(CommandPanel.Tab.STAFF)
 				target = commands._staff_btns.get(int(spec[1]) if spec.size() > 1 else 0)

@@ -82,6 +82,36 @@ Win condition: destroy the enemy Heart (campaign levels may add objectives).
   like it, Goblins avoid it). Combat gives XP too. Levels 1-10, each +12% HP and attack and +5%
   speed; level-ups heal the HP difference.
 
+## Keeper powers (M1 chunk 5B)
+
+Spells cost souls, have a cooldown and unlock in order as the Library's research (cumulative)
+passes a threshold:
+
+| Spell | Souls | Cooldown | Research | Effect |
+|---|---|---|---|---|
+| Summon Imp | 60 + 20/imp | - | 0 | Another intern on your territory. |
+| Mandatory Overtime | 40 | 10 s | 15 | Your creature: +50% speed and work for 30 s, -12 mood. |
+| Performance Review | 60 | 6 s | 45 | A strike of red tape: 60 damage to enemies on the tile, 25 next to it. |
+| Coffee Break | 80 | 30 s | 90 | Your creatures within 3 tiles: +50% HP, +50 energy. |
+| Call a Meeting | 50 | 3 s | 150 | Rally flag: fighters (not imps or cowards) gather and fight nearby enemies; cast again to adjourn. |
+| Sick Day | 50 | 15 s | 220 | A knocked-out creature is sent to its bed (60% HP) to sleep it off. |
+
+Traps and doors are DK style: place a blueprint on your claimed floor (no rooms; doors only in a
+1-wide corridor between walls). The Workshop crafts the oldest blueprint once there are enough
+crafting points (Trolls), and an imp carries the crate over and installs it (after digging and
+hauling gold). Dismantling refunds 50% of the crafting points.
+
+| Item | Craft | Effect |
+|---|---|---|
+| Wooden Door | 30 | Your creatures pass; enemies (heroes, rival keepers) must break it (300 HP). |
+| Reinforced Door | 80 | The same, 900 HP. |
+| Red Tape | 25 | Enemies on it are slowed to 40% for 6 s; rearms in 10 s. |
+| Shredder | 60 | 45 damage on it, 22 next to it; rearms in 3 s. |
+| Alarm Bell | 20 | An enemy within 2 tiles rings it: fighters rally there for 20 s. |
+
+Traps stay hidden from enemies until they fire once. Heroes path through doors as if they were
+walls (cost by door HP) and batter them down with their weapons.
+
 ## Art pipeline
 
 - Characters are **cut-out puppets**: separate paper parts (head, body, arms, legs, tail,
@@ -104,9 +134,11 @@ Win condition: destroy the enemy Heart (campaign levels may add objectives).
   - Chunk 4 (done): conflict. Hero waves (Auditor Angel, Paladin of HR Compliance, Cherub
     Intern) through Pearly Gates, combat with knock-outs and deaths, soul bounties, Heart HP
     and defeat, Training Room with XP and levels 1-10.
+  - Chunk 5B (done): spells (Overtime, Performance Review, Coffee Break, Call a Meeting, Sick
+    Day) unlocked by research; traps and doors crafted in the Workshop and installed by imps.
 - **M2 – Multiplayer:** Steam (GodotSteam) transport, lobby, 2-4 players, visibility /
   fog of war filtering per faction.
-- **M3 – Conflict:** enemy keeper AI, traps & doors, spells, ranged combat, hero classes
+- **M3 – Conflict:** enemy keeper AI, more traps and spells, ranged combat, hero classes
   with abilities, a proper defeat/victory flow (combat and heroes landed in M1 chunk 4).
 - **Later:** campaign framing, possession, more creatures and rooms.
 

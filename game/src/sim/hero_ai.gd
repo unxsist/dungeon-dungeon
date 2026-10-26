@@ -8,7 +8,8 @@ extends RefCounted
 ## walkable tiles where walls cost extra (they dig through earth, gold and, slowly,
 ## reinforced walls), so they always arrive. On the way they fight any creature within
 ## Defs.HERO_AGGRO, finish off knocked-down staff next to them, and at the end they
-## attack the Heart.
+## attack the Heart. Keepers' doors (Traps.door_at) count like walls in the field: heroes
+## batter them down with their weapons (Traps.hit_door).
 
 const UNREACHED := 0x3fffffff
 const STEP := 10
@@ -175,6 +176,7 @@ func tick_hero(c: Creature, b: Dictionary) -> void:
 		if _swing(c, b, state.factions[hf].heart):
 			sim.combat.hit_heart(c, hf)
 		return
+	sim.traps.ensure()
 	if field.is_empty() or (field_dirty and state.tick - _field_tick >= FIELD_REFRESH_TICKS):
 		rebuild_field()
 	var nxt := _field_step(c.tile)
@@ -184,8 +186,12 @@ func tick_hero(c: Creature, b: Dictionary) -> void:
 		_idle(c, b)
 		return
 	b["idle"] = 0
-	if state.grid.is_walkable(nxt):
+	var door := sim.traps.door_at[state.grid.idx(nxt)] != 0
+	if state.grid.is_walkable(nxt) and not door:
 		ai.step_to(c, nxt)
+	elif door:
+		if _swing(c, b, nxt):
+			sim.traps.hit_door(nxt, Defs.attack_damage(c.kind, c.level), c)
 	else:
 		_dig(c, b, nxt)
 
@@ -309,6 +315,18 @@ func rebuild_field() -> void:
 				pending += 1
 	var kind := g.kind
 	var owner := g.owner
+	# Per tile: lut class, with keepers' doors turned into "dig through" tiles.
+	var cls := PackedByteArray()
+	cls.resize(n)
+	for i in n:
+		cls[i] = lut[kind[i]]
+	var door_extra := {}
+	var doors := sim.traps.door_at
+	for p: Vector2i in state.arsenal.traps:
+		var di := g.idx(p)
+		if doors[di] != 0:
+			cls[di] = 2
+			door_extra[di] = mini(DIG_COST_REINFORCED, sim.traps.door_cost(p))
 	var dxs := PackedInt32Array([0, 1, 0, -1, 1, 1, -1, -1])
 	var dys := PackedInt32Array([-1, 0, 1, 0, -1, 1, 1, -1])
 	var settled := 0
@@ -329,9 +347,11 @@ func rebuild_field() -> void:
 			var qx := qi % w
 			var qy := qi / w
 			var qk := kind[qi]
-			var q_walk := lut[qk] == 1
+			var q_walk := cls[qi] == 1
 			var enter := STEP
-			if not q_walk:
+			if door_extra.has(qi):
+				enter = STEP + int(door_extra[qi])
+			elif not q_walk:
 				enter = STEP + (DIG_COST_REINFORCED if qk == Defs.Tile.EARTH and owner[qi] > 0 else dig_cost[qk])
 			for di in (8 if q_walk else 4):
 				var px := qx + dxs[di]
@@ -339,13 +359,13 @@ func rebuild_field() -> void:
 				if px < 0 or py < 0 or px >= w or py >= hgt:
 					continue
 				var pi := py * w + px
-				var pl := lut[kind[pi]]
+				var pl := cls[pi]
 				if pl == 0:
 					continue
 				var cost := enter
 				if di >= 4:
 					# Diagonals only between open tiles, without cutting corners.
-					if pl != 1 or lut[kind[py * w + qx]] != 1 or lut[kind[qy * w + px]] != 1:
+					if pl != 1 or cls[py * w + qx] != 1 or cls[qy * w + px] != 1:
 						continue
 					cost = DIAG
 				var nd := cur + cost
@@ -371,7 +391,11 @@ func _field_step(from: Vector2i) -> Vector2i:
 		if fq >= UNREACHED or fq >= here:
 			continue
 		var cost := 0
-		if Defs.is_walkable_kind(g.kind[qi]):
+		if sim.traps.door_at[qi] != 0:
+			if di >= 4:
+				continue
+			cost = STEP + mini(DIG_COST_REINFORCED, sim.traps.door_cost(q))
+		elif Defs.is_walkable_kind(g.kind[qi]):
 			if not ai.hero_can_step(from, q):
 				continue
 			cost = DIAG if di >= 4 else STEP

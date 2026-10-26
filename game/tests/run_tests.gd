@@ -15,6 +15,9 @@ func _initialize() -> void:
 		"test_gates_and_waves", "test_hero_pathing", "test_combat_heroes", "test_knockdown_and_death",
 		"test_imps_flee", "test_heart_damage_and_defeat", "test_training_levels", "test_replication_invasion",
 		"test_perf_invasion",
+		"test_spell_unlocks_costs_cooldowns", "test_spell_targeting", "test_spell_effects", "test_meeting_and_alarm",
+		"test_trap_placement", "test_trap_crafting_install", "test_traps_trigger", "test_doors",
+		"test_replication_defenses", "test_perf_defenses",
 		"test_replication_local", "test_replication_rooms_needs", "test_replication_enet", "test_perf",
 	]
 	for t in tests:
@@ -947,4 +950,493 @@ func test_perf_invasion() -> bool:
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0 / ticks
 	print("    %.2f ms per tick with %d creatures (%d heroes)" % [ms, s.creatures.size(), _heroes_of(s).size()])
 	check(ms < 10.0, "tick under 10 ms during a 4-keeper invasion")
+	return true
+
+
+# --- Keeper powers: spells, traps and doors ------------------------------------------
+
+func _notices_text(sim: Simulation) -> String:
+	var out := ""
+	for n in sim.take_notices():
+		out += String(n["text"]) + "\n"
+	return out
+
+
+func _cast(sim: Simulation, f: int, spell: int, extra: Dictionary) -> void:
+	var cmd := {"c": Simulation.Cmd.CAST, "s": spell}
+	cmd.merge(extra)
+	sim.queue_command(f, cmd)
+	sim.step()
+
+
+func _rested(sim: Simulation, kind: int, p: Vector2i, f: int = 0) -> Creature:
+	var c := sim.spawn_creature(kind, f, p)
+	var b := sim.ai.brain(c)
+	b["energy"] = 100.0
+	b["food"] = 100.0
+	b["mood"] = 90.0
+	return c
+
+
+func test_spell_unlocks_costs_cooldowns() -> bool:
+	var sim := _full_base(61)
+	_close_portal(sim)
+	var s := sim.state
+	var a := s.arsenal
+	for i in Defs.TICK_RATE + 1:
+		sim.step()
+	check(a.is_unlocked(0, Defs.Spell.SUMMON_IMP), "Summon Imp is always available")
+	check(not a.is_unlocked(0, Defs.Spell.OVERTIME), "spells start locked")
+	var h := s.factions[0].heart
+	var hound := _rested(sim, Defs.Creature.HELLHOUND, h + Vector2i(4, 4))
+	sim.set_resources(0, s.factions[0].gold, 1000)
+	_cast(sim, 0, Defs.Spell.OVERTIME, {"id": hound.id})
+	check(not a.has_effect(hound.id, "overtime", s.tick) and s.factions[0].souls == 1000, "a locked spell can't be cast")
+	check("classified" in _notices_text(sim), "locked spell: a notice says why")
+	# Research unlocks spells in order of their thresholds.
+	sim.add_stock(0, int(Defs.spell_prop(Defs.Spell.REVIEW, "research")), s.factions[0].craft)
+	for i in Defs.TICK_RATE + 1:
+		sim.step()
+	check(a.is_unlocked(0, Defs.Spell.OVERTIME) and a.is_unlocked(0, Defs.Spell.REVIEW), "research unlocks spells")
+	check(not a.is_unlocked(0, Defs.Spell.COFFEE) and not a.is_unlocked(0, Defs.Spell.SICK_DAY), "...in order")
+	check("R&D cleared" in _notices_text(sim), "new spells are announced")
+	# Cost and cooldown.
+	sim.set_resources(0, s.factions[0].gold, 1000)
+	_cast(sim, 0, Defs.Spell.OVERTIME, {"id": hound.id})
+	var cost: int = Defs.spell_prop(Defs.Spell.OVERTIME, "souls")
+	check(a.has_effect(hound.id, "overtime", s.tick), "overtime cast")
+	check(s.factions[0].souls == 1000 - cost, "a spell costs souls (%d)" % s.factions[0].souls)
+	check(a.ready_at(0, Defs.Spell.OVERTIME) == s.tick - 1 + int(Defs.spell_prop(Defs.Spell.OVERTIME, "cooldown")), "cooldown is replicated state")
+	var souls := s.factions[0].souls
+	_cast(sim, 0, Defs.Spell.OVERTIME, {"id": hound.id})
+	check(s.factions[0].souls == souls, "no casting while recharging")
+	check("recharging" in _notices_text(sim), "cooldown: a notice says why")
+	while s.tick < a.ready_at(0, Defs.Spell.OVERTIME):
+		sim.step()
+	sim.set_resources(0, s.factions[0].gold, cost - 1)
+	_cast(sim, 0, Defs.Spell.OVERTIME, {"id": hound.id})
+	check(s.factions[0].souls == cost - 1 and a.ready_at(0, Defs.Spell.OVERTIME) <= s.tick, "no casting without enough souls")
+	# Summon Imp through the generic cast command.
+	var imps := s.count_creatures(0, Defs.Creature.IMP)
+	sim.set_resources(0, s.factions[0].gold, 1000)
+	_cast(sim, 0, Defs.Spell.SUMMON_IMP, {"p": h + Vector2i(1, 2)})
+	check(s.count_creatures(0, Defs.Creature.IMP) == imps + 1, "Summon Imp works through Cmd.CAST")
+	return true
+
+
+func test_spell_targeting() -> bool:
+	var sim := _full_base(62)
+	_close_portal(sim)
+	var s := sim.state
+	var a := s.arsenal
+	var h := s.factions[0].heart
+	sim.add_stock(0, 1000, 0)
+	for i in Defs.TICK_RATE + 1:
+		sim.step()
+	sim.set_resources(0, s.factions[0].gold, 5000)
+	var hound := _rested(sim, Defs.Creature.HELLHOUND, h + Vector2i(4, 4))
+	var angel := sim.spawn_creature(Defs.Creature.ANGEL, Defs.HEROES, h + Vector2i(9, 9))
+	sim.ai.brain(angel)["wait"] = 100000
+	var souls := s.factions[0].souls
+	_cast(sim, 0, Defs.Spell.OVERTIME, {"id": angel.id})
+	check(not a.has_effect(angel.id, "overtime", s.tick), "overtime only targets your own creatures")
+	_cast(sim, 0, Defs.Spell.OVERTIME, {"id": 999999})
+	_cast(sim, 0, Defs.Spell.SICK_DAY, {"id": hound.id})
+	check(hound.state != Defs.CState.SLEEP or hound.tile == h + Vector2i(4, 4), "sick day needs a knocked-out creature")
+	_cast(sim, 0, Defs.Spell.REVIEW, {"p": Vector2i(0, 0)})
+	_cast(sim, 0, Defs.Spell.REVIEW, {"p": "nonsense"})
+	_cast(sim, 0, Defs.Spell.COFFEE, {})
+	_cast(sim, 0, Defs.Spell.MEETING, {"p": Vector2i(-5, 3)})
+	check(s.factions[0].souls == souls, "invalid targets cost nothing (%d vs %d)" % [s.factions[0].souls, souls])
+	check(a.ready_at(0, Defs.Spell.REVIEW) == 0 and a.rally_of(0).x < 0, "invalid targets start no cooldown")
+	# Enemy keepers can't cast on your creatures.
+	sim.add_stock(1, 1000, 0)
+	for i in Defs.TICK_RATE + 1:
+		sim.step()
+	sim.set_resources(1, s.factions[1].gold, 5000)
+	_cast(sim, 1, Defs.Spell.OVERTIME, {"id": hound.id})
+	check(not a.has_effect(hound.id, "overtime", s.tick), "nobody casts on another keeper's creature")
+	return true
+
+
+func test_spell_effects() -> bool:
+	var sim := _full_base(63)
+	_close_portal(sim)
+	var s := sim.state
+	var a := s.arsenal
+	var h := s.factions[0].heart
+	sim.add_stock(0, 1000, 0)
+	for i in Defs.TICK_RATE + 1:
+		sim.step()
+	sim.set_resources(0, s.factions[0].gold, 5000)
+	# Mandatory Overtime: faster, works harder, grumpier.
+	var troll := _rested(sim, Defs.Creature.TROLL, h + Vector2i(8, 4))
+	var slow := sim.ai.step_ticks(troll, troll.tile, troll.tile + Vector2i(1, 0))
+	var mood := int(sim.ai.brain(troll)["mood"])
+	_cast(sim, 0, Defs.Spell.OVERTIME, {"id": troll.id})
+	check(sim.ai.step_ticks(troll, troll.tile, troll.tile + Vector2i(1, 0)) < slow, "overtime: faster movement")
+	check(sim.spells.work_mult(troll) > 1.0, "overtime: faster work")
+	check(troll.mood <= mood + int(Defs.spell_prop(Defs.Spell.OVERTIME, "mood")) + 1, "overtime: mood penalty (%d -> %d)" % [mood, troll.mood])
+	for i in int(Defs.spell_prop(Defs.Spell.OVERTIME, "duration")) + Defs.TICK_RATE * 2:
+		sim.step()
+	check(not a.effects.has(troll.id), "overtime wears off and is cleaned up")
+	# Performance Review: damages enemies on and around the tile, spares your own.
+	var p := h + Vector2i(6, 8)
+	var paladin := sim.spawn_creature(Defs.Creature.PALADIN, Defs.HEROES, p)
+	var cherub := sim.spawn_creature(Defs.Creature.CHERUB, Defs.HEROES, p + Vector2i(1, 0))
+	var angel := sim.spawn_creature(Defs.Creature.ANGEL, Defs.HEROES, p + Vector2i(0, 1))
+	var hound := _rested(sim, Defs.Creature.HELLHOUND, p + Vector2i(-1, 0))
+	for c in [paladin, cherub, angel]:
+		sim.ai.brain(c)["wait"] = 100000
+	sim.ai.brain(hound)["wait"] = 100000
+	var hp_hound := hound.hp
+	var souls := s.factions[0].souls
+	_cast(sim, 0, Defs.Spell.REVIEW, {"p": p})
+	check(paladin.hp == Defs.max_hp(Defs.Creature.PALADIN, 1) - int(Defs.spell_prop(Defs.Spell.REVIEW, "damage")), "review: full damage on the tile")
+	check(angel.hp == Defs.max_hp(Defs.Creature.ANGEL, 1) - int(Defs.spell_prop(Defs.Spell.REVIEW, "splash")), "review: splash damage around it")
+	check(not s.creatures.has(cherub.id), "review: a weak hero is defeated")
+	check(s.factions[0].souls > souls - int(Defs.spell_prop(Defs.Spell.REVIEW, "souls")), "review: a defeated hero pays a bounty")
+	check(hound.hp == hp_hound, "review: your own creatures are spared")
+	for c in [paladin, angel]:
+		sim.despawn_creature(c, "hero_leave")
+	# Coffee Break: heals and refreshes your creatures in the area.
+	sim.emit({"t": GameState.Ev.HP, "id": hound.id, "hp": 10})
+	sim.ai.brain(hound)["energy"] = 10.0
+	var far := _rested(sim, Defs.Creature.HELLHOUND, p + Vector2i(-6, 0))
+	sim.emit({"t": GameState.Ev.HP, "id": far.id, "hp": 10})
+	_cast(sim, 0, Defs.Spell.COFFEE, {"p": p})
+	check(hound.hp > 10 and hound.energy >= 55, "coffee: heals and restores energy (hp %d, energy %d)" % [hound.hp, hound.energy])
+	check(far.hp == 10, "coffee: only within its radius")
+	# Sick Day: a knocked-out creature goes home to bed.
+	sim.ai.knock_down(far)
+	sim.step()
+	_cast(sim, 0, Defs.Spell.SICK_DAY, {"id": far.id})
+	var g := s.grid
+	check(g.get_room(far.tile) == Defs.Room.LAIR and g.room_val[g.idx(far.tile)] == far.id, "sick day: sent to its own bed (%s)" % far.tile)
+	check(far.state == Defs.CState.SLEEP and far.hp >= int(Defs.max_hp(far.kind, far.level) * 0.5), "sick day: up and sleeping it off (state %d hp %d)" % [far.state, far.hp])
+	for i in 40:
+		sim.step()
+	check(far.state == Defs.CState.SLEEP, "sick day: it stays in bed")
+	return true
+
+
+func test_meeting_and_alarm() -> bool:
+	var sim := _full_base(64)
+	_close_portal(sim)
+	var s := sim.state
+	var a := s.arsenal
+	var h := s.factions[0].heart
+	sim.add_stock(0, 1000, 0)
+	for i in Defs.TICK_RATE + 1:
+		sim.step()
+	sim.set_resources(0, s.factions[0].gold, 5000)
+	var hounds: Array[Creature] = []
+	for n in 2:
+		hounds.append(_rested(sim, Defs.Creature.HELLHOUND, h + Vector2i(3 + n, -2)))
+	var troll := _rested(sim, Defs.Creature.TROLL, h + Vector2i(8, 4))
+	var goblin := _rested(sim, Defs.Creature.GOBLIN, h + Vector2i(3, 8))
+	var flag := h + Vector2i(9, 9)
+	_cast(sim, 0, Defs.Spell.MEETING, {"p": flag})
+	check(a.rally_of(0) == flag, "call a meeting plants a replicated rally flag")
+	for i in 500:
+		sim.step()
+	var near := 0
+	for c in hounds + [troll]:
+		if CreatureAI.cheb(c.tile, flag) <= int(Defs.spell_prop(Defs.Spell.MEETING, "radius")):
+			near += 1
+	check(near == 3, "fighters gather at the flag (%d/3)" % near)
+	check(CreatureAI.cheb(goblin.tile, flag) > 2 or goblin.state == Defs.CState.WORK, "cowards skip the meeting")
+	# Enemies near the flag get a beating.
+	var angel := sim.spawn_creature(Defs.Creature.ANGEL, Defs.HEROES, flag + Vector2i(-2, 0))
+	sim.ai.brain(angel)["wait"] = 60
+	var fought := false
+	for i in 200:
+		sim.step()
+		for c in hounds + [troll]:
+			if c.state == Defs.CState.FIGHT:
+				fought = true
+	check(fought, "the meeting fights enemies nearby")
+	_cast(sim, 0, Defs.Spell.MEETING, {"off": true})
+	check(a.rally_of(0).x < 0, "casting again dismisses the meeting")
+	# Alarm Bell: enemies near it call fighters over.
+	var bell := h + Vector2i(-1, 9)
+	_claim_area(sim, 0, bell, bell, s.grid.get_elev(h))
+	sim.traps.place(0, Defs.Trap.ALARM, bell, Defs.TrapState.ARMED)
+	for i in 300:
+		sim.step()
+	var start := CreatureAI.cheb(hounds[0].tile, bell)
+	var cherub := sim.spawn_creature(Defs.Creature.CHERUB, Defs.HEROES, bell + Vector2i(1, 1))
+	sim.ai.brain(cherub)["wait"] = 100000
+	sim.step()
+	check(a.trap_at(bell)["seen"], "a trap is revealed when it fires")
+	var closer := false
+	for i in 300:
+		sim.step()
+		if CreatureAI.cheb(hounds[0].tile, bell) < start - 2 or CreatureAI.cheb(hounds[0].tile, bell) <= 3:
+			closer = true
+	check(closer, "the alarm bell calls fighters over (from %d tiles)" % start)
+	return true
+
+
+## A claimed east-west corridor (walls north and south) next to the heart room, door tile c.
+func _corridor(sim: Simulation) -> Vector2i:
+	var s := sim.state
+	var g := s.grid
+	var h := s.factions[0].heart
+	var level := g.get_elev(h)
+	for x in range(h.x + 7, h.x + 12):
+		for y in [h.y - 1, h.y + 1]:
+			sim.emit({"t": GameState.Ev.TILE, "p": Vector2i(x, y), "k": Defs.Tile.EARTH, "o": 0, "h": Defs.REINFORCED_HP, "e": level})
+		sim.emit({"t": GameState.Ev.TILE, "p": Vector2i(x, h.y), "k": Defs.Tile.FLOOR, "o": 0, "h": 0, "e": level})
+	return h + Vector2i(9, 0)
+
+
+func test_trap_placement() -> bool:
+	var sim := _full_base(65)
+	var s := sim.state
+	var g := s.grid
+	var h := s.factions[0].heart
+	var c := _corridor(sim)
+	var open_floor := h + Vector2i(8, 8)
+	check(Traps.is_corridor(g, c), "corridor detection")
+	check(not Traps.is_corridor(g, open_floor), "open floor is no corridor")
+	sim.queue_command(0, {"c": Simulation.Cmd.PLACE_TRAP, "k": Defs.Trap.WOOD_DOOR, "p": open_floor})
+	sim.step()
+	check(s.arsenal.traps.is_empty(), "doors need a corridor")
+	sim.queue_command(0, {"c": Simulation.Cmd.PLACE_TRAP, "k": Defs.Trap.WOOD_DOOR, "p": c})
+	sim.step()
+	check(s.arsenal.trap_at(c).get("s", -1) == Defs.TrapState.BLUEPRINT, "a door blueprint in the corridor")
+	sim.queue_command(0, {"c": Simulation.Cmd.PLACE_TRAP, "k": Defs.Trap.SHREDDER, "p": c})
+	sim.step()
+	check(s.arsenal.trap_at(c).get("k", -1) == Defs.Trap.WOOD_DOOR, "one thing per tile")
+	sim.queue_command(0, {"c": Simulation.Cmd.PLACE_TRAP, "k": Defs.Trap.SHREDDER, "p": open_floor})
+	sim.queue_command(0, {"c": Simulation.Cmd.PLACE_TRAP, "k": Defs.Trap.RED_TAPE, "p": h + Vector2i(3, -2)})  # lair tile
+	sim.queue_command(0, {"c": Simulation.Cmd.PLACE_TRAP, "k": Defs.Trap.RED_TAPE, "p": Vector2i(1, 1)})       # rock
+	sim.queue_command(1, {"c": Simulation.Cmd.PLACE_TRAP, "k": Defs.Trap.RED_TAPE, "p": h + Vector2i(9, 9)})   # someone else's floor
+	sim.queue_command(0, {"c": Simulation.Cmd.PLACE_TRAP, "k": 99, "p": h + Vector2i(9, 9)})
+	sim.step()
+	check(s.arsenal.traps.size() == 2, "traps only on your own claimed floor outside rooms (%d)" % s.arsenal.traps.size())
+	check(s.arsenal.trap_at(open_floor).get("k", -1) == Defs.Trap.SHREDDER, "a shredder blueprint on open floor")
+	sim.queue_command(1, {"c": Simulation.Cmd.REMOVE_TRAP, "p": c})
+	sim.step()
+	check(s.arsenal.traps.has(c), "nobody removes another keeper's trap")
+	sim.queue_command(0, {"c": Simulation.Cmd.REMOVE_TRAP, "p": c})
+	sim.step()
+	check(not s.arsenal.traps.has(c), "cancel a blueprint")
+	# Dismantling an installed trap refunds part of its crafting points.
+	sim.traps.place(0, Defs.Trap.SHREDDER, h + Vector2i(9, 9), Defs.TrapState.ARMED)
+	var craft := s.factions[0].craft
+	sim.queue_command(0, {"c": Simulation.Cmd.REMOVE_TRAP, "p": h + Vector2i(9, 9)})
+	sim.step()
+	check(s.factions[0].craft == craft + int(Defs.trap_prop(Defs.Trap.SHREDDER, "craft") * Defs.TRAP_REFUND), "dismantling refunds crafting points")
+	# Losing the tile loses the trap.
+	sim.traps.place(0, Defs.Trap.RED_TAPE, h + Vector2i(10, 10), Defs.TrapState.ARMED)
+	sim.emit({"t": GameState.Ev.TILE, "p": h + Vector2i(10, 10), "k": Defs.Tile.FLOOR, "o": 1, "h": 0, "e": g.get_elev(h)})
+	for i in Defs.TICK_RATE + 1:
+		sim.step()
+	check(not s.arsenal.traps.has(h + Vector2i(10, 10)), "a trap on a lost tile is destroyed")
+	return true
+
+
+func test_trap_crafting_install() -> bool:
+	var sim := _full_base(66)
+	_close_portal(sim)
+	var s := sim.state
+	var h := s.factions[0].heart
+	var spot := h + Vector2i(9, 9)
+	sim.queue_command(0, {"c": Simulation.Cmd.PLACE_TRAP, "k": Defs.Trap.SHREDDER, "p": spot})
+	sim.queue_command(0, {"c": Simulation.Cmd.PLACE_TRAP, "k": Defs.Trap.RED_TAPE, "p": spot + Vector2i(-2, 0)})
+	for i in 60:
+		sim.step()
+	check(s.arsenal.trap_at(spot)["s"] == Defs.TrapState.BLUEPRINT, "no crafting points: it stays a blueprint")
+	var cost: int = Defs.trap_prop(Defs.Trap.SHREDDER, "craft")
+	sim.add_stock(0, s.factions[0].research, cost + 5)
+	for i in Defs.TICK_RATE + 1:
+		sim.step()
+	check(s.arsenal.trap_at(spot)["s"] != Defs.TrapState.BLUEPRINT, "the Workshop crafts the oldest blueprint first")
+	check(s.arsenal.trap_at(spot + Vector2i(-2, 0))["s"] == Defs.TrapState.BLUEPRINT, "...one at a time, as points allow")
+	check(s.factions[0].craft == 5, "crafting spends crafting points (%d)" % s.factions[0].craft)
+	var carried := false
+	var carrier := -1
+	for i in 1500:
+		sim.step()
+		var rec := s.arsenal.trap_at(spot)
+		if rec["s"] == Defs.TrapState.CARRIED:
+			carried = true
+			carrier = rec["by"]
+		if rec["s"] == Defs.TrapState.ARMED:
+			break
+	check(carried and s.creatures.has(carrier) and s.creatures[carrier].kind == Defs.Creature.IMP, "an imp carries it from the Workshop")
+	check(s.arsenal.trap_at(spot)["s"] == Defs.TrapState.ARMED, "...and installs it")
+	# Trolls in the Workshop make crafting points that finish the second one.
+	var troll := _rested(sim, Defs.Creature.TROLL, h + Vector2i(8, 4))
+	var done := false
+	for i in 3000:
+		sim.step()
+		if s.arsenal.trap_at(spot + Vector2i(-2, 0))["s"] == Defs.TrapState.ARMED:
+			done = true
+			break
+	check(done, "trolls craft, imps deliver: the red tape is installed (craft %d)" % s.factions[0].craft)
+	check(troll.level >= 1, "troll still around")
+	return true
+
+
+func test_traps_trigger() -> bool:
+	var sim := _full_base(67)
+	_close_portal(sim)
+	var s := sim.state
+	var a := s.arsenal
+	var h := s.factions[0].heart
+	var tape := h + Vector2i(8, 8)
+	var shred := h + Vector2i(10, 8)
+	sim.traps.place(0, Defs.Trap.RED_TAPE, tape, Defs.TrapState.ARMED)
+	sim.traps.place(0, Defs.Trap.SHREDDER, shred, Defs.TrapState.ARMED)
+	# Your own creatures never set them off.
+	var hound := _rested(sim, Defs.Creature.HELLHOUND, tape)
+	sim.ai.brain(hound)["wait"] = 100000
+	sim.step()
+	check(not a.has_effect(hound.id, "slow", s.tick) and not a.trap_at(tape)["seen"], "own creatures don't trigger traps; still hidden")
+	sim.despawn_creature(hound, "quit")
+	# Red tape slows an enemy.
+	var angel := sim.spawn_creature(Defs.Creature.ANGEL, Defs.HEROES, tape)
+	sim.ai.brain(angel)["wait"] = 100000
+	var fast := sim.ai.step_ticks(angel, angel.tile, angel.tile + Vector2i(1, 0))
+	sim.step()
+	check(a.has_effect(angel.id, "slow", s.tick), "red tape slows the enemy on it")
+	check(sim.ai.step_ticks(angel, angel.tile, angel.tile + Vector2i(1, 0)) > fast, "slowed enemies walk slower")
+	check(a.trap_at(tape)["seen"], "a fired trap is revealed")
+	# The shredder hurts enemies on and next to it, then rearms.
+	var paladin := sim.spawn_creature(Defs.Creature.PALADIN, Defs.HEROES, shred)
+	var cherub := sim.spawn_creature(Defs.Creature.CHERUB, Defs.HEROES, shred + Vector2i(0, 1))
+	sim.ai.brain(paladin)["wait"] = 100000
+	sim.ai.brain(cherub)["wait"] = 100000
+	var full := Defs.max_hp(Defs.Creature.PALADIN, 1)
+	sim.step()
+	var dmg: int = Defs.trap_prop(Defs.Trap.SHREDDER, "damage")
+	check(paladin.hp == full - dmg, "the shredder hurts (%d)" % paladin.hp)
+	check(cherub.hp == Defs.max_hp(Defs.Creature.CHERUB, 1) - dmg / 2, "...and splashes next to it")
+	sim.step()
+	check(paladin.hp == full - dmg, "then it rearms")
+	for i in int(Defs.trap_prop(Defs.Trap.SHREDDER, "rearm")):
+		sim.step()
+	check(paladin.hp == full - 2 * dmg, "and fires again (%d)" % paladin.hp)
+	# Rival keepers' creatures set them off too.
+	var rival := sim.spawn_creature(Defs.Creature.HELLHOUND, 1, tape)
+	sim.ai.brain(rival)["wait"] = 100000
+	for i in int(Defs.trap_prop(Defs.Trap.RED_TAPE, "rearm")) + 1:
+		sim.step()
+	check(a.has_effect(rival.id, "slow", s.tick), "other keepers' creatures trigger traps too")
+	return true
+
+
+func test_doors() -> bool:
+	var s := MapGen.generate(44, 48, 2)
+	var sim := Simulation.new(s)
+	sim.heroes.targets = [0]
+	_clear_creatures(sim, 0)
+	var g := s.grid
+	var h := s.factions[0].heart
+	var level := g.get_elev(h)
+	# Wall the heart room in (reinforced), with a single door on the east side.
+	for y in range(h.y - 3, h.y + 4):
+		for x in range(h.x - 3, h.x + 4):
+			var p := Vector2i(x, y)
+			if maxi(absi(x - h.x), absi(y - h.y)) == 3:
+				sim.emit({"t": GameState.Ev.TILE, "p": p, "k": Defs.Tile.EARTH, "o": 0, "h": Defs.REINFORCED_HP, "e": level})
+	var door := h + Vector2i(3, 0)
+	for x in [3, 4]:
+		sim.emit({"t": GameState.Ev.TILE, "p": h + Vector2i(x, 0), "k": Defs.Tile.FLOOR, "o": 0, "h": 0, "e": level})
+	check(Traps.is_corridor(g, door), "a doorway in the wall")
+	sim.traps.place(0, Defs.Trap.WOOD_DOOR, door, Defs.TrapState.ARMED)
+	sim.step()
+	var di := g.idx(door)
+	check(sim.traps.blocks(1, di) and sim.traps.blocks(Defs.HEROES, di) and not sim.traps.blocks(0, di), "doors block enemies only")
+	check(not sim.ai.hero_can_step(door - Vector2i(-1, 0), door), "heroes can't walk through a door")
+	# Your creatures path through it; a rival's can't.
+	var inside := h + Vector2i(2, 0)
+	var own := sim.spawn_creature(Defs.Creature.HELLHOUND, 0, h + Vector2i(5, 0))
+	var rival := sim.spawn_creature(Defs.Creature.HELLHOUND, 1, h + Vector2i(5, 0))
+	var own_job := sim.ai._find(own, func(q: Vector2i, _i: int) -> bool: return q == inside)
+	var rival_job := sim.ai._find(rival, func(q: Vector2i, _i: int) -> bool: return q == inside)
+	check(not own_job.is_empty() and own_job["path"].has(door), "your creatures walk through your door")
+	check(rival_job.is_empty(), "a rival keeper's creatures can't")
+	sim.despawn_creature(own, "quit")
+	sim.despawn_creature(rival, "quit")
+	# Heroes batter it down, then go for the heart.
+	sim.heroes.start_wave()
+	var battered := false
+	var reached := false
+	for i in 9000:
+		sim.step()
+		var rec := s.arsenal.trap_at(door)
+		if rec.is_empty() or int(rec["hp"]) < int(Defs.trap_prop(Defs.Trap.WOOD_DOOR, "hp")):
+			battered = true
+		if s.factions[0].heart_hp < Defs.HEART_HP:
+			reached = true
+			break
+	check(battered, "heroes attack the door")
+	check(not s.arsenal.traps.has(door), "the door breaks at 0 HP")
+	check(reached, "then the heroes reach the heart")
+	var walls := 0
+	for y in range(h.y - 3, h.y + 4):
+		for x in range(h.x - 3, h.x + 4):
+			if maxi(absi(x - h.x), absi(y - h.y)) == 3 and g.get_kind(Vector2i(x, y)) == Defs.Tile.EARTH:
+				walls += 1
+	check(walls == 23, "they went through the door, not the reinforced wall (%d walls left)" % walls)
+	return true
+
+
+func test_replication_defenses() -> bool:
+	var host := Host.new()
+	host.auto_tick = false
+	host.setup(MapGen.generate(56, 64, 2), [0])
+	var client := Client.new()
+	var _link := LocalLink.new(host, client)
+	DevScenarios.apply("defenses", host.sim, 0)
+	var hs := host.sim.state
+	var fired := false
+	for i in 2400:
+		host.step_once()
+		if i == 40:
+			var hound: Creature = _count_kind_creatures(hs, 0, Defs.Creature.HELLHOUND)[0]
+			client.send_command({"c": Simulation.Cmd.CAST, "s": Defs.Spell.OVERTIME, "id": hound.id})
+			client.send_command({"c": Simulation.Cmd.CAST, "s": Defs.Spell.COFFEE, "p": hs.factions[0].heart + Vector2i(2, 2)})
+		if i == 300:
+			client.send_command({"c": Simulation.Cmd.CAST, "s": Defs.Spell.MEETING, "p": hs.factions[0].heart + Vector2i(0, 3)})
+		if i == 900:
+			client.send_command({"c": Simulation.Cmd.CAST, "s": Defs.Spell.MEETING, "off": true})
+		if i == 700:
+			for c: Creature in hs.creatures.values():
+				if Defs.is_hero(c.kind):
+					client.send_command({"c": Simulation.Cmd.CAST, "s": Defs.Spell.REVIEW, "p": c.tile})
+					break
+		for p: Vector2i in hs.arsenal.traps:
+			if hs.arsenal.traps[p]["seen"]:
+				fired = true
+	print("    traps %d, heroes left %d, heart %d, souls %d" % [hs.arsenal.traps.size(), _heroes_of(hs).size(),
+		hs.factions[0].heart_hp, hs.factions[0].souls])
+	check(hs.arsenal.traps.size() >= 4, "the defenses scenario installs traps and doors")
+	check(fired, "heroes set traps off")
+	check(client.state.compute_hash() == hs.compute_hash(), "spells, traps and doors replicate exactly during an invasion")
+	check(client.desync_count == 0, "no desyncs with spells, traps and doors")
+	host.free()
+	client.free()
+	return true
+
+
+func test_perf_defenses() -> bool:
+	var s := MapGen.generate(9, 80, 4)
+	var sim := Simulation.new(s)
+	sim.heroes.targets = [0, 1, 2, 3]
+	for f in 4:
+		DevScenarios.apply("defenses", sim, f)
+	for i in 200:
+		sim.step()
+	var t0 := Time.get_ticks_usec()
+	var ticks := 400
+	for i in ticks:
+		sim.step()
+	var ms := (Time.get_ticks_usec() - t0) / 1000.0 / ticks
+	print("    %.2f ms per tick with %d creatures, %d traps" % [ms, s.creatures.size(), s.arsenal.traps.size()])
+	check(ms < 10.0, "tick under 10 ms with 4 defended keepers under attack")
 	return true

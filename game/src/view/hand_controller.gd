@@ -9,11 +9,15 @@ extends Node3D
 ##   1 / button ................. Summon Imp spell, then LMB on own territory
 ##   2 - 6 ...................... build Treasury / Lair / Break Room / Library / Workshop
 ##   7 .......................... sell rooms: drag over them
+##   spell buttons .............. SPELL mode: LMB on a creature or a tile (area spells show
+##                                their radius), per Defs.SPELL_PROPS "target"
+##   trap buttons ............... TRAP mode: LMB places a blueprint (ghost preview);
+##                                DISMANTLE: LMB on your trap
 ##   Esc / RMB .................. back to the hand
 
 signal mode_changed(mode: int, room: int)
 
-enum Mode { HAND, SUMMON, BUILD, SELL }
+enum Mode { HAND, SUMMON, BUILD, SELL, SPELL, TRAP, DISMANTLE }
 
 const ROOM_KEYS := {
 	KEY_2: Defs.Room.TREASURY, KEY_3: Defs.Room.LAIR, KEY_4: Defs.Room.BREAK_ROOM,
@@ -33,6 +37,11 @@ var creatures: CreatureLayer
 var mode := Mode.HAND
 ## Room type being built in BUILD mode
 var build_room := Defs.Room.NONE
+## Spell being aimed in SPELL mode, trap kind being placed in TRAP mode (else -1)
+var spell := -1
+var trap_kind := -1
+## Shows the trap placement ghost (set by WorldView).
+var traps_view: TrapsView
 
 var hover_tile := Vector2i(-1, -1)
 var hover_point := Vector3.ZERO
@@ -76,15 +85,37 @@ func _ready() -> void:
 	add_child(_cost_label)
 
 
-func set_mode(m: Mode, room: int = Defs.Room.NONE) -> void:
+## arg: the room (BUILD), spell (SPELL) or trap kind (TRAP).
+func set_mode(m: Mode, arg: int = Defs.Room.NONE) -> void:
 	# Pressing the same tool again goes back to the hand.
-	if m == mode and room == build_room and m != Mode.HAND:
+	if m == mode and m != Mode.HAND and (not _has_arg(m) or arg == mode_arg()):
 		m = Mode.HAND
-		room = Defs.Room.NONE
+		arg = Defs.Room.NONE
 	mode = m
-	build_room = room if m == Mode.BUILD else Defs.Room.NONE
+	build_room = arg if m == Mode.BUILD else Defs.Room.NONE
+	spell = arg if m == Mode.SPELL else -1
+	trap_kind = arg if m == Mode.TRAP else -1
 	_drag_start = Vector2i(-1, -1)
-	mode_changed.emit(mode, build_room)
+	mode_changed.emit(mode, mode_arg())
+
+
+static func _has_arg(m: Mode) -> bool:
+	return m == Mode.BUILD or m == Mode.SPELL or m == Mode.TRAP
+
+
+## The current tool's room / spell / trap kind (Room.NONE for tools without one).
+func mode_arg() -> int:
+	match mode:
+		Mode.SPELL:
+			return spell
+		Mode.TRAP:
+			return trap_kind
+	return build_room
+
+
+## What the aimed spell clicks on (Defs.SPELL_PROPS "target"), "" outside SPELL mode.
+func spell_target() -> String:
+	return String(Defs.spell_prop(spell, "target", "")) if mode == Mode.SPELL and spell >= 0 else ""
 
 
 func _make_marker(col: Color) -> MeshInstance3D:
@@ -118,7 +149,8 @@ func _process(_delta: float) -> void:
 		hit = {}
 	hover_tile = hit.get("tile", Vector2i(-1, -1))
 	hover_point = hit.get("point", hover_point)
-	hover_creature = creatures.pick(cam, mouse, client.faction) if mode == Mode.HAND and not over_ui else -1
+	var aims_creature := spell_target() in ["own_creature", "own_down"]
+	hover_creature = creatures.pick(cam, mouse, client.faction) if (mode == Mode.HAND or aims_creature) and not over_ui else -1
 	creatures.set_hovered(hover_creature)
 	creatures.hand_world = hover_point
 	creatures.hand_visible = hit.has("tile")
@@ -138,6 +170,12 @@ func _process(_delta: float) -> void:
 			col = Defs.room_prop(build_room, "color") if _can_build(hover_tile) else Color(0.6, 0.6, 0.6, 0.6)
 		elif mode == Mode.SELL:
 			col = Color(1.0, 0.3, 0.25) if _can_sell(hover_tile) else Color(0.6, 0.6, 0.6, 0.6)
+		elif mode == Mode.SPELL:
+			col = Color(0.85, 0.35, 1.0) if _can_cast_at(hover_tile) else Color(0.6, 0.6, 0.6, 0.6)
+		elif mode == Mode.TRAP:
+			col = Defs.side_color(client.faction) if _can_trap(hover_tile) else Color(0.6, 0.6, 0.6, 0.6)
+		elif mode == Mode.DISMANTLE:
+			col = Color(1.0, 0.3, 0.25) if _can_dismantle(hover_tile) else Color(0.6, 0.6, 0.6, 0.6)
 		(_marker.material_override as ShaderMaterial).set_shader_parameter("color", col)
 
 	# Drag rectangle
@@ -162,6 +200,19 @@ func _process(_delta: float) -> void:
 		mat.set_shader_parameter("color", col)
 		_update_cost_label(lo, hi, _rect.position)
 	_cost_label.visible = _rect.visible and (mode == Mode.BUILD or mode == Mode.SELL)
+	# Area spells: show the radius around the cursor.
+	var radius := int(Defs.spell_prop(spell, "radius", 0)) if spell_target() in ["area", "tile"] else 0
+	if radius > 0 and _drag_start.x < 0 and g.in_bounds(hover_tile):
+		var size := Vector2i.ONE * (2 * radius + 1)
+		var lo := hover_tile - Vector2i.ONE * radius
+		_rect.visible = true
+		_rect.position = Vector3((lo.x + size.x * 0.5) * Defs.TILE_SIZE, TerrainMesher.base_y(g, hover_tile) + 0.35, (lo.y + size.y * 0.5) * Defs.TILE_SIZE)
+		_rect.scale = Vector3(size.x, 1, size.y)
+		var mat := _rect.material_override as ShaderMaterial
+		mat.set_shader_parameter("size_tiles", Vector2(size))
+		mat.set_shader_parameter("color", Color(1.0, 0.25, 0.2) if spell == Defs.Spell.REVIEW else Color(0.45, 1.0, 0.7))
+	if traps_view:
+		traps_view.show_cursor(trap_kind if mode == Mode.TRAP and hover_creature < 0 else -1, hover_tile, _can_trap(hover_tile))
 
 	_update_cursor()
 
@@ -255,6 +306,22 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_left_press(g: Grid) -> void:
+	match mode:
+		Mode.SPELL:
+			if spell_target() in ["own_creature", "own_down"]:
+				if hover_creature >= 0:
+					client.send_command({"c": Simulation.Cmd.CAST, "s": spell, "id": hover_creature})
+			elif g.in_bounds(hover_tile):
+				client.send_command({"c": Simulation.Cmd.CAST, "s": spell, "p": hover_tile})
+			return
+		Mode.TRAP:
+			if g.in_bounds(hover_tile):
+				client.send_command({"c": Simulation.Cmd.PLACE_TRAP, "k": trap_kind, "p": hover_tile})
+			return
+		Mode.DISMANTLE:
+			if g.in_bounds(hover_tile):
+				client.send_command({"c": Simulation.Cmd.REMOVE_TRAP, "p": hover_tile})
+			return
 	if mode == Mode.SUMMON:
 		if g.in_bounds(hover_tile):
 			client.send_command({"c": Simulation.Cmd.SUMMON_IMP, "p": hover_tile})
@@ -296,6 +363,23 @@ func _can_build(p: Vector2i) -> bool:
 func _can_sell(p: Vector2i) -> bool:
 	var g := client.state.grid
 	return g.in_bounds(p) and g.is_owned_by(p, client.faction) and g.get_room(p) in Defs.BUILDABLE_ROOMS
+
+
+func _can_cast_at(p: Vector2i) -> bool:
+	var g := client.state.grid
+	match spell_target():
+		"own_creature", "own_down":
+			var c := client.state.get_creature(hover_creature)
+			return c != null and (c.state == Defs.CState.DOWN) == (spell_target() == "own_down")
+	return g.in_bounds(p) and g.is_walkable(p)
+
+
+func _can_trap(p: Vector2i) -> bool:
+	return mode == Mode.TRAP and Traps.placement_error(client.state, client.faction, trap_kind, p) == ""
+
+
+func _can_dismantle(p: Vector2i) -> bool:
+	return int(client.state.arsenal.trap_at(p).get("f", -1)) == client.faction
 
 
 func _can_place(p: Vector2i) -> bool:

@@ -28,6 +28,11 @@ enum Ev {
 	HEART,     ## {f, hp} heart hit points
 	DEFEAT,    ## {f} the faction's heart fell: it is out of the game
 	WAVE,      ## {n, next} hero waves sent so far and the tick of the next one
+	TRAP,      ## {p, k, f, s, hp, n, seen, by} a trap or door record (k < 0: removed); see Arsenal
+	SPELL_CD,  ## {f, s, u} spell s of faction f can be cast again from tick u
+	UNLOCK,    ## {f, u} bitmask of spells the faction has unlocked
+	RALLY,     ## {f, p} the faction's rally flag (p.x < 0: none)
+	EFFECT,    ## {id, e, u} creature effect e lasts until tick u (0: removed)
 }
 
 var tick := 0
@@ -40,6 +45,8 @@ var next_id := 1
 ## Hero waves: how many arrived so far and when the next one is due.
 var wave := 0
 var next_wave := Defs.FIRST_WAVE_TICKS
+## Traps, doors, spell cooldowns and unlocks, rally flags, creature effects.
+var arsenal := Arsenal.new()
 
 
 func apply(ev: Dictionary) -> void:
@@ -65,6 +72,7 @@ func apply(ev: Dictionary) -> void:
 			next_id = maxi(next_id, c.id + 1)
 		Ev.DESPAWN:
 			creatures.erase(ev["id"])
+			arsenal.forget_creature(ev["id"])
 		Ev.MOVE:
 			var c: Creature = creatures[ev["id"]]
 			c.from_tile = ev["from"]
@@ -120,6 +128,8 @@ func apply(ev: Dictionary) -> void:
 		Ev.WAVE:
 			wave = ev["n"]
 			next_wave = ev["next"]
+		Ev.TRAP, Ev.SPELL_CD, Ev.UNLOCK, Ev.RALLY, Ev.EFFECT:
+			arsenal.apply(ev)
 		Ev.FX:
 			pass
 
@@ -147,7 +157,7 @@ func to_dict() -> Dictionary:
 		fs.append(f.to_dict())
 	return {
 		"tick": tick, "seed": map_seed, "next_id": next_id, "wave": wave, "next_wave": next_wave,
-		"grid": grid.to_dict(), "factions": fs, "creatures": cs,
+		"grid": grid.to_dict(), "factions": fs, "creatures": cs, "arsenal": arsenal.to_dict(),
 	}
 
 
@@ -164,6 +174,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	for cd in d["creatures"]:
 		var c := Creature.from_dict(cd)
 		s.creatures[c.id] = c
+	s.arsenal = Arsenal.from_dict(d.get("arsenal", {}))
 	return s
 
 

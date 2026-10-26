@@ -44,7 +44,7 @@ func hit(attacker: Creature, victim: Creature) -> void:
 		sim.ai.on_attacked(victim, attacker)
 		return
 	if Defs.is_hero(victim.kind):
-		_defeat_hero(victim, attacker)
+		_defeat_hero(victim, attacker.faction, Defs.creature_title(attacker.kind))
 	elif Defs.creature_prop(victim.kind, "worker"):
 		_kill(victim, attacker)
 	else:
@@ -64,17 +64,43 @@ func _kill(c: Creature, by: Creature) -> void:
 	sim.despawn_creature(c, "death")
 
 
-func _defeat_hero(h: Creature, by: Creature) -> void:
-	var f := by.faction
+## A hero at 0 HP: the keeper f whose creature, spell or trap (by_name) beat it gets the bounty.
+func _defeat_hero(h: Creature, f: int, by_name: String) -> void:
 	if f >= 0 and f < state.factions.size() and state.factions[f].alive:
 		var bounty := int(int(Defs.cprop(h.kind, "bounty", 0)) * Defs.level_mult(h.level, 0.25))
 		var fac := state.factions[f]
 		sim.set_resources(f, fac.gold, fac.souls + bounty)
 		sim.emit({"t": GameState.Ev.FX, "fx": "bounty", "p": h.tile, "f": f, "amount": bounty})
-		sim.notice(f, "Your %s defeated %s! +%d souls bounty." % [Defs.creature_title(by.kind),
+		sim.notice(f, "Your %s defeated %s! +%d souls bounty." % [by_name,
 			Defs.with_article(Defs.creature_title(h.kind)), bounty], "bounty")
 	sim.despawn_creature(h, "defeated")
 	sim.heroes.on_hero_gone()
+
+
+## Damage from keeper f's spell or trap (cause: its name), with no creature behind it. Same
+## outcomes as a melee hit: heroes are defeated (bounty for f), imps die, staff are knocked
+## down, and anyone already down is finished off.
+func harm(victim: Creature, dmg: int, f: int, cause: String) -> void:
+	if not state.creatures.has(victim.id) or victim.state == Defs.CState.HELD or dmg <= 0:
+		return
+	sim.emit({"t": GameState.Ev.FX, "fx": "strike", "id": -1, "victim": victim.id, "p": victim.tile, "dmg": dmg})
+	if victim.state == Defs.CState.DOWN:
+		sim.notice(victim.faction, "Your %s was finished off by %s." % [Defs.creature_title(victim.kind), Defs.with_article(cause)])
+		sim.despawn_creature(victim, "death")
+		return
+	var hp := victim.hp - dmg
+	if hp > 0:
+		sim.emit({"t": GameState.Ev.HP, "id": victim.id, "hp": hp})
+		return
+	if Defs.is_hero(victim.kind):
+		_defeat_hero(victim, f, cause)
+	elif Defs.creature_prop(victim.kind, "worker"):
+		sim.notice(victim.faction, "Your %s was killed by %s." % [Defs.creature_title(victim.kind), Defs.with_article(cause)])
+		sim.despawn_creature(victim, "death")
+	else:
+		sim.ai.knock_down(victim)
+		sim.emit({"t": GameState.Ev.FX, "fx": "down", "id": victim.id, "p": victim.tile})
+		sim.notice(victim.faction, "Your %s was knocked out by %s!" % [Defs.creature_title(victim.kind), Defs.with_article(cause)], "down")
 
 
 ## Experience: levels raise max HP (the creature heals the difference), attack and speed.

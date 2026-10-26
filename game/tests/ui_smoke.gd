@@ -77,6 +77,22 @@ func _run() -> void:
 	check(not lair.button_pressed and hud.commands._spell_btns[0].button_pressed, "hotkey modes sync the buttons")
 	hud.hand.set_mode(HandController.Mode.HAND)
 
+	# Data-driven spells and traps tabs.
+	check(hud.commands._spell_btns.size() == Defs.SPELL_PROPS.size(), "spells tab lists every spell")
+	check(hud.commands._trap_btns.size() == Defs.TRAP_PROPS.size() + 1, "traps tab lists every trap and door + dismantle")
+	await process_frame
+	var overtime: Button = hud.commands._spell_btns[Defs.Spell.OVERTIME]
+	check(overtime.disabled, "spells are locked until researched")
+	var shredder: Button = hud.commands._trap_btns[Defs.Trap.SHREDDER]
+	shredder.button_pressed = true
+	check(hud.hand.mode == HandController.Mode.TRAP and hud.hand.trap_kind == Defs.Trap.SHREDDER, "trap button enters trap mode")
+	await process_frame
+	check(hud._banner.visible and hud.commands._tab == 2, "trap mode shows the banner and the Traps tab")
+	hud.hand.set_mode(HandController.Mode.SPELL, Defs.Spell.REVIEW)
+	await process_frame
+	check(hud.commands._spell_btns[Defs.Spell.REVIEW].button_pressed and not shredder.button_pressed, "spell mode syncs the buttons")
+	hud.hand.set_mode(HandController.Mode.HAND)
+
 	# Notices land in the memo log.
 	hud.show_notice("Payday! Everyone got paid. Morale is up.")
 	check(hud.notices._entries.size() >= 1 and hud.notices._entries[0]["icon"] == "clock", "notices go to the memo log with an icon")
