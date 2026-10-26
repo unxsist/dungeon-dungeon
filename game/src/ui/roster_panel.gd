@@ -252,7 +252,8 @@ func _refresh() -> void:
 			_person_rows.erase(id)
 	for i in order.size():
 		_list.move_child(order[i], i)
-	_grab_all.disabled = grab_candidates(-1).is_empty()
+	# Dimmed (not disabled: the theme has no paper look for that) when nobody can be grabbed.
+	_grab_all.modulate.a = 0.45 if grab_candidates(-1).is_empty() else 1.0
 
 
 func _fill_row(row: Dictionary, kind: int, list: Array) -> void:
