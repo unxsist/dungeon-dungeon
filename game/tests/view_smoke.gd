@@ -132,6 +132,12 @@ func _run() -> void:
 				lair += 1
 	check(lair == 6, "drag in build mode builds a 2x3 Lair (%d/6)" % lair)
 	check(me.gold == gold_before - 6 * int(Defs.room_prop(Defs.Room.LAIR, "cost")), "building costs gold")
+	var beds := 0
+	for n: Node in world.room_decor.find_children("*", "", true, false):
+		if n.get_parent() and String(n.get_parent().name).begins_with("Room_") and n.get_child_count() > 0:
+			beds += 1
+	check(beds >= 6, "the new Lair is furnished (%d pieces)" % beds)
+	check(world.room_decor.use_spot(la)["lie"], "sleepers lie down on Lair furniture")
 
 	print("VIEW SMOKE: ", "PASSED" if _fails == 0 else "FAILED (%d)" % _fails)
 	quit(1 if _fails > 0 else 0)

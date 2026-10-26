@@ -237,28 +237,9 @@ func _build_skirt() -> void:
 	add_child(_skirt)
 
 
-## Room floors: a distinct procedural pattern per room type with a trim along the outline.
-## [style, color_a, color_b, trim, glow]
-const ROOM_FLOORS := {
-	Defs.Room.TREASURY: [0, Color(0.95, 0.72, 0.2), Color(0.75, 0.25, 0.15), Color(0.35, 0.18, 0.08), Color(1.0, 0.8, 0.3)],
-	Defs.Room.LAIR: [1, Color(0.42, 0.2, 0.6), Color(0.6, 0.38, 0.8), Color(0.22, 0.1, 0.3), Color(0.8, 0.5, 1.0)],
-	Defs.Room.BREAK_ROOM: [2, Color(0.9, 0.88, 0.8), Color(0.15, 0.6, 0.55), Color(0.1, 0.32, 0.3), Color(0.3, 1.0, 0.85)],
-	Defs.Room.LIBRARY: [3, Color(0.55, 0.32, 0.16), Color(0.36, 0.2, 0.1), Color(0.15, 0.2, 0.45), Color(0.45, 0.6, 1.0)],
-	Defs.Room.WORKSHOP: [4, Color(0.66, 0.66, 0.7), Color(0.46, 0.46, 0.5), Color(1.0, 0.75, 0.1), Color(1.0, 0.55, 0.15)],
-	Defs.Room.TRAINING: [2, Color(0.78, 0.2, 0.2), Color(0.55, 0.1, 0.13), Color(0.95, 0.85, 0.85), Color(1.0, 0.35, 0.3)],
-}
-
-
+## Room floors: a distinct procedural pattern per room type (see RoomFloors).
 func _room_material(room: int) -> ShaderMaterial:
-	var spec: Array = ROOM_FLOORS.get(room, ROOM_FLOORS[Defs.Room.TREASURY])
-	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/room_floor_style.gdshader")
-	m.set_shader_parameter("style", spec[0])
-	m.set_shader_parameter("color_a", spec[1])
-	m.set_shader_parameter("color_b", spec[2])
-	m.set_shader_parameter("trim_color", spec[3])
-	m.set_shader_parameter("glow_color", spec[4])
-	return m
+	return RoomFloors.material(room)
 
 
 func _portal_material(claimed: bool, color: Color) -> ShaderMaterial:

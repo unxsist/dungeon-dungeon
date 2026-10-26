@@ -18,6 +18,8 @@ static func apply(scenario: String, sim: Simulation, f: int) -> void:
 			_invasion(sim, f, false)
 		"heroes":
 			_hero_gallery(sim, f)
+		"showrooms":
+			_showrooms(sim, f)
 		_:
 			push_warning("Unknown scenario: " + scenario)
 
@@ -123,6 +125,9 @@ static func _gallery(sim: Simulation, f: int) -> void:
 ## Pearly Gate and a hero wave (wave 4: angels, cherubs and paladins) on its way now.
 ## siege (staffed = false): the same base without staff, and heroes already at the Heart.
 static func _invasion(sim: Simulation, f: int, staffed: bool) -> void:
+## Room art review: every room type at 6x6 and 3x3, plus a 10x10 one, carved out of the
+## rock (so they have real walls) along corridors, with a full treasury and some staff.
+static func _showrooms(sim: Simulation, f: int) -> void:
 	var s := sim.state
 	var g := s.grid
 	var h := s.factions[f].heart
@@ -238,3 +243,44 @@ static func _hero_gallery(sim: Simulation, f: int) -> void:
 	for c: Creature in s.creatures.values():
 		if c.kind == Defs.Creature.IMP and c.faction == f:
 			sim.ai.brain(c)["wait"] = 1000000
+	var carve := func(a: Vector2i, b: Vector2i) -> void:
+		for y in range(a.y, b.y + 1):
+			for x in range(a.x, b.x + 1):
+				var p: Vector2i = o.call(x, y)
+				if not g.in_bounds(p) or g.room[g.idx(p)] == Defs.Room.HEART or g.kind[g.idx(p)] == Defs.Tile.HEART:
+					continue
+				var k := Defs.Tile.PORTAL if g.kind[g.idx(p)] == Defs.Tile.PORTAL else Defs.Tile.FLOOR
+				sim.emit({"t": GameState.Ev.TILE, "p": p, "k": k, "o": f, "h": 0, "e": level})
+	var training: int = Defs.Room.get("TRAINING", -1)
+	var plan := [
+		[Defs.Room.TREASURY, Vector2i(3, 4), Vector2i(8, 9)],
+		[Defs.Room.LAIR, Vector2i(10, 4), Vector2i(15, 9)],
+		[Defs.Room.BREAK_ROOM, Vector2i(17, 4), Vector2i(22, 9)],
+		[Defs.Room.LIBRARY, Vector2i(24, 4), Vector2i(29, 9)],
+		[Defs.Room.WORKSHOP, Vector2i(3, 11), Vector2i(8, 16)],
+		[training if training >= 0 else Defs.Room.BREAK_ROOM, Vector2i(10, 11), Vector2i(15, 16)],
+		[Defs.Room.TREASURY, Vector2i(17, 11), Vector2i(19, 13)],
+		[Defs.Room.LAIR, Vector2i(21, 11), Vector2i(23, 13)],
+		[Defs.Room.BREAK_ROOM, Vector2i(25, 11), Vector2i(27, 13)],
+		[Defs.Room.LIBRARY, Vector2i(17, 14), Vector2i(19, 16)],
+		[Defs.Room.WORKSHOP, Vector2i(21, 14), Vector2i(23, 16)],
+		[training if training >= 0 else Defs.Room.LAIR, Vector2i(25, 14), Vector2i(27, 16)],
+		[Defs.Room.LAIR, Vector2i(3, 18), Vector2i(12, 27)],
+		[Defs.Room.WORKSHOP, Vector2i(14, 18), Vector2i(23, 27)],
+	]
+	# Corridors run south of each row, so every room has a solid north wall for posters.
+	carve.call(Vector2i(2, 3), Vector2i(2, 28))
+	carve.call(Vector2i(2, 10), Vector2i(30, 10))
+	carve.call(Vector2i(2, 17), Vector2i(30, 17))
+	carve.call(Vector2i(2, 28), Vector2i(30, 28))
+	for r in plan:
+		carve.call(r[1], r[2])
+		sim.queue_command(f, {"c": Simulation.Cmd.BUILD_ROOM, "a": o.call(r[1].x, r[1].y), "b": o.call(r[2].x, r[2].y), "r": r[0]})
+	sim.set_resources(f, 200000, s.factions[f].souls + 300)
+	var cast := [
+		[Defs.Creature.GOBLIN, Vector2i(5, 6)], [Defs.Creature.SUCCUBUS, Vector2i(26, 6)],
+		[Defs.Creature.TROLL, Vector2i(5, 13)], [Defs.Creature.TROLL, Vector2i(18, 22)],
+		[Defs.Creature.HELLHOUND, Vector2i(12, 6)], [Defs.Creature.HELLHOUND, Vector2i(19, 6)],
+	]
+	for entry in cast:
+		sim.spawn_creature(entry[0], f, o.call(entry[1].x, entry[1].y))

@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cs73u6efatdbh"
-path="res://.godot/imported/coffee_machine.glb-d5b106a6f09da6ebe5f7d11056f555e4.scn"
+uid="uid://2g6rqve77laq"
+path="res://.godot/imported/bedroll.glb-b683ff17833b6250d862e0d28c1d1b9a.scn"
 
 [deps]
 
-source_file="res://assets/models/coffee_machine.glb"
-dest_files=["res://.godot/imported/coffee_machine.glb-d5b106a6f09da6ebe5f7d11056f555e4.scn"]
+source_file="res://assets/models/bedroll.glb"
+dest_files=["res://.godot/imported/bedroll.glb-b683ff17833b6250d862e0d28c1d1b9a.scn"]
 
 [params]
 
