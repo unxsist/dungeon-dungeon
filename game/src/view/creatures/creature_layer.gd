@@ -20,6 +20,8 @@ var _hovered := -1
 var selected_id := -1
 ## Level/HP tags over creatures (off: none are shown; for perf comparisons and clean shots).
 var show_tags := true
+## Height of a tag's centre above a head (badge half height at the current tag scale).
+var _tag_lift := 0.42
 ## Tags over creatures (CreatureTag): id -> tag, plus spares from despawned creatures;
 ## id -> render time (seconds) of the creature's last hit given or taken.
 var _tags: Dictionary = {}
@@ -244,6 +246,7 @@ func _process(_delta: float) -> void:
 		var ground := cam.global_position.y / maxf(0.2, cb.z.y) if cb.z.y > 0.05 else TAG_REF_DIST
 		tag_scale = clampf(ground / TAG_REF_DIST, 0.8, 2.6)
 		tag_basis = cb.scaled(Vector3.ONE * tag_scale)
+	_tag_lift = 0.1 + CreatureTag.BADGE_H * 0.5 * tag_scale
 
 	for id in _puppets:
 		var p: PaperPuppet = _puppets[id]
@@ -351,7 +354,7 @@ func _place_carried(id: int, cr: Creature, p: PaperPuppet, cam_away: Vector3) ->
 	if not imp:
 		imp = _find_carrier(cr)
 	var base := imp.position if imp else _tile_pos(cr.tile, id)
-	var shoulder := (imp.top() if imp else 2.6) * 0.66 + (imp.hop if imp else 0.0)
+	var shoulder := (imp.top() if imp else 2.3) * 0.74 + (imp.hop if imp else 0.0)
 	if p.kind == Defs.Creature.HELLHOUND:
 		shoulder -= p.top() * 0.35
 	# Just behind the carrier, so its head stays in front of the load.
@@ -398,7 +401,7 @@ func _update_tag(id: int, cr: Creature, p: PaperPuppet, basis: Basis, lean: Basi
 		_tags[id] = tag
 	tag.visible = true
 	var lying := down or cr.state == Defs.CState.SLEEP
-	var up := Vector3(0, (1.0 if lying else p.top() + 0.42) + p.hop, 0)
+	var up := Vector3(0, (1.0 if lying else p.top() + _tag_lift) + p.hop, 0)
 	tag.position = p.position + lean * up
 	tag.basis = basis
 	var frac := clampf(float(cr.hp) / float(max_hp), 0.0, 1.0)

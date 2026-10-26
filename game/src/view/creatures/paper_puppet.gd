@@ -166,6 +166,8 @@ var _flip: Node3D
 var _body_root: Node3D
 var _pivots: Dictionary = {}
 var _base_pos: Dictionary = {}
+## Highest point of the assembled parts above the feet (world units), see top().
+var _top := 0.0
 var _sprites: Array[Sprite3D] = []
 ## part name -> {sprite, sil, front_tex, back_tex, layer}
 var _parts: Dictionary = {}
@@ -264,6 +266,10 @@ func _make_part(dir: String, part: Array) -> void:
 	pivot.set_meta("layer", layer)
 	parent.add_child(pivot)
 	_base_pos[name_] = pivot.position
+	var abs_y: float = pivot.position.y + (float(parent.get_meta("abs_y", 0.0)) if parent_name != "" else 0.0)
+	pivot.set_meta("abs_y", abs_y)
+	if parent_name == "" and name_ != "wings":
+		_top = maxf(_top, abs_y + pivot_px.y * _unit)
 
 	var s := Sprite3D.new()
 	s.texture = tex
@@ -499,9 +505,9 @@ func facing() -> float:
 	return _facing
 
 
-## Height of the puppet's head top above its feet, world units.
+## Height of the puppet's head top above its feet, world units (measured on the parts).
 func top() -> float:
-	return float(_rig["height"]) * _unit
+	return _top if _top > 0.0 else float(_rig["height"]) * _unit
 
 
 ## Face right (+1) or left (-1) relative to the screen. Turning is a paper flip.
