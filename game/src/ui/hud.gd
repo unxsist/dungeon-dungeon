@@ -475,6 +475,7 @@ func _process(delta: float) -> void:
 		return
 	_connecting.visible = false
 	_check_results(delta)
+	banners.visible = not (_help.visible or pause_menu.visible or results.visible)
 	var me := client.my_faction()
 	if me:
 		_branch.text = me.display_name

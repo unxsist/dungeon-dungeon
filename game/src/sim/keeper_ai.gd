@@ -75,7 +75,7 @@ const CLUSTER_RADIUS := 6
 ## Gold veins this close to an enemy heart are left alone.
 const ENEMY_KEEP_OUT := 14
 const NO_GOLD_RETRY := 60 * Defs.TICK_RATE
-const INF := 0x3fffffff
+const FAR := 0x3fffffff
 ## Dig search costs per tile entered.
 const COST_OPEN := 1
 const COST_EARTH := 3
@@ -104,7 +104,7 @@ var _next_plan := 0
 var _next_slap := 0
 var _no_gold_until := 0
 var _portal_done := false
-var _war_tunnel_at := -INF
+var _war_tunnel_at := -FAR
 
 
 func _init(simulation: Simulation, faction: int, lvl: int) -> void:
@@ -358,7 +358,7 @@ func _dig() -> void:
 	projects = keep
 	if not _portal_done:
 		_portal_done = true
-		_add_tunnel("portal", func(i: int) -> bool: return g.kind[i] == Defs.Tile.PORTAL and g.owner[i] == 0, INF)
+		_add_tunnel("portal", func(i: int) -> bool: return g.kind[i] == Defs.Tile.PORTAL and g.owner[i] == 0, FAR)
 	if not _has_project("plot"):
 		for plot in plots:
 			var tiles: Array[Vector2i] = []
@@ -383,7 +383,7 @@ func _dig() -> void:
 	# unless money is short.
 	var at_war := _has_project("war")
 	if at_war:
-		budget = INF
+		budget = FAR
 		order = ["war", "gold"] if me.gold < _reserve() + 400 else ["war"]
 	for kind in order:
 		for p in projects:
@@ -419,7 +419,7 @@ func _add_gold_project() -> bool:
 			if CreatureAI.cheb(p, e) < ENEMY_KEEP_OUT:
 				return false
 		return true
-	var path := _dig_search(ok, INF)
+	var path := _dig_search(ok, FAR)
 	if path.is_empty():
 		return false
 	var tiles: Array[Vector2i] = []
@@ -470,7 +470,7 @@ func _dig_search(goal: Callable, max_cost: int) -> PackedInt32Array:
 	var n := w * g.height
 	var dist := PackedInt32Array()
 	dist.resize(n)
-	dist.fill(INF)
+	dist.fill(FAR)
 	var parent := PackedInt32Array()
 	parent.resize(n)
 	parent.fill(-1)
@@ -697,7 +697,7 @@ func _ready_fighters() -> Array[Creature]:
 func _pick_target() -> int:
 	var me := state.factions[f]
 	var best := -1
-	var best_score := INF
+	var best_score := FAR
 	for o in state.factions:
 		if o.id == f or not o.alive:
 			continue
@@ -723,7 +723,7 @@ func _war() -> void:
 		return
 	if target != war_target:
 		war_target = target
-		_war_tunnel_at = -INF
+		_war_tunnel_at = -FAR
 		projects = projects.filter(func(p: Dictionary) -> bool: return p["kind"] != "war")
 	var stage := staging_tile(target)
 	# Tunnel towards the enemy until the territory reaches it (retry now and then).
@@ -733,7 +733,7 @@ func _war() -> void:
 		var heart := state.factions[target].heart
 		_add_tunnel("war", func(i: int) -> bool:
 			return (g.owner[i] == target + 1 and Defs.is_walkable_kind(g.kind[i])) \
-				or CreatureAI.cheb(g.pos(i), heart) <= 2, INF)
+				or CreatureAI.cheb(g.pos(i), heart) <= 2, FAR)
 	if t < next_attack or stage.x < 0 or not state.factions[f].hand.is_empty() or not _threats().is_empty():
 		return
 	var force := _ready_fighters()

@@ -4,6 +4,13 @@ extends RefCounted
 ## Everything goes through sim.emit / commands, so clients stay in sync.
 
 
+## Diagonal direction from a heart towards the map centre (both components non-zero, so
+## layouts work for corner and triangle starts alike).
+static func _toward_centre(g: Grid, h: Vector2i) -> Vector2i:
+	var d := Vector2i(signi(g.width / 2 - h.x), signi(g.height / 2 - h.y))
+	return Vector2i(d.x if d.x != 0 else 1, d.y if d.y != 0 else 1)
+
+
 static func apply(scenario: String, sim: Simulation, f: int) -> void:
 	match scenario:
 		"rooms":
@@ -33,7 +40,7 @@ static func _rooms(sim: Simulation, f: int) -> void:
 	var g := s.grid
 	var h := s.factions[f].heart
 	var level := g.get_elev(h)
-	var dir := Vector2i(signi(g.width / 2 - h.x), signi(g.height / 2 - h.y))
+	var dir := _toward_centre(g, h)
 	var a := h + Vector2i(3 * dir.x, -3 * dir.y)
 	var b := h + Vector2i(10 * dir.x, 10 * dir.y)
 	for y in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
@@ -64,7 +71,7 @@ static func _staff(sim: Simulation, f: int) -> void:
 	var g := s.grid
 	var h := s.factions[f].heart
 	var level := g.get_elev(h)
-	var dir := Vector2i(signi(g.width / 2 - h.x), signi(g.height / 2 - h.y))
+	var dir := _toward_centre(g, h)
 	var o := func(dx: int, dy: int) -> Vector2i: return h + Vector2i(dx * dir.x, dy * dir.y)
 	var a: Vector2i = o.call(3, -3)
 	var b: Vector2i = o.call(10, 10)
@@ -131,7 +138,7 @@ static func _invasion(sim: Simulation, f: int, staffed: bool) -> void:
 	var g := s.grid
 	var h := s.factions[f].heart
 	var level := g.get_elev(h)
-	var dir := Vector2i(signi(g.width / 2 - h.x), signi(g.height / 2 - h.y))
+	var dir := _toward_centre(g, h)
 	var o := func(dx: int, dy: int) -> Vector2i: return h + Vector2i(dx * dir.x, dy * dir.y)
 	var a: Vector2i = o.call(3, -3)
 	var b: Vector2i = o.call(10, 10)
@@ -262,7 +269,7 @@ static func _raid(sim: Simulation, f: int) -> void:
 	sim.emit({"t": GameState.Ev.WAVE, "n": s.wave, "next": s.tick + Defs.WAVE_INTERVAL_TICKS})
 	var h := s.factions[f].heart
 	var level := g.get_elev(h)
-	var dir := Vector2i(signi(g.width / 2 - h.x), signi(g.height / 2 - h.y))
+	var dir := _toward_centre(g, h)
 	# A tunnel from the edge of the base towards the rival, the far end claimed by the rival.
 	var p := h + Vector2i(11 * dir.x, 2 * dir.y)
 	var tunnel: Array[Vector2i] = []
