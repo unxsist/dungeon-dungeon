@@ -3,15 +3,22 @@ extends Node3D
 ## Hell, Inc.'s headquarters as a 3D cross-section of the ground: the career map's world
 ## (CampaignScreen renders it in a SubViewport with its own World3D). In Hell, promotion means
 ## going down: up top a drab office block on a night street (tower_surface), under it the earth cut
-## open (tower_strata: bands of rock from the soil under the paving down to the ice), one basement
-## level per mission carved into it, B1 to B12, each dressed for its theme
+## open (tower_strata: bands of rock from the soil under the paving down to the molten core), one
+## basement level per mission carved into it, B1 to B12, each dressed for its theme
 ## (art/blender/tower.py, tower_floor_<theme>.glb), and at the bottom the core, the Executive
-## Suite (tower_core). Locked levels are dark behind dust sheets and hazard tape, open ones lit,
-## completed ones carry a brass plaque with the grade and stars by their nameplate.
+## Suite (tower_core) on the head of the Chairman of the Board. Locked levels are dark behind dust
+## sheets and hazard tape, open ones lit, completed ones carry a brass plaque with the grade and
+## stars by their nameplate.
+##
+## It gets hotter all the way down (heat_at(), temperature()): the rock warms from grey to the
+## white-hot core, lamps and the ambient light warm with depth, seams pulse, lava pours down a
+## cleft beside the shaft, embers rise, the air shimmers (tower_haze.gdshader), the car's dial and
+## readout give the temperature, and the lift hums and creaks harder.
 ##
 ## The player's paper imp rides an open brass elevator car down the shaft on the left: ride_to(n)
 ## closes the scissor gate, rides (the dial's needle and the camera follow), dings and opens the
 ## gate at level n, then emits `arrived`. Level 0 is the street, Campaign.count() + 1 the core.
+## --campaign-no-haze turns the heat haze off (screenshot comparisons).
 
 signal arrived(n: int)
 ## A level passed (or reached) on the way: the level indicator follows it.
@@ -34,6 +41,9 @@ const SHAFT_X1 := -ROOM_W - 0.6
 const SHAFT_X0 := SHAFT_X1 - 5.4
 const CAR_X := (SHAFT_X0 + SHAFT_X1) / 2.0
 const LEFT := SHAFT_X0 - 0.8
+## The lava fall's cleft beside the shaft, and its top (tower.py FALL_*).
+const FALL_X := SHAFT_X0 - 0.85
+const FALL_TOP := -52.6
 const RIGHT := ROOM_W + 0.8
 const MID_X := (LEFT + RIGHT) / 2.0
 const CAR_H := 3.7
@@ -43,17 +53,17 @@ const SURFACE_LOOK := 6.0
 const SURFACE_TOP := 19.0
 ## Floor themes in campaign order: the fallback for missions without a `theme` key.
 const THEMES: Array[String] = ["limbo", "sloth", "gluttony", "lust", "heresy", "envy", "wrath", "lava",
-	"greed", "pride", "fraud", "frozen"]
+	"greed", "pride", "fraud", "furnace"]
 ## Region words that name a theme (missions from before the `theme` key).
 const REGION_THEMES := {"limbo": "limbo", "sloth": "sloth", "glutton": "gluttony", "lust": "lust",
 	"heresy": "heresy", "envy": "envy", "wrath": "wrath", "lava": "lava", "greed": "greed", "pride": "pride",
-	"fraud": "fraud", "frozen": "frozen"}
+	"fraud": "fraud", "furnace": "furnace", "burn": "furnace", "frozen": "furnace"}
 ## light_<kind>_<n> markers in the models -> lamp colour, energy and (optionally) range.
 const LIGHTS := {
 	"warm": [Color(1.0, 0.78, 0.5), 1.6], "cold": [Color(0.78, 0.88, 1.0), 1.5], "dim": [Color(1.0, 0.6, 0.45), 1.2],
 	"pink": [Color(1.0, 0.5, 0.68), 1.6], "fire": [Color(1.0, 0.55, 0.2), 1.9], "green": [Color(0.75, 1.0, 0.6), 1.4],
 	"red": [Color(1.0, 0.4, 0.3), 1.5], "lava": [Color(1.0, 0.42, 0.12), 2.0], "spot": [Color(1.0, 0.92, 0.72), 1.6],
-	"car": [Color(1.0, 0.85, 0.6), 1.0], "ice": [Color(0.62, 0.82, 1.0), 1.7],
+	"car": [Color(1.0, 0.85, 0.6), 1.0], "molten": [Color(1.0, 0.62, 0.3), 2.2],
 	"street": [Color(1.0, 0.68, 0.36), 2.2, 13.0],
 }
 ## Render layers: each level's lamps light only that level (three layers in turn, so a lamp
@@ -67,6 +77,12 @@ const LAYER_STRATA := 1 << 7
 static func floor_layer(n: int) -> int:
 	return 1 << (2 + posmod(n, 3))
 
+
+## The temperature at each level (°C): G, B1..B12, HQ. Office air at the top, then it gets out
+## of hand.
+const TEMPS: Array[float] = [18.0, 21.0, 24.0, 31.0, 44.0, 66.0, 99.0, 150.0, 230.0, 360.0, 580.0, 940.0, 1666.0, 6660.0]
+## The colour lamps and the ambient light drift to with depth.
+const HOT_LIGHT := Color(1.0, 0.5, 0.22)
 
 ## The camera's view height in world units (about four levels) and its tilt.
 const VIEW_H := 31.0
@@ -111,7 +127,17 @@ var _zoom := 1.0
 var _t := 0.0
 var _bank: SoundBank
 var _hum: AudioStreamPlayer
+var _hum_hot: AudioStreamPlayer
+var _creak_in := 0.0
 var _players: Array[AudioStreamPlayer] = []
+var _env: Environment
+var _key: DirectionalLight3D
+var _under: DirectionalLight3D
+var _look := 0.0
+var _heat_mats: Dictionary = {}   # "seam" / "magma" / "fall" -> ShaderMaterial (tower_heat.gdshader)
+var _fans: Array[Node3D] = []
+var _readout: Label3D
+var _haze: MeshInstance3D
 
 
 ## The theme of mission n: its `theme` key, else a word of its region, else the campaign order.
@@ -127,6 +153,27 @@ static func theme_of(n: int) -> String:
 		if n <= THEMES.size():
 			return THEMES[n - 1]
 	return "office"
+
+
+## How hot it is at height y: 0 at the street, 1 at the core (as tower_strata.gdshader's heat_at).
+static func heat_at(y: float) -> float:
+	return clampf((-y - 12.0) / 82.0, 0.0, 1.0)
+
+
+## The temperature (°C) at level lv: 0 the street, 1..count() the levels, top_floor() the core,
+## fractions in between (while riding it climbs geometrically: it is that kind of heat).
+static func temperature(lv: float) -> float:
+	var c := Campaign.count()
+	var a := clampf(lv, 0.0, float(c + 1))
+	var i := mini(floori(a), c)
+	var t0 := TEMPS[mini(i, TEMPS.size() - 2)]
+	var t1 := TEMPS[TEMPS.size() - 1] if i + 1 > c else TEMPS[mini(i + 1, TEMPS.size() - 2)]
+	return t0 * pow(t1 / t0, a - i)
+
+
+## "21°C", "1,666°C".
+static func temperature_text(lv: float) -> String:
+	return "%s°C" % UiTheme.num(roundi(temperature(lv)))
 
 
 ## The floor of level n: 0 is the street, 1..count() the basement levels going down, count() + 1
@@ -190,6 +237,7 @@ func setup(c: Dictionary, at: int, veil := 0, stamp := 0) -> void:
 		_build_floor(n)
 	_build_floor(top_floor())
 	_build_car()
+	_build_heat()
 	car_floor = clampi(at, 0, top_floor())
 	target_floor = car_floor
 	car.position.y = floor_y(car_floor)
@@ -209,7 +257,12 @@ func setup_photo(theme: String) -> void:
 	var node := Models.instance("tower_floor_" + theme if Models.exists("tower_floor_" + theme) else "tower_floor_office")
 	add_child(node)
 	_set_layers(node, floor_layer(1))
-	_add_lights(node, 1, true, floor_layer(1))
+	# As warm as that level is in the map.
+	var h := heat_at(floor_y(THEMES.find(theme) + 1)) if THEMES.has(theme) else 0.0
+	_warm_lights(_add_lights(node, 1, true, floor_layer(1)), h)
+	_heat_materials(node)
+	_dress(node)
+	_warm(h)
 	# The level above's slab (in the map, the next model up) as the ceiling.
 	var ceiling := MeshInstance3D.new()
 	var bm := BoxMesh.new()
@@ -260,6 +313,7 @@ func _build_environment() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	_env = env
 	# A cool key light from the upper left (the night), and a warm one from below (the heat
 	# underground).
 	var key := DirectionalLight3D.new()
@@ -271,11 +325,13 @@ func _build_environment() -> void:
 	key.directional_shadow_max_distance = 120.0
 	key.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(key)
+	_key = key
 	var under := DirectionalLight3D.new()
 	under.light_color = Color(1.0, 0.42, 0.18)
 	under.light_energy = 0.3
 	under.rotation = Vector3(deg_to_rad(35), deg_to_rad(15), 0)
 	add_child(under)
+	_under = under
 	camera = Camera3D.new()
 	camera.fov = FOV
 	camera.near = 1.0
@@ -329,6 +385,7 @@ func _build_strata() -> void:
 			var m := mi.get_active_material(s)
 			if m and m.resource_name == "strata":
 				mi.set_surface_override_material(s, _strata)
+	_heat_materials(rock)
 	_add_lights(rock, 0, true, LAYER_STRATA)
 
 
@@ -361,13 +418,198 @@ func _build_floor(n: int) -> void:
 			tape.add_child(sign)
 			info["tape"] = tape
 	_set_layers(node, floor_layer(n))
-	info["lights"] = _add_lights(node, n, state != "locked", floor_layer(n))
+	# The deeper, the warmer and stronger the lamps (and their spill on the rock).
+	var h := heat_at(floor_y(n))
+	info["lights"] = _warm_lights(_add_lights(node, n, state != "locked", floor_layer(n)), h)
 	var spill := Color(1.0, 0.78, 0.5)
 	for m: Node in node.find_children("light_*", "", true, false):
 		spill = (LIGHTS.get(String(m.name).split("_")[1], LIGHTS["warm"]) as Array)[0]
 		break
-	info["spill"] = spill
+	info["spill"] = spill.lerp(HOT_LIGHT, h * 0.5)
+	_heat_materials(node)
+	if look != "locked":
+		_dress(node)
 	_band(node, n, look)
+
+
+## Lamps drift to HOT_LIGHT and brighten with heat h (0..1).
+func _warm_lights(lights: Array[OmniLight3D], h: float) -> Array[OmniLight3D]:
+	for l in lights:
+		l.light_color = l.light_color.lerp(HOT_LIGHT, h * 0.35)
+		l.set_meta("energy", float(l.get_meta("energy", 1.0)) * (1.0 + 0.25 * h))
+		l.light_energy = float(l.get_meta("energy"))
+	return lights
+
+
+## The heat's materials: pulsing seams and flowing lava (tower_heat.gdshader) for the models'
+## "seam" and "magma" surfaces; the lava fall pours.
+func _heat_materials(node: Node3D) -> void:
+	for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		for s in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(s)
+			if not m:
+				continue
+			var key := m.resource_name
+			if key == "magma" and mi.name == "Fall":
+				key = "fall"
+			if key == "seam" or key == "magma" or key == "fall":
+				mi.set_surface_override_material(s, _heat_material(key))
+
+
+func _heat_material(key: String) -> ShaderMaterial:
+	if not _heat_mats.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/tower_heat.gdshader")
+		match key:
+			"seam":
+				m.set_shader_parameter("energy", 1.05)
+				m.set_shader_parameter("hot", Color(1.0, 0.3, 0.05))
+				m.set_shader_parameter("pulse", 0.55)
+			"magma":
+				m.set_shader_parameter("lava", 1.0)
+				m.set_shader_parameter("energy", 1.5)
+				m.set_shader_parameter("pulse", 0.15)
+			"fall":
+				m.set_shader_parameter("lava", 1.0)
+				m.set_shader_parameter("flow", 3.2)
+				m.set_shader_parameter("energy", 1.5)
+				m.set_shader_parameter("pulse", 0.1)
+		_heat_mats[key] = m
+	return _heat_mats[key]
+
+
+## A lit level's moving bits: fans that turn (doing nothing) and steam at `fx_steam_*` markers.
+func _dress(node: Node3D) -> void:
+	for f: Node in node.find_children("Fan", "", true, false):
+		_fans.append(f as Node3D)
+	for m: Node in node.find_children("fx_steam_*", "", true, false):
+		var p := _particles(10, 2.2, Color(1.0, 1.0, 1.0, 0.32), Vector2(0.25, 0.6))
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		p.emission_sphere_radius = 0.12
+		p.direction = Vector3(0, 1, 0)
+		p.spread = 14.0
+		p.gravity = Vector3(0.0, 0.25, 0.0)
+		p.initial_velocity_min = 0.4
+		p.initial_velocity_max = 0.8
+		p.local_coords = false
+		(m as Node3D).add_child(p)
+
+
+## The heat in the air: embers rising over the lower half, sparks off the molten core, embers
+## drifting off the lava fall, and the haze (a screen-space shimmer, deeper = stronger).
+func _build_heat() -> void:
+	var embers := _particles(170, 8.0, Color(1.0, 0.55, 0.16), Vector2(0.06, 0.16))
+	embers.position = Vector3(MID_X, -76.0, FACE + 0.7)
+	embers.emission_box_extents = Vector3(48.0, 24.0, 0.3)
+	embers.initial_velocity_min = 0.5
+	embers.initial_velocity_max = 1.6
+	embers.gravity = Vector3(0.0, 0.3, 0.0)
+	add_child(embers)
+	var sparks := _particles(48, 1.6, Color(1.0, 0.86, 0.5), Vector2(0.04, 0.08))
+	sparks.position = Vector3(MID_X, -88.5, FACE + 0.6)
+	sparks.emission_box_extents = Vector3(46.0, 1.2, 0.2)
+	sparks.spread = 30.0
+	sparks.initial_velocity_min = 3.0
+	sparks.initial_velocity_max = 6.5
+	sparks.gravity = Vector3(0.0, -7.0, 0.0)
+	add_child(sparks)
+	var drift := _particles(30, 5.0, Color(1.0, 0.6, 0.2), Vector2(0.05, 0.12))
+	drift.position = Vector3(FALL_X, (FALL_TOP - 90.0) / 2.0, FACE + 0.2)
+	drift.emission_box_extents = Vector3(0.5, (FALL_TOP + 90.0) / 2.0, 0.1)
+	drift.direction = Vector3(1.0, 0.6, 0.0)
+	drift.spread = 35.0
+	drift.initial_velocity_min = 0.3
+	drift.initial_velocity_max = 1.0
+	drift.gravity = Vector3(0.0, 0.4, 0.0)
+	add_child(drift)
+	if CampaignRuntime.cmd_args().has("campaign-no-haze"):
+		return
+	_haze = MeshInstance3D.new()
+	_haze.name = "Haze"
+	var q := QuadMesh.new()
+	q.size = Vector2(1.0, 1.0)
+	_haze.mesh = q
+	var hm := ShaderMaterial.new()
+	hm.shader = load("res://shaders/tower_haze.gdshader")
+	hm.set_shader_parameter("face_z", FACE)
+	# First among the see-through things: labels and embers are drawn after it, crisp.
+	hm.render_priority = Material.RENDER_PRIORITY_MIN
+	_haze.material_override = hm
+	_haze.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_haze.extra_cull_margin = 16384.0
+	_haze.position = Vector3(0.0, 0.0, -2.0)
+	camera.add_child(_haze)
+
+
+## Glowing dots rising (embers, sparks, steam): additive, round, fading in and out.
+func _particles(amount: int, life: float, color: Color, size: Vector2) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = life
+	p.preprocess = life
+	p.randomness = 0.6
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.direction = Vector3(0, 1, 0)
+	p.spread = 12.0
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.extra_cull_margin = 64.0
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(color, 0.0))
+	ramp.set_color(1, Color(color.darkened(0.4), 0.0))
+	ramp.add_point(0.15, color)
+	ramp.add_point(0.7, Color(color.lerp(Color(0.9, 0.15, 0.05), 0.5), color.a * 0.8))
+	p.color_ramp = ramp
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(1.0, 1.0) * size.y
+	p.scale_amount_min = size.x / size.y
+	p.scale_amount_max = 1.0
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if color.a >= 1.0 else BaseMaterial3D.BLEND_MODE_MIX
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = _dot()
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mesh.material = m
+	p.mesh = mesh
+	return p
+
+
+static var _dot_tex: GradientTexture2D
+
+
+## A soft round dot for the particles.
+static func _dot() -> GradientTexture2D:
+	if not _dot_tex:
+		_dot_tex = GradientTexture2D.new()
+		_dot_tex.width = 64
+		_dot_tex.height = 64
+		_dot_tex.fill = GradientTexture2D.FILL_RADIAL
+		_dot_tex.fill_from = Vector2(0.5, 0.5)
+		_dot_tex.fill_to = Vector2(1.0, 0.5)
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		g.add_point(0.35, Color(1, 1, 1, 0.8))
+		_dot_tex.gradient = g
+	return _dot_tex
+
+
+## The light follows the heat where the camera looks (h: 0 the street .. 1 the core): the
+## ambient warms from a night blue to a furnace orange, the glow from below grows.
+func _warm(h: float) -> void:
+	if not _env:
+		return
+	_env.ambient_light_color = Color(0.48, 0.48, 0.62).lerp(Color(0.74, 0.5, 0.42), h)
+	_env.ambient_light_energy = lerpf(0.42, 0.5, h)
+	_env.glow_intensity = lerpf(0.5, 0.62, h)
+	_env.adjustment_saturation = lerpf(1.05, 1.1, h)
+	if _key:
+		_key.light_color = Color(0.88, 0.9, 1.0).lerp(Color(1.0, 0.74, 0.52), h)
+		_key.light_energy = lerpf(0.55, 0.42, h)
+	if _under:
+		_under.light_energy = lerpf(0.3, 0.75, h)
 
 
 ## Put every mesh of a model on these render layers (its lamps light only them).
@@ -494,6 +736,12 @@ func _build_car() -> void:
 	_needle = body.find_child("Needle", true, false) as Node3D
 	_set_layers(body, LAYER_CAR)
 	_add_lights(body, 0, true, LAYER_CAR)
+	# The temperature readout hanging under the floor (amber digits on black enamel).
+	var at := body.find_child("readout_1", true, false) as Node3D
+	_readout = _label("", (at.position if at else Vector3(0.0, -0.85, -0.1)) + Vector3(0.0, 0.0, 0.03), 0.0058,
+		Color(1.0, 0.7, 0.28), 0)
+	_readout.name = "Readout"
+	body.add_child(_readout)
 	imp = PaperPuppet.new(Defs.Creature.IMP)
 	imp.position = Vector3(0.2, 0.05, -1.8)
 	car.add_child(imp)
@@ -616,9 +864,15 @@ func _set_gate(open: float) -> void:
 		_gate.scale.x = lerpf(1.0, 0.1, open)
 
 
+## The car's dial is a thermometer: the needle swings from cool to the red (on a log scale), and
+## the readout under the car gives the degrees.
 func _set_needle(f: float) -> void:
+	var t := temperature(f)
 	if _needle:
-		_needle.rotation.z = deg_to_rad(lerpf(80.0, -80.0, clampf(f / float(top_floor()), 0.0, 1.0)))
+		var k := log(t / TEMPS[0]) / log(TEMPS[TEMPS.size() - 1] / TEMPS[0])
+		_needle.rotation.z = deg_to_rad(lerpf(80.0, -80.0, clampf(k, 0.0, 1.0)))
+	if _readout:
+		_readout.text = temperature_text(f)
 
 
 ## A shake of the car: "that level is closed".
@@ -648,12 +902,13 @@ func _place_camera() -> void:
 		look = lerpf(look, SURFACE_LOOK, d)
 		view_h *= 1.0 + 0.22 * sin(PI * d)
 	if overview > 0.0:
-		# Everything, from the Chairman's eyes to the aerial on the roof (with a little sky).
-		var bottom := floor_y(top_floor()) - 10.0
+		# Everything, from the Chairman's chin to the aerial on the roof (with a little sky).
+		var bottom := floor_y(top_floor()) - 13.5
 		var top := SURFACE_TOP + 5.0
 		var t := overview * overview * (3.0 - 2.0 * overview)
 		view_h = lerpf(view_h, (top - bottom) * 1.04, t)
 		look = lerpf(look, (top + bottom) / 2.0, t)
+	_look = look
 	var dist := (view_h * 0.5) / tan(deg_to_rad(FOV * 0.5))
 	var pitch := deg_to_rad(PITCH)
 	camera.position = Vector3(MID_X, look - sin(pitch) * dist, cos(pitch) * dist)
@@ -719,9 +974,10 @@ func _process(delta: float) -> void:
 		var bottom := car.position.y + CAR_H + 1.3
 		_cable.position = Vector3(CAR_X, (_cable_top + bottom) / 2.0, -1.6)
 		_cable.scale.y = maxf(0.01, _cable_top - bottom)
-	if _hum and _hum.playing:
-		# The hum drops as the car goes deeper.
-		_hum.pitch_scale = lerpf(1.0, 0.72, clampf(level_at(car.position.y) / float(top_floor()), 0.0, 1.0))
+	_hum_heat(delta)
+	_warm(heat_at(_look))
+	for f in _fans:
+		f.rotation.z += delta * 11.0
 	# Lamps flicker a little; the hovered open level brightens.
 	for n: int in _floors:
 		var boost := (1.3 if n == hovered else 1.0) * float(_floors[n].get("glow", 1.0))
@@ -754,7 +1010,7 @@ func _update_strata() -> void:
 
 # --- Sound -------------------------------------------------------------------------------
 
-func sfx(id: String, vol_db := 0.0) -> void:
+func sfx(id: String, vol_db := 0.0, pitch := 1.0) -> void:
 	if not _bank or not is_inside_tree():
 		return
 	var streams := _bank.variants(id)
@@ -776,7 +1032,7 @@ func sfx(id: String, vol_db := 0.0) -> void:
 	p.stream = streams[randi() % streams.size()]
 	p.bus = String(d.get("bus", "SFX")) if AudioServer.get_bus_index(String(d.get("bus", "SFX"))) >= 0 else "Master"
 	p.volume_db = float(d.get("vol", -8.0)) + vol_db
-	p.pitch_scale = 1.0 + randf_range(-1.0, 1.0) * float(d.get("pitch", 0.0))
+	p.pitch_scale = pitch * (1.0 + randf_range(-1.0, 1.0) * float(d.get("pitch", 0.0)))
 	p.play()
 
 
@@ -795,10 +1051,41 @@ func _hum_start() -> void:
 	_hum.stream = streams[0]
 	_hum.volume_db = float(SoundBank.def("elevator_hum").get("vol", -14.0))
 	_hum.play()
+	var hot := _bank.variants("elevator_hum_hot")
+	if not hot.is_empty():
+		if not _hum_hot:
+			_hum_hot = AudioStreamPlayer.new()
+			_hum_hot.bus = _hum.bus
+			add_child(_hum_hot)
+		_hum_hot.stream = hot[0]
+		_hum_hot.volume_db = -60.0
+		_creak_in = 0.4
 
 
 func _hum_stop() -> void:
-	if _hum and _hum.playing:
-		var tw := create_tween()
-		tw.tween_property(_hum, "volume_db", -40.0, 0.35)
-		tw.tween_callback(_hum.stop)
+	for h: AudioStreamPlayer in [_hum, _hum_hot]:
+		if h and h.playing:
+			var tw := create_tween()
+			tw.tween_property(h, "volume_db", -40.0, 0.35)
+			tw.tween_callback(h.stop)
+
+
+## Deeper, the lift works harder: the hum drops in pitch and a strained, hissing hum
+## (elevator_hum_hot) takes over, and the cable creaks and groans now and then.
+func _hum_heat(delta: float) -> void:
+	if not _hum or not _hum.playing:
+		return
+	var h := heat_at(car.position.y)
+	_hum.pitch_scale = lerpf(1.0, 0.72, clampf(level_at(car.position.y) / float(top_floor()), 0.0, 1.0))
+	if not riding:
+		return
+	_hum.volume_db = float(SoundBank.def("elevator_hum").get("vol", -14.0)) + linear_to_db(maxf(0.05, 1.0 - 0.7 * h))
+	if _hum_hot:
+		if not _hum_hot.playing:
+			_hum_hot.play()
+		_hum_hot.volume_db = float(SoundBank.def("elevator_hum_hot").get("vol", -14.0)) + linear_to_db(maxf(0.001, h))
+		_hum_hot.pitch_scale = lerpf(1.0, 0.85, h)
+	_creak_in -= delta
+	if h > 0.2 and _creak_in <= 0.0:
+		_creak_in = randf_range(0.6, 1.5) / (0.4 + h)
+		sfx("elevator_creak_hot", linear_to_db(clampf(h * 1.2, 0.2, 1.0)), lerpf(1.0, 0.8, h))

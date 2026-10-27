@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cvbv123mf0md8"
-path="res://.godot/imported/tower_floor_frozen.glb-5fc9af4afb8cddb9b628a2bf968ab9e9.scn"
+uid="uid://dqo83qub5k1wi"
+path="res://.godot/imported/tower_floor_furnace.glb-a90217458c17dcabd0bd3566aaf78458.scn"
 
 [deps]
 
-source_file="res://assets/models/tower_floor_frozen.glb"
-dest_files=["res://.godot/imported/tower_floor_frozen.glb-5fc9af4afb8cddb9b628a2bf968ab9e9.scn"]
+source_file="res://assets/models/tower_floor_furnace.glb"
+dest_files=["res://.godot/imported/tower_floor_furnace.glb-a90217458c17dcabd0bd3566aaf78458.scn"]
 
 [params]
 
