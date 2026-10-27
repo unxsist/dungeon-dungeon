@@ -209,14 +209,17 @@ func _fog_checks(main: Node, client: Client, world: WorldView) -> void:
 	check(world.fx.in_fog({"t": GameState.Ev.FX, "fx": "hit", "p": deep, "f": rival}), "a rival's hit in the fog is hidden")
 	check(not world.fx.in_fog({"t": GameState.Ev.FX, "fx": "hit", "p": deep, "f": f}), "your own effects always show")
 	check(not world.fx.in_fog({"t": GameState.Ev.FX, "fx": "hit", "p": h, "f": rival}), "effects in sight show")
-	# Neutral staff are nobody's.
-	var temp := sim.spawn_creature(Defs.Creature.GOBLIN, Defs.NEUTRAL, h + Vector2i(1, 1))
-	await _wait(0.2)
+	# Neutral staff are nobody's. (A stand-alone creature: a real applicant inside your territory
+	# signs on with you at once.)
+	var temp := Creature.new()
+	temp.kind = Defs.Creature.GOBLIN
+	temp.faction = Defs.NEUTRAL
+	temp.level = 1
+	temp.hp = Defs.max_hp(temp.kind, 1)
 	var card: Node = hud.get("card")  # (untyped: the HUD compiles against the Session autoload)
-	card.call("show_creature", client.state.get_creature(temp.id), false)
+	card.call("show_creature", temp, false)
 	var sub: String = (card.get("_sub") as Label).text
 	check(sub.contains("Unaffiliated"), "the card says a neutral creature is Unaffiliated (%s)" % sub)
-	sim.emit({"t": GameState.Ev.DESPAWN, "id": temp.id})
 	world.rig.focus(TerrainMesher.tile_center(g, h), true)
 	hand.pointer_override = Vector2(-1, -1)
 	await _wait(0.3)
