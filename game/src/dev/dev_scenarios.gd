@@ -59,6 +59,8 @@ static func apply(scenario: String, sim: Simulation, f: int) -> void:
 		# COMBAT
 		"brawl":
 			_brawl(sim, f)
+		"brawlspells":
+			_brawl(sim, f, true)
 		_:
 			push_warning("Unknown scenario: " + scenario)
 
@@ -978,7 +980,9 @@ static func _office(sim: Simulation, f: int) -> void:
 ## Your furnished base with a hall off it where six of your fighters meet six of a rival's (a
 ## persona's: the Rusher unless the match picked one), a Troll dropped into their line ("Surprise
 ## reorg!") and a trio of auditors picking on two of your hounds nearby.
-static func _brawl(sim: Simulation, f: int) -> void:
+## brawlspells: Team Building on your side at 2.4 s and Mandatory Fun on theirs at 3.2 s, and a
+## Strategic Retreat for the two hounds caught by the audit at 4 s.
+static func _brawl(sim: Simulation, f: int, spells: bool = false) -> void:
 	_furnish(sim, f)
 	var s := sim.state
 	var g := s.grid
@@ -1029,6 +1033,23 @@ static func _brawl(sim: Simulation, f: int) -> void:
 			_say_focus("brawl drop", at))
 	sim.emit({"t": GameState.Ev.WAVE, "n": s.wave, "next": s.tick + Defs.WAVE_INTERVAL_TICKS})
 	_say_focus("brawl", _off(g, h, 16, 4))
+	if spells and tree:
+		sim.add_stock(f, s.factions[f].research + 500, s.factions[f].craft)
+		sim.set_resources(f, s.factions[f].gold, s.factions[f].souls + 1000)
+		var centre := func(side: int) -> Vector2i:
+			var sum := Vector2.ZERO
+			var n := 0
+			for c: Creature in s.creatures.values():
+				if c.faction == side and c.state == Defs.CState.FIGHT:
+					sum += Vector2(c.tile)
+					n += 1
+			return Vector2i((sum / maxi(1, n)).round()) if n > 0 else _off(g, h, 16, 3)
+		tree.create_timer(2.4).timeout.connect(func() -> void:
+			sim.queue_command(f, {"c": Simulation.Cmd.CAST, "s": Defs.Spell.TEAM_BUILDING, "p": centre.call(f)}))
+		tree.create_timer(3.2).timeout.connect(func() -> void:
+			sim.queue_command(f, {"c": Simulation.Cmd.CAST, "s": Defs.Spell.MANDATORY_FUN, "p": centre.call(rival)}))
+		tree.create_timer(4.0).timeout.connect(func() -> void:
+			sim.queue_command(f, {"c": Simulation.Cmd.CAST, "s": Defs.Spell.RETREAT, "p": _off(g, h, 14, 8)}))
 
 
 ## --scenario=taunt=NAME[:EVENT]: the first rival becomes persona NAME (Rivals.PERSONAS) and phones

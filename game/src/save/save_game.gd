@@ -138,8 +138,10 @@ static func restore_host(host: Host, data: Dictionary) -> void:
 	slots.assign(hi.get("slots", [0]))
 	var st := build_state(data)
 	var ai_levels: Array[int] = []
+	var personas: Array[String] = []  # COMBAT
 	for fac in st.factions:
 		ai_levels.append(fac.ai)
+		personas.append(fac.persona)
 	host.setup(st, slots, int(hi.get("ai", -1)))
 	host.sim.load_data(data["sim"])
 	# QA: setup() puts every keeper on the host's AI level, but a mission's keepers have their own
@@ -147,3 +149,6 @@ static func restore_host(host: Host, data: Dictionary) -> void:
 	for f in ai_levels.size():
 		if st.factions[f].ai != ai_levels[f]:
 			host.sim.emit({"t": GameState.Ev.KEEPER, "f": f, "ai": ai_levels[f]})
+		# COMBAT: so do the rival personas (setup() hands every AI keeper one).
+		if st.factions[f].persona != personas[f]:
+			host.sim.emit({"t": GameState.Ev.RIVAL, "f": f, "p": personas[f]})

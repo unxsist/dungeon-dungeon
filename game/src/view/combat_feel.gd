@@ -387,14 +387,15 @@ func _process(delta: float) -> void:
 	_update_marks()
 
 
-## Melee clusters with at least two sides in them: creatures fighting (CState.FIGHT), linked when
-## within ZONE_LINK tiles of each other, and the creatures they are fighting. Each fight:
+## Melee clusters with at least two sides in them: creatures fighting (CState.FIGHT) or dazed,
+## linked when within ZONE_LINK tiles of each other. Each fight:
 ## {key (lowest creature id), at: Vector2 (tile centre of mass), r: radius in tiles, ids,
 ## sides: {faction: {n, hp, max}}}. Fog: only creatures the local keeper can see (fog may be null).
 static func find_fights(st: GameState, fog: FogSight) -> Array[Dictionary]:
 	var fighters: Array[Creature] = []
 	for c: Creature in st.creatures.values():
-		if c.state == Defs.CState.FIGHT and (fog == null or fog.shows(c)):
+		# (Dazed ones too: a side stunned by a drop or Mandatory Fun is still in the fight.)
+		if (c.state == Defs.CState.FIGHT or c.state == Defs.CState.DAZED) and (fog == null or fog.shows(c)):
 			fighters.append(c)
 	fighters.sort_custom(func(x: Creature, y: Creature) -> bool: return x.id < y.id)
 	var groups: Array = []
@@ -576,7 +577,7 @@ func _update_marks() -> void:
 	var a := client.state.arsenal
 	var tick := client.state.tick
 	_sync_marks(_flags, func(id: int) -> bool: return a.has_effect(id, "flee", tick) or a.has_effect(id, "retreat", tick),
-		_flee_tex, 0.0042)
+		_flee_tex, 0.0062)
 	_sync_marks(_fists, func(id: int) -> bool: return a.has_effect(id, "team", tick), _fist_tex, 0.0016)
 	for id: int in _flags:
 		var p := creatures.get_puppet(id)

@@ -32,7 +32,7 @@ const ORDER: Array[String] = ["turtle", "rusher", "poacher", "schemer"]
 ## How each persona plays (KeeperAI.set_persona): keys ending in _mul multiply the level's TUNING
 ## value, _add add to it, others replace it. "order" / "office" replace the room build orders;
 ## fortify: doors and traps at its chokepoints; poach: guard knocked-out enemy staff for its imps
-## (and fetch its own back fast); spells: battle spells and Performance Reviews on fights; weak_side:
+## (and picks its own up off no-man's land); spells: battle spells and Performance Reviews on fights; weak_side:
 ## the rally flag goes where the target has the fewest fighters.
 const STRATEGY := {
 	"turtle": {"attack_at_mul": 1.5, "attack_size_add": 2, "regroup_mul": 1.6, "defend_mul": 1.5, "fortify": true,
@@ -44,7 +44,7 @@ const STRATEGY := {
 		"order": [[Defs.Room.TREASURY, 5], [Defs.Room.LAIR, 7], [Defs.Room.BREAK_ROOM, 6], [Defs.Room.TRAINING, 5],
 			[Defs.Room.LAIR, 12], [Defs.Room.TREASURY, 10], [Defs.Room.BREAK_ROOM, 9], [Defs.Room.LIBRARY, 5],
 			[Defs.Room.WORKSHOP, 5], [Defs.Room.TRAINING, 10]]},
-	"poacher": {"poach": true, "fetch": true, "fetch_enemy": 8 * Defs.TICK_RATE, "rescue": true,
+	"poacher": {"poach": true, "fetch": true, "rescue": true,
 		"office": [[Defs.Room.HR_OFFICE, 10], [Defs.Room.CONFERENCE, 6], [Defs.Room.RECYCLING, 4]]},
 	"schemer": {"spells": true, "weak_side": true, "slap_mul": 0.8,
 		"order": [[Defs.Room.TREASURY, 8], [Defs.Room.LAIR, 8], [Defs.Room.BREAK_ROOM, 6], [Defs.Room.LIBRARY, 10],
@@ -129,6 +129,10 @@ func on_keeper(f: int, level: int) -> void:
 
 ## Pick a persona for AI keeper f: the mission's, else the next one asked for, else one nobody has.
 func assign(f: int) -> void:
+	# (A mission's player slot on the AI is a stand-in for the player, e.g. campaign_balance: no persona.)
+	if f == 0 and not state.mission.is_empty():
+		set_persona(f, "")
+		return
 	var p := _mission_rival(f)
 	var used := {}
 	for fac in state.factions:
@@ -281,7 +285,8 @@ func pressure(f: int) -> float:
 		return 0.0
 	var k := clampf(float(top - state.factions[f].notoriety) / PRESSURE_SCALE, PRESSURE_MIN, PRESSURE_MAX)
 	var kai: KeeperAI = sim.keepers.get(f)
-	if kai and kai.level == KeeperAI.Level.EASY:
+	# Easy stays gentle, and so do the campaign's hand-tuned missions.
+	if (kai and kai.level == KeeperAI.Level.EASY) or not state.mission.is_empty():
 		k = minf(k, EASY_PRESSURE_MAX)
 	return k
 
