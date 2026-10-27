@@ -57,6 +57,7 @@ func _init(title: String, tex: Texture2D, hotkey: String = "", cost_icon_name: S
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_label.clip_text = true
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_label.set_meta("fit_width", 96.0)  # Settings > Text size grows it only while it fits
 	vb.add_child(name_label)
 	var cost_row := HBoxContainer.new()
 	cost_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -74,6 +75,7 @@ func _init(title: String, tex: Texture2D, hotkey: String = "", cost_icon_name: S
 	cost_label.theme_type_variation = "Small"
 	cost_label.add_theme_font_override("font", UiTheme.font(600))
 	cost_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cost_label.set_meta("fit_width", 74.0)
 	cost_row.add_child(cost_label)
 
 	badge = Label.new()
@@ -124,7 +126,9 @@ func _pop(k: float, tilt: float) -> void:
 
 
 func set_cost(text: String, ok: bool = true) -> void:
-	cost_label.text = text
+	if cost_label.text != text:
+		cost_label.text = text
+		GameSettings.refit_text(cost_label)
 	affordable = ok
 
 

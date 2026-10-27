@@ -234,6 +234,12 @@ static func _scale_particles(n: Node) -> void:
 		n.set("amount", want)
 
 
+## A label's text changed: fit it again (for "fit_width" labels under a larger text size).
+static func refit_text(c: Control) -> void:
+	if text_scale > 1.001 or c.has_meta("base_font_size"):
+		_scale_text(c)
+
+
 static func _scale_text(n: Node) -> void:
 	if not is_instance_valid(n) or not n is Control:
 		return
@@ -242,6 +248,13 @@ static func _scale_text(n: Node) -> void:
 	if not c.has_meta("base_font_size"):
 		c.set_meta("base_font_size", c.get_theme_font_size(prop))
 	var want := roundi(int(c.get_meta("base_font_size")) * text_scale)
+	# Labels on fixed-size cards (meta "fit_width") grow only as far as their text still fits.
+	if c.has_meta("fit_width") and c is Label:
+		var l := c as Label
+		var font := l.get_theme_font("font")
+		var base := int(c.get_meta("base_font_size"))
+		while want > base and font and font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, want).x > float(c.get_meta("fit_width")):
+			want -= 1
 	c.add_theme_font_size_override(prop, want)
 
 
