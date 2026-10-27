@@ -27,6 +27,11 @@ enum Tile {
 	PORTAL,  ## Walkable, claimable; attracts creatures once claimed (M1)
 	HEART,   ## The faction's heart; blocks movement
 	GATE,    ## Pearly Gate: walkable holy ground where hero waves arrive; never claimable
+	# --- Explore: points of interest (see Explore) ---
+	GEM,     ## Gem seam: diggable, never runs out, yields gold slowly (Explore.mine_gem)
+	VENT,    ## Soul vent: walkable, claimable floor that trickles souls to its owner
+	CRATE,   ## Lost Property crate: blocks the tile; opens for the first keeper next to it (grid.hp = loot)
+	OUTPOST, ## Dormant Heavenly field office: its sleeping guards wake when you get close; loot once beaten
 }
 
 ## solid: rendered as a raised wall block. dig_hp: health when diggable (0 = not diggable).
@@ -39,6 +44,11 @@ const TILE_PROPS := {
 	Tile.PORTAL: {"name": "portal", "solid": false, "walkable": true,  "claimable": true,  "dig_hp": 0},
 	Tile.HEART:  {"name": "heart",  "solid": false, "walkable": false, "claimable": false, "dig_hp": 0},
 	Tile.GATE:   {"name": "gate",   "solid": false, "walkable": true,  "claimable": false, "dig_hp": 0},
+	# --- Explore: points of interest ---
+	Tile.GEM:     {"name": "gem seam", "solid": true,  "walkable": false, "claimable": false, "dig_hp": 9999},
+	Tile.VENT:    {"name": "soul vent", "solid": false, "walkable": true,  "claimable": true,  "dig_hp": 0},
+	Tile.CRATE:   {"name": "lost property", "solid": false, "walkable": false, "claimable": false, "dig_hp": 0},
+	Tile.OUTPOST: {"name": "heavenly outpost", "solid": false, "walkable": false, "claimable": false, "dig_hp": 0},
 }
 
 ## Gold produced per point of dig damage on a gold vein.
@@ -476,3 +486,60 @@ static func trap_prop(kind: int, prop: String, default: Variant = null) -> Varia
 
 static func is_door(kind: int) -> bool:
 	return TRAP_PROPS.has(kind) and TRAP_PROPS[kind].get("door", false)
+
+
+# --- Explore: fog of war, points of interest, corporate events ------------------------
+# (Explore, CorpEvents; MapGen.place_pois places the points of interest.)
+
+## Faction of unaffiliated creatures: walk-in applicants asleep in abandoned branch offices,
+## disgruntled ex-employees, and the guards of dormant Heavenly outposts. No Faction entry.
+const NEUTRAL := 6
+## Tiles (Euclidean radius) a creature sees around itself; walls block the view. CREATURE_PROPS
+## may override it per kind with "sight".
+const SIGHT_RADIUS := 6
+## Sight updates run every this many ticks (creatures are staggered over them).
+const SIGHT_TICKS := 5
+## Gem seams: gold per pickaxe hit (at level 1; slower than a gold vein, but it never runs out).
+const GEM_GOLD_PER_HIT := 14
+## Souls per second from each soul vent you own.
+const VENT_SOULS_PER_SEC := 1.0
+## Neutrals: hostile ex-employees and outpost guards wake when a keeper's creature comes this close
+## (Chebyshev), fight intruders within GUARD_RADIUS of their post and never stray beyond GUARD_LEASH.
+const NEUTRAL_WAKE_RADIUS := 3
+const GUARD_RADIUS := 7
+const GUARD_LEASH := 10
+## A knocked-out ex-employee lies this long, then signs with the keeper that beat it.
+const REHIRE_TICKS := 3 * TICK_RATE
+
+## Lost Property crate contents. grid.hp of a CRATE tile holds one of these (0: pick at random when
+## opened). weight: chance among random crates.
+enum Loot { NONE, GOLD, SOULS, IMP, BLUEPRINT, RESEARCH, MIMIC, OUTPOST }
+const LOOT_PROPS := {
+	Loot.GOLD: {"weight": 30, "gold": 450},
+	Loot.SOULS: {"weight": 20, "souls": 150},
+	Loot.IMP: {"weight": 14},
+	Loot.BLUEPRINT: {"weight": 12},
+	Loot.RESEARCH: {"weight": 14, "research": 45},
+	Loot.MIMIC: {"weight": 10, "damage": 22, "radius": 2, "gold": 60},
+	## A beaten outpost's petty cash (not in random crates).
+	Loot.OUTPOST: {"weight": 0, "gold": 1200, "souls": 250, "research": 60},
+}
+
+## Corporate events: company-wide, every CORP_GAP_MIN..MAX ticks (the first after CORP_FIRST_TICKS),
+## announced CORP_WARN_TICKS before they start (see CorpEvents). secs: how long one lasts.
+## weight: how often it is picked. heroes: only with hero waves on.
+const CORP_FIRST_TICKS := 5 * 60 * TICK_RATE
+const CORP_GAP_MIN := 4 * 60 * TICK_RATE
+const CORP_GAP_MAX := 6 * 60 * TICK_RATE
+const CORP_WARN_TICKS := 10 * TICK_RATE
+const CORP_EVENT_PROPS := {
+	"fire_drill": {"secs": 40, "weight": 3, "good_mood": 6.0, "bad_mood": -12.0},
+	"office_party": {"secs": 60, "weight": 3, "mood_per_sec": 0.6, "party": 0.5},
+	"black_friday": {"secs": 45, "weight": 3, "gold": 2.0},
+	"casual_friday": {"secs": 60, "weight": 3, "speed": 1.25, "mood_per_sec": 0.15},
+	"power_cut": {"secs": 40, "weight": 2, "rooms": [Room.LIBRARY, Room.WORKSHOP]},
+	"team_retreat": {"secs": 45, "weight": 2, "xp_per_sec": 8, "max": 4},
+	"hellhound_day": {"secs": 60, "weight": 2, "hounds": 2, "mood_per_sec": 0.25},
+	"inspection": {"secs": 60, "weight": 2, "heroes": true},
+	"quarter_end": {"secs": 45, "weight": 2, "match": 0.5, "bonus": 150},
+}

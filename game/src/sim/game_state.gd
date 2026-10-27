@@ -38,6 +38,9 @@ enum Ev {
 	GAME_OVER, ## {w, at} the match is decided: w is the winning keeper (-1: nobody)
 	OWNER,     ## {id, f} a creature changes employer (headhunted by keeper f)
 	RECRUIT,   ## {f, n, b} portal status: tick of the next recruit (-1: none) and why not (Faction.recruit_block)
+	# --- Explore ---
+	REVEAL,    ## {f, i: PackedInt32Array} keeper f explored these tiles (f < 0: fog lifted for everyone)
+	CORP,      ## {e, s, u, n} corporate event e ("" none) from tick s until u; the next one is due at n (-1: off)
 }
 
 var tick := 0
@@ -55,6 +58,13 @@ var arsenal := Arsenal.new()
 ## The match result: the winning keeper and the tick it was decided (-1 while running).
 var winner := Defs.NO_FACTION
 var ended_at := -1
+# --- Explore: corporate events (CorpEvents). The fog layer lives in grid.explored. ---
+## The running (or announced) corporate event (a Defs.CORP_EVENT_PROPS key, "" none), the ticks it
+## starts and ends, and the tick the next one is due (-1: corporate events are off).
+var corp_event := ""
+var corp_start := 0
+var corp_until := 0
+var corp_next := -1
 
 
 func apply(ev: Dictionary) -> void:
@@ -155,8 +165,32 @@ func apply(ev: Dictionary) -> void:
 			var fac := factions[ev["f"]]
 			fac.next_recruit_tick = ev["n"]
 			fac.recruit_block = ev["b"]
+		Ev.REVEAL, Ev.CORP:
+			_apply_explore(ev)
 		Ev.FX:
 			pass
+
+
+# --- Explore ---
+
+func _apply_explore(ev: Dictionary) -> void:
+	if ev["t"] == Ev.CORP:
+		corp_event = ev["e"]
+		corp_start = ev["s"]
+		corp_until = ev["u"]
+		corp_next = ev["n"]
+		return
+	var f: int = ev["f"]
+	if f < 0:
+		grid.explored = PackedByteArray()
+		return
+	var ex := grid.explored
+	if ex.is_empty():
+		return
+	var bit := 1 << f
+	for i: int in ev["i"]:
+		ex[i] |= bit
+	grid.explored = ex
 
 
 func get_creature(id: int) -> Creature:
@@ -183,6 +217,7 @@ func to_dict() -> Dictionary:
 	return {
 		"tick": tick, "seed": map_seed, "next_id": next_id, "wave": wave, "next_wave": next_wave,
 		"winner": winner, "ended_at": ended_at,
+		"corp": [corp_event, corp_start, corp_until, corp_next],
 		"grid": grid.to_dict(), "factions": fs, "creatures": cs, "arsenal": arsenal.to_dict(),
 	}
 
@@ -203,6 +238,11 @@ static func from_dict(d: Dictionary) -> GameState:
 		var c := Creature.from_dict(cd)
 		s.creatures[c.id] = c
 	s.arsenal = Arsenal.from_dict(d.get("arsenal", {}))
+	var corp: Array = d.get("corp", ["", 0, 0, -1])
+	s.corp_event = corp[0]
+	s.corp_start = corp[1]
+	s.corp_until = corp[2]
+	s.corp_next = corp[3]
 	return s
 
 

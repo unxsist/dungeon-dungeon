@@ -2,16 +2,16 @@ class_name MatchConfig
 extends RefCounted
 ## Settings of a new match, as a plain dictionary (it travels in Session's boot meta):
 ##   {"size": "small"|"medium"|"large" (or a tile count), "keepers": 2-4, "ai": "easy"|"normal"|"hard",
-##    "seed": int (-1: random), "heroes": bool}
+##    "seed": int (-1: random), "heroes": bool, "fog": bool (fog of war), "events": bool (corporate events)}
 ## Built by the New Game / Host LAN dialogs or from command-line flags (--size, --players,
-## --ai, --seed, --no-heroes).
+## --ai, --seed, --no-heroes, --no-fog, --no-events). Skirmish maps get points of interest (MapGen.place_pois).
 
 const SIZES := {"small": 56, "medium": 72, "large": 96}
 const SIZE_TITLES := {"small": "Small", "medium": "Medium", "large": "Large"}
 
 
 static func defaults() -> Dictionary:
-	return {"size": "medium", "keepers": 2, "ai": "normal", "seed": -1, "heroes": true}
+	return {"size": "medium", "keepers": 2, "ai": "normal", "seed": -1, "heroes": true, "fog": true, "events": true}
 
 
 ## Map edge in tiles for a size name or number.
@@ -34,6 +34,10 @@ static func from_args(args: Dictionary) -> Dictionary:
 		cfg["seed"] = int(args["seed"])
 	if args.has("no-heroes"):
 		cfg["heroes"] = false
+	if args.has("no-fog"):
+		cfg["fog"] = false
+	if args.has("no-events"):
+		cfg["events"] = false
 	return cfg
 
 
@@ -63,4 +67,10 @@ static func generate(cfg: Dictionary, map_seed: int) -> GameState:
 	var s := MapGen.generate(map_seed, map_size(cfg.get("size", "medium")), int(cfg.get("keepers", 2)))
 	if not bool(cfg.get("heroes", true)):
 		s.next_wave = -1
+	# --- Explore: points of interest, fog of war, corporate events.
+	MapGen.place_pois(s)
+	if bool(cfg.get("fog", true)):
+		Explore.init_fog(s)
+	if bool(cfg.get("events", true)):
+		s.corp_next = Defs.CORP_FIRST_TICKS
 	return s

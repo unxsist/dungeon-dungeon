@@ -40,6 +40,9 @@ var spells: Spells
 var traps: Traps
 var raids: Raids
 var rules: MatchRules
+# --- Explore: fog of war and points of interest; corporate events ---
+var explore: Explore
+var corp: CorpEvents
 ## faction -> KeeperAI for keepers run by the computer.
 var keepers: Dictionary = {}
 ## Per faction: commands that changed nothing (invalid, unaffordable or no-ops).
@@ -83,6 +86,8 @@ func _init(initial_state: GameState) -> void:
 	traps = Traps.new(self)
 	raids = Raids.new(self)
 	rules = MatchRules.new(self)
+	explore = Explore.new(self)
+	corp = CorpEvents.new(self)
 	_count_owned()
 
 
@@ -106,6 +111,8 @@ func step() -> Array:
 	_tick_portals()
 	_tick_payday()
 	_tick_intruders()
+	explore.tick()
+	corp.tick()
 	rules.tick()
 	# AI keepers decide last: their commands apply at the start of the next step, against
 	# exactly the state they looked at.
@@ -134,6 +141,8 @@ func emit(ev: Dictionary) -> void:
 			var k: int = ev["k"]
 			if heroes and (state.grid.kind[i] != k or (k == Defs.Tile.EARTH and state.grid.owner[i] != ev["o"] + 1)):
 				heroes.field_dirty = true
+			if explore:
+				explore.on_tile(i, ev)
 		elif state.grid.room[i] != ev["r"]:
 			_rooms_dirty = true
 	elif t == GameState.Ev.TRAP and traps:
@@ -497,6 +506,9 @@ func _cmd_mark_dig(f: int, cmd: Dictionary) -> void:
 			var p := Vector2i(x, y)
 			var i := g.idx(p)
 			if not Defs.is_diggable(g.kind[i]):
+				continue
+			# --- Explore: no digging orders for uncharted tiles (AI keepers ignore the fog).
+			if on and not keepers.has(f) and not Explore.known(state, f, i):
 				continue
 			var m := g.marks[i]
 			var nm := (m | bit) if on else (m & ~bit)
