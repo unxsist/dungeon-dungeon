@@ -11,6 +11,8 @@ extends Node3D
 @export var rotate_speed := 1.8
 @export var edge_pan_margin := 6
 @export var edge_pan := true
+## Wheel up zooms out instead of in (Settings > Gameplay).
+var invert_zoom := false
 
 var grid: Grid
 var camera: Camera3D
@@ -63,6 +65,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_dragging = mb.pressed
 		elif mb.pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
 			var dir := -1.0 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0
+			if invert_zoom:
+				dir = -dir
 			if mb.ctrl_pressed:
 				_pitch = clampf(_pitch - dir * 3.0, pitch_min, pitch_max)
 			else:
@@ -75,13 +79,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	var move := Vector2.ZERO
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+	if Keybinds.held(KEY_W) or Keybinds.held(KEY_UP):
 		move.y -= 1
-	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+	if Keybinds.held(KEY_S) or Keybinds.held(KEY_DOWN):
 		move.y += 1
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+	if Keybinds.held(KEY_A) or Keybinds.held(KEY_LEFT):
 		move.x -= 1
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+	if Keybinds.held(KEY_D) or Keybinds.held(KEY_RIGHT):
 		move.x += 1
 	if edge_pan and _mouse_in_window and DisplayServer.window_is_focused():
 		var vp := get_viewport()
@@ -95,9 +99,9 @@ func _process(delta: float) -> void:
 	if move != Vector2.ZERO:
 		var k := pan_speed * (_dist / 38.0) * delta
 		_target += _flat_basis() * Vector3(move.x * k, 0, move.y * k)
-	if Input.is_physical_key_pressed(KEY_Q):
+	if Keybinds.held(KEY_Q):
 		_yaw += rotate_speed * delta
-	if Input.is_physical_key_pressed(KEY_E):
+	if Keybinds.held(KEY_E):
 		_yaw -= rotate_speed * delta
 
 	if grid:

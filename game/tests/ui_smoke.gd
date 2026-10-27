@@ -174,9 +174,13 @@ func _run() -> void:
 	check(session.client.is_ready(), "attract dungeon is running")
 	var started: Array = []
 	menu.start.connect(func(b: Dictionary) -> void: started.append(b))
-	var new_game: Button = menu._menu.get_child(0)
+	for entry in ["Career", "Skirmish", "Tutorial", "Multiplayer"]:
+		check(menu._menu.has_node(entry), "the menu has %s" % entry)
+	for entry in ["Load", "Settings", "Credits", "Quit"]:
+		check(menu._extras.has_node(entry), "the menu has %s" % entry)
+	var new_game: Button = menu._menu.get_node("Skirmish")
 	new_game.pressed.emit()
-	check(menu._new_dialog.visible and started.is_empty(), "New Game opens the setup dialog")
+	check(menu._new_dialog.visible and started.is_empty(), "Skirmish opens the setup dialog")
 	# Small site, 3 keepers, hard rivals, no heroes, seed 77.
 	for b: Button in menu._new_dialog.find_children("*", "Button", true, false):
 		if b is CheckButton:
@@ -185,6 +189,7 @@ func _run() -> void:
 			b.pressed.emit()
 	menu._seed_edit.text = "77"
 	menu._start_single()
+	await _wait(0.4)  # the menu fades out first
 	check(started.size() == 1 and started[0]["mode"] == "single", "the dialog asks for a single player boot")
 	var cfg: Dictionary = started[0] if not started.is_empty() else {}
 	check(cfg.get("size") == "small" and int(cfg.get("keepers", 0)) == 3 and cfg.get("ai") == "hard" \

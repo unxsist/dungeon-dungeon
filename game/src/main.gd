@@ -7,7 +7,9 @@ extends Node
 ##
 ## Dev flags (after `--`):
 ##   --menu                 show the main menu even with other flags (for screenshots);
-##                          --menu-dialog=new|settings|host|join opens a dialog
+##                          --menu-dialog=skirmish|multiplayer|load|credits|career|settings[:TAB]|host|join
+##                          opens a dialog (TAB: 0-4, Settings tab)
+##   --load=SLOT            load a save (auto, quick, 1-8; see SaveSlots) instead of a new match
 ##   --ui-tip=..., --ui-select=KIND, --ui-pause, --ui-settings, --ui-help, --ui-memos,
 ##   --ui-tab=N             HUD states for screenshots (see Hud.dev)
 ##   --demo                 mark a dig area around the heart on start
@@ -48,14 +50,25 @@ var _guide: TutorialGuide
 var _tutorial_host: TutorialHost
 var _tutorial := false
 var _restarting := false
+var _saves: SaveDirector
+var _boot: Dictionary = {}
+var _loaded := false
+var _settings_rev := -1
+var _base_pan := 34.0
+var _base_rotate := 1.8
 
 
 func _ready() -> void:
 	var args := Session.parse_args()
 	GameSettings.load_settings()
+	Keybinds.ensure()
+	GameSettings.watch_tree(get_tree())
 	var boot: Dictionary = Session.get_meta("boot", {})
 	if Session.has_meta("boot"):
 		Session.remove_meta("boot")
+	if boot.is_empty() and args.has("load"):
+		boot = {"mode": "load", "slot": String(args["load"])}
+	_boot = boot
 	var under_test := get_tree().get_script() != null
 	var menu_mode := String(boot.get("mode", "")) == "menu" or args.has("menu") \
 		or (boot.is_empty() and args.is_empty() and not under_test)
@@ -75,6 +88,8 @@ func _ready() -> void:
 	_world.name = "World"
 	_root.add_child(_world)
 	_world.rig.edge_pan = GameSettings.edge_pan and not _shot_viewport and not under_test
+	_base_pan = _world.rig.pan_speed
+	_base_rotate = _world.rig.rotate_speed
 
 	var ui := CanvasLayer.new()
 	ui.name = "UI"
@@ -88,6 +103,7 @@ func _ready() -> void:
 		_menu.name = "MainMenu"
 		ui.add_child(_menu)
 		_menu.start.connect(_restart)
+		_menu.load_slot.connect(func(slot: String) -> void: _restart({"mode": "load", "slot": slot}))
 		# The dungeon behind the menu runs on its own: no hand, no camera controls.
 		_world.hand.set_process(false)
 		_world.hand.set_process_unhandled_input(false)
@@ -103,15 +119,36 @@ func _ready() -> void:
 	_hud.quit_to_menu.connect(_restart.bind({"mode": "menu"}))
 	_hud.play_again.connect(func() -> void: _restart(_replay_boot()))
 	_tutorial = String(boot.get("mode", "")) == "tutorial" or args.has("tutorial")
+	# A save to load: read it now, so a bad file goes back to the menu before anything starts.
+	var save: Dictionary = {}
+	if String(boot.get("mode", "")) == "load":
+		save = SaveSlots.read(String(boot.get("slot", "")))
+		var why := SaveGame.check(save) if not save.is_empty() else "That file is missing or damaged."
+		if why != "":
+			push_warning("Can't load slot %s: %s" % [boot.get("slot", ""), why])
+			Session.set_meta("menu_notice", why)
+			_restart.call_deferred({"mode": "menu"})
+			return
+		_loaded = true
+		# Play again / campaign hooks see the boot that started the saved match.
+		_boot = (save.get("boot", {}) as Dictionary).duplicate()
 	_narrator = Narrator.new()
 	_narrator.name = "Narrator"
-	if _tutorial:
-		_narrator.welcome_key = ""  # Orientation Day opens with its own briefing.
+	if _tutorial or _loaded:
+		_narrator.welcome_key = ""  # Orientation Day opens with its own briefing; a loaded match says welcome back.
 	_root.add_child(_narrator)
 	_narrator.setup(client)
 	_add_guidance()
-	if not boot.is_empty():
-		Session.set_meta("last_boot", boot)
+	_add_saves(ui)
+	if not _boot.is_empty():
+		Session.set_meta("last_boot", _boot)
+	_start_session(boot, save, args)
+	Session.set_speed(1.0)
+
+
+## Start the match the boot dictionary asks for (see MainMenu.start; mode "load" brings back a
+## save, an empty boot reads the command line).
+func _start_session(boot: Dictionary, save: Dictionary, args: Dictionary) -> void:
 	match String(boot.get("mode", "")):
 		"single":
 			Session.start_singleplayer(boot)
@@ -121,11 +158,30 @@ func _ready() -> void:
 			Session.start_lan_host(boot, int(boot.get("port", EnetLinks.DEFAULT_PORT)))
 		"join":
 			Session.join_lan(String(boot["address"]), int(boot.get("port", EnetLinks.DEFAULT_PORT)))
-		_:
-			if _tutorial:
+		"load":
+			Session.load_game(save)
+		# Campaign hook: mission boots start here (their boot dictionary carries MatchConfig keys).
+		"":
+			if _tutorial or args.has("tutorial"):
 				Session.start_singleplayer(Tutorial.config())
 			else:
 				Session.start_from_cmdline()
+		_:
+			# Any other mode with match settings: a single player match with them.
+			Session.start_singleplayer(boot)
+
+
+## Saving and loading during the match: F5 / F9, autosave, the pause menu's filing cabinet.
+func _add_saves(ui: CanvasLayer) -> void:
+	_saves = SaveDirector.new()
+	_saves.name = "SaveDirector"
+	add_child(_saves)
+	var block := "Orientation Day can't be filed: HR insists you finish it in one sitting." if _tutorial else ""
+	_saves.setup(_hud, ui, _shot_viewport if _shot_viewport else get_viewport(), _boot, block)
+	_saves.load_requested.connect(func(slot: String) -> void: _restart({"mode": "load", "slot": slot}))
+	_hud.pause_menu.director = _saves
+	_hud.pause_menu.load_requested.connect(func(slot: String) -> void: _restart({"mode": "load", "slot": slot}))
+	_hud.pause_menu.handbook.connect(_hud.toggle_help)
 
 
 ## Subtitles for Head Office, and the objectives memo: Orientation Day's checklist in the
@@ -135,6 +191,7 @@ func _add_guidance() -> void:
 	_subtitles = Subtitles.new()
 	_subtitles.name = "Subtitles"
 	_hud.add_child(_subtitles)
+	_hud.move_child(_subtitles, _hud.pause_menu.get_index())  # under the coffee break and the results
 	_subtitles.setup(_narrator)
 	var args := Session.parse_args()
 	if not args.has("screenshot") and not args.has("mute") \
@@ -167,7 +224,7 @@ func _start_advisor() -> void:
 ## The same match settings again (a fresh map unless a seed was set).
 func _replay_boot() -> Dictionary:
 	var b: Dictionary = Session.get_meta("last_boot", {})
-	if b.is_empty():
+	if b.is_empty() or String(b.get("mode", "")) == "load":
 		b = Session.config.duplicate()
 		b.erase("seed_used")
 		b["mode"] = "single"
@@ -187,6 +244,8 @@ func _restart(boot: Dictionary) -> void:
 	tree.paused = false
 	if Session.host:
 		Session.host.auto_tick = false
+	if _saves:
+		_saves.process_mode = Node.PROCESS_MODE_DISABLED
 	if _tutorial_host and Session.host and Session.host.ticked.is_connected(_tutorial_host.on_ticked):
 		Session.host.ticked.disconnect(_tutorial_host.on_ticked)
 	_stop_audio(self)
@@ -219,8 +278,14 @@ func _set_pointer_cursor() -> void:
 
 func _on_started(client: Client) -> void:
 	var args := Session.parse_args()
+	_apply_settings()
 	if _menu:
 		_start_attract(client, args)
+	elif _loaded:
+		var me := client.my_faction()
+		if me:
+			_world.rig.focus(TerrainMesher.tile_center(client.state.grid, me.heart), true)
+		_narrator.say.call_deferred("game_loaded")
 	elif _tutorial:
 		_start_tutorial(client, args)
 	elif args.has("scenario") and Session.host:
@@ -303,18 +368,12 @@ func _start_attract(client: Client, args: Dictionary) -> void:
 	_world.rig.focus(TerrainMesher.tile_center(g, h + Vector2i(5 * dir.x, 3 * dir.y)), true)
 	_world.rig.set_view(_menu_yaw, 50.0, 40.0)
 	if args.has("menu-dialog"):
-		match String(args["menu-dialog"]):
-			"settings":
-				_menu.open_settings()
-			"new":
-				_menu._open(_menu._new_dialog)
-			"host":
-				_menu._open(_menu._host_dialog)
-			"join":
-				_menu._open(_menu._join_dialog)
+		_menu.open_dialog(String(args["menu-dialog"]))
 
 
 func _process(delta: float) -> void:
+	if GameSettings.revision != _settings_rev:
+		_apply_settings()
 	if _menu and Session.client and Session.client.is_ready():
 		_menu_yaw += delta * 2.5
 		_world.rig.set_view(_menu_yaw, 50.0, 40.0)
@@ -357,3 +416,29 @@ func _force_back() -> void:
 		await get_tree().process_frame
 		for p: PaperPuppet in _world.creatures.find_children("*", "PaperPuppet", false, false):
 			p.set_back_view(true)
+
+
+## Settings that act on the running scene (camera, 3D detail, the advisor); GameSettings.apply
+## did the window and audio already. Runs again whenever the settings are saved.
+func _apply_settings() -> void:
+	_settings_rev = GameSettings.revision
+	var rig := _world.rig
+	rig.pan_speed = _base_pan * GameSettings.pan_speed
+	rig.rotate_speed = _base_rotate * GameSettings.rotate_speed
+	rig.invert_zoom = GameSettings.invert_zoom
+	if not _menu:
+		rig.edge_pan = GameSettings.edge_pan and not _shot_viewport and get_tree().get_script() == null
+	GameSettings.apply_view(_shot_viewport if _shot_viewport else get_viewport(), _world)
+	if _advisor and _objectives and not _tutorial:
+		_advisor.process_mode = Node.PROCESS_MODE_INHERIT if GameSettings.advisor else Node.PROCESS_MODE_DISABLED
+		_objectives.visible = GameSettings.advisor
+
+
+## Single player: losing the window opens the coffee break (Settings > Gameplay).
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_APPLICATION_FOCUS_OUT or not _hud or not GameSettings.pause_on_focus_loss:
+		return
+	if _shot_viewport or get_tree().get_script() != null or Session.enet or _restarting:
+		return
+	if Session.client and Session.client.is_ready() and not _hud.results.visible:
+		_hud.open_pause()

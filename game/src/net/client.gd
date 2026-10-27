@@ -20,6 +20,8 @@ var faction := Defs.NO_FACTION
 ## Render this many ticks behind the latest received tick, to absorb network jitter.
 var interp_delay := 1.0
 var desync_count := 0
+## Game speed (single player: Session.set_speed), so interpolation keeps pace with the ticks.
+var time_scale := 1.0
 
 ## Transport hook: Callable(msg: Dictionary)
 var _send: Callable
@@ -49,7 +51,7 @@ func my_faction() -> Faction:
 func render_tick() -> float:
 	if not state:
 		return 0.0
-	var since := (Time.get_ticks_msec() / 1000.0 - _last_msg_time) / Defs.TICK_DT
+	var since := (Time.get_ticks_msec() / 1000.0 - _last_msg_time) / Defs.TICK_DT * time_scale
 	return state.tick + minf(since, 1.5) - interp_delay
 
 

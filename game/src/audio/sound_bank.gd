@@ -114,6 +114,12 @@ const SOUNDS := {
 	"ui_tab": {"vol": -10.0, "pitch": 0.0, "cd": 0.05, "max": 1, "bus": "UI"},
 	"ui_error": {"vol": -11.0, "pitch": 0.0, "cd": 0.25, "max": 1, "bus": "UI"},
 	"ui_notify": {"vol": -9.0, "pitch": 0.03, "cd": 0.6, "max": 1, "bus": "UI"},
+	# Menus, save and load (MENUS)
+	"ui_stamp": {"vol": -6.0, "pitch": 0.04, "cd": 0.3, "max": 1, "bus": "UI"},
+	"ui_whoosh": {"vol": -12.0, "pitch": 0.08, "cd": 0.12, "max": 1, "bus": "UI"},
+	"ui_punch_clock": {"vol": -6.0, "pitch": 0.0, "cd": 0.5, "max": 1, "bus": "UI"},
+	"ui_drawer": {"vol": -8.0, "pitch": 0.04, "cd": 0.3, "max": 1, "bus": "UI"},
+	"ui_speed": {"vol": -12.0, "pitch": 0.0, "cd": 0.15, "max": 1, "bus": "UI"},
 }
 
 ## Voice and hurt sound suffix per creature kind.

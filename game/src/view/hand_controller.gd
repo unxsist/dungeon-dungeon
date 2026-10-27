@@ -345,6 +345,7 @@ func _update_cursor() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not client or not client.is_ready():
 		return
+	event = Keybinds.translate(event)  # rebound keys (Settings > Controls) arrive as their defaults
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_1:

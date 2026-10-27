@@ -37,6 +37,8 @@ const LINES := {
 	"tut_hand": [0.0, 2, true], "tut_workshop": [0.0, 2, true], "tut_audit": [0.0, 2, true],
 	"tut_rescue": [0.0, 2, true], "tut_takeover": [0.0, 2, true], "tut_done": [0.0, 4, true],
 	"tut_good": [4.0, 2],
+	# Save and load (MENUS): a manual save, and the line instead of the welcome after loading.
+	"game_saved": [30.0, 1], "game_loaded": [999.0, 1, true],
 }
 const STALE := 6.0  # seconds a queued line may wait
 const GAP := 0.6  # silence between two lines
