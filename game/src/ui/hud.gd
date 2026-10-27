@@ -70,6 +70,11 @@ var _top: PanelContainer
 var _console_bg: Panel
 var _console: HBoxContainer
 var _map_frame: PanelContainer
+## The creatures in your hand, in the leather between the site plan and the tray (when there's room).
+var _hand_box: VBoxContainer
+var _hand_grid: GridContainer
+var _hand_caption: Label
+var _hand_sig := ""
 var _speed: GameSpeedWidget
 var _speed_slot: Control
 var _plate: PanelContainer
@@ -297,6 +302,24 @@ func _build_console() -> void:
 	goals_scroll.add_child(objectives_slot)
 	commands.set_page(CommandPanel.Tab.GOALS, goals_scroll)
 
+	_hand_box = VBoxContainer.new()
+	_hand_box.name = "InHand"
+	_hand_box.add_theme_constant_override("separation", 4)
+	_hand_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hand_box.visible = false
+	add_child(_hand_box)
+	_hand_caption = Label.new()
+	_hand_caption.theme_type_variation = "Caption"
+	_hand_caption.add_theme_font_size_override("font_size", 13)
+	_hand_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hand_box.add_child(_hand_caption)
+	_hand_grid = GridContainer.new()
+	_hand_grid.add_theme_constant_override("h_separation", 2)
+	_hand_grid.add_theme_constant_override("v_separation", 2)
+	_hand_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_hand_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hand_box.add_child(_hand_grid)
+
 	var right := VBoxContainer.new()
 	right.custom_minimum_size = Vector2(DETAIL_W, 0)
 	right.add_theme_constant_override("separation", 8)
@@ -336,6 +359,40 @@ func _build_console() -> void:
 	room_card.visible = false
 	room_card.closed.connect(func() -> void: pinned_room = Vector2i(-1, -1))
 	box.add_child(room_card)
+
+
+## The creatures in your hand as portraits, like the hand panel of Dungeon Keeper 2: in the
+## console's leather left of the tray, when the screen is wide enough.
+func _update_hand(me: Faction) -> void:
+	var held: Array = me.hand if me else []
+	var inv := get_global_transform().affine_inverse()
+	var left := _map_frame.position.x + _map_frame.size.x + 10.0
+	var right := (inv * commands.get_global_rect().position).x - 10.0
+	var cols := clampi(int((right - left) / 46.0), 0, 4)
+	_hand_box.visible = not held.is_empty() and cols >= 2
+	if not _hand_box.visible:
+		return
+	var sig := "%d:%s" % [cols, str(held)]
+	if sig != _hand_sig:
+		_hand_sig = sig
+		_hand_grid.columns = cols
+		for ch in _hand_grid.get_children():
+			ch.queue_free()
+		for id: int in held:
+			var c := client.state.get_creature(id)
+			if not c:
+				continue
+			var pic := TextureRect.new()
+			pic.texture = UiTheme.portrait(c.kind)
+			pic.custom_minimum_size = Vector2(44, 44)
+			pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_hand_grid.add_child(pic)
+		_hand_caption.text = "IN HAND  %d / %d" % [held.size(), Defs.HAND_CAPACITY]
+	var sz := _hand_box.get_combined_minimum_size()
+	_hand_box.size = sz
+	_hand_box.position = Vector2((left + right - sz.x) / 2.0, size.y - CONSOLE_H - 4 + (CONSOLE_H - sz.y) / 2.0)
 
 
 func _page_scroll() -> ScrollContainer:
@@ -906,6 +963,7 @@ func _process(delta: float) -> void:
 	_speed.size = _speed.get_combined_minimum_size()
 	_speed.position = get_global_transform().affine_inverse() * _speed_slot.get_global_rect().position
 	_update_banner()
+	_update_hand(me)
 	# The file box: a hovered creature, else a room the pointer rests on, else the selected
 	# creature or the pinned room (picking one drops the other), else the goals.
 	var shown: Creature = null
