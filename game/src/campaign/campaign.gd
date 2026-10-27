@@ -355,41 +355,37 @@ static func save_career(c: Dictionary) -> void:
 	cfg.save(save_path)
 
 
-## An eight-mission career on the twelve floors. The old missions keep their grades on their new
-## floors (OLD_TO_NEW); the ladder stays unbroken, so every floor below the highest one reached
-## through completed old missions counts as done (without a grade). A one-off note explains it.
+## An eight-mission career on the twelve floors: K missions done in a row on the old ladder count as
+## the same share of the new one (floors 1 to K * 12 / 8), and the old missions keep their grades,
+## stars and times on their new floors (OLD_TO_NEW) when those are among them. A one-off note says so.
 static func migrate(c: Dictionary) -> void:
 	var old: Dictionary = c.duplicate(true)
 	var done: Dictionary = old["completed"]
-	if done.is_empty():
-		return
 	var fresh := _empty()
-	var top := 0
-	var streak := true
-	for m in range(1, 9):
-		if not done.has(m):
-			streak = false
-		var n := int(OLD_TO_NEW.get(m, 0))
-		if n <= 0 or not done.has(m):
-			continue
-		for k: String in ["grades", "stars", "times"]:
-			if (old[k] as Dictionary).has(m):
-				fresh[k][n] = old[k][m]
-		if streak:
-			top = maxi(top, n)
+	var k := 0
+	while done.has(k + 1):
+		k += 1
+	var top := mini(count(), k * count() / 8)
 	for n in range(1, top + 1):
 		fresh["completed"][n] = true
 		fresh["seen"][n] = true
-	for k: String in ["grades", "stars", "times"]:
-		for n: int in (fresh[k] as Dictionary).keys():
-			if not fresh["completed"].has(n):
-				fresh[k].erase(n)
-	for k: String in _KEYS:
-		c[k] = fresh[k]
+	for m: int in OLD_TO_NEW:
+		var n := int(OLD_TO_NEW[m])
+		if n > top or not done.has(m):
+			continue
+		for key: String in ["grades", "stars", "times"]:
+			if (old[key] as Dictionary).has(m):
+				fresh[key][n] = old[key][m]
+	for key: String in _KEYS:
+		c[key] = fresh[key]
 	c["last"] = mini(top + 1, count())
-	c["note"] = ("Head Office has restructured the Corporate Ladder: twelve floors now, one new thing at a time. " +
-		"Your record was transferred, and floors 1 to %d are on file. Your next posting is floor %d.") % [top, mini(top + 1, count())] \
-		if top > 0 else "Head Office has restructured the Corporate Ladder: twelve floors now. Your record starts on floor 1."
+	if done.is_empty():
+		c["note"] = ""
+	elif top > 0:
+		c["note"] = ("Head Office has restructured the Corporate Ladder: twelve floors now, one new thing at a time. " +
+			"Your record was transferred: floors 1 to %d are on file, and your next posting is floor %d.") % [top, mini(top + 1, count())]
+	else:
+		c["note"] = "Head Office has restructured the Corporate Ladder: twelve floors now, one new thing at a time. Your record starts on floor 1."
 
 
 ## The career's one-off message (after a migration), cleared once read.

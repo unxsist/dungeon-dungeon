@@ -1,8 +1,8 @@
 class_name MissionBriefing
 extends Control
 ## The Head Office memo that opens a mission: the vignette in a paper frame, the memo (TO / FROM /
-## RE and its paragraphs), the objectives and bonus objectives, what the mission clears you for,
-## and "Get to work". Pauses single player while open; Head Office reads the memo out meanwhile
+## RE, what is new this posting, the paragraphs), the objectives and bonus objectives, and "Get to
+## work". Pauses single player while open; Head Office reads the memo out meanwhile
 ## (the mission's say_brief line, as the match's welcome line). Reopened from the mission panel;
 ## once the mission is under way, leaving for the map asks first (the branch would be abandoned).
 
@@ -86,12 +86,17 @@ func open(n: int, lv: Dictionary, pause_tree: bool, in_progress: bool = false) -
 
 	var paras: Array = lv.get("briefing", [])
 	var first := true
+	# What this posting introduces, right under the memo header (the thing to read first).
+	var strip := CampaignArt.new_strip(n, "New this posting" if n > 1 else "Your first day: the basics", 740)
 	for p: String in paras:
 		if first and (p.begins_with("TO:") or p.begins_with("FROM:")):
 			var memo_head := CampaignArt.label(p, "Small", 17, UiTheme.MUTED)
 			memo_head.add_theme_font_override("font", UiTheme.font(600))
 			vb.add_child(memo_head)
 			vb.add_child(_rule())
+			if strip:
+				vb.add_child(strip)
+				strip = null
 		else:
 			var l := CampaignArt.label(p.replace("\n", " "), "Body", 19)
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -105,17 +110,6 @@ func open(n: int, lv: Dictionary, pause_tree: bool, in_progress: bool = false) -
 	vb.add_child(goals)
 	goals.add_child(_goal_list("Objectives", lv["objectives"]["primary"], false))
 	goals.add_child(_goal_list("Bonus", lv["objectives"]["bonus"], true))
-	var grants := Campaign.grant_titles(n)
-	if not grants.is_empty():
-		var g := HBoxContainer.new()
-		g.add_theme_constant_override("separation", 10)
-		g.add_child(CampaignArt.picture(CampaignArt.tex("medal"), Vector2(34, 34)))
-		var gl := CampaignArt.label("On completion, Head Office clears you for: " + ", ".join(grants) + ".", "Small", 17, UiTheme.MUTED)
-		gl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		gl.custom_minimum_size = Vector2(680, 0)
-		gl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		g.add_child(gl)
-		vb.add_child(g)
 
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_END

@@ -11,7 +11,7 @@ extends Node
 ## records the result in the career (Campaign.record) and offers Continue / Retry / Main menu.
 ##
 ## Dev flags: --campaign (the map; --campaign-pick=N selects mission N, --campaign-hover=N hovers it,
-## --campaign-career=N pretends N missions are done), --mission=N (boot it), --no-briefing,
+## --campaign-career=N pretends N missions are done, --campaign-note=TEXT shows Head Office's career memo), --mission=N (boot it), --no-briefing,
 ## --mission-end=won|lost (finish at once, for debrief screenshots), --mission-warmup=SECS (play the
 ## mission that long with your keeper on AI first, triggers and all, for mid-mission screenshots).
 
@@ -30,6 +30,8 @@ var panel: ObjectivesPanel
 var briefing: MissionBriefing
 var debrief: MissionDebrief
 var screen: CampaignScreen
+## The NEW badges and the pointer on what this mission introduces.
+var intro: MissionIntro
 var number := 0
 var _end_at := -1.0
 var _recorded := false
@@ -96,6 +98,10 @@ func open_screen(args: Dictionary, boot: Dictionary) -> void:
 	screen.closed.connect(func() -> void: _restart({"mode": "menu"}))
 	if args.has("campaign-hover"):
 		screen.hover(int(args["campaign-hover"]))
+	# A one-off memo from Head Office (a career carried over from the eight-mission ladder).
+	var note := String(args.get("campaign-note", "")) if args.has("campaign-note") else Campaign.take_note(Campaign.load_career())
+	if note != "":
+		root.add_child(_note_card(note))
 	if not args.has("screenshot") and not args.has("mute"):
 		_play_music()
 	if vp:
@@ -104,6 +110,36 @@ func open_screen(args: Dictionary, boot: Dictionary) -> void:
 		vp.get_texture().get_image().save_png(String(args["screenshot"]))
 		print("Saved screenshot to ", args["screenshot"])
 		get_tree().quit()
+
+
+## Head Office's memo card over the map, with a button that puts it away.
+static func _note_card(text: String) -> Control:
+	var center := CenterContainer.new()
+	center.name = "CareerNote"
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var paper := PanelContainer.new()
+	paper.add_theme_stylebox_override("panel", UiTheme.paper_panel(30))
+	paper.rotation = deg_to_rad(-1.5)
+	center.add_child(paper)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	paper.add_child(vb)
+	vb.add_child(CampaignArt.label("Memo: the Corporate Ladder", "Title", 32, UiTheme.DEEP_RED))
+	var l := CampaignArt.label(text, "Body", 20)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(620, 0)
+	vb.add_child(l)
+	var ok := Button.new()
+	ok.text = "Noted"
+	ok.theme_type_variation = "BigButton"
+	ok.add_theme_font_size_override("font_size", 22)
+	ok.custom_minimum_size = Vector2(200, 54)
+	ok.size_flags_horizontal = Control.SIZE_SHRINK_END
+	ok.focus_mode = Control.FOCUS_NONE
+	ok.pressed.connect(center.queue_free)
+	vb.add_child(ok)
+	return center
 
 
 ## A career with the first n missions done (screenshots), not saved.
@@ -186,10 +222,29 @@ func start_mission(c: Client, h: Node, w: Node, n: Node) -> void:
 			if id == "brief":
 				show_briefing())
 	client.events_applied.connect(_on_events)
+	if hud:
+		intro = MissionIntro.new()
+		intro.name = "MissionIntro"
+		hud.add_child(intro)
 	if not args.has("no-briefing") and not args.has("mission-end") and not loaded:
 		show_briefing.call_deferred()
+	else:
+		_start_intro.call_deferred()
 	if args.has("mission-end") and objectives:
 		_dev_end.call_deferred(String(args["mission-end"]))
+
+
+## Badge what the mission introduces (once, when the briefing first closes); the pointer only the
+## first time the mission is played (Campaign career "seen").
+func _start_intro() -> void:
+	if intro == null or not intro.items.is_empty() or _ended:
+		return
+	var args := cmd_args()
+	var dev := args.has("campaign-career") or args.has("screenshot")
+	var fresh := not (Campaign.load_career()["seen"] as Dictionary).has(number) or dev
+	intro.start(hud, number, fresh and not SaveGame.loaded_extra.has(SAVE_KEY))
+	if fresh and not dev:
+		Campaign.mark_seen(number)
 
 
 ## The mission's host-only progress, for save files (SaveGame extra SAVE_KEY).
@@ -208,7 +263,9 @@ func show_briefing() -> void:
 		briefing = MissionBriefing.new()
 		briefing.z_index = 6
 		hud.add_child(briefing)
-		briefing.started.connect(func() -> void: get_tree().paused = false)
+		briefing.started.connect(func() -> void:
+			get_tree().paused = false
+			_start_intro())
 		briefing.back_to_map.connect(func() -> void: _restart({"mode": "campaign", "focus": number}))
 	briefing.open(number, Campaign.level(number), session().get("enet") == null, client.state.tick > 0)
 
@@ -243,6 +300,8 @@ func _process(delta: float) -> void:
 		panel.set_header(String(st.get("title", "")), CampaignArt.tex("briefcase"), "%d/%d" % [done, primaries])
 	if String(st.get("result", "")) != "" and not _ended:
 		_ended = true
+		if intro:
+			intro.stop()
 		_end_at = DEBRIEF_DELAY
 		_record(st)
 	if _end_at >= 0.0:
@@ -256,9 +315,9 @@ func _record(st: Dictionary) -> void:
 		return
 	_recorded = true
 	var args := cmd_args()
-	# --campaign-career=N (screenshots): a pretend career, never saved.
-	var fake := args.has("campaign-career")
-	var career := _fake_career(int(args["campaign-career"])) if fake else Campaign.load_career()
+	# --campaign-career=N and screenshots: a pretend career, never saved.
+	var fake := args.has("campaign-career") or args.has("screenshot")
+	var career := _fake_career(int(args.get("campaign-career", number - 1))) if fake else Campaign.load_career()
 	var res := Campaign.record(career, number, st)
 	if not fake:
 		Campaign.save_career(career)

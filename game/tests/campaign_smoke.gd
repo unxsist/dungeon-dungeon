@@ -96,7 +96,7 @@ func _screen() -> void:
 	check(screen.selected == 3, "the next mission (3) is picked")
 	check(screen._pins[0].texture_normal == CampaignArt.tex("pin_done") and screen._pins[3].texture_normal == CampaignArt.tex("pin_locked"),
 		"done pins are gold, locked ones stone")
-	check(screen._card.visible and _has_text(screen._card, "Compliance Week"), "the card shows the picked mission")
+	check(screen._card.visible and _has_text(screen._card, Campaign.title(3)), "the card shows the picked mission")
 	screen.hover(5)
 	check(_has_text(screen._card, "Locked"), "hovering a locked mission says so")
 	screen.hover(0)
@@ -146,10 +146,19 @@ func _mission_flow() -> void:
 	if rt == null:
 		return
 	check(rt.briefing != null and rt.briefing.visible and paused, "the briefing memo is open and the match paused")
-	check(rt.narrator != null and String(rt.narrator.get("welcome_key")) == "cmp_m1_brief", "Head Office reads the briefing")
+	check(rt.narrator != null and String(rt.narrator.get("welcome_key")) == "cmp_limbo_brief", "Head Office reads the briefing")
+	var strip: Node = rt.briefing.find_child("NewStrip", true, false)
+	check(strip != null and _has_text(strip, "Treasury") and _has_text(strip, "Accountant Goblin"), "the memo names what is new this posting")
 	check(rt.panel != null and rt.panel.get_parent() == rt.hud.get("objectives_slot"), "the checklist sits in the HUD's objectives slot")
 	rt.briefing.close()
 	check(not paused, "Get to work unpauses")
+	await _wait(0.3)
+	check(rt.intro != null and rt.intro.items.size() >= 3, "the new rooms and spell are introduced in the HUD (%d)" % (rt.intro.items.size() if rt.intro else 0))
+	var badged := 0
+	for item: Dictionary in rt.intro.items:
+		badged += 1 if is_instance_valid(item["badge"]) else 0
+	check(badged >= 2 and rt.intro.pointer.is_pointing(), "NEW badges on the buttons and a pointer at the first (%d badged)" % badged)
+	check(Campaign.load_career()["seen"].has(1), "the career remembers the introductions were shown")
 	for i in 40:
 		session.host.step_once()
 	await _wait(0.3)
@@ -172,14 +181,14 @@ func _mission_flow() -> void:
 	var panel: CommandPanel = null
 	for c in rt.hud.find_children("*", "CommandPanel", true, false):
 		panel = c
-	check(panel != null and not panel._room_btns[Defs.Room.LIBRARY].visible and panel._room_btns[Defs.Room.TREASURY].visible,
-		"the Library is hidden in mission 1, the Treasury isn't")
+	check(panel != null and not panel._room_btns[Defs.Room.LIBRARY].visible and not panel._room_btns[Defs.Room.BREAK_ROOM].visible
+		and panel._room_btns[Defs.Room.TREASURY].visible, "the Break Room and Library are hidden in mission 1, the Treasury isn't")
 	# Say something mid-mission: the FX reaches the narrator.
-	session.host.sim.emit({"t": GameState.Ev.FX, "fx": "mission_say", "key": "cmp_m1_vault", "f": 0, "p": Vector2i(1, 1)})
+	session.host.sim.emit({"t": GameState.Ev.FX, "fx": "mission_say", "key": "cmp_limbo_vault", "f": 0, "p": Vector2i(1, 1)})
 	session.host.step_once()
 	await _wait(0.3)
 	var said: Array = rt.narrator.get("said")
-	check("cmp_m1_vault" in said or String(rt.narrator.call("current_key")) == "cmp_m1_vault" or rt.narrator.get("_queue").size() > 0,
+	check("cmp_limbo_vault" in said or String(rt.narrator.call("current_key")) == "cmp_limbo_vault" or rt.narrator.get("_queue").size() > 0,
 		"mission lines go to Head Office")
 	# Win it: rooms, staff and the quota.
 	var sim: Simulation = session.host.sim
@@ -187,14 +196,14 @@ func _mission_flow() -> void:
 	var spots: Array[Vector2i] = []
 	for y in range(-6, 7):
 		for x in range(-6, 7):
-			if maxi(absi(x), absi(y)) > 2 and spots.size() < 12:
+			if maxi(absi(x), absi(y)) > 2 and spots.size() < 8:
 				spots.append(h + Vector2i(x, y))
 	for i in spots.size():
 		sim.emit({"t": GameState.Ev.TILE, "p": spots[i], "k": Defs.Tile.FLOOR, "o": 0, "h": 0, "e": 1})
-		sim.emit({"t": GameState.Ev.ROOM, "p": spots[i], "r": [Defs.Room.TREASURY, Defs.Room.LAIR, Defs.Room.BREAK_ROOM][i / 4], "v": 0})
-	for i in 4:
-		sim.spawn_creature(Defs.Creature.HELLHOUND, 0, h + Vector2i(0, 2))
-	sim.set_resources(0, 3100, sim.state.factions[0].souls)
+		sim.emit({"t": GameState.Ev.ROOM, "p": spots[i], "r": [Defs.Room.TREASURY, Defs.Room.LAIR][i / 4], "v": 0})
+	for i in 3:
+		sim.spawn_creature(Defs.Creature.GOBLIN, 0, h + Vector2i(0, 2))
+	sim.set_resources(0, 2400, sim.state.factions[0].souls)
 	for i in 30:
 		session.host.step_once()
 	await _wait(0.3)
@@ -205,6 +214,9 @@ func _mission_flow() -> void:
 	var career := Campaign.load_career()
 	check(career["completed"].has(1) and Campaign.is_open(career, 2), "the career recorded mission 1 and opened mission 2")
 	check(_has_text(rt.debrief, "PROMOTED"), "the first win is a promotion")
+	var next: Node = rt.debrief.find_child("NewStrip", true, false)
+	check(next != null and _has_text(next, "Break Room") and _has_text(next, Campaign.title(2)), "the review shows what the next posting brings")
+	check(rt.intro.pointer == null or not rt.intro.pointer.is_pointing(), "no pointer over the review")
 	rt.debrief.continue_pressed.emit()
 	await _wait(1.2)
 	var again: Node = current_scene

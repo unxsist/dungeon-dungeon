@@ -81,6 +81,8 @@ var _status_sig := ""
 var _audits: Dictionary = {}
 ## creature id -> the slapped_until last seen; Defs.Spell -> the cooldown tick last seen
 var _slap_seen: Dictionary = {}
+## Some objective counts drops on rooms (_watch_drops runs every tick only then).
+var _wants_drops := false
 var _cd_seen: Dictionary = {}
 
 
@@ -101,6 +103,8 @@ func _init(simulation: Simulation, level: Dictionary, faction: int = 0, mission_
 		i += 1
 	for spec: Dictionary in o["fail"]:
 		fails.append(spec)
+	for ob in objs:
+		_wants_drops = _wants_drops or String(ob["kind"]) == "assign"
 	for t: Dictionary in lv["triggers"]:
 		triggers.append({"when": t.get("when", {}), "do": t.get("do", []), "once": bool(t.get("once", true)), "fired": false})
 	var a: Variant = lv["mission"].get("audits", null)
@@ -190,6 +194,7 @@ func tick() -> void:
 		return
 	_watch_waves()
 	_watch_paydays()
+	_watch_drops()
 	if state.tick % EVAL_TICKS != 0:
 		return
 	_watch_staff()
@@ -280,6 +285,19 @@ func _watch_staff() -> void:
 	boss_low = mini(boss_low, 100 * me.heart_hp / Defs.HEART_HP)
 
 
+## Staff dropped on their work room: the brain's "assigned" flag is set on the drop and may be gone
+## a couple of ticks later (a hungry creature goes to eat), so look every tick.
+func _watch_drops() -> void:
+	if not _wants_drops:
+		return
+	var brains: Dictionary = sim.ai.brains
+	for c: Creature in state.creatures.values():
+		if c.faction == f:
+			var room := int((brains.get(c.id, {}) as Dictionary).get("assigned", -1))
+			if room > 0:
+				assigned[c.id] = room
+
+
 ## Using what the mission introduced: slaps, staff dropped on their work room, spells cast, traps
 ## installed. Read from the state (and the creatures' brains) every evaluation.
 func _watch_hands() -> void:
@@ -290,9 +308,6 @@ func _watch_hands() -> void:
 		if c.slapped_until > int(_slap_seen.get(c.id, 0)):
 			_slap_seen[c.id] = c.slapped_until
 			slaps += 1
-		var room := int((brains.get(c.id, {}) as Dictionary).get("assigned", -1))
-		if room > 0:
-			assigned[c.id] = room
 	var cds: Dictionary = state.arsenal.cooldowns.get(f, {})
 	for s: int in cds:
 		if int(cds[s]) != int(_cd_seen.get(s, -1)):

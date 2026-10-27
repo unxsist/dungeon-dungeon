@@ -3,7 +3,7 @@
 ; of war and random corporate events together for the first time.
 ; Known: everything up to the Conference Room, Middle Managers, the Inspector, Reinforced Doors and
 ; Alarm Bells.
-; Ponzi & Partners (Normal) runs the north-east. The trading floor in the middle (open, a soul vent,
+; Ponzi & Partners (Easy, Normal from 10:00) runs the north-east. The trading floor in the middle (open, a soul vent,
 ; a neutral portal on its east side) is contested. A defunct audit firm's HR Office sits in the
 ; dark north-west with its Legal Counsel asleep in a filing cabinet: claim the floor around it and
 ; both are yours. Lost Property and gem seams in the fog.
@@ -18,7 +18,7 @@ seed = 1111
 start = {"gold": 3800, "souls": 420, "imps": 6, "research": 150}
 fog = true
 events = 240
-keeper = {"slot": 2, "name": "Ponzi & Partners", "ai": "normal", "gold": 2600, "imps": 5, "research": 90}
+keeper = {"slot": 2, "name": "Ponzi & Partners", "ai": "easy", "gold": 2200, "imps": 4, "research": 90}
 new = {"rooms": ["HR_OFFICE", "SERVER"], "creatures": ["VAMPIRE", "GREMLIN"], "mechanics": ["heat"]}
 say_brief = cmp_fraud_brief
 say_won = cmp_fraud_won
@@ -57,6 +57,7 @@ on = {"when": {"time": 40}, "do": [{"memo": "A defunct audit firm's HR Office li
 on = {"when": {"time": 120}, "do": [{"say": "cmp_new_server"}]}
 on = {"when": {"hired": "GREMLIN"}, "do": [{"memo": "IT Support has joined. It keeps the Server Room cool, fixes condemned traps, and now and then hacks a rival's."}]}
 on = {"when": {"headhunted": 1}, "do": [{"say": "cmp_fraud_first"}]}
+on = {"when": {"time": 600}, "do": [{"ai": 2, "level": "normal"}, {"memo": "Ponzi & Partners has found new investors. They are spending the money on fighters (they play Normal now)."}]}
 
 [markers]
 a = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 2, "level": 2}

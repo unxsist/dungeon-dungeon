@@ -16,7 +16,7 @@ par = 840
 seed = 404
 start = {"gold": 1800, "souls": 260, "imps": 5}
 new = {"rooms": ["LIBRARY"], "creatures": ["SUCCUBUS"], "mechanics": ["research"], "spells": ["OVERTIME"]}
-audits = {"first": 390, "count": 1, "teams": {"1": ["CHERUB", "CHERUB", "CHERUB"]}}
+audits = {"first": 300, "count": 1, "teams": {"1": ["CHERUB", "CHERUB", "CHERUB"]}}
 say_brief = cmp_lust_brief
 say_won = cmp_lust_won
 say_lost = cmp_lost
@@ -32,7 +32,7 @@ Build a Library, and Succubi from HR will apply. They read, and reading is resea
 
 Succubi are not cheap. One hundred and fifty gold a payday, plus compliments. Keep the Treasury full.
 
-The old reading room north-east of your office is still standing. Dig through and it is yours to furnish. Three Cherub Interns are expected on Lust Lane later today. Your Hellhounds have been told.
+The old reading room north-east of your office is still standing. Dig through and it is yours to furnish. Three Cherub Interns are expected on Lust Lane at five. Your Hellhounds have been told.
 
 [debrief_won]
 Two Succubi, one Library and a branch on Mandatory Overtime. Productivity is up. Morale is "complicated".
@@ -45,6 +45,7 @@ primary = {"id": "library", "kind": "room", "room": "LIBRARY", "n": 9, "text": "
 primary = {"id": "succubi", "kind": "staff", "of": "SUCCUBUS", "n": 2, "text": "Hire 2 Succubi from HR", "hint": "They need a Library and a free Lair bed each"}
 primary = {"id": "research", "kind": "unlocked", "spell": "OVERTIME", "text": "Research Mandatory Overtime", "hint": "Succubi research while they read in the Library"}
 primary = {"id": "overtime", "kind": "cast", "spell": "OVERTIME", "n": 2, "text": "Cast Overtime on 2 slackers", "hint": "Spells tab; click one of your staff. It costs souls"}
+primary = {"id": "cherubs", "kind": "audits", "n": 1, "text": "See the Cherub Interns off Lust Lane", "hint": "Three of them, from the Pearly Gate in the east, at about 5:00"}
 bonus = {"id": "boss", "kind": "boss_hp", "pct": 90, "text": "Keep your Boss above 90%"}
 bonus = {"id": "letters", "kind": "area", "marker": "v", "text": "Find the vault of love letters", "hint": "North-west, behind the rock"}
 
@@ -52,7 +53,7 @@ bonus = {"id": "letters", "kind": "area", "marker": "v", "text": "Find the vault
 on = {"when": {"time": 6}, "do": [{"say": "cmp_new_library"}, {"memo": "The old reading room is north-east of your office. Dig through, let your imps claim it, and build the Library there.", "at": "r"}]}
 on = {"when": {"hired": "SUCCUBUS"}, "do": [{"say": "cmp_new_research"}]}
 on = {"when": {"unlocked": "OVERTIME"}, "do": [{"say": "cmp_new_overtime"}, {"memo": "Mandatory Overtime is in your Spells tab. Click it, then click one of your staff."}]}
-on = {"when": {"time": 330}, "do": [{"memo": "Three Cherub Interns are coming up Lust Lane from the Pearly Gate in the east. They want an autograph. They will take your Boss's.", "at": "s"}]}
+on = {"when": {"time": 250}, "do": [{"memo": "Three Cherub Interns are coming up Lust Lane from the Pearly Gate in the east. They want an autograph. They will take your Boss's.", "at": "s"}]}
 on = {"when": {"area": "v"}, "do": [{"gold": 1, "add": 1200}, {"say": "cmp_lust_letters"}, {"memo": "A vault of love letters, and 1,200 gold in perfume money. Head Office has filed both.", "at": "v"}]}
 
 [markers]

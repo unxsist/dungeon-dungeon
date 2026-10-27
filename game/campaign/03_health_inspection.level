@@ -49,7 +49,7 @@ bonus = {"id": "snacks", "kind": "room", "room": "BREAK_ROOM", "n": 9, "text": "
 on = {"when": {"time": 6}, "do": [{"say": "cmp_new_training"}]}
 on = {"when": {"time": 45}, "do": [{"memo": "Picking up: left-click one of your staff (or hold the button and drag). Dropping: click a tile of the room. Dropped staff get to work there at once."}]}
 on = {"when": {"time": 268}, "do": [{"say": "cmp_new_audit"}, {"memo": "The Pearly Gate is in the food hall, south of your office. Heaven's auditors walk from there to your Boss. Meet them on the way.", "at": "s"}]}
-on = {"when": {"wave": 1}, "do": [{"memo": "A Cherub Intern came through the Pearly Gate. \"Is this the kitchen?\""}]}
+on = {"when": {"wave": 1}, "do": [{"say": "cmp_gluttony_inspector"}, {"memo": "A Cherub Intern came through the Pearly Gate. \"Is this the kitchen?\""}]}
 on = {"when": {"wave": 2}, "do": [{"say": "cmp_gluttony_two"}]}
 on = {"when": {"time": 300}, "do": [{"tiles": "f", "kind": "floor"}, {"say": "cmp_gluttony_gravy"}, {"memo": "The gravy river has cooled. There is a ford to the old food court's vault.", "at": "f"}]}
 
