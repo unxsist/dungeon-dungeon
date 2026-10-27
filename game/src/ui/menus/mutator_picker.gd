@@ -5,6 +5,7 @@ extends VBoxContainer
 ## switch each other off). Edits the setup dialog's settings dictionary in place ("layout",
 ## "mutators"), so MainMenu remembers them in GameSettings.last_match with the rest. Built from
 ## UiTheme variations and frames only, so the HellOS reskin applies.
+## Dev (screenshots): --menu-layout=ID and --menu-mutators=a,b preset the choices.
 
 const CHIP_COLUMNS := 3
 const PREVIEW_PX := 196
@@ -47,6 +48,12 @@ func _ready() -> void:
 		cfg["layout"] = MapGen.CLASSIC
 	if not cfg.has("mutators"):
 		cfg["mutators"] = []
+	var s := get_tree().root.get_node_or_null("Session")
+	var args: Dictionary = s.call("parse_args") if s else {}
+	if args.has("menu-layout"):
+		cfg["layout"] = String(args["menu-layout"])
+	if args.has("menu-mutators"):
+		cfg["mutators"] = Mutators.normalized(Array(String(args["menu-mutators"]).split(",")))
 
 	add_child(ChallengeCard.label("Site layout", "Title", 24))
 	var lrow := HBoxContainer.new()
@@ -107,9 +114,9 @@ func _ready() -> void:
 		chip.focus_mode = Control.FOCUS_NONE
 		chip.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		chip.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		chip.custom_minimum_size = Vector2(248, 52)
+		chip.custom_minimum_size = Vector2(248, 56)
 		chip.add_theme_font_size_override("font_size", 16)
-		chip.add_theme_constant_override("icon_max_width", 34)
+		chip.add_theme_constant_override("icon_max_width", 42)
 		chip.pressed.connect(func() -> void: toggle(mid))
 		chip.mouse_entered.connect(func() -> void: _show_mutator(mid))
 		chip.mouse_exited.connect(_show_summary)

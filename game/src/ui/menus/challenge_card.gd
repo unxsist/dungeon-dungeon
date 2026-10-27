@@ -138,14 +138,15 @@ func open_briefing(challenge: String) -> void:
 	for o: Dictionary in Objectives.preview(lv):
 		if not o["bonus"]:
 			_card.add_child(wrapped("•  " + String(o["text"]) + ("  ·  " + String(o["hint"]) if String(o["hint"]) != "" else ""), "Body"))
+	var over: PackedStringArray = []
 	for f: Dictionary in lv["objectives"]["fail"]:
-		var t := "the Boss falls"
 		match String(f.get("kind", "")):
 			"time":
-				t = "the clock passes %d:%02d" % [int(f.get("secs", 0)) / 60, int(f.get("secs", 0)) % 60]
+				over.append("the clock passes %d:%02d" % [int(f.get("secs", 0)) / 60, int(f.get("secs", 0)) % 60])
 			"quit":
-				t = "anyone quits"
-		_card.add_child(wrapped("•  Over if " + t, "Small"))
+				over.append("anyone quits")
+	over.append("the Boss falls")
+	_card.add_child(wrapped("•  Over if " + ", or if ".join(over), "Small"))
 	_card.add_child(label("Medals", "Title", 24))
 	var rec := Challenges.record_of(Challenges.load_records(), id)
 	_ladder(int(rec["medal"]))

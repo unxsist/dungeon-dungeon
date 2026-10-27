@@ -4,7 +4,7 @@ extends Control
 ## with the medal earned and the best result for each, and the selected one's brief, medal targets
 ## and record, with "Start assessment". Built from UiTheme variations and frames only, so the
 ## HellOS reskin applies. Mounted by MainMenu (open_on / resume_on); `start` carries the boot
-## dictionary of the chosen challenge.
+## dictionary of the chosen challenge. Dev (screenshots): --challenges-demo shows made-up records.
 
 signal start(boot: Dictionary)
 signal closed
@@ -158,6 +158,12 @@ func refresh() -> void:
 	if _detail == null:
 		return
 	_records = Challenges.load_records()
+	var s := get_tree().root.get_node_or_null("Session")
+	if s and (s.call("parse_args") as Dictionary).has("challenges-demo"):
+		_records = {"strike_breaker": {"medal": 3, "best": 34, "tries": 4, "wins": 3},
+			"skeleton_crew": {"medal": 2, "best": 71, "tries": 2, "wins": 1},
+			"lean_startup": {"medal": 1, "best": 302, "tries": 1, "wins": 1},
+			"red_tape": {"medal": 0, "best": -1, "tries": 2, "wins": 0}}
 	for cid: String in _rows:
 		var b: Button = _rows[cid]
 		var rec := Challenges.record_of(_records, cid)
@@ -203,6 +209,10 @@ func select(cid: String) -> void:
 	var brief: Array = lv["briefing"]
 	if brief.size() > 1:
 		_detail.add_child(ChallengeCard.wrapped(String(brief[1]), "Body", 640))
+	_detail.add_child(ChallengeCard.label("The assessment", "Title", 24))
+	for o: Dictionary in Objectives.preview(lv):
+		if not o["bonus"]:
+			_detail.add_child(ChallengeCard.wrapped("•  " + String(o["text"]), "Body", 640))
 	_detail.add_child(ChallengeCard.label("Medals", "Title", 24))
 	var rec := Challenges.record_of(_records, cid)
 	for medal in [3, 2, 1]:
@@ -212,6 +222,10 @@ func select(cid: String) -> void:
 		row.add_child(ChallengeCard.icon_rect(ChallengeCard.medal_icon(medal if int(rec["medal"]) >= medal else 0), 40))
 		row.add_child(ChallengeCard.label(Challenges.MEDAL_NAMES[medal], "Bold"))
 		row.add_child(ChallengeCard.label(Challenges.target_text(cid, medal), "Body"))
+	if int(rec["tries"]) > 0:
+		var best := Challenges.value_text(cid, int(rec["best"])) if int(rec["best"]) >= 0 else "no win yet"
+		_detail.add_child(ChallengeCard.label("Your record: %s  ·  %d tr%s" % [best, int(rec["tries"]),
+			"y" if int(rec["tries"]) == 1 else "ies"], "Small"))
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_detail.add_child(spacer)

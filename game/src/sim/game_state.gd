@@ -76,6 +76,8 @@ var corp_next := -1
 var remains: Dictionary = {}
 # --- REPLAY: skirmish mutators of this match (Mutators ids, set by MatchConfig before it starts). ---
 var mutators: Array = []
+## The skirmish map's layout style (MapGen.LAYOUTS; "" for levels).
+var layout := ""
 
 
 func apply(ev: Dictionary) -> void:
@@ -240,7 +242,7 @@ func to_dict() -> Dictionary:
 		"grid": grid.to_dict(), "factions": fs, "creatures": cs, "arsenal": arsenal.to_dict(),
 		"mission": mission,  # Campaign
 		"remains": _remains_list(),
-		"mutators": mutators.duplicate(),  # REPLAY
+		"mutators": mutators.duplicate(), "layout": layout,  # REPLAY
 	}
 
 
@@ -278,6 +280,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	s.corp_until = corp[2]
 	s.corp_next = corp[3]
 	s.mutators = (d.get("mutators", []) as Array).duplicate()  # REPLAY
+	s.layout = String(d.get("layout", ""))  # REPLAY
 	for r: Array in d.get("remains", []):
 		s.remains[r[0]] = {"k": r[1], "f": r[2], "p": r[3], "u": r[4], "by": r[5]}
 	return s

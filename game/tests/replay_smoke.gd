@@ -316,6 +316,7 @@ func _ui() -> void:
 	main = await _boot({"mode": "single", "size": "small", "seed": 3, "layout": "lava_maze", "mutators": ["budget_cuts", "glass_ceiling"]})
 	await _wait(0.6)
 	var pills: Control = main.find_child("MutatorPills", true, false)
-	check(pills != null and pills.visible and pills.get_child_count() == 2, "the top bar shows the match's mutators")
+	check(pills != null and pills.visible and pills.get_child_count() == 3 and pills.get_child(0).name == "Layout",
+		"the top bar shows the layout and the match's mutators")
 	check(root.get_node("Session").client.state.mutators == ["budget_cuts", "glass_ceiling"], "the match runs with them")
 	root.get_node("Session").call("shutdown")

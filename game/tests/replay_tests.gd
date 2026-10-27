@@ -217,6 +217,7 @@ func layouts() -> bool:
 	var b := MatchConfig.generate(MatchConfig.normalized({"size": "small", "layout": "islands", "fog": false}), 5)
 	var c := MatchConfig.generate(MatchConfig.normalized({"size": "small", "layout": "labyrinth", "fog": false}), 5)
 	check(a.compute_hash() == b.compute_hash(), "same seed + layout = same map")
+	check(a.layout == "islands" and GameState.from_dict(a.to_dict()).layout == "islands", "the state knows its layout")
 	check(a.grid.kind != c.grid.kind, "layouts differ")
 	var classic := MatchConfig.generate(MatchConfig.normalized({"size": "small", "fog": false}), 5)
 	var old := MapGen.generate(5, MatchConfig.map_size("small"), 2)

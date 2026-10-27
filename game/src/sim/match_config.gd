@@ -90,6 +90,7 @@ static func generate(cfg_in: Dictionary, map_seed: int) -> GameState:
 	var cfg := Mutators.adjust_config(cfg_in)
 	var layout := MapGen.pick_layout(String(cfg.get("layout", MapGen.CLASSIC)), map_seed)
 	var s := MapGen.generate(map_seed, map_size(cfg.get("size", "medium")), int(cfg.get("keepers", 2)), layout)
+	s.layout = layout
 	if not bool(cfg.get("heroes", true)):
 		s.next_wave = -1
 	# --- Explore: points of interest, fog of war, corporate events.
