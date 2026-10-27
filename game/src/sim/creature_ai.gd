@@ -153,7 +153,9 @@ func wake_idle(f: int) -> void:
 		var b := brain(c)
 		if b["job"].is_empty() or b["job"]["type"] == Job.WANDER:
 			drop_job(c, b)
-			b["wait"] = 0
+			# QA (perf): spread over 4 ticks, so a dozen idle imps don't each search the whole map
+			# for work in the same tick (70+ ms spikes).
+			b["wait"] = c.id % 4
 
 
 # --- Core loop ----------------------------------------------------------------
@@ -285,7 +287,7 @@ func _decide_worker(c: Creature, b: Dictionary) -> void:
 		return
 	var cap: int = Defs.creature_prop(c.kind, "carry_capacity")
 	var f := c.faction
-	var want_dig := sim.mark_count[f] > 0
+	var want_dig := sim.mark_count[f] > 0 and _dig_face_open(c, c.carry < cap)
 	var room_for_gold := state.factions[f].gold < sim.gold_capacity(f)
 	if c.carry > 0 and not room_for_gold:
 		sim.notice(f, "Your treasury is full! Build more Treasury tiles.", "treasury_full")
@@ -363,14 +365,7 @@ func _search_work(c: Creature, want_dig: bool, can_mine: bool, want_deliver: boo
 			claim_at = i
 		if not want_dig and (deliver_at >= 0 or not want_deliver) and claim_at >= 0:
 			break
-		for d in Grid.DIRS8:
-			var q := p + d
-			if not g.in_bounds(q):
-				continue
-			var qi := g.idx(q)
-			if parent[qi] == -2 and g.can_step(p, q) and (door_at[qi] == 0 or door_at[qi] == f + 1):
-				parent[qi] = i
-				queue.append(qi)
+		_expand(g, i, parent, queue, door_at, f + 1)
 
 	if deliver_at >= 0:
 		return {"type": Job.DELIVER, "stand": g.pos(deliver_at), "path": _path_to(parent, deliver_at)}
@@ -380,6 +375,35 @@ func _search_work(c: Creature, want_dig: bool, can_mine: bool, want_deliver: boo
 		return {"type": Job.REINFORCE, "stand": g.pos(reinforce_at), "wall": reinforce_wall,
 			"path": _path_to(parent, reinforce_at)}
 	return {}
+
+
+# --- QA (perf): skip the dig search when no marked wall has a free face to dig from -------------
+
+## Could _search_work find a dig job at all: a wall marked by c's keeper (gold and gems only if c
+## can mine) with a free dig face whose stand tile is walkable? When there is none, the search
+## would cover the whole map for nothing (marks deep in rock, every face taken); without want_dig
+## it returns the very same job, sooner.
+func _dig_face_open(c: Creature, can_mine: bool) -> bool:
+	var g := state.grid
+	var f := c.faction
+	var bit := 1 << f
+	for v in 256:
+		if (v & bit) == 0:
+			continue
+		var wi := g.marks.find(v)
+		while wi >= 0:
+			var wk := g.kind[wi]
+			if Defs.is_diggable(wk) and (can_mine or (wk != Defs.Tile.GOLD and wk != Defs.Tile.GEM)):
+				var w := g.pos(wi)
+				var slots: Dictionary = dig_slots.get(wi, {})
+				for di in 4:
+					var stand := w - Grid.DIRS4[di]
+					if g.in_bounds(stand) and not slots.has((di + 2) % 4) and (stand == c.tile or g.is_walkable(stand)):
+						return true
+			wi = g.marks.find(v, wi + 1)
+		if v >= (1 << state.factions.size()) - 1:
+			break
+	return false
 
 
 ## Gold can be dropped next to the heart or on any own treasury tile.
@@ -1464,15 +1488,49 @@ func _find(c: Creature, pred: Callable) -> Dictionary:
 		var p := g.pos(i)
 		if pred.call(p, i):
 			return {"stand": p, "path": _path_to(parent, i)}
-		for d in Grid.DIRS8:
-			var q := p + d
-			if not g.in_bounds(q):
-				continue
-			var qi := g.idx(q)
-			if parent[qi] == -2 and g.can_step(p, q) and (door_at[qi] == 0 or door_at[qi] == f1):
-				parent[qi] = i
-				queue.append(qi)
+		_expand(g, i, parent, queue, door_at, f1)
 	return {}
+
+
+# --- QA (perf): the BFS step of _find and _search_work, Grid.can_step inlined ------------------
+
+const _DX8 := [0, 1, 0, -1, 1, 1, -1, -1]
+const _DY8 := [-1, 0, 1, 0, -1, 1, 1, -1]
+
+
+## Queue the unvisited 8-neighbours of tile i a creature of keeper f1 - 1 can step to, in
+## Grid.DIRS8 order: walkable, at most Defs.MAX_STEP up or down, no cutting corners past blocked
+## or steep tiles (exactly Grid.can_step), and no other keeper's doors. Packed arrays are shared
+## with the caller (they are only written through, never reassigned).
+func _expand(g: Grid, i: int, parent: PackedInt32Array, queue: PackedInt32Array, door_at: PackedByteArray, f1: int) -> void:
+	var w := g.width
+	var h := g.height
+	var kind := g.kind
+	var elev := g.elev
+	var walk := Defs.walkable_table()
+	var px := i % w
+	var py := i / w
+	var pe := int(elev[i])
+	for k in 8:
+		var dx: int = _DX8[k]
+		var dy: int = _DY8[k]
+		var qx := px + dx
+		var qy := py + dy
+		if qx < 0 or qy < 0 or qx >= w or qy >= h:
+			continue
+		var qi := qy * w + qx
+		if parent[qi] != -2 or walk[kind[qi]] == 0 or absi(pe - int(elev[qi])) > Defs.MAX_STEP:
+			continue
+		if dx != 0 and dy != 0:
+			var c1 := py * w + qx
+			var c2 := qy * w + px
+			if walk[kind[c1]] == 0 or walk[kind[c2]] == 0 or absi(pe - int(elev[c1])) > Defs.MAX_STEP \
+					or absi(pe - int(elev[c2])) > Defs.MAX_STEP:
+				continue
+		if door_at[qi] != 0 and door_at[qi] != f1:
+			continue
+		parent[qi] = i
+		queue.append(qi)
 
 
 func _path_to(parent: PackedInt32Array, i: int) -> Array:

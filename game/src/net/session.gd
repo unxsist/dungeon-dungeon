@@ -100,7 +100,17 @@ func join_lan(address: String, port: int) -> void:
 	enet = EnetLinks.new()
 	enet.name = "Enet"
 	add_child(enet)
+	enet.connection_lost.connect(_on_connection_lost)
 	enet.start_client(client, address, port)
+
+
+## QA: a LAN client whose host is gone goes back to the main menu and says why (it used to sit on
+## the last frame).
+func _on_connection_lost(why: String) -> void:
+	set_meta("menu_notice", why)
+	var main := get_tree().current_scene
+	if main and main.has_method("_restart"):
+		main.call("_restart", {"mode": "menu"})
 
 
 func _start_host(state: GameState, slots: Array[int], ai: int) -> void:

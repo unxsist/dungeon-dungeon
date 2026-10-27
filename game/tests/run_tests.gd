@@ -38,6 +38,8 @@ func _initialize() -> void:
 		# Rooms: HR Office, Shredding & Recycling, Conference Room, Server Room.
 		"test_new_rooms_build", "test_hr_rival_signs", "test_hr_hero_interview", "test_hero_down_without_hr",
 		"test_remains_and_recycling", "test_conference_meetings", "test_server_room", "test_replication_office", "test_ai_office_rooms", "test_hr_beds_and_locks",
+		# QA: the search shortcuts give exactly the old answers
+		"test_qa_search_shortcuts",
 	]
 	# -- --only=test_a,test_b runs a subset.
 	for a in OS.get_cmdline_user_args():
@@ -667,8 +669,18 @@ func test_replication_enet() -> bool:
 	check(remote.state.compute_hash() == host.sim.state.compute_hash(), "remote mirror matches host over ENet")
 	check(_count_kind(host.sim.state, Defs.Tile.FLOOR) - floors_before >= 20, "remote dig command reached host and was executed")
 	check(remote.desync_count == 0, "no desyncs over ENet")
-	link.close()
+	# QA: the host goes away: the client says so once and stops polling (Session goes to the menu).
+	var lost: Array[String] = []
+	link.connection_lost.connect(func(why: String) -> void: lost.append(why))
 	server.close()
+	for i in 300:
+		link.poll()
+		if not lost.is_empty():
+			break
+		OS.delay_msec(5)
+	link.poll()
+	check(lost.size() == 1 and lost[0].begins_with("Lost"), "the client notices the host leaving (%s)" % [lost])
+	link.close()
 	for n in [host, local, remote, link, server]:
 		n.free()
 	return true
@@ -3816,4 +3828,89 @@ func test_hr_beds_and_locks() -> bool:
 	for n in Defs.MAX_RECRUITS:
 		sim2.spawn_creature(Defs.Creature.HELLHOUND, 0, _office_at(sim2, 6, 9))
 	check(not sim2.room_rules.has_headcount(0), "at MAX_RECRUITS staff HR signs nobody")
+	return true
+
+
+# --- QA: perf shortcuts must not change behaviour ------------------------------------------------
+
+## The reference BFS (Grid.can_step, Vector2i neighbours): visit order and parents.
+func _ref_bfs(sim: Simulation, c: Creature) -> PackedInt32Array:
+	var g := sim.state.grid
+	var parent := PackedInt32Array()
+	parent.resize(g.width * g.height)
+	parent.fill(-2)
+	var start := g.idx(c.tile)
+	parent[start] = -1
+	var queue := [start]
+	var head := 0
+	var door_at := sim.traps.door_at
+	while head < queue.size():
+		var i: int = queue[head]
+		head += 1
+		var p := g.pos(i)
+		for d in Grid.DIRS8:
+			var q := p + d
+			if not g.in_bounds(q):
+				continue
+			var qi := g.idx(q)
+			if parent[qi] == -2 and g.can_step(p, q) and (door_at[qi] == 0 or door_at[qi] == c.faction + 1):
+				parent[qi] = i
+				queue.append(qi)
+	return parent
+
+
+func test_qa_search_shortcuts() -> bool:
+	var checked := 0
+	for map_seed in [13, 21]:
+		var s := MatchConfig.generate({"size": "small", "keepers": 3}, map_seed)
+		var sim := Simulation.new(s)
+		for f in 3:
+			sim.set_keeper_ai(f, KeeperAI.Level.HARD)
+		for round in 3:
+			for i in 3000:
+				sim.step()
+			var g := s.grid
+			var ai := sim.ai
+			for c: Creature in s.creatures.values():
+				if c.faction < 0 or c.faction > 2 or c.state == Defs.CState.HELD or c.state == Defs.CState.CARRIED:
+					continue
+				# The inlined BFS step visits the same tiles with the same parents.
+				var ref := _ref_bfs(sim, c)
+				var got := ai._find(c, func(_p: Vector2i, _i: int) -> bool: return false)
+				var parent := PackedInt32Array()
+				parent.resize(g.width * g.height)
+				parent.fill(-2)
+				parent[g.idx(c.tile)] = -1
+				var queue := PackedInt32Array([g.idx(c.tile)])
+				var head := 0
+				while head < queue.size():
+					ai._expand(g, queue[head], parent, queue, sim.traps.door_at, c.faction + 1)
+					head += 1
+				check(got.is_empty() and parent == ref, "inlined BFS matches Grid.can_step from %s" % c.tile)
+				if not Defs.creature_prop(c.kind, "worker"):
+					continue
+				# No open dig face: the full search finds no dig job either, and the same job.
+				for can_mine in [true, false]:
+					if sim.mark_count[c.faction] > 0 and not ai._dig_face_open(c, can_mine):
+						var full := ai._search_work(c, true, can_mine, c.carry > 0)
+						var short := ai._search_work(c, false, can_mine, c.carry > 0)
+						check(var_to_bytes(full) == var_to_bytes(short) and full.get("type", -1) != CreatureAI.Job.DIG,
+							"dig shortcut gives the same job (%s vs %s)" % [full.get("type", -1), short.get("type", -1)])
+						checked += 1
+			# staging_tile with the summed-area prefilter == the plain ring scan everywhere.
+			for f: int in sim.keepers:
+				var kai: KeeperAI = sim.keepers[f]
+				for o in 3:
+					if o == f or not s.factions[o].alive:
+						continue
+					var sat := kai._territory_sat(o)
+					for i in g.kind.size():
+						if g.owner[i] != f + 1:
+							continue
+						var near := kai._sat_count(sat, g.pos(i), Raids.RAID_RADIUS - 1) > 0
+						var real := sim.raids.enemy_territory_near(g.pos(i), f, Raids.RAID_RADIUS - 1) == o
+						if real and not near:
+							check(false, "staging prefilter misses f%d tile %s near f%d" % [f, g.pos(i), o])
+	print("    %d dig shortcuts compared" % checked)
+	check(checked > 0, "the dig shortcut was exercised")
 	return true

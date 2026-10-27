@@ -15,6 +15,8 @@ extends Node
 ## --mission-end=won|lost (finish at once, for debrief screenshots).
 
 const DEBRIEF_DELAY := 2.5
+## SaveGame extra holding the running mission's Objectives (host side).
+const SAVE_KEY := "objectives"
 const MUSIC := ["res://assets/audio/music/campaign.ogg", "res://assets/audio/music/office_hours.ogg"]
 
 var main: Node
@@ -150,11 +152,18 @@ func start_mission(c: Client, h: Node, w: Node, n: Node) -> void:
 	var lv := Campaign.level(number)
 	var args := cmd_args()
 	var host: Host = session().get("host")
+	var loaded := SaveGame.loaded_extra.has(SAVE_KEY)
 	if host:
 		objectives = Objectives.new(host.sim, lv, client.faction, number)
-		objectives.setup()
+		# A loaded mission carries on where it was saved (see Objectives.save_data).
+		var saved: Variant = SaveGame.loaded_extra.get(SAVE_KEY, null)
+		if saved is Dictionary and int((saved as Dictionary).get("number", 0)) == number:
+			objectives.load_data(saved)
+		else:
+			objectives.setup()
 		host.ticked.connect(objectives.on_ticked)
-	if narrator:
+		SaveGame.register_extra(SAVE_KEY, _save_objectives)
+	if narrator and not loaded:
 		narrator.set("welcome_key", String(lv["mission"].get("say_brief", "")))
 	if hud:
 		# The mission has its own end screen.
@@ -174,10 +183,19 @@ func start_mission(c: Client, h: Node, w: Node, n: Node) -> void:
 			if id == "brief":
 				show_briefing())
 	client.events_applied.connect(_on_events)
-	if not args.has("no-briefing") and not args.has("mission-end"):
+	if not args.has("no-briefing") and not args.has("mission-end") and not loaded:
 		show_briefing.call_deferred()
 	if args.has("mission-end") and objectives:
 		_dev_end.call_deferred(String(args["mission-end"]))
+
+
+## The mission's host-only progress, for save files (SaveGame extra SAVE_KEY).
+func _save_objectives() -> Variant:
+	return objectives.save_data() if objectives else null
+
+
+func _exit_tree() -> void:
+	SaveGame.unregister_extra(SAVE_KEY)
 
 
 func show_briefing() -> void:
