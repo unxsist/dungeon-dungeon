@@ -5,6 +5,7 @@ One report per build, newest first. Each has screenshots captured with the game'
 
 | Date | Milestone | Report |
 |---|---|---|
+| 2026-10-27 | Descent | [The career map goes underground: B1 to B12 through the strata, down to the core](2026-10-27-descent.md) |
 | 2026-10-27 | Playtest 2 | [DK2-style console HUD, the HQ tower elevator, a 12-mission campaign that introduces one thing at a time](2026-10-27-console-tower.md) |
 | 2026-10-27 | The big build | [Career campaign, new staff and heroes, four new rooms, fog of war and corporate events, save games and menus](2026-10-27-night.md) |
 | 2026-10-26 | Playtest 1 | [The Boss, Orientation Day, alerts and readable fights, rescue and headhunting, the Rally Flag](2026-10-26-playtest1.md) |
