@@ -113,11 +113,62 @@ func _run() -> void:
 	check(pm.position.y > pi.position.y + 1.0 and Vector2(pm.position.x, pm.position.z).distance_to(Vector2(pi.position.x, pi.position.z)) < 0.6,
 		"a carried creature rides on the imp's shoulders")
 	check(absf(pm._body_root.rotation.z) > 1.4, "a carried biped is held horizontal")
+	check(pm.hoisted and pi.hoist > 0.0 and pm.position.y > pi.position.y + pi.top() * 0.9,
+		"a troll is too big for an imp's back: hoisted overhead, the imp's arms up")
 	check(tm.visible == false, "a carried creature shows no tag")
 	sim.emit({"t": GameState.Ev.FX, "fx": "rescue_drop", "id": imp.id, "v": mine.id, "p": imp.tile})
 	sim.emit({"t": GameState.Ev.STATE, "id": mine.id, "s": Defs.CState.IDLE, "tg": Vector2i(-1, -1)})
 	await _wait(0.3)
 	check(pm.scale.is_equal_approx(Vector3.ONE) and absf(pm.position.y - pi.position.y) < 1.0, "dropped: back on its feet at full size")
+
+	# A crowd: tags of creatures on the same tile stack instead of overlapping.
+	var crowd: Array[Creature] = []
+	for n in 4:
+		var c := sim.spawn_creature(Defs.Creature.GOBLIN, rival if n % 2 else f, spot + Vector2i(1, 0), 2)
+		sim.ai.brain(c)["wait"] = 1000000
+		crowd.append(c)
+	await _wait(0.3)
+	for c in crowd:
+		sim.emit({"t": GameState.Ev.STATE, "id": c.id, "s": Defs.CState.FIGHT, "tg": spot})
+	await _wait(0.3)
+	var cam := world.rig.camera
+	var rects: Array[Rect2] = []
+	for c in crowd:
+		var t := _tag(world, c.id)
+		if t and t.visible:
+			var e := t.extent()
+			var k := t.basis.get_scale().x
+			var at := Vector2(t.position.dot(cam.global_transform.basis.x), t.position.dot(cam.global_transform.basis.y))
+			rects.append(Rect2(at + e.position * k, e.size * k))
+	var clear := rects.size() == crowd.size()
+	for i in rects.size():
+		for j in range(i + 1, rects.size()):
+			clear = clear and not rects[i].grow(-0.01).intersects(rects[j].grow(-0.01))
+	check(clear, "four fighters on one tile: their tags don't overlap (%d tags)" % rects.size())
+
+	# Meetings: staff standing in a Conference Room while one is on listen (chin in hand).
+	var listener := layer.get_puppet(crowd[0].id)
+	listener.meeting = true
+	listener.anim_state = Defs.CState.IDLE
+	listener._meeting_pose(1.0)
+	check(absf(listener._pivots["arm_front"].rotation_degrees.z) > 90.0 or absf(listener._pivots["arm_back"].rotation_degrees.z) > 90.0
+		or listener._zzz.visible, "meeting attendees listen (a hand at the chin or up), or doze off")
+	listener.meeting = false
+
+	# Casual Friday: ties come off (and fly away), back on afterwards.
+	var tie_on := pm._tie != null and pm._tie.visible
+	var t0 := client.state.tick
+	sim.emit({"t": GameState.Ev.CORP, "e": "casual_friday", "s": t0, "u": t0 + 400, "n": -1})
+	await _wait(0.4)
+	var flying := 0
+	for n: Node in layer.get_children():
+		if n.get_child_count() == 1 and n.get_child(0) is Sprite3D and not n is PaperPuppet and not n is CreatureTag:
+			flying += 1
+	check(tie_on and not pm._tie.visible and pm.casual, "Casual Friday: ties come off")
+	check(flying >= 1, "and fly away (%d)" % flying)
+	sim.emit({"t": GameState.Ev.CORP, "e": "", "s": 0, "u": 0, "n": -1})
+	await _wait(0.3)
+	check(not pm.casual, "the dress code is back afterwards")
 
 	# Rally flag FX: pulse rings on the floor.
 	var before := world.fx.get_child_count()

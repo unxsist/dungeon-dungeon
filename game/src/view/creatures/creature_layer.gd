@@ -6,6 +6,7 @@ extends Node3D
 const STEP_HOP := 0.12
 const DIG_OFFSET := 0.1     ## fraction of a tile towards the wall being dug
 const CROWD_JITTER := 0.14  ## fraction of a tile
+const TAG_GAP := 0.06       ## between stacked tags in a crowd (tag units)
 
 var client: Client
 ## Room furniture, for where creatures stand (or lie) while using a room tile.
@@ -25,6 +26,10 @@ var _tag_lift := 0.42
 ## Tags over creatures (CreatureTag): id -> tag, plus spares from despawned creatures;
 ## id -> render time (seconds) of the creature's last hit given or taken.
 var _tags: Dictionary = {}
+## Tags placed this frame (for _declutter_tags): [[tag, scale], ...]
+var _tag_frame: Array[CreatureTag] = []
+## Casual Friday was on last frame (its start flings everyone's tie off).
+var _casual_was := false
 var _spare_tags: Array[CreatureTag] = []
 var _fought_at: Dictionary = {}
 var _clock := 0.0
@@ -35,6 +40,9 @@ const TAG_REF_DIST := 22.0
 ## id -> faction the puppet is dressed for (paper border, tie, ring); re-dressed on a change.
 var _dressed: Dictionary = {}
 const CARRIED_SCALE := 0.7
+## Big staff (much taller than their carrier) are hoisted overhead instead, a bit smaller still.
+const HOIST_SCALE := 0.62
+const HOIST_RATIO := 1.3
 ## Carried creature id -> id of the imp carrying it (rescue_pickup / rescue_drop FX).
 var _carrier: Dictionary = {}
 ## Creatures being onboarded by a rival keeper (headhunt_start until headhunted).
@@ -252,6 +260,10 @@ func _process(_delta: float) -> void:
 		tag_scale = clampf(ground / TAG_REF_DIST, 0.8, 2.6)
 		tag_basis = cb.scaled(Vector3.ONE * tag_scale)
 	_tag_lift = 0.1 + CreatureTag.BADGE_H * 0.5 * tag_scale
+	_tag_frame.clear()
+	var st := client.state
+	var casual := st.corp_event == "casual_friday" and st.tick >= st.corp_start and st.tick < st.corp_until
+	var meeting_on := RoomRules.meeting_on(st.tick)
 
 	for id in _puppets:
 		var p: PaperPuppet = _puppets[id]
@@ -269,12 +281,17 @@ func _process(_delta: float) -> void:
 		p.slapped = client.state.tick < cr.slapped_until
 		if _dressed.get(id, -99) != cr.faction:
 			_dress(cr, p)
+		if casual and not _casual_was and p.visible and p._tie and p._tie.visible:
+			_fling_tie(p)
+		p.casual = casual
+		p.meeting = meeting_on and cr.state == Defs.CState.IDLE and rt >= cr.t1 and g.get_room(cr.tile) == Defs.Room.CONFERENCE
 
 		if cr.state == PaperPuppet.CARRIED:
 			_place_carried(id, cr, p, cam_away)
 			_hide_tag(id)
 			continue
 		p.scale = Vector3.ONE
+		p.hoisted = false
 		if cr.state == Defs.CState.HELD:
 			var slot := my_hand.find(id)
 			p.visible = slot >= 0 and hand_visible
@@ -322,7 +339,10 @@ func _process(_delta: float) -> void:
 		p.hop = hop
 		_coffin(id, cr, p, cam)
 		_update_tag(id, cr, p, tag_basis, lean)
+	_casual_was = casual
 	_drop_coffins()
+	if cam:
+		_declutter_tags(cam, tag_scale)
 
 
 ## Back view while heading clearly away from the camera, front view when clearly towards it;
@@ -364,15 +384,50 @@ func _place_carried(id: int, cr: Creature, p: PaperPuppet, cam_away: Vector3) ->
 	if not imp:
 		imp = _find_carrier(cr)
 	var base := imp.position if imp else _tile_pos(cr.tile, id)
+	p.hop = 0.0
+	p.carried_facing = imp.facing() if imp else 1.0
+	p.hoisted = imp != null and p.top() > imp.top() * HOIST_RATIO
+	if p.hoisted:
+		# A troll on an imp's back reads like a backpack: big staff are hoisted overhead, flat,
+		# the imp's arms up under the load.
+		imp.hoist = 0.15
+		p.scale = Vector3.ONE * HOIST_SCALE
+		var thick := p.top() * 0.2 * HOIST_SCALE  # half the lying body's depth
+		p.position = base + Vector3(0, imp.top() * 1.02 + imp.hop + thick, 0) + cam_away * 0.05
+		return
 	var shoulder := (imp.top() if imp else 2.3) * 0.74 + (imp.hop if imp else 0.0)
 	if p.kind == Defs.Creature.HELLHOUND:
 		shoulder -= p.top() * 0.35
 	# Just behind the carrier, so its head stays in front of the load.
 	p.position = base + Vector3(0, shoulder, 0) + cam_away * 0.3
-	p.hop = 0.0
-	# Whatever an imp lugs around is drawn a bit smaller, so a troll still fits on its back.
+	# Whatever an imp lugs around is drawn a bit smaller.
 	p.scale = Vector3.ONE * CARRIED_SCALE
-	p.carried_facing = imp.facing() if imp else 1.0
+
+
+## Casual Friday: the tie comes off and sails away, spinning.
+func _fling_tie(p: PaperPuppet) -> void:
+	var holder := Node3D.new()  # faces the camera; the tie spins inside it
+	add_child(holder)
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		holder.basis = cam.global_transform.basis.orthonormalized()
+	var tie := Sprite3D.new()
+	tie.texture = p._tie.texture
+	tie.pixel_size = p._tie.pixel_size * 1.2
+	tie.modulate = p._tie.modulate
+	tie.shaded = false
+	tie.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	tie.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(tie)
+	var from := p.position + Vector3(0, p.top() * 0.62, 0)
+	holder.position = from
+	var side := randf_range(-1.0, 1.0)
+	var tw := holder.create_tween().set_parallel()
+	tw.tween_property(holder, "position", from + Vector3(side * 1.2, 1.6 + randf() * 0.6, randf_range(-0.4, 0.4)), 1.1) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(tie, "rotation:z", side * TAU * 1.5, 1.1)
+	tw.tween_property(tie, "modulate:a", 0.0, 0.5).set_delay(0.8)
+	tw.chain().tween_callback(holder.queue_free)
 
 
 ## Without the pickup FX (e.g. joined late): an imp on the same tile.
@@ -424,6 +479,41 @@ func _update_tag(id: int, cr: Creature, p: PaperPuppet, basis: Basis, lean: Basi
 	tag.set_fighting(fighting, _clock)
 	tag.set_ko(down, _clock)
 	tag.set_contract(onboarding, _clock)
+	_tag_frame.append(tag)
+
+
+## Crowded fights: tags that would overlap on screen stack upwards instead (lowest first), in
+## the camera plane, so every badge and bar stays readable.
+func _declutter_tags(cam: Camera3D, k: float) -> void:
+	if _tag_frame.size() < 2:
+		return
+	var right := cam.global_transform.basis.x
+	var up := cam.global_transform.basis.y
+	var items: Array = []
+	for tag: CreatureTag in _tag_frame:
+		var e := tag.extent()
+		var at := Vector2(tag.position.dot(right), tag.position.dot(up))
+		items.append({"tag": tag, "x0": at.x + e.position.x * k, "x1": at.x + e.end.x * k,
+			"b": at.y + e.position.y * k, "h": e.size.y * k, "y": at.y})
+	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["b"] < b["b"])
+	var placed: Array = []
+	var gap := TAG_GAP * k
+	for it: Dictionary in items:
+		var b: float = it["b"]
+		var moved := true
+		var guard := 0
+		while moved and guard < 12:
+			moved = false
+			guard += 1
+			for o: Dictionary in placed:
+				if it["x0"] < o["x1"] and it["x1"] > o["x0"] and b < o["b"] + o["h"] + gap and b + it["h"] > o["b"]:
+					b = o["b"] + o["h"] + gap
+					moved = true
+		var lift := b - float(it["b"])
+		if lift > 0.0:
+			(it["tag"] as CreatureTag).position += up * lift
+		it["b"] = b
+		placed.append(it)
 
 
 func _hide_tag(id: int) -> void:
