@@ -154,8 +154,9 @@ func wake_idle(f: int) -> void:
 		if b["job"].is_empty() or b["job"]["type"] == Job.WANDER:
 			drop_job(c, b)
 			# QA (perf): spread over 4 ticks, so a dozen idle imps don't each search the whole map
-			# for work in the same tick (70+ ms spikes).
-			b["wait"] = c.id % 4
+			# for work in the same tick (70+ ms spikes). Only ever shortens a wait: keepers call
+			# this often, and resetting it every time kept some imps waiting forever.
+			b["wait"] = mini(int(b.get("wait", 0)), c.id % 4)
 
 
 # --- Core loop ----------------------------------------------------------------

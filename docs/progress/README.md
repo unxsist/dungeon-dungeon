@@ -5,6 +5,7 @@ One report per build, newest first. Each has screenshots captured with the game'
 
 | Date | Milestone | Report |
 |---|---|---|
+| 2026-10-27 | The big build | [Career campaign, new staff and heroes, four new rooms, fog of war and corporate events, save games and menus](2026-10-27-night.md) |
 | 2026-10-26 | Playtest 1 | [The Boss, Orientation Day, alerts and readable fights, rescue and headhunting, the Rally Flag](2026-10-26-playtest1.md) |
 | 2026-10-26 | Audio | [ElevenLabs sound effects, creature voices and a Head Office narrator](2026-10-26-elevenlabs.md) |
 | 2026-10-26 | Chunks 3–5 | [UI, back views, textures, heart and portals, living rooms, audio, heroes and combat, rival AI, spells, traps, win/lose](2026-10-26-overnight.md) |

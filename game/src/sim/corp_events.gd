@@ -48,6 +48,7 @@ var _hounds: Array[int] = []
 var _retreat: Dictionary = {}  # creature id -> spot (Vector2i)
 var _qe_gold: Array[int] = []
 var _last := ""
+var _before_last := ""  # the one before: no event comes back within two
 var _started := false
 ## Campaign: random events were on when this event was announced (a scripted event in a mission
 ## without random events must not switch them on when it ends).
@@ -109,6 +110,7 @@ func announce(e: String, lead: int = Defs.CORP_WARN_TICKS, say: String = "") -> 
 	var start := state.tick + lead
 	var secs: int = Defs.CORP_EVENT_PROPS[e]["secs"]
 	_started = false
+	_before_last = _last
 	_last = e
 	sim.emit({"t": GameState.Ev.CORP, "e": e, "s": start, "u": start + secs * Defs.TICK_RATE, "n": -1})
 	sim.emit({"t": GameState.Ev.FX, "fx": "corp_warning", "e": e, "s": start})
@@ -119,13 +121,13 @@ func announce(e: String, lead: int = Defs.CORP_WARN_TICKS, say: String = "") -> 
 		_begin(e)
 
 
-## A random event, weighted, never the same twice in a row, only ones that make sense now.
+## A random event, weighted, never one of the last two, only ones that make sense now.
 func _pick() -> String:
 	var options: Array[String] = []
 	var total := 0
 	for e: String in Defs.CORP_EVENT_PROPS:
 		var p: Dictionary = Defs.CORP_EVENT_PROPS[e]
-		if e == _last or (p.get("heroes", false) and (state.next_wave < 0 or sim.heroes.invaded_alive().is_empty())):
+		if e == _last or e == _before_last or (p.get("heroes", false) and (state.next_wave < 0 or sim.heroes.invaded_alive().is_empty())):
 			continue
 		options.append(e)
 		total += int(p["weight"])
