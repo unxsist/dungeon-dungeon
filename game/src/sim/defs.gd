@@ -340,9 +340,10 @@ const MAX_TEMPS := 8
 const TEMP_WORK_TICKS := 2 * TICK_RATE
 ## Micromanagement (Middle Manager): staff in the aura work this much faster and lose mood.
 const MICRO_WORK := 1.25
-const MICRO_MOOD_PER_SEC := -0.5
-## Meetings (Middle Manager working the Conference Room): every MEETING_CALL_TICKS he pulls up to
-## MEETING_SEATS idle colleagues in for MEETING_TICKS; attendees gain MEETING_MOOD_PER_SEC.
+const MICRO_MOOD_PER_SEC := -0.3
+## Meetings: between company meetings (MEETING_EVERY_TICKS, below) a Middle Manager working the
+## Conference Room calls a stand-up every MEETING_CALL_TICKS: up to MEETING_SEATS idle colleagues sit
+## in for MEETING_TICKS. Attendees gain MEETING_MOOD_PER_SEC (more when chaired, see MEETING_CHAIR_MOOD).
 const MEETING_CALL_TICKS := 8 * TICK_RATE
 const MEETING_SEATS := 3
 const MEETING_TICKS := 10 * TICK_RATE
@@ -696,6 +697,12 @@ const MEETING_EVERY_TICKS := 75 * TICK_RATE
 const CONF_MEETING_TICKS := 25 * TICK_RATE
 const MEETING_MOOD := 55
 const RALLY_MEETING_MOOD := 8.0
+# --- Content: a Middle Manager chairing the meetings (RoomRules.chaired) ---------------------------
+## Chaired meetings (and his stand-ups): MEETING_CHAIR_MOOD x the mood, staff up to MEETING_CHAIR_PULL
+## happier come along too, and every MEETING_MINUTES_TICKS each attendee's action items add 1 research.
+const MEETING_CHAIR_MOOD := 1.5
+const MEETING_CHAIR_PULL := 15.0
+const MEETING_MINUTES_TICKS := 4 * TICK_RATE
 
 ## Server Room: every rack (tile) adds SERVER_OUTPUT research and crafting points per second.
 ## SERVER_COOLED racks (+ SERVER_COOLED_PER_IT per IT Support on staff) run cool; each one beyond

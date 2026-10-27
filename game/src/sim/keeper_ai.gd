@@ -23,6 +23,12 @@ extends RefCounted
 ##    the weakest) enemy keeper; when its claimed territory reaches close to the enemy, it drops
 ##    a strike force there. Dropped near enemy territory, fighters raid the enemy Heart (Raids).
 ##  - Now and then it slaps an idle imp or a loafing, happy recruit.
+##  - Normal and Hard plant the Rally Flag next to the enemy Boss when a strike goes in (every fit
+##    fighter marches, the dropped strike force leads), and take it down again after a while or
+##    when the branch is threatened at home. They pick their knocked-out staff off enemy ground
+##    (out of a rival's HR booth too), mine gem seams once the gold runs out (and from the start in
+##    a mining race), and size the Conference Room and HR Office to hire Middle Managers and
+##    Legal Counsel.
 ## Difficulty (Level) sets the reaction time, how big and how quickly it builds, how many imps
 ## it keeps, when and how hard it attacks, and how sloppy its planning is.
 
@@ -74,10 +80,19 @@ const TUNING := {
 ## Server Rooms stay small enough to run cool (Defs.SERVER_COOLED) without IT Support. Hard plays
 ## to close branches fast and skips the HR Office: two HR Offices turn a war into a long trade of
 ## poached fighters.
+## Content: the Conference Room and HR Office are built big enough to attract a Middle Manager and
+## Legal Counsel (Defs "attract"); Hard runs the HR Office too now that it rescues its own captives.
 const OFFICE_ORDER := {
 	Level.EASY: [[Defs.Room.CONFERENCE, 4]],
-	Level.NORMAL: [[Defs.Room.HR_OFFICE, 5], [Defs.Room.CONFERENCE, 6], [Defs.Room.RECYCLING, 4]],
-	Level.HARD: [[Defs.Room.CONFERENCE, 8], [Defs.Room.RECYCLING, 5], [Defs.Room.SERVER, 5]],
+	Level.NORMAL: [[Defs.Room.CONFERENCE, 10], [Defs.Room.HR_OFFICE, 10], [Defs.Room.RECYCLING, 4]],
+	Level.HARD: [[Defs.Room.CONFERENCE, 10], [Defs.Room.HR_OFFICE, 10], [Defs.Room.RECYCLING, 5], [Defs.Room.SERVER, 5]],
+}
+## Content: per level, how long a planted Rally Flag stays up (0: Easy never plants one), how many
+## gem seam tiles it keeps marked, and whether it fetches its knocked-out staff off enemy ground.
+const CONTENT_TUNING := {
+	Level.EASY: {"rally": 0, "gems": 1, "fetch": false},
+	Level.NORMAL: {"rally": 100 * Defs.TICK_RATE, "gems": 2, "fetch": true},
+	Level.HARD: {"rally": 120 * Defs.TICK_RATE, "gems": 3, "fetch": true},
 }
 
 const IMP_TILES := 40
@@ -119,6 +134,8 @@ var _next_slap := 0
 var _no_gold_until := 0
 var _portal_done := false
 var _war_tunnel_at := -FAR
+## Content: when the planted Rally Flag comes down again (-1: none planted by us).
+var _flag_until := -1
 
 
 func _init(simulation: Simulation, faction: int, lvl: int) -> void:
@@ -126,7 +143,8 @@ func _init(simulation: Simulation, faction: int, lvl: int) -> void:
 	state = sim.state
 	f = faction
 	level = clampi(lvl, Level.EASY, Level.HARD) as Level
-	tune = TUNING[level]
+	tune = (TUNING[level] as Dictionary).duplicate()
+	tune.merge(CONTENT_TUNING[level])
 	next_attack = tune["attack_at"]
 	_next_react = state.tick + 1 + f * 3
 	_next_plan = state.tick + 2 + f * 7
@@ -165,7 +183,9 @@ func _react() -> void:
 		_drop_all()
 		return
 	var threats := _threats()
+	_keep_flag(threats)
 	if threats.is_empty():
+		_fetch_captives()
 		return
 	# Deal with the threat closest to the heart first.
 	var heart := me.heart
@@ -378,7 +398,7 @@ func _dig() -> void:
 			var tiles: Array[Vector2i] = []
 			for row: Array in plot["rows"]:
 				for q in _rect_tiles(row[0], row[1]):
-					if Defs.is_diggable(g.get_kind(q)):
+					if Defs.is_diggable(g.get_kind(q)) and g.get_kind(q) != Defs.Tile.GEM:
 						tiles.append(q)
 			if not tiles.is_empty():
 				projects.append({"kind": "plot", "tiles": tiles})
@@ -387,6 +407,7 @@ func _dig() -> void:
 	if not _has_project("gold") and state.tick >= _no_gold_until and me.gold < sim.gold_capacity(f) * 0.9:
 		if not _add_gold_project():
 			_no_gold_until = state.tick + NO_GOLD_RETRY
+	_gems()
 	# Keep a few marks per imp outstanding, in project priority order.
 	var imps := state.count_creatures(f, Defs.Creature.IMP)
 	var budget := maxi(6, imps * int(tune["marks"])) - sim.mark_count[f]
@@ -402,6 +423,7 @@ func _dig() -> void:
 		order = ["war", "gold"] if me.gold < _reserve() + 400 else ["war"]
 	# A tile can be in two projects (a plot and a tunnel): mark it once.
 	var marked := {}
+	order.append("gem")
 	for kind in order:
 		for p in projects:
 			if p["kind"] != kind:
@@ -504,6 +526,9 @@ func _dig_search(goal: Callable, max_cost: int) -> PackedInt32Array:
 		elif k == Defs.Tile.EARTH:
 			var o := g.owner[i]
 			cost[i] = COST_EARTH if o == 0 else (COST_OWN_WALL if o == own else COST_ENEMY_WALL)
+		elif k == Defs.Tile.GEM:
+			# Gem seams never dig through: only ever a destination (_gems).
+			cost[i] = COST_GOLD if goal.call(i) else -1
 		else:
 			cost[i] = -1
 	const NB := COST_ENEMY_WALL + 1
@@ -622,7 +647,7 @@ func _row_ready(a: Vector2i, b: Vector2i, queued: Dictionary) -> int:
 	for q in _rect_tiles(a, b):
 		var i := g.idx(q)
 		var k := g.kind[i]
-		if Defs.is_diggable(k) or (k == Defs.Tile.FLOOR and g.owner[i] != f + 1):
+		if (Defs.is_diggable(k) and k != Defs.Tile.GEM) or (k == Defs.Tile.FLOOR and g.owner[i] != f + 1):
 			return -1
 		if _buildable(q) and not queued.has(q):
 			n += 1
@@ -645,6 +670,9 @@ func _build() -> void:
 			want = maxi(want, sim.rooms_of(f, room) + 6)
 		elif room == Defs.Room.LAIR and want > 10:
 			want = maxi(want, mini(_staff_count() + 3, Defs.MAX_RECRUITS))
+		elif room == Defs.Room.BREAK_ROOM and want > 10:
+			# Content: a seat and a snack for most of the staff, or the fighters go hungry.
+			want = maxi(want, mini(_staff_count() * 3 / 4, 30))
 		var have := sim.rooms_of(f, room)
 		if have >= want:
 			continue
@@ -708,7 +736,10 @@ func _ready_fighters() -> Array[Creature]:
 	for c in _my_creatures():
 		if not Raids.is_fighter(c.kind) or c.state == Defs.CState.HELD or c.state == Defs.CState.DOWN:
 			continue
-		if c.hp * 10 < Defs.max_hp(c.kind, c.level) * 6 or c.energy < 30 or c.food < 30 or c.mood < 30:
+		# The creature rules' own bars (they go to bed below HEAL_BELOW, eat below FOOD_LOW): a fighter
+		# between those and anything stricter would never count as fit, nor go and fix it.
+		if c.hp < Defs.max_hp(c.kind, c.level) * Defs.HEAL_BELOW or c.energy < Defs.ENERGY_LOW + 5 \
+				or c.food < Defs.FOOD_LOW or c.mood < 30:
 			continue
 		out.append(c)
 	out.sort_custom(func(a: Creature, b: Creature) -> bool:
@@ -763,6 +794,12 @@ func _war() -> void:
 	var impatient := t >= int(tune["attack_at"]) + int(tune["patience"])
 	# Wait for a full strike force; once patience runs out, half of one will do.
 	if force.size() < size and not (impatient and force.size() * 2 >= size):
+		# Content: a rival on its knees gets the flag anyway; everyone fit enough marches.
+		if impatient and _beaten(target) and state.arsenal.rally_of(f).x < 0:
+			_plant_flag(target)
+			if _flag_until >= 0:
+				attacks += 1
+				next_attack = t + int(tune["regroup"])
 		return
 	var levels := 0
 	for c in force:
@@ -772,6 +809,7 @@ func _war() -> void:
 	var spots := _spots_near(stage, 0, 2)
 	if spots.is_empty():
 		return  # nowhere to put them down (yet): try again next plan
+	_plant_flag(target)
 	var n := 0
 	for c in force:
 		if n >= Defs.HAND_CAPACITY:
@@ -844,3 +882,156 @@ func _add_office_plots(sides: Array[Vector2i]) -> void:
 			rows.append(row)
 		if inside:
 			plots.append({"rows": rows, "room": Defs.Room.NONE})
+
+
+# --- Content: the Rally Flag, rescues off enemy ground, gem seams ---------------------------------
+
+## Plant the Rally Flag next to the target's Boss (on a tile its fighters can walk to): every fit
+## fighter marches there and raids him. Normal and Hard only, when the mission offers the flag.
+func _plant_flag(target: int) -> void:
+	if int(tune["rally"]) <= 0 or not _can_cast(Defs.Spell.MEETING):
+		return
+	var p := flag_tile(target)
+	if p.x < 0:
+		return
+	_cmd({"c": Simulation.Cmd.CAST, "s": Defs.Spell.MEETING, "p": p})
+	_flag_until = state.tick + int(tune["rally"])
+
+
+## Take our flag down when its time is up, the target has fallen, or the branch is under attack
+## at home (the fighters are needed there).
+func _keep_flag(threats: Array[Creature]) -> void:
+	var flag := state.arsenal.rally_of(f)
+	if flag.x < 0:
+		_flag_until = -1
+		return
+	if _flag_until < 0:
+		return  # somebody else's flag (a human player sharing the keeper): leave it be
+	var target := sim.spells.rival_boss_near(f, flag)
+	var home := false
+	for c in threats:
+		if not Defs.creature_prop(c.kind, "worker") and CreatureAI.cheb(c.tile, state.factions[f].heart) <= HEART_GUARD + 4:
+			home = true
+	if state.tick >= _flag_until or target < 0 or home:
+		_cmd({"c": Simulation.Cmd.CAST, "s": Defs.Spell.MEETING, "off": true})
+		_flag_until = -1
+
+
+func _can_cast(s: int) -> bool:
+	var me := state.factions[f]
+	return Objectives.allows(state, "spells", s) and state.arsenal.is_unlocked(f, s) \
+		and state.tick >= state.arsenal.ready_at(f, s) and me.souls >= int(Defs.spell_prop(s, "souls", 0))
+
+
+## A walkable tile three to five steps out from the target's Boss that its fighters can walk to from
+## our territory, or (-1, -1). Walks out from the Boss like staging_tile.
+func flag_tile(target: int) -> Vector2i:
+	var g := state.grid
+	var heart := state.factions[target].heart
+	var dist := {}
+	var queue: Array[Vector2i] = []
+	for d in Grid.DIRS8:
+		var q := heart + d
+		if g.is_walkable(q):
+			dist[q] = 1
+			queue.append(q)
+	var best := Vector2i(-1, -1)
+	var head := 0
+	var reaches_us := false
+	while head < queue.size():
+		var p := queue[head]
+		head += 1
+		if g.is_owned_by(p, f):
+			reaches_us = true
+			break
+		if best.x < 0 and int(dist[p]) >= 4 and CreatureAI.cheb(p, heart) >= 3:
+			best = p
+		for d in Grid.DIRS8:
+			var q := p + d
+			if g.in_bounds(q) and not dist.has(q) and g.is_walkable(q) and g.can_step(q, p):
+				dist[q] = int(dist[p]) + 1
+				queue.append(q)
+	return best if reaches_us else Vector2i(-1, -1)
+
+
+## Pick our knocked-out staff up off enemy (or no-man's) ground: out of a rival's HR booth, off a
+## rival imp's shoulder, or lying in the open after a raid. _drop_all puts them down at home.
+func _fetch_captives() -> void:
+	if not tune["fetch"]:
+		return
+	var me := state.factions[f]
+	var room := Defs.HAND_CAPACITY - me.hand.size()
+	var safe := _safe_spot()
+	if room <= 0 or safe.x < 0:
+		return
+	var g := state.grid
+	var ids := state.creatures.keys()
+	ids.sort()
+	var n := 0
+	for id: int in ids:
+		var c: Creature = state.creatures[id]
+		if c.faction != f or int(Defs.cprop(c.kind, "wage", 0)) <= 0 \
+				or not (c.state == Defs.CState.DOWN or c.state == Defs.CState.CARRIED):
+			continue
+		var i := g.idx(c.tile)
+		var enemy_hr := g.room[i] == Defs.Room.HR_OFFICE and g.owner[i] != f + 1
+		if g.owner[i] == f + 1 and not enemy_hr:
+			continue  # at home: our imps take it to bed
+		_pick(c, safe)
+		n += 1
+		if n >= mini(room, 3):
+			return
+
+
+## Gem seams: once the gold veins run dry (or from the start when the mission is a mining race) keep
+## a few gem tiles marked; the imps mine them for ever. Unmarked again when the treasury is full.
+func _gems() -> void:
+	var g := state.grid
+	var me := state.factions[f]
+	var full := me.gold >= sim.gold_capacity(f) * 0.95
+	var marked: Array[Vector2i] = []
+	for p in projects:
+		if p["kind"] == "gem":
+			for q: Vector2i in p["tiles"]:
+				if g.get_kind(q) == Defs.Tile.GEM:
+					marked.append(q)
+	if full:
+		for q in marked:
+			if g.is_marked_by(q, f):
+				_cmd({"c": Simulation.Cmd.MARK_DIG, "a": q, "b": q, "on": false})
+		projects = projects.filter(func(p: Dictionary) -> bool: return p["kind"] != "gem")
+		return
+	var want := int(tune["gems"])
+	if marked.size() >= want or (_has_project("gold") and not _racing()):
+		return
+	var path := _dig_search(func(i: int) -> bool:
+		return g.kind[i] == Defs.Tile.GEM and (g.marks[i] & (1 << f)) == 0 and not g.pos(i) in marked, 60)
+	if path.is_empty():
+		return
+	var tiles: Array[Vector2i] = []
+	for i in path:
+		if Defs.is_diggable(g.kind[i]):
+			tiles.append(g.pos(i))
+	projects.append({"kind": "gem", "tiles": tiles})
+
+
+## Has keeper o been beaten down: at most half our fighters on their feet, or no imps to speak of?
+func _beaten(o: int) -> bool:
+	var theirs := 0
+	var ours := 0
+	for c: Creature in state.creatures.values():
+		if not Raids.is_fighter(c.kind) or c.state == Defs.CState.DOWN or c.state == Defs.CState.CARRIED:
+			continue
+		if c.faction == o:
+			theirs += 1
+		elif c.faction == f:
+			ours += 1
+	return ours >= 2 and (theirs * 2 <= ours or state.count_creatures(o, Defs.Creature.IMP) <= 1)
+
+
+## The mission is a race to mine gold (Objectives "race"): gems are worth it from the start.
+func _racing() -> bool:
+	for o: Dictionary in state.mission.get("obj", []):
+		if String(o.get("kind", "")) == "race":
+			return true
+	return false

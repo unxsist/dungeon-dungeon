@@ -2444,15 +2444,32 @@ func test_meetings() -> bool:
 	var attended := false
 	var calls := 0
 	var mood_before := 40.0
+	var research := s.factions[0].research
+	# Between company meetings (one meeting system, RoomRules) he calls stand-ups.
 	for i in 20 * 40:
 		calls += _fx_count(sim.step(), "meeting_call")
 		var job: Dictionary = sim.ai.brain(hound)["job"]
-		if String(job.get("role", "")) == "meeting" and hound.state == Defs.CState.WORK:
+		if int(job.get("type", -1)) == RoomRules.JOB_MEETING and int(job.get("until", -1)) > 0 \
+				and s.grid.get_room(hound.tile) == Defs.Room.CONFERENCE and hound.state == Defs.CState.IDLE:
 			attended = true
-	check(calls > 0, "the Middle Manager calls meetings from the Conference Room")
+	check(calls > 0, "the Middle Manager calls stand-ups from the Conference Room")
 	check(attended, "an idle colleague sits in")
 	check(float(sim.ai.brain(hound)["mood"]) > mood_before, "meetings lift the attendee's mood")
+	check(s.factions[0].research > research, "the minutes come out as research")
 	check(boss.state != Defs.CState.DOWN, "the manager is fine")
+	# He chairs the company meeting: it pulls in more staff and lifts the mood faster.
+	_run(sim, RoomRules.ticks_to_meeting(s.tick) + Defs.TICK_RATE)
+	check(sim.room_rules.chaired(0) == (boss.state == Defs.CState.WORK and s.grid.get_room(boss.tile) == Defs.Room.CONFERENCE),
+		"a Middle Manager at work in the room chairs the meeting")
+	check(not sim.room_rules.chaired(1), "...only his own keeper's")
+	if sim.room_rules.chaired(0):
+		check(sim.room_rules.meeting_mood(0) > Defs.MEETING_MOOD, "chaired meetings pull in happier staff too")
+	# Hungry staff eat first: no meeting for them.
+	var b := sim.ai.brain(hound)
+	b["food"] = 5.0
+	b["mood"] = 10.0
+	sim.ai.drop_job(hound, b)
+	check(not sim.room_rules.meeting_job(hound, b), "the hungry skip the meeting")
 	return true
 
 
