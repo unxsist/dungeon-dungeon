@@ -70,3 +70,24 @@ Rules the curve keeps:
 (Normal and Hard stand in for a human) plus a human's habits for the objectives the AI never pursues by
 itself (slapping, dropping staff on a room, casting the spell, ordering the trap, building the room a wanted
 hire needs, growing a full Lair). The results are in the progression report.
+
+Results on 2026-10-27 (game time; grade and stars; 2 seeds each):
+
+| # | Mission | Normal | Hard | Notes |
+|---|---|---|---|---|
+| 1 | First Day | won 2:50, 3:10 (B) | won 3:50, 3:50 (B) | |
+| 2 | Rise and Grind | won 8:00, 8:00 (B) | won 8:00, 8:00 (B) | ends on the second payday |
+| 3 | Health Inspection | won 9:11, 9:10 (A) | won 9:10, 9:10 (A) | |
+| 4 | Office Romance | won 5:11, 5:09 (A) | won 5:09, 5:09 (A) | ends when the cherubs leave |
+| 5 | Compliance Week | won 11:44, 11:40 (A) | won 11:45, 11:40 (A) | |
+| 6 | Hostile Work Environment | won 15:02, 16:55 (C) | won 6:40, 6:36 (A) | |
+| 7 | The Headhunter | won 7:49, 11:26 (D) | won 5:40, 5:01 (D) | D: staff lost and the rival not closed |
+| 8 | The Lava Quarter | won 8:44, 8:42 (B) | won 8:33, 8:30 (D) | |
+| 9 | Mergers & Acquisitions | won 26:50, **not in 60:00** | won 9:08, 8:44 (D) | the Normal stand-in hires ~20 Accountant Goblins and runs short of fit fighters |
+| 10 | Employee of the Month | won 17:10, 17:11 (A) | won 17:10, 17:10 (A) | ends with the fourth audit |
+| 11 | Creative Accounting | won 11:59, 10:18 (C/D) | won 10:19, 30:30 (C/B) | |
+| 12 | Regional Manager | won 19:19, 18:49 (C) | won 15:53, 17:30 (C) | |
+
+47 of 48 runs are won. Missions 9 and 12 (the old "too hard" 7 and 8) went from 1 win in several to 3/4 and 4/4.
+The stand-in is not a human: scripted missions (audits, paydays) end on the clock, so their times rise with the
+curve (3 → 8 → 9 → 12 → 17 → 19 min) while rival missions vary with the AI's luck.
