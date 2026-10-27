@@ -24,6 +24,9 @@ func _initialize() -> void:
 		"test_balance_schedule", "test_keeper_fights", "test_cowards_defend", "test_rescue", "test_headhunt",
 		"test_headhunt_no_bed", "test_replication_rescue_headhunt", "test_rally_flag", "test_forced_work",
 		"test_recruit_status", "test_boss_wake",
+		# Rooms: HR Office, Shredding & Recycling, Conference Room, Server Room.
+		"test_new_rooms_build", "test_hr_rival_signs", "test_hr_hero_interview", "test_hero_down_without_hr",
+		"test_remains_and_recycling", "test_conference_meetings", "test_server_room", "test_replication_office",
 	]
 	# -- --only=test_a,test_b runs a subset.
 	for a in OS.get_cmdline_user_args():
@@ -2244,4 +2247,307 @@ func test_boss_wake() -> bool:
 	check(woke == 1, "the first hit wakes the Boss, once (%d)" % woke)
 	check("boss_awake" in says, "a boss_awake notice")
 	check(troll.faction == 0, "sanity")
+	return true
+
+
+# --- Rooms: HR Office, Shredding & Recycling, Conference Room, Server Room -----------------------
+
+## The furnished base with the four newer rooms (DevScenarios._office_rooms), waves off.
+func _office_base(map_seed: int, server: int = 4) -> Simulation:
+	var sim := _quiet_map(map_seed, 64)
+	DevScenarios._furnish(sim, 0)
+	DevScenarios._office_rooms(sim, 0, server)
+	sim.step()
+	sim.take_notices()
+	return sim
+
+
+func _office_at(sim: Simulation, dx: int, dy: int) -> Vector2i:
+	return DevScenarios._off(sim.state.grid, sim.state.factions[0].heart, dx, dy)
+
+
+func test_new_rooms_build() -> bool:
+	for room in [Defs.Room.HR_OFFICE, Defs.Room.RECYCLING, Defs.Room.CONFERENCE, Defs.Room.SERVER]:
+		check(room in Defs.BUILDABLE_ROOMS, "%s is buildable" % Defs.room_prop(room, "name"))
+	var sim := _office_base(201)
+	var s := sim.state
+	check(_room_tiles(s, 0, Defs.Room.HR_OFFICE) == 9, "a 3x3 HR Office")
+	check(_room_tiles(s, 0, Defs.Room.RECYCLING) == 12, "a 4x3 Shredding & Recycling")
+	check(_room_tiles(s, 0, Defs.Room.CONFERENCE) == 16, "a 4x4 Conference Room")
+	check(_room_tiles(s, 0, Defs.Room.SERVER) == 16, "a 4x4 Server Room")
+	var gold := s.factions[0].gold
+	var p := _office_at(sim, 12, -3)
+	sim.queue_command(0, {"c": Simulation.Cmd.SELL_ROOM, "a": p, "b": p})
+	sim.step()
+	check(s.factions[0].gold == gold + int(Defs.room_prop(Defs.Room.HR_OFFICE, "cost") * Defs.SELL_REFUND), "selling refunds half")
+	check(sim.rejected[0] == 0, "valid commands")
+	for room in [Defs.Room.HR_OFFICE, Defs.Room.CONFERENCE, Defs.Room.SERVER]:
+		var kind := Defs.room_recruit(room)
+		check(kind == -1 or Defs.CREATURE_PROPS.has(kind), "%s recruit resolves (%d)" % [Defs.room_prop(room, "name"), kind])
+	return true
+
+
+func test_hr_rival_signs() -> bool:
+	var sim := _office_base(202)
+	var s := sim.state
+	var hound := DevScenarios._fresh(sim, Defs.Creature.HELLHOUND, 1, _office_at(sim, 15, 6), 3)
+	sim.ai.knock_down(hound)
+	var g := s.grid
+	var intake := -1
+	var events := []
+	for i in Defs.HR_ONBOARD_TICKS + 1500:
+		var evs := sim.step()
+		events.append_array(evs)
+		if intake < 0 and _has_fx(evs, "hr_intake", "id", hound.id):
+			intake = s.tick
+			check(hound.state == Defs.CState.DOWN and g.get_room(hound.tile) == Defs.Room.HR_OFFICE and g.is_owned_by(hound.tile, 0),
+				"imps carry the rival to an HR booth, not the Lair")
+			check(g.room_val[g.idx(hound.tile)] == hound.id, "the booth holds the captive")
+		if hound.faction == 0:
+			break
+	check(intake >= 0, "an hr_intake FX")
+	check(hound.faction == 0, "the rival signs with you")
+	check(s.tick - intake >= Defs.HR_ONBOARD_TICKS and s.tick - intake < Defs.HEADHUNT_TICKS,
+		"HR onboarding is faster than the Lair's (%d ticks)" % (s.tick - intake))
+	check(_has_fx(events, "headhunted", "f", 0), "a headhunted FX")
+	check(hound.mood >= Defs.HR_SIGNING_MOOD - 2, "signs in a great mood (%d)" % hound.mood)
+	check(g.room_val[g.idx(hound.tile)] == 0, "the booth is free again")
+	check(sim.rejected[0] == 0, "valid commands")
+	# Without a free booth the Lair takes them, as before.
+	var sim2 := _office_base(203)
+	sim2.queue_command(0, {"c": Simulation.Cmd.SELL_ROOM, "a": _office_at(sim2, 12, -3), "b": _office_at(sim2, 14, -1)})
+	sim2.step()
+	check(_room_tiles(sim2.state, 0, Defs.Room.HR_OFFICE) == 0, "HR Office sold")
+	var hound2 := DevScenarios._fresh(sim2, Defs.Creature.HELLHOUND, 1, _office_at(sim2, 15, 6), 3)
+	sim2.ai.knock_down(hound2)
+	var lair := false
+	for i in 1500:
+		if _has_fx(sim2.step(), "headhunt_start", "id", hound2.id):
+			lair = true
+			break
+	check(lair, "no HR Office: the Lair onboards the rival")
+	return true
+
+
+func test_hr_hero_interview() -> bool:
+	var sim := _office_base(204)
+	var s := sim.state
+	var g := s.grid
+	var hound := DevScenarios._fresh(sim, Defs.Creature.HELLHOUND, 0, _office_at(sim, 14, 6), 4)
+	var angel := sim.spawn_creature(Defs.Creature.ANGEL, Defs.HEROES, _office_at(sim, 15, 6), 1)
+	sim.emit({"t": GameState.Ev.HP, "id": angel.id, "hp": 1})
+	var souls := s.factions[0].souls
+	sim.combat.hit(hound, angel)
+	check(s.creatures.has(angel.id) and angel.state == Defs.CState.DOWN, "with a free HR booth the beaten hero goes down")
+	check(s.factions[0].souls > souls, "the bounty is still paid")
+	var captive := false
+	for i in 1500:
+		sim.step()
+		if angel.state == Defs.CState.DOWN and g.get_room(angel.tile) == Defs.Room.HR_OFFICE:
+			captive = true
+			break
+	check(captive, "imps carry the knocked-out hero to an HR booth")
+	check(sim.ai.brain(angel).get("hr_f", -1) == 0, "it is HR's captive")
+	souls = s.factions[0].souls
+	for i in 10 * Defs.TICK_RATE:
+		sim.step()
+	var rate := Defs.hr_interview_souls(Defs.Creature.ANGEL)
+	check(s.factions[0].souls >= souls + 9 * rate, "the exit interview pays souls (%d -> %d)" % [souls, s.factions[0].souls])
+	check(angel.state == Defs.CState.DOWN, "the hero stays put during the interview")
+	var events := _run(sim, Defs.HR_INTERVIEW_TICKS)
+	check(not s.creatures.has(angel.id), "after the interview the hero is processed")
+	check(_has_fx(events, "hr_processed"), "an hr_processed FX")
+	check(s.remains.has(angel.id) or _has_fx(events, "recycle", "kind", Defs.Creature.ANGEL), "it leaves remains (for recycling)")
+	# A sold booth lets the captive walk out.
+	var sim2 := _office_base(205)
+	var s2 := sim2.state
+	var hound2 := DevScenarios._fresh(sim2, Defs.Creature.HELLHOUND, 0, _office_at(sim2, 14, 6), 4)
+	var cherub := sim2.spawn_creature(Defs.Creature.CHERUB, Defs.HEROES, _office_at(sim2, 15, 6), 1)
+	sim2.emit({"t": GameState.Ev.HP, "id": cherub.id, "hp": 1})
+	sim2.combat.hit(hound2, cherub)
+	for i in 1500:
+		sim2.step()
+		if sim2.ai.brain(cherub).has("hr_f"):
+			break
+	check(sim2.ai.brain(cherub).has("hr_f"), "the cherub is a captive")
+	sim2.queue_command(0, {"c": Simulation.Cmd.SELL_ROOM, "a": cherub.tile, "b": cherub.tile})
+	var out := _run(sim2, 2 * Defs.TICK_RATE)
+	check(s2.creatures.has(cherub.id) and cherub.state != Defs.CState.DOWN, "its booth sold, the hero walks out")
+	check(_has_fx(out, "hr_escape", "id", cherub.id), "an hr_escape FX")
+	return true
+
+
+func test_hero_down_without_hr() -> bool:
+	var sim := _quiet_map(206, 64)
+	var s := sim.state
+	DevScenarios._furnish(sim, 0)
+	sim.step()
+	var h := s.factions[0].heart
+	var hound := DevScenarios._fresh(sim, Defs.Creature.HELLHOUND, 0, DevScenarios._off(s.grid, h, 6, 9), 4)
+	var angel := sim.spawn_creature(Defs.Creature.ANGEL, Defs.HEROES, DevScenarios._off(s.grid, h, 7, 9), 1)
+	sim.emit({"t": GameState.Ev.HP, "id": angel.id, "hp": 1})
+	sim.combat.hit(hound, angel)
+	check(not s.creatures.has(angel.id), "no HR Office: a beaten hero vanishes as before")
+	check(s.remains.has(angel.id), "and leaves remains")
+	# Knocked out but never collected (no imps): gone after HERO_DOWN_TICKS.
+	var sim2 := _office_base(207)
+	var s2 := sim2.state
+	_clear_creatures(sim2, 0)
+	var angel2 := sim2.spawn_creature(Defs.Creature.ANGEL, Defs.HEROES, _office_at(sim2, 15, 6), 1)
+	check(sim2.room_rules.knock_out_hero(angel2, 0), "knocked out")
+	_run(sim2, Defs.HERO_DOWN_TICKS - 2 * Defs.TICK_RATE)
+	check(s2.creatures.has(angel2.id), "it lies there for a while")
+	_run(sim2, 3 * Defs.TICK_RATE)
+	check(not s2.creatures.has(angel2.id), "then it is gone")
+	return true
+
+
+func test_remains_and_recycling() -> bool:
+	var sim := _office_base(208)
+	var s := sim.state
+	var g := s.grid
+	var dead := sim.spawn_creature(Defs.Creature.HELLHOUND, 1, _office_at(sim, 20, 7), 2)
+	var id := dead.id
+	var events := sim.step()
+	sim.despawn_creature(dead, "death")
+	check(s.remains.has(id) and s.remains[id]["p"] == _office_at(sim, 20, 7), "a dead creature leaves remains where it fell")
+	check(int(s.remains[id]["k"]) == Defs.Creature.HELLHOUND and int(s.remains[id]["by"]) == -1, "remains record kind, no carrier")
+	var souls := s.factions[0].souls
+	var carried := false
+	for i in 1500:
+		events = sim.step()
+		if s.remains.has(id) and int(s.remains[id]["by"]) >= 0:
+			carried = true
+		if _has_fx(events, "recycle"):
+			break
+	check(carried, "an imp carries the remains")
+	check(not s.remains.has(id), "the remains are gone")
+	check(_has_fx(events, "recycle", "f", 0), "a recycle FX in your plant")
+	check(s.factions[0].souls >= souls + Defs.RECYCLE_SOULS, "recycling pays souls")
+	check(Defs.recycle_temp_chance(9) < Defs.recycle_temp_chance(25), "bigger plants make Temps more often")
+	# Without Recycling, remains crumble after a while.
+	var sim2 := _quiet_map(209, 64)
+	var s2 := sim2.state
+	DevScenarios._furnish(sim2, 0)
+	var dead2 := sim2.spawn_creature(Defs.Creature.IMP, 0, DevScenarios._off(s2.grid, s2.factions[0].heart, 4, 9))
+	var id2 := dead2.id
+	sim2.despawn_creature(dead2, "death")
+	check(s2.remains.has(id2), "remains without a Recycling room")
+	var gone := _run(sim2, Defs.REMAINS_TICKS + Defs.TICK_RATE)
+	check(not s2.remains.has(id2) and _has_fx(gone, "remains_gone"), "they crumble after REMAINS_TICKS")
+	# Quitters and heroes going home leave nothing.
+	var q := sim2.spawn_creature(Defs.Creature.HELLHOUND, 0, DevScenarios._off(s2.grid, s2.factions[0].heart, 4, 9))
+	sim2.despawn_creature(q, "quit")
+	check(not s2.remains.has(q.id), "quitting leaves no remains")
+	return true
+
+
+func test_conference_meetings() -> bool:
+	var sim := _office_base(210)
+	var s := sim.state
+	var g := s.grid
+	check(not RoomRules.meeting_on(0) and RoomRules.meeting_on(Defs.MEETING_EVERY_TICKS - 1), "meetings at set times")
+	var grumpy: Array[Creature] = []
+	for n in 3:
+		var c := DevScenarios._fresh(sim, Defs.Creature.TROLL, 0, _office_at(sim, 12 + n, 6), 2)
+		sim.ai.brain(c)["mood"] = 25.0
+		grumpy.append(c)
+	var happy := DevScenarios._fresh(sim, Defs.Creature.TROLL, 0, _office_at(sim, 15, 6), 2)
+	_run(sim, RoomRules.ticks_to_meeting(s.tick) - 1)
+	for c in grumpy:
+		sim.ai.brain(c)["mood"] = 25.0
+		sim.ai._sync_needs(c, sim.ai.brain(c))
+	_run(sim, 6 * Defs.TICK_RATE)
+	check(RoomRules.meeting_on(s.tick), "a meeting is on")
+	var attending := 0
+	for c in grumpy:
+		if g.get_room(c.tile) == Defs.Room.CONFERENCE and c.state == Defs.CState.IDLE:
+			attending += 1
+	check(attending == grumpy.size(), "unhappy staff sit in the meeting (%d/%d)" % [attending, grumpy.size()])
+	check(g.get_room(happy.tile) != Defs.Room.CONFERENCE, "happy staff skip it")
+	var mood := grumpy[0].mood
+	var craft := s.factions[0].craft
+	_run(sim, 8 * Defs.TICK_RATE)
+	check(grumpy[0].mood > mood + 5, "meetings lift the mood (%d -> %d)" % [mood, grumpy[0].mood])
+	check(grumpy[0].state != Defs.CState.WORK, "nothing gets done")
+	_run(sim, Defs.MEETING_TICKS)
+	check(not RoomRules.meeting_on(s.tick), "the meeting ends")
+	_run(sim, 2 * Defs.TICK_RATE)
+	check(g.get_room(grumpy[0].tile) != Defs.Room.CONFERENCE or grumpy[0].state != Defs.CState.IDLE \
+		or grumpy[0].mood >= Defs.MEETING_MOOD, "after the meeting they leave")
+	# The Rally Flag counts as a meeting.
+	var flag_at := _office_at(sim, 6, 9)
+	sim.ai.brain(happy)["mood"] = 50.0
+	sim.ai._sync_needs(happy, sim.ai.brain(happy))
+	var before := happy.mood
+	_cast(sim, 0, Defs.Spell.MEETING, {"p": flag_at})
+	var evs := _run(sim, 2 * Defs.TICK_RATE)
+	check(_has_fx(evs, "rally_meeting", "f", 0), "a rally_meeting FX")
+	check(happy.mood >= before + int(Defs.RALLY_MEETING_MOOD) - 2, "fighters get a meeting buff (%d -> %d)" % [before, happy.mood])
+	return true
+
+
+func test_server_room() -> bool:
+	# A small room stays cool and makes research and crafting.
+	var sim := _office_base(211, 3)
+	var s := sim.state
+	var r0 := s.factions[0].research
+	var c0 := s.factions[0].craft
+	_run(sim, 30 * Defs.TICK_RATE)
+	var expect := int(9 * Defs.SERVER_OUTPUT * 28)
+	check(s.factions[0].research >= r0 + expect, "server racks make research (%d -> %d)" % [r0, s.factions[0].research])
+	check(s.factions[0].craft >= c0 + expect, "and crafting points (%d -> %d)" % [c0, s.factions[0].craft])
+	check(sim.room_rules.fires.is_empty() and sim.room_rules.server_heat(0) == 0.0, "9 racks run cool")
+	# A big one overheats; imps put the fire out.
+	var sim2 := _office_base(212, 5)
+	var s2 := sim2.state
+	var g := s2.grid
+	var fire := false
+	var out := false
+	for i in 120 * Defs.TICK_RATE:
+		var evs := sim2.step()
+		if _has_fx(evs, "server_fire"):
+			fire = true
+		if fire and _has_fx(evs, "extinguished"):
+			out = true
+			break
+	check(fire, "25 racks without IT Support overheat")
+	check(out, "imps put the fire out")
+	# With nobody to put it out, the fire spreads and melts racks down.
+	var sim3 := _office_base(213, 5)
+	var s3 := sim3.state
+	_clear_creatures(sim3, 0)
+	sim3.room_rules._heat[0] = Defs.SERVER_HEAT_MAX
+	var racks := _room_tiles(s3, 0, Defs.Room.SERVER)
+	var events := _run(sim3, Defs.SERVER_MELTDOWN_TICKS + 3 * Defs.TICK_RATE)
+	check(sim3.room_rules.fires.size() >= 1, "fires keep burning")
+	check(_has_fx(events, "meltdown") and _room_tiles(s3, 0, Defs.Room.SERVER) < racks, "a fire left alone melts its rack down")
+	return true
+
+
+func test_replication_office() -> bool:
+	var host := Host.new()
+	host.auto_tick = false
+	var st := MapGen.generate(214, 64, 2)
+	st.next_wave = -1
+	host.setup(st, [0])
+	var client := Client.new()
+	var _link := LocalLink.new(host, client)
+	DevScenarios.apply("office", host.sim, 0)
+	var saw := {}
+	for i in 90 * Defs.TICK_RATE:
+		host.step_once()
+		if not host.sim.state.remains.is_empty():
+			saw["remains"] = true
+		if not host.sim.room_rules.fires.is_empty():
+			saw["fire"] = true
+		for c: Creature in host.sim.state.creatures.values():
+			if host.sim.ai.brain(c).has("hr_f"):
+				saw["captive"] = true
+	check(saw.has("remains") and saw.has("fire") and saw.has("captive"), "remains, a fire and a captive (%s)" % [saw.keys()])
+	check(client.state.compute_hash() == host.sim.state.compute_hash(), "captives, remains, fires and meetings replicate exactly")
+	check(client.state.remains.size() == host.sim.state.remains.size(), "remains mirrored")
+	check(client.desync_count == 0, "no desyncs")
+	host.free()
+	client.free()
 	return true

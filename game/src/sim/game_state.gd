@@ -38,6 +38,7 @@ enum Ev {
 	GAME_OVER, ## {w, at} the match is decided: w is the winning keeper (-1: nobody)
 	OWNER,     ## {id, f} a creature changes employer (headhunted by keeper f)
 	RECRUIT,   ## {f, n, b} portal status: tick of the next recruit (-1: none) and why not (Faction.recruit_block)
+	REMAINS,   ## {id, k, f, p, u, by} a body bag (id: the dead creature's); k < 0 removes it (see remains)
 }
 
 var tick := 0
@@ -55,6 +56,9 @@ var arsenal := Arsenal.new()
 ## The match result: the winning keeper and the tick it was decided (-1 while running).
 var winner := Defs.NO_FACTION
 var ended_at := -1
+## Remains of the dead, by the dead creature's id: {k: kind, f: its side, p: tile, u: tick it
+## crumbles to dust, by: id of the imp carrying it (-1: lying on p)}. See RoomRules.
+var remains: Dictionary = {}
 
 
 func apply(ev: Dictionary) -> void:
@@ -155,6 +159,11 @@ func apply(ev: Dictionary) -> void:
 			var fac := factions[ev["f"]]
 			fac.next_recruit_tick = ev["n"]
 			fac.recruit_block = ev["b"]
+		Ev.REMAINS:
+			if int(ev["k"]) < 0:
+				remains.erase(ev["id"])
+			else:
+				remains[ev["id"]] = {"k": ev["k"], "f": ev["f"], "p": ev["p"], "u": ev["u"], "by": ev["by"]}
 		Ev.FX:
 			pass
 
@@ -184,7 +193,19 @@ func to_dict() -> Dictionary:
 		"tick": tick, "seed": map_seed, "next_id": next_id, "wave": wave, "next_wave": next_wave,
 		"winner": winner, "ended_at": ended_at,
 		"grid": grid.to_dict(), "factions": fs, "creatures": cs, "arsenal": arsenal.to_dict(),
+		"remains": _remains_list(),
 	}
+
+
+## Remains sorted by id (so the hash doesn't depend on the order they arrived in).
+func _remains_list() -> Array:
+	var ids := remains.keys()
+	ids.sort()
+	var out := []
+	for id: int in ids:
+		var r: Dictionary = remains[id]
+		out.append([id, r["k"], r["f"], r["p"], r["u"], r["by"]])
+	return out
 
 
 static func from_dict(d: Dictionary) -> GameState:
@@ -203,6 +224,8 @@ static func from_dict(d: Dictionary) -> GameState:
 		var c := Creature.from_dict(cd)
 		s.creatures[c.id] = c
 	s.arsenal = Arsenal.from_dict(d.get("arsenal", {}))
+	for r: Array in d.get("remains", []):
+		s.remains[r[0]] = {"k": r[1], "f": r[2], "p": r[3], "u": r[4], "by": r[5]}
 	return s
 
 

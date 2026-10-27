@@ -39,6 +39,9 @@ static func apply(scenario: String, sim: Simulation, f: int) -> void:
 			_clash(sim, f)
 		"rally":
 			_rally(sim, f)
+		# Rooms part: HR Office, Shredding & Recycling, Conference Room, Server Room.
+		"office":
+			_office(sim, f)
 		_:
 			push_warning("Unknown scenario: " + scenario)
 
@@ -618,3 +621,60 @@ static func _rally(sim: Simulation, f: int) -> void:
 	sim.queue_command(f, {"c": Simulation.Cmd.CAST, "s": Defs.Spell.MEETING, "p": flag})
 	_say_focus("rally (flag)", flag)
 	_say_focus("rally (fighters)", line[mini(line.size() - 1, 12)])
+
+
+# --- Rooms: HR Office, Shredding & Recycling, Conference Room, Server Room -----------------
+
+## The four newer rooms beside the furnished base (call _furnish first), on claimed floor east of
+## it: HR Office 3x3, Shredding & Recycling 4x3, Conference Room 4x4 and a Server Room of
+## server x server tiles (4x4 overheats without IT Support). Built at once.
+static func _office_rooms(sim: Simulation, f: int, server: int = 4) -> void:
+	var s := sim.state
+	var g := s.grid
+	var h := s.factions[f].heart
+	var level := g.get_elev(h)
+	var a := _off(g, h, 11, -3)
+	var b := _off(g, h, 21, 10)
+	for y in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
+		for x in range(mini(a.x, b.x), maxi(a.x, b.x) + 1):
+			var p := Vector2i(x, y)
+			if not g.in_bounds(p) or g.kind[g.idx(p)] == Defs.Tile.HEART or g.kind[g.idx(p)] == Defs.Tile.PORTAL:
+				continue
+			sim.emit({"t": GameState.Ev.TILE, "p": p, "k": Defs.Tile.FLOOR, "o": f, "h": 0, "e": level})
+	sim.set_resources(f, s.factions[f].gold + 12000, s.factions[f].souls)
+	var plan := [
+		[Defs.Room.HR_OFFICE, Vector2i(12, -3), Vector2i(14, -1)],
+		[Defs.Room.RECYCLING, Vector2i(16, -3), Vector2i(19, -1)],
+		[Defs.Room.CONFERENCE, Vector2i(12, 1), Vector2i(15, 4)],
+		[Defs.Room.SERVER, Vector2i(17, 1), Vector2i(16 + server, server)],
+	]
+	for r in plan:
+		sim._run_command(f, {"c": Simulation.Cmd.BUILD_ROOM, "a": _off(g, h, r[1].x, r[1].y), "b": _off(g, h, r[2].x, r[2].y), "r": r[0]})
+
+
+## Every new room at work: a knocked-out auditor and a rival's knocked-out Hellhound for HR, remains
+## for the shredder, grumpy staff waiting for the next meeting, and a Server Room about to overheat.
+static func _office(sim: Simulation, f: int) -> void:
+	_furnish(sim, f)
+	_office_rooms(sim, f)
+	var s := sim.state
+	var g := s.grid
+	var h := s.factions[f].heart
+	for n in 4:
+		sim.spawn_creature(Defs.Creature.IMP, f, _off(g, h, 11, 2 * n - 2))
+	var angel := sim.spawn_creature(Defs.Creature.ANGEL, Defs.HEROES, _off(g, h, 13, 6), 2)
+	sim.room_rules.knock_out_hero(angel, f)
+	var rival := (f + 1) % s.factions.size()
+	if rival != f:
+		var hound := _fresh(sim, Defs.Creature.HELLHOUND, rival, _off(g, h, 15, 6), 2)
+		sim.ai.knock_down(hound)
+		sim.emit({"t": GameState.Ev.FX, "fx": "down", "id": hound.id, "p": hound.tile})
+	for d in [[Defs.Creature.PALADIN, Vector2i(20, 6), "defeated"], [Defs.Creature.HELLHOUND, Vector2i(18, 7), "death"]]:
+		var dead := sim.spawn_creature(d[0], Defs.HEROES if Defs.is_hero(d[0]) else f, _off(g, h, d[1].x, d[1].y), 2)
+		sim.despawn_creature(dead, d[2])
+	for n in 3:
+		var kind: int = [Defs.Creature.TROLL, Defs.Creature.GOBLIN, Defs.Creature.HELLHOUND][n]
+		var c := _fresh(sim, kind, f, _off(g, h, 12 + n, 8), 2)
+		sim.ai.brain(c)["mood"] = 30.0
+	sim.room_rules._heat[f] = Defs.SERVER_HEAT_MAX * 0.9
+	_say_focus("office", _off(g, h, 16, 1))
