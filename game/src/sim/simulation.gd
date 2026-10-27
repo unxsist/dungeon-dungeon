@@ -48,6 +48,8 @@ var explore: Explore
 var corp: CorpEvents
 ## HR Office, Shredding & Recycling, Conference Room and Server Room (remains, captives, meetings, fires).
 var room_rules: RoomRules
+## COMBAT: rival keeper personas (taunts, KeeperAI strategies), notoriety and adaptive pressure.
+var rivals: Rivals
 ## faction -> KeeperAI for keepers run by the computer.
 var keepers: Dictionary = {}
 ## Per faction: commands that changed nothing (invalid, unaffordable or no-ops).
@@ -96,6 +98,7 @@ func _init(initial_state: GameState) -> void:
 	explore = Explore.new(self)
 	corp = CorpEvents.new(self)
 	room_rules = RoomRules.new(self)
+	rivals = Rivals.new(self)  # COMBAT
 	_count_owned()
 
 
@@ -125,6 +128,7 @@ func step() -> Array:
 	explore.tick()
 	corp.tick()
 	rules.tick()
+	rivals.tick()  # COMBAT
 	# AI keepers decide last: their commands apply at the start of the next step, against
 	# exactly the state they looked at.
 	for f: int in keepers:
@@ -211,6 +215,8 @@ func set_keeper_ai(f: int, level: int) -> void:
 		keepers[f] = KeeperAI.new(self, f, level)
 	if state.factions[f].ai != level:
 		emit({"t": GameState.Ev.KEEPER, "f": f, "ai": level})
+	if rivals:
+		rivals.on_keeper(f, level)  # COMBAT: an AI keeper gets a rival persona
 
 
 ## Remove a creature: frees its bed, takes it out of hands, plays an exit effect.

@@ -119,6 +119,7 @@ func _start_host(state: GameState, slots: Array[int], ai: int) -> void:
 	host.name = "Host"
 	add_child(host)
 	host.setup(state, slots, ai)
+	host.sim.rivals.configure(String(config.get("rival", "")))  # COMBAT: rival personas (MatchConfig "rival")
 	print("Session: hosting seed %d, %dx%d, %d keepers, AI %s, heroes %s" % [state.map_seed, state.grid.width,
 		state.grid.height, state.factions.size(), KeeperAI.LEVEL_NAMES[ai] if ai >= 0 else "off", state.next_wave >= 0])
 

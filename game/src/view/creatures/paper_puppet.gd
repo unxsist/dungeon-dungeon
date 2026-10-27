@@ -562,7 +562,12 @@ func play_hurt() -> void:
 
 func _process(delta: float) -> void:
 	var speed := 1.6 if slapped else 1.0
-	_t += delta * speed
+	# COMBAT: a hit-stop freezes the pose for a few frames (CombatFeel); everything else carries on.
+	var anim_delta := delta
+	if hitstop > 0.0:
+		hitstop -= delta
+		anim_delta = 0.0
+	_t += anim_delta * speed
 	_squash = move_toward(_squash, 0.0, delta * 4.0)
 	_flash = move_toward(_flash, 0.0, delta * 2.5)
 	_hit_flash = move_toward(_hit_flash, 0.0, delta * 6.0)
@@ -614,9 +619,10 @@ func _process(delta: float) -> void:
 	for p in _pivots:
 		_pivots[p].position = _base_pos[p]
 	if _rig["style"] == "quad":
-		_animate_quad(delta * speed)
+		_animate_quad(anim_delta * speed)
 	else:
-		_animate_biped(delta * speed)
+		_animate_biped(anim_delta * speed)
+	_combat_pose(delta)  # COMBAT
 
 	var sq := sin(_squash * PI) * 0.25
 	_body_root.scale = Vector3(1.0 + sq, 1.0 - sq, 1.0)
@@ -980,3 +986,86 @@ func _spin_stars(t: float, at: Vector2 = Vector2.ZERO) -> void:
 
 static func _ease(x: float) -> float:
 	return x * x * (3.0 - 2.0 * x)
+
+
+# --- COMBAT: hit-stop, knockback, wind-ups and blows in time with the simulation ----------------
+# CombatFeel drives these from FX events (view only: the simulation's timing never changes).
+
+## Seconds the pose stays frozen (a hit-stop on a heavy blow).
+var hitstop := 0.0
+## Knockback: lean away from a blow (1 = full), decaying; the side it came from (+1: from the right).
+var _knock := 0.0
+var _knock_dir := 1.0
+## A heavy blow being wound up: seconds left of the wind-up, and its length.
+var _windup := 0.0
+var _windup_len := 0.4
+## Seconds since the last blow this puppet dealt (drives the swing; large: guard stance).
+var _since_blow := 9.0
+## Hurled back by a drop splash or a big hit: a little hop.
+var _bump := 0.0
+
+
+## Took a blow from the side dir (+1 right, -1 left on screen), strength 0..1.
+func knockback(dir: float, strength: float) -> void:
+	_knock = maxf(_knock, clampf(strength, 0.0, 1.0))
+	_knock_dir = signf(dir) if absf(dir) > 0.01 else -_facing
+	_bump = maxf(_bump, strength * 0.6)
+
+
+## Raise the weapon for a heavy blow landing in secs.
+func wind_up(secs: float) -> void:
+	_windup = maxf(0.05, secs)
+	_windup_len = _windup
+
+
+## Dealt a blow just now: the swing comes down.
+func blow() -> void:
+	_windup = 0.0
+	_since_blow = 0.0
+
+
+func _combat_pose(delta: float) -> void:
+	_knock = move_toward(_knock, 0.0, delta * 3.2)
+	_bump = move_toward(_bump, 0.0, delta * 2.5)
+	_windup = maxf(0.0, _windup - delta)
+	_since_blow += delta if hitstop <= 0.0 else 0.0
+	if anim_state == Defs.CState.FIGHT and _lie <= 0.0:
+		_fight_beats()
+	if _knock > 0.0:
+		# Leaning away from the blow, the paper bending back.
+		var lean := _knock * _knock * 16.0 * (_knock_dir * -_facing)
+		_body_root.rotation.z += deg_to_rad(lean)
+		_body_root.position.x += _knock * 0.12 * _knock_dir * _facing
+	if _bump > 0.0:
+		_body_root.position.y += sin(_bump * PI) * 0.18
+
+
+## In a fight the swing follows the actual blows: a guard stance between them, the weapon raised
+## (and the body leaning back) through a wind-up, a fast swing down on the blow, then recovery.
+func _fight_beats() -> void:
+	var biped: bool = _rig["style"] != "quad"
+	var arm := 110.0 + sin(_t * 6.0) * 6.0  # guard
+	var lean := -8.0
+	if _windup > 0.0:
+		var k := 1.0 - _windup / _windup_len
+		arm = lerpf(120.0, 172.0, _ease(clampf(k * 1.6, 0.0, 1.0))) + sin(_t * 40.0) * 2.0 * k
+		lean = lerpf(-8.0, 12.0, _ease(clampf(k * 1.4, 0.0, 1.0)))
+	elif _since_blow < 0.42:
+		var k := _since_blow / 0.42
+		if k < 0.2:
+			arm = lerpf(165.0, -20.0, _ease(k / 0.2))
+			lean = lerpf(10.0, -22.0, k / 0.2)
+		else:
+			arm = lerpf(-20.0, 110.0, _ease((k - 0.2) / 0.8))
+			lean = lerpf(-22.0, -8.0, (k - 0.2) / 0.8)
+	if biped:
+		_rot("arm_front", arm)
+		_rot("arm_back", 100.0 - (arm - 110.0) * 0.4)
+		_rot("leg_front", 22.0)
+		_rot("leg_back", -16.0)
+		_body_root.rotation.z = deg_to_rad(lean)
+	else:
+		# Hounds lunge: head back on the wind-up, snapping forward on the bite.
+		var head := -10.0 + (arm - 110.0) * -0.25
+		_rot("head", head)
+		_body_root.rotation.z = deg_to_rad(lean * 0.5)

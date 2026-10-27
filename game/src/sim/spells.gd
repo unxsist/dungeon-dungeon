@@ -11,6 +11,10 @@ extends RefCounted
 ##                        included: your fighters march there and fight enemies nearby; with a
 ##                        rival's Boss close to the flag they raid him (Raids). Cast again to dismiss.
 ##   Sick Day ........... sends a knocked-out creature home to its bed to recover
+##   Strategic Retreat .. (COMBAT) your fighters in the square drop the fight and fall back to the
+##                        Lair or the Boss (effect "retreat"); a rally flag inside it comes down
+##   Team Building ...... (COMBAT) your creatures in the square hit harder for a while (effect "team")
+##   Mandatory Fun ...... (COMBAT) enemies in the square are dazed (effect "stun", Combat.stun)
 ##
 ## Rallies (the meeting flag, or an Alarm Bell trap ringing) steer fighters through
 ## rally_job(), hooked into CreatureAI._decide_needs. Replicated state (cooldowns, unlocks,
@@ -220,6 +224,12 @@ func cast(f: int, cmd: Dictionary) -> void:
 			ok = _meeting(f, cmd)
 		Defs.Spell.SICK_DAY:
 			ok = _sick_day(f, cmd)
+		Defs.Spell.RETREAT:
+			ok = _retreat(f, cmd)
+		Defs.Spell.TEAM_BUILDING:
+			ok = _team_building(f, cmd)
+		Defs.Spell.MANDATORY_FUN:
+			ok = _mandatory_fun(f, cmd)
 	if not ok:
 		return
 	fac = state.factions[f]
@@ -369,3 +379,105 @@ func _bed_for(c: Creature) -> Vector2i:
 		return CreatureAI.NO_TILE
 	sim.emit({"t": GameState.Ev.ROOM, "p": g.pos(best), "r": Defs.Room.LAIR, "v": c.id})
 	return g.pos(best)
+
+
+# --- COMBAT: battle spells --------------------------------------------------------------------
+
+## Damage factor of c's hits: Team Building (effect "team").
+func damage_mult(c: Creature) -> float:
+	if state.arsenal.has_effect(c.id, "team", state.tick):
+		return float(Defs.spell_prop(Defs.Spell.TEAM_BUILDING, "boost", 1.5))
+	return 1.0
+
+
+## Your creatures in the spell's square, by id (not held, carried or down).
+func _own_in_square(f: int, p: Vector2i, r: int, fighters_only: bool) -> Array[Creature]:
+	var out: Array[Creature] = []
+	for c: Creature in state.creatures.values():
+		if c.faction != f or c.state == Defs.CState.HELD or c.state == Defs.CState.DOWN or c.state == Defs.CState.CARRIED \
+				or CreatureAI.cheb(c.tile, p) > r or (fighters_only and Defs.creature_prop(c.kind, "worker")):
+			continue
+		out.append(c)
+	out.sort_custom(func(x: Creature, y: Creature) -> bool: return x.id < y.id)
+	return out
+
+
+## Strategic Retreat: everyone of yours in the square but imps drops the fight and heads home.
+func _retreat(f: int, cmd: Dictionary) -> bool:
+	var p := _target_tile(f, cmd)
+	if p.x < 0:
+		return false
+	var r: int = Defs.spell_prop(Defs.Spell.RETREAT, "radius", 4)
+	var who := _own_in_square(f, p, r, true)
+	if who.is_empty():
+		sim.notice(f, "Nobody of yours there to call back.")
+		return false
+	sim.emit({"t": GameState.Ev.FX, "fx": "retreat", "p": p, "f": f, "r": r, "n": who.size()})
+	var flag := state.arsenal.rally_of(f)
+	if flag.x >= 0 and CreatureAI.cheb(flag, p) <= r:
+		_dismiss_meeting(f)
+	var until := state.tick + Defs.RETREAT_TICKS
+	for c in who:
+		sim.emit({"t": GameState.Ev.EFFECT, "id": c.id, "e": "retreat", "u": until})
+		var b := sim.ai.brain(c)
+		b.erase("raid")
+		b.erase("assigned")
+		sim.ai.drop_job(c, b)
+		if c.state != Defs.CState.DAZED and not sim.abilities.stunned(c):
+			b["wait"] = c.id % 3
+	sim.notice(f, "Strategic retreat! %d of your staff fall back to the office." % who.size(), "", "retreat", state.grid.idx(p))
+	return true
+
+
+## CreatureAI._decide_needs hook: a retreating creature walks to its Lair bed (or the Boss); once
+## home, or when the retreat runs out, it is back to normal. True while it took care of c.
+func retreat_job(c: Creature, b: Dictionary) -> bool:
+	if not state.arsenal.has_effect(c.id, "retreat", state.tick):
+		return false
+	var g := state.grid
+	var f := c.faction
+	var heart := state.factions[f].heart if f >= 0 and f < state.factions.size() else CreatureAI.NO_TILE
+	var home := func(q: Vector2i, i: int) -> bool:
+		return g.owner[i] == f + 1 and (g.room[i] == Defs.Room.LAIR or (heart.x >= 0 and CreatureAI.cheb(q, heart) <= 2))
+	if home.call(c.tile, g.idx(c.tile)):
+		sim.emit({"t": GameState.Ev.EFFECT, "id": c.id, "e": "retreat", "u": 0})
+		sim.emit({"t": GameState.Ev.EFFECT, "id": c.id, "e": "flee", "u": 0})
+		return false
+	var job := sim.ai._find(c, home)
+	if job.is_empty() or (job["path"] as Array).is_empty():
+		sim.emit({"t": GameState.Ev.EFFECT, "id": c.id, "e": "retreat", "u": 0})
+		return false
+	job["type"] = CreatureAI.Job.FLEE
+	sim.ai._assign(b, job)
+	sim.combat.show_flee(c, state.arsenal.effect_until(c.id, "retreat") - state.tick)
+	return true
+
+
+## Team Building Exercise: your creatures in the square hit harder for a while.
+func _team_building(f: int, cmd: Dictionary) -> bool:
+	var p := _target_tile(f, cmd)
+	if p.x < 0:
+		return false
+	var r: int = Defs.spell_prop(Defs.Spell.TEAM_BUILDING, "radius", 3)
+	var who := _own_in_square(f, p, r, false)
+	if who.is_empty():
+		sim.notice(f, "Team building needs a team. Nobody of yours is there.")
+		return false
+	var until := state.tick + int(Defs.spell_prop(Defs.Spell.TEAM_BUILDING, "boost_ticks", 200))
+	sim.emit({"t": GameState.Ev.FX, "fx": "team_building", "p": p, "f": f, "r": r})
+	for c in who:
+		sim.emit({"t": GameState.Ev.EFFECT, "id": c.id, "e": "team", "u": until})
+	return true
+
+
+## Mandatory Fun: every enemy in the square is dazed.
+func _mandatory_fun(f: int, cmd: Dictionary) -> bool:
+	var p := _target_tile(f, cmd)
+	if p.x < 0:
+		return false
+	var r: int = Defs.spell_prop(Defs.Spell.MANDATORY_FUN, "radius", 2)
+	sim.emit({"t": GameState.Ev.FX, "fx": "mandatory_fun", "p": p, "f": f, "r": r})
+	var ticks: int = Defs.spell_prop(Defs.Spell.MANDATORY_FUN, "daze_ticks", 80)
+	for o in sim.combat.enemies_near(f, p, r):
+		sim.combat.stun(o, ticks)
+	return true

@@ -41,6 +41,8 @@ var _wave_open := false
 ## Campaign: scripted audit teams, wave number -> Array of Defs.Creature (Objectives sets them from
 ## a mission's audits "teams"); a wave with a team brings exactly that team.
 var teams: Dictionary = {}
+## COMBAT: tick the last audit arrived (Rivals pulls quiet branches' next audit closer).
+var last_wave_at := 0
 
 
 func _init(simulation: Simulation) -> void:
@@ -74,6 +76,7 @@ func tick() -> void:
 					[(state.next_wave - t) / Defs.TICK_RATE], "", "wave_warning", state.grid.idx(gate))
 	if state.next_wave >= 0 and t >= state.next_wave:
 		start_wave()
+	sim.rivals.pull_audit()  # COMBAT: quiet, notorious branches are audited sooner
 	while not _queue.is_empty() and int(_queue[0]["at"]) <= t:
 		var q: Dictionary = _queue.pop_front()
 		var h := sim.spawn_creature(q["kind"], Defs.HEROES, q["gate"], q["level"])
@@ -86,12 +89,13 @@ func start_wave() -> void:
 	var n := state.wave + 1
 	sim.emit({"t": GameState.Ev.WAVE, "n": n, "next": state.tick + Defs.WAVE_INTERVAL_TICKS})
 	_warned = false
+	last_wave_at = state.tick
 	var level := clampi(1 + (n - 1) / 2, 1, Defs.MAX_LEVEL)
 	for f in invaded_alive():
 		var gate := gate_for(f)
 		if gate.x < 0:
 			continue
-		var kinds := wave_kinds(n)
+		var kinds := wave_kinds(n, f)
 		var at := state.tick
 		for k in kinds:
 			_queue.append({"kind": k, "level": level, "gate": gate, "at": at})
@@ -105,9 +109,15 @@ func start_wave() -> void:
 	field_dirty = true
 
 
-## Hero kinds of wave n: a points budget spent on cherubs (1), angels (2) and paladins (5).
-func wave_kinds(n: int) -> Array[int]:
-	var budget := Defs.WAVE_BUDGET_BASE + Defs.WAVE_BUDGET_STEP * n
+## Hero kinds of wave n: a points budget spent on cherubs (1), angels (2) and paladins (5). In
+## skirmish the budget grows with the invaded keeper f's notoriety (Rivals.audit_bonus).
+func wave_kinds(n: int, f: int = -1) -> Array[int]:
+	# (The first audit is always the same introduction.)
+	var budget := maxi(1, Defs.WAVE_BUDGET_BASE + Defs.WAVE_BUDGET_STEP * n + (sim.rivals.audit_bonus(f) if n >= 2 else 0))
+	var paladin_from := Defs.PALADIN_FROM_WAVE
+	if n >= 2 and f >= 0 and f < state.factions.size() and state.factions[f].notoriety >= Defs.AUDIT_PALADIN_EARLY \
+			and state.mission.is_empty():
+		paladin_from -= 1
 	var out: Array[int] = []
 	var paladin_cost: int = Defs.cprop(Defs.Creature.PALADIN, "wave_cost", 5)
 	var angel_cost: int = Defs.cprop(Defs.Creature.ANGEL, "wave_cost", 2)
@@ -128,7 +138,7 @@ func wave_kinds(n: int) -> Array[int]:
 	budget -= angel_cost if angels else 1
 	while budget > 0 and out.size() < Defs.MAX_WAVE_HEROES:
 		var r := sim.rng.randf()
-		if n >= Defs.PALADIN_FROM_WAVE and paladins and budget >= paladin_cost and r < 0.3:
+		if n >= paladin_from and paladins and budget >= paladin_cost and r < 0.3:
 			out.append(Defs.Creature.PALADIN)
 			budget -= paladin_cost
 		elif n >= Defs.SERAPH_FROM_WAVE and seraphs and budget >= seraph_cost and r < 0.45:
@@ -182,6 +192,9 @@ func on_hero_gone() -> void:
 func tick_hero(c: Creature, b: Dictionary) -> void:
 	# Knocked out (or carried off to an HR booth, see RoomRules): out of the audit.
 	if c.is_moving(state.tick) or c.state == Defs.CState.DOWN or c.state == Defs.CState.CARRIED:
+		return
+	# COMBAT: dazed (dropped on, Mandatory Fun) or stuck in a training.
+	if sim.abilities.stunned(c):
 		return
 	if b["wait"] > 0:
 		b["wait"] -= 1
@@ -240,6 +253,7 @@ func _swing(c: Creature, b: Dictionary, at: Vector2i) -> bool:
 			b["work"] = every / 2
 		ai._set_state(c, Defs.CState.FIGHT, at)
 	b["work"] += 1
+	sim.combat.windup(c, b, every, at)  # COMBAT: heavy hitters telegraph
 	if b["work"] < every:
 		return false
 	b["work"] = 0

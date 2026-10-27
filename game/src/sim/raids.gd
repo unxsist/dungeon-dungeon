@@ -36,6 +36,9 @@ func on_dropped(c: Creature, b: Dictionary) -> void:
 	b.erase("raid")
 	if not is_fighter(c.kind) or c.hp <= 0:
 		return
+	# COMBAT: dropped onto enemies, it lands on them and gets stuck in at once.
+	if sim.combat.drop_splash(c):
+		b["wait"] = 4
 	var target := enemy_territory_near(c.tile, c.faction, RAID_RADIUS)
 	if target < 0:
 		return
@@ -49,7 +52,9 @@ func announce(c: Creature, target: int) -> void:
 	if state.tick >= int(_announced.get(key, -ANNOUNCE_TICKS)) + ANNOUNCE_TICKS:
 		_announced[key] = state.tick
 		sim.emit({"t": GameState.Ev.FX, "fx": "raid", "p": c.tile, "f": c.faction, "target": target})
-		sim.notice(target, "%s is raiding your branch! Defend the Boss!" % state.factions[c.faction].display_name, "raided", "", state.grid.idx(c.tile))
+		# COMBAT: a rival with a face phones in its raid itself (Rivals); Head Office keeps quiet then.
+		var say := "-" if sim.rivals.taunt(c.faction, target, "raid") else ""
+		sim.notice(target, "%s is raiding your branch! Defend the Boss!" % state.factions[c.faction].display_name, "raided", say, state.grid.idx(c.tile))
 
 
 ## The alive enemy keeper owning the nearest walkable tile within r (Chebyshev) of p, or -1.
@@ -90,7 +95,11 @@ func decide(c: Creature, b: Dictionary) -> bool:
 	if not fit:
 		if target >= 0:
 			b.erase("raid")
-			return _go_home(c, b)
+			# COMBAT: a beaten raider limps home, and it shows.
+			var going := _go_home(c, b)
+			if going:
+				sim.combat.show_flee(c)
+			return going
 		return false
 	var hf := enemy_heart_next_to(c.tile, c.faction)
 	if hf >= 0:
@@ -138,6 +147,7 @@ func work_heart(c: Creature, b: Dictionary, job: Dictionary) -> void:
 		ai._set_state(c, Defs.CState.FIGHT, fac.heart)
 		b["work"] = every / 2
 	b["work"] += 1
+	sim.combat.windup(c, b, every, fac.heart)  # COMBAT: telegraph
 	if b["work"] >= every:
 		b["work"] = 0
 		sim.combat.hit_heart(c, f)

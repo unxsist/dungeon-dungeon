@@ -270,8 +270,9 @@ func stun(o: Creature, until: int) -> void:
 		sim.ai._set_state(o, Defs.CState.IDLE)
 
 
+## In a Mandatory Compliance Training, or dazed (COMBAT: "stun", dropped on or Mandatory Fun).
 func stunned(c: Creature) -> bool:
-	return state.arsenal.has_effect(c.id, "training", state.tick)
+	return state.arsenal.has_effect(c.id, "training", state.tick) or state.arsenal.has_effect(c.id, "stun", state.tick)
 
 
 ## The Inspector stops next to an enemy trap that still works and condemns it (Traps.condemn).

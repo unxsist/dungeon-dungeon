@@ -44,6 +44,9 @@ enum Ev {
 	REVEAL,    ## {f, i: PackedInt32Array} keeper f explored these tiles (f < 0: fog lifted for everyone)
 	CORP,      ## {e, s, u, n} corporate event e ("" none) from tick s until u; the next one is due at n (-1: off)
 	REMAINS,   ## {id, k, f, p, u, by} a body bag (id: the dead creature's); k < 0 removes it (see remains)
+	# --- COMBAT: rival keeper personas and notoriety (Rivals) ---
+	RIVAL,     ## {f, p} keeper f is run by the rival persona p (Rivals.PERSONAS key, "" none)
+	NOTORIETY, ## {f, n} keeper f's notoriety (0..Defs.NOTORIETY_MAX)
 }
 
 var tick := 0
@@ -184,6 +187,11 @@ func apply(ev: Dictionary) -> void:
 				remains.erase(ev["id"])
 			else:
 				remains[ev["id"]] = {"k": ev["k"], "f": ev["f"], "p": ev["p"], "u": ev["u"], "by": ev["by"]}
+		# COMBAT
+		Ev.RIVAL:
+			factions[ev["f"]].persona = ev["p"]
+		Ev.NOTORIETY:
+			factions[ev["f"]].notoriety = ev["n"]
 		Ev.FX:
 			pass
 
