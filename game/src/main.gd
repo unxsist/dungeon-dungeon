@@ -31,7 +31,8 @@ extends Node
 ##                          step N (0-based, Tutorial.STEPS) with what the earlier steps built
 ##   --no-advisor           hide the "What now?" advisor panel
 ##   --ui-save=SLOT[,SLOT]  save into those slots after a second (for load-screen screenshots)
-##   --ui-files=save|load   open the coffee break's filing cabinet; --ui-speed=0|1|2|3 sets the speed
+##   --ui-files=save|load   open the coffee break's filing cabinet; --ui-speed=0|1|2|3 sets the speed;
+##                          --ui-stamp quick saves the way F5 does (the FILED stamp)
 
 ## Seed and scenario of the dungeon running behind the main menu.
 const MENU_SEED := 4242
@@ -175,6 +176,18 @@ func _start_session(boot: Dictionary, save: Dictionary, args: Dictionary) -> voi
 			Session.start_singleplayer(boot)
 
 
+## Where the camera looks, for the save (SaveGame extra "view").
+func _view_state() -> Variant:
+	var rig := _world.rig
+	return {"at": rig.position, "yaw": rad_to_deg(float(rig.get("_yaw"))), "pitch": float(rig.get("_pitch")),
+		"dist": float(rig.get("_target_dist"))}
+
+
+## Callables held by static registries must not outlive this scene (a crash at exit otherwise).
+func _exit_tree() -> void:
+	SaveGame.unregister_extra("view")
+
+
 ## Saving and loading during the match: F5 / F9, autosave, the pause menu's filing cabinet.
 func _add_saves(ui: CanvasLayer) -> void:
 	_saves = SaveDirector.new()
@@ -187,6 +200,8 @@ func _add_saves(ui: CanvasLayer) -> void:
 	_hud.pause_menu.load_requested.connect(func(slot: String) -> void: _restart({"mode": "load", "slot": slot}))
 	_hud.pause_menu.handbook.connect(_hud.toggle_help)
 	_hud.results.load_requested.connect(func(slot: String) -> void: _restart({"mode": "load", "slot": slot}))
+	# The camera goes in the save too (client side, through the extras), so a load looks where you were.
+	SaveGame.register_extra("view", _view_state)
 
 
 ## Subtitles for Head Office, and the objectives memo: Orientation Day's checklist in the
@@ -287,8 +302,12 @@ func _on_started(client: Client) -> void:
 	if _menu:
 		_start_attract(client, args)
 	elif _loaded:
+		var view: Dictionary = SaveGame.loaded_extra.get("view", {})
 		var me := client.my_faction()
-		if me:
+		if view.has("at"):
+			_world.rig.focus(view["at"], true)
+			_world.rig.set_view(float(view["yaw"]), float(view["pitch"]), float(view["dist"]))
+		elif me:
 			_world.rig.focus(TerrainMesher.tile_center(client.state.grid, me.heart), true)
 		_narrator.say.call_deferred("game_loaded")
 	elif _tutorial:
@@ -452,7 +471,7 @@ func _notification(what: int) -> void:
 
 ## Dev flags for screenshots of saving: --ui-save=SLOT[,SLOT...], --ui-files=save|load, --ui-speed=N.
 func _dev_saves(args: Dictionary) -> void:
-	if not (args.has("ui-save") or args.has("ui-files") or args.has("ui-speed")):
+	if not (args.has("ui-save") or args.has("ui-files") or args.has("ui-speed") or args.has("ui-stamp")):
 		return
 	await get_tree().create_timer(1.0).timeout
 	if args.has("ui-save"):
@@ -461,6 +480,8 @@ func _dev_saves(args: Dictionary) -> void:
 			await get_tree().create_timer(0.4).timeout
 	if args.has("ui-speed"):
 		Session.set_speed(float(args["ui-speed"]))
+	if args.has("ui-stamp"):
+		await _saves.save_to(SaveSlots.QUICK)
 	if args.has("ui-files"):
 		_hud.open_pause()
 		await get_tree().process_frame

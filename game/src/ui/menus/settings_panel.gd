@@ -289,7 +289,7 @@ func _build_access(page: VBoxContainer) -> void:
 	g = _grid(page, "Comfort")
 	_check(g, "Reduce screen shake", GameSettings.reduce_shake, func(on: bool) -> void:
 		GameSettings.reduce_shake = on
-		_commit(), "Calmer impacts and jolts.")
+		_commit(), "Nothing shakes the screen yet. This makes sure nothing ever will.")
 	_check(g, "Reduce flashes", GameSettings.reduce_flashes, func(on: bool) -> void:
 		GameSettings.reduce_flashes = on
 		_commit(), "Dimmer lightning, smites and spell bursts.")

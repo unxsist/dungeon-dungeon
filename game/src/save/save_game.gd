@@ -26,7 +26,8 @@ static var loaded_extra: Dictionary = {}
 
 ## Let another system put its own context in save files (any var_to_bytes-safe value) and get it
 ## back on load. load is called after the match is rebuilt; systems that start later can read
-## loaded_extra instead.
+## loaded_extra instead. Pass methods rather than lambdas, and unregister_extra() when the owner
+## leaves the tree: a lambda left in this static table crashes the engine at exit.
 static func register_extra(key: String, save: Callable, load: Callable = Callable()) -> void:
 	_extras[key] = [save, load]
 

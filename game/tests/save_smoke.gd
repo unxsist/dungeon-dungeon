@@ -399,6 +399,16 @@ func _ui() -> void:
 	check(GameSettings.revision > rev and not GameSettings.shadows, "a quality preset sets its details")
 	GameSettings.set_quality("high")
 	GameSettings.save_settings()
+	# Particle density applies to effects as they appear; reduced flashes dim FX lights.
+	GameSettings.particles = 0.5
+	var sparks := CPUParticles3D.new()
+	sparks.amount = 20
+	root.add_child(sparks)
+	await process_frame
+	await process_frame
+	check(sparks.amount == 10, "particle density halves new effects (%d)" % sparks.amount)
+	sparks.queue_free()
+	GameSettings.set_quality("high")
 	sp.closed.emit()
 	menu.open_dialog("credits")
 	await _wait(0.3)

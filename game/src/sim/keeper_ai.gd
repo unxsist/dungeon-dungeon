@@ -753,6 +753,8 @@ func _war() -> void:
 	if levels < int(tune["attack_level"]) * force.size() and not impatient:
 		return
 	var spots := _spots_near(stage, 0, 2)
+	if spots.is_empty():
+		return  # nowhere to put them down (yet): try again next plan
 	var n := 0
 	for c in force:
 		if n >= Defs.HAND_CAPACITY:

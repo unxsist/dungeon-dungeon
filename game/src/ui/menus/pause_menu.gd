@@ -212,7 +212,7 @@ func open(pause_tree: bool) -> void:
 	var why := director.why_not() if director else "Saving isn't available here."
 	_save_btn.disabled = why != ""
 	_save_btn.tooltip_text = why
-	_load_btn.disabled = SaveSlots.list().is_empty()
+	_load_btn.disabled = SaveSlots.list().is_empty() or Session.enet != null
 	_confirm.visible = false
 	if director and why == "":
 		# The thumbnail for a save from this menu: the dungeon as it was, without the menu.

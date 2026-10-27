@@ -126,6 +126,10 @@ func quick_save() -> void:
 
 
 func quick_load() -> void:
+	if Session.enet:
+		hud.show_notice("Loading would close the branch for everyone. Not during a LAN match.")
+		MenuFx.sfx(hud, "ui_error")
+		return
 	if SaveSlots.meta(SaveSlots.QUICK).is_empty():
 		hud.show_notice("No quick save yet. Press %s to make one." % Keybinds.label(&"quick_save"))
 		MenuFx.sfx(hud, "ui_error")
