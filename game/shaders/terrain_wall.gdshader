@@ -40,6 +40,8 @@ uniform float foot_darkening : hint_range(0.0, 1.0) = 0.35;
 
 // 1 = gold vein: nuggets (yellow in the texture) shine and twinkle
 uniform float gold_amount : hint_range(0.0, 1.0) = 0.0;
+// 1 = gem seam: saturated crystals (magenta, cyan, violet) glow softly and sparkle
+uniform float gem_amount : hint_range(0.0, 1.0) = 0.0;
 // Glowing cracks: emission where the texture is saturated red (rock)
 uniform float crack_glow : hint_range(0.0, 4.0) = 0.0;
 uniform vec3 crack_color : source_color = vec3(1.0, 0.2, 0.05);
@@ -109,6 +111,18 @@ void fragment() {
 		emission += vec3(1.0, 0.72, 0.2) * nug * (0.22 + glint);
 		rough = mix(rough, 0.25, nug);
 		metal = mix(metal, 0.6, nug);
+	}
+	// Gem seam: the crystals are the bright, saturated parts of the texture
+	if (gem_amount > 0.0) {
+		float hi = max(tex.r, max(tex.g, tex.b));
+		float sat = hi - min(tex.r, min(tex.g, tex.b));
+		float gem = smoothstep(0.25, 0.5, sat) * smoothstep(0.4, 0.65, hi) * gem_amount;
+		float tw = t_noise(world_pos.xz * 2.1 + world_pos.y * 2.7 + vec2(-TIME * 0.7, TIME * 0.5));
+		float glint = pow(tw, 9.0) * 16.0;
+		col = mix(col, tex * 1.15, gem);
+		emission += tex * gem * (0.35 + 0.15 * sin(TIME * 2.0 + world_pos.x) + glint);
+		rough = mix(rough, 0.18, gem);
+		metal = mix(metal, 0.3, gem);
 	}
 	// Glowing cracks: saturated red in the texture
 	if (crack_glow > 0.0) {

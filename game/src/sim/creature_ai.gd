@@ -65,6 +65,10 @@ func tick_all() -> void:
 		var c: Creature = state.creatures.get(id)
 		if not c:
 			continue
+		# --- Explore: unaffiliated creatures (applicants, ex-employees, outpost guards) ---
+		if c.faction == Defs.NEUTRAL:
+			sim.explore.tick_neutral(c)
+			continue
 		if Defs.is_hero(c.kind):
 			sim.heroes.tick_hero(c, brain(c))
 			continue
@@ -327,7 +331,7 @@ func _search_work(c: Creature, want_dig: bool, can_mine: bool, want_deliver: boo
 			var wi := g.idx(w)
 			var wk := g.kind[wi]
 			if want_dig and (g.marks[wi] & (1 << f)) != 0 and Defs.is_diggable(wk) \
-					and (can_mine or wk != Defs.Tile.GOLD):
+					and (can_mine or (wk != Defs.Tile.GOLD and wk != Defs.Tile.GEM)):
 				var face := (di + 2) % 4
 				var slots: Dictionary = dig_slots.get(wi, {})
 				if not slots.has(face):
@@ -394,6 +398,10 @@ func _work_dig(c: Creature, b: Dictionary, job: Dictionary) -> void:
 	if b["work"] < Defs.HIT_TICKS:
 		return
 	b["work"] = 0
+	# --- Explore: gem seams never wear down.
+	if k == Defs.Tile.GEM:
+		sim.explore.mine_gem(c, b, w)
+		return
 
 	var cap: int = Defs.creature_prop(c.kind, "carry_capacity")
 	if k == Defs.Tile.GOLD and c.carry >= cap:
@@ -404,7 +412,7 @@ func _work_dig(c: Creature, b: Dictionary, job: Dictionary) -> void:
 	var hp := g.hp[wi] - dmg
 	sim.emit({"t": GameState.Ev.FX, "fx": "hit", "id": c.id, "p": w})
 	if k == Defs.Tile.GOLD:
-		var gain := mini(dmg * Defs.GOLD_PER_DAMAGE, cap - c.carry)
+		var gain := mini(int(dmg * Defs.GOLD_PER_DAMAGE * sim.corp.gold_mult()), cap - c.carry)
 		sim.rules.add(c.faction, "gold", gain)
 		sim.emit({"t": GameState.Ev.CARRY, "id": c.id, "g": c.carry + gain})
 	if hp > 0:
@@ -617,6 +625,9 @@ func _decide_needs(c: Creature, b: Dictionary) -> void:
 			return
 		exit["type"] = Job.QUIT
 		_assign(b, exit)
+		return
+	# --- Corporate events (fire drills, parties, power cuts, retreats) come first.
+	if sim.corp.decide(c, b):
 		return
 	var assigned := int(b.get("assigned", -1))
 	if assigned < 0 and sim.spells.rally_job(c, b):
@@ -888,6 +899,9 @@ func _collect_combatants() -> void:
 			_downed.append(c)
 		if c.state == Defs.CState.HELD or c.state == Defs.CState.DOWN or c.state == Defs.CState.CARRIED:
 			continue
+		# --- Explore: sleeping walk-in applicants are nobody's enemy.
+		if c.faction == Defs.NEUTRAL and not sim.explore.is_combatant(c):
+			continue
 		if not _combatants.has(c.faction):
 			_combatants[c.faction] = []
 		_combatants[c.faction].append(c)
@@ -908,7 +922,8 @@ func nearest_enemy(c: Creature, radius: int, b: Dictionary = {}, dangerous_only 
 			var d := cheb(c.tile, o.tile)
 			if d < best_d and int(ignore.get(o.id, -1)) < state.tick and o.state != Defs.CState.DOWN \
 					and o.state != Defs.CState.HELD and state.creatures.has(o.id) \
-					and not (dangerous_only and is_coward(o.kind)):
+					and not (dangerous_only and is_coward(o.kind)) \
+					and not (Defs.is_hero(c.kind) and Defs.is_hero(o.kind)):
 				best_d = d
 				best = o
 	return best
@@ -1534,6 +1549,7 @@ func step_ticks(c: Creature, a: Vector2i, b: Vector2i) -> int:
 	if state.tick < c.slapped_until:
 		speed *= Defs.SLAP_SPEED
 	speed *= sim.spells.speed_mult(c)
+	speed *= sim.corp.speed_mult(c)  # --- Corporate events (Casual Friday)
 	return maxi(1, roundi(dist / speed * Defs.TICK_RATE))
 
 

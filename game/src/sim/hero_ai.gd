@@ -157,7 +157,7 @@ func on_hero_gone() -> void:
 	if not _wave_open or not _queue.is_empty():
 		return
 	for c: Creature in state.creatures.values():
-		if Defs.is_hero(c.kind):
+		if Defs.is_hero(c.kind) and c.faction == Defs.HEROES:  # (outpost guards are Defs.NEUTRAL)
 			return
 	_wave_open = false
 	for f in invaded_alive():
@@ -319,7 +319,7 @@ func rebuild_field() -> void:
 		dig_cost[k] = _dig_cost(k, 0)
 	var need := {}
 	for c: Creature in state.creatures.values():
-		if Defs.is_hero(c.kind):
+		if Defs.is_hero(c.kind) and c.faction == Defs.HEROES:
 			need[g.idx(c.tile)] = true
 	for f in invaded_alive():
 		var gate := gate_for(f)

@@ -57,6 +57,16 @@ const LINES := {
 	"no_unlock": [15.0, 0],
 	# Save and load (MENUS): a manual save, and the line instead of the welcome after loading.
 	"game_saved": [30.0, 1], "game_loaded": [999.0, 1, true],
+	# --- Explore: discoveries, crates, neutrals and corporate events (Explore, CorpEvents) ---
+	"found_gem": [20.0, 2], "found_vent": [20.0, 2], "found_crate": [20.0, 1], "found_ruin": [20.0, 2],
+	"found_ruin_hostile": [20.0, 2], "found_outpost": [20.0, 2],
+	"crate_gold": [5.0, 2], "crate_souls": [5.0, 2], "crate_imp": [5.0, 2], "crate_blueprint": [5.0, 2],
+	"crate_research": [5.0, 2], "crate_mimic": [5.0, 3], "outpost_looted": [10.0, 2],
+	"vent_claimed": [30.0, 1], "ruin_claimed": [30.0, 1], "walk_in": [30.0, 2], "rehired": [30.0, 2],
+	"outpost_awake": [30.0, 3], "ruin_awake": [30.0, 2],
+	"corp_fire_drill": [10.0, 3, true], "corp_office_party": [10.0, 3, true], "corp_black_friday": [10.0, 3, true],
+	"corp_casual_friday": [10.0, 3, true], "corp_power_cut": [10.0, 3, true], "corp_team_retreat": [10.0, 3, true],
+	"corp_hellhound_day": [10.0, 3, true], "corp_inspection": [10.0, 3, true], "corp_quarter_end": [10.0, 3, true],
 }
 const STALE := 6.0  # seconds a queued line may wait
 const GAP := 0.6  # silence between two lines

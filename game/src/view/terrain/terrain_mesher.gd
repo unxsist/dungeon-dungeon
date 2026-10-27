@@ -13,6 +13,10 @@ extends RefCounted
 ##   UV2.y      tops: distance (world units) to the tile's outline: the room outline for room
 ##              tiles, the territory outline for claimed floor, the open edge for walls
 ##              (9 = far away). Side faces: 10 + height fraction (0 at the top, 1 at the bottom).
+##
+## Fog of war: tiles the local keeper has not explored (grid.explored) are built as "uncharted"
+## blocks, a little higher than a wall, whatever they really are (material "fog"); their outline
+## distance runs to the explored tiles next to them, for the shader's torn-paper edge.
 
 const CHUNK := 8
 const SUB := 4          ## Subdivisions per tile edge
@@ -26,6 +30,9 @@ const SKIRT_Y := 2.2
 const SIDE_BASE := 10.0
 ## How far (in tiles) lava heat reaches.
 const HEAT_REACH := 1.1
+## Uncharted blocks stand this much higher than a wall, with a gentler wobble.
+const FOG_LIFT := 0.35
+const FOG_NOISE_AMP := 0.18
 
 const UP := Vector3.UP
 
@@ -93,6 +100,9 @@ var local_faction := Defs.NO_FACTION
 var _tools: Dictionary = {}
 ## Is there lava around the tile being emitted? (skips the per-vertex heat search)
 var _hot := false
+## The local keeper's bit in grid.explored (0: no fog) and the layer as of this build.
+var _fog_bit := 0
+var _ex := PackedByteArray()
 
 
 ## Stable pseudo-random value in [0, 1) for a tile.
@@ -110,6 +120,8 @@ func _init(g: Grid, faction: int) -> void:
 ## Build the mesh for chunk (cx, cy). Returns [ArrayMesh, Array of material keys per surface].
 func build_chunk(cx: int, cy: int) -> Array:
 	_tools.clear()
+	_ex = grid.explored
+	_fog_bit = (1 << local_faction) if local_faction >= 0 and local_faction < Defs.MAX_FACTIONS and not _ex.is_empty() else 0
 	for ty in range(cy * CHUNK, mini((cy + 1) * CHUNK, grid.height)):
 		for tx in range(cx * CHUNK, mini((cx + 1) * CHUNK, grid.width)):
 			_emit_tile(Vector2i(tx, ty))
@@ -127,7 +139,11 @@ func build_chunk(cx: int, cy: int) -> Array:
 func material_key(p: Vector2i) -> String:
 	var i := grid.idx(p)
 	var o := grid.owner[i] - 1
+	if not _known(i):
+		return "fog_marked" if _marked(i) else "fog"
 	match grid.kind[i]:
+		Defs.Tile.GEM:
+			return "gem_marked" if _marked(i) else "gem"
 		Defs.Tile.ROCK:
 			return "rock"
 		Defs.Tile.EARTH:
@@ -143,12 +159,40 @@ func material_key(p: Vector2i) -> String:
 		_:
 			var room := grid.room[i]
 			if room != Defs.Room.NONE and room != Defs.Room.HEART:
-				return "room_%d" % room
+				return ("ruin_%d" if o < 0 else "room_%d") % room  # ruin: an abandoned office (Explore)
 			return "floor" if o < 0 else "claimed_%d" % o
 
 
 func _marked(i: int) -> bool:
 	return local_faction >= 0 and (grid.marks[i] & (1 << local_faction)) != 0
+
+
+# --- Fog of war: what the local keeper knows about a tile ---
+
+func _known(i: int) -> bool:
+	return _fog_bit == 0 or (_ex[i] & _fog_bit) != 0
+
+
+## Solid as far as the mesh goes: walls, and every uncharted tile.
+func _solid_at(i: int) -> bool:
+	return Defs.is_solid(grid.kind[i]) or not _known(i)
+
+
+func _base_y(p: Vector2i) -> float:
+	var i := grid.idx(p)
+	if not _known(i):
+		return grid.elev[i] * Defs.LEVEL_HEIGHT + Defs.WALL_HEIGHT + FOG_LIFT
+	return base_y(grid, p)
+
+
+func _surface_y(p: Vector2i, wx: float, wz: float) -> float:
+	if not _known(grid.idx(p)):
+		return _base_y(p) + noise().get_noise_2d(wx * 1.6 + 70.0, wz * 1.6) * FOG_NOISE_AMP
+	return surface_y(grid, p, wx, wz)
+
+
+func _lava_at(i: int) -> bool:
+	return grid.kind[i] == Defs.Tile.LAVA and _known(i)
 
 
 func _tool(key: String) -> SurfaceTool:
@@ -162,8 +206,7 @@ func _tool(key: String) -> SurfaceTool:
 
 func _emit_tile(p: Vector2i) -> void:
 	var g := grid
-	var k := g.kind[g.idx(p)]
-	var solid := Defs.is_solid(k)
+	var solid := _solid_at(g.idx(p))
 	var key := material_key(p)
 	var ts := Defs.TILE_SIZE
 	var seed_uv := Vector2(tile_seed(p), 0.0)
@@ -176,7 +219,7 @@ func _emit_tile(p: Vector2i) -> void:
 		for x in SUB + 1:
 			var wx := (p.x + float(x) / SUB) * ts
 			var wz := (p.y + float(z) / SUB) * ts
-			top[z * (SUB + 1) + x] = Vector3(wx, surface_y(g, p, wx, wz), wz)
+			top[z * (SUB + 1) + x] = Vector3(wx, _surface_y(p, wx, wz), wz)
 	var ao := PackedFloat32Array()
 	ao.resize(top.size())
 	for i in top.size():
@@ -198,13 +241,14 @@ func _emit_tile(p: Vector2i) -> void:
 		var q := p + d
 		var outside := not g.in_bounds(q)
 		var qk := Defs.Tile.ROCK if outside else g.kind[g.idx(q)]
-		if not solid and Defs.is_solid(qk):
+		var q_solid := outside or _solid_at(g.idx(q))
+		if not solid and q_solid:
 			continue  # the wall renders its own face
 		var edge := _edge(top, di)
 		var bottom: Array[Vector3] = []
 		var visible := false
 		for v in edge:
-			var by := SKIRT_Y if outside else surface_y(g, q, v.x, v.z)
+			var by := SKIRT_Y if outside else _surface_y(q, v.x, v.z)
 			bottom.append(Vector3(v.x, by, v.z))
 			if v.y - by > 0.02:
 				visible = true
@@ -212,7 +256,7 @@ func _emit_tile(p: Vector2i) -> void:
 			continue
 		var side_key := key
 		if not solid:
-			side_key = "bank" if qk == Defs.Tile.LAVA else "cliff"
+			side_key = "bank" if qk == Defs.Tile.LAVA and _known(g.idx(q)) else "cliff"
 		elif outside:
 			side_key = "rock"
 		var sst := _tool(side_key)
@@ -239,9 +283,8 @@ func _face_continues(p: Vector2i, d: Vector2i, along: Vector2i) -> bool:
 	var n := p + along
 	if not grid.in_bounds(n) or not grid.in_bounds(n + d):
 		return false
-	var nk := grid.kind[grid.idx(n)]
-	return Defs.is_solid(nk) and not Defs.is_solid(grid.kind[grid.idx(n + d)]) \
-		and grid.elev[grid.idx(n)] == grid.elev[grid.idx(p)]
+	return _solid_at(grid.idx(n)) and not _solid_at(grid.idx(n + d)) \
+		and grid.elev[grid.idx(n)] == grid.elev[grid.idx(p)] and _known(grid.idx(n)) == _known(grid.idx(p))
 
 
 func _side(st: SurfaceTool, edge: Array[Vector3], bottom: Array[Vector3], normal: Vector3,
@@ -278,14 +321,14 @@ func _outline_distance(p: Vector2i, top: Array[Vector3]) -> PackedFloat32Array:
 	out.resize(top.size())
 	out.fill(9.0)
 	var i := grid.idx(p)
-	var k := grid.kind[i]
 	var room := grid.room[i]
-	var solid := Defs.is_solid(k)
-	var is_room := room != Defs.Room.NONE and room != Defs.Room.HEART
+	var fog := not _known(i)
+	var solid := _solid_at(i)
+	var is_room := not fog and room != Defs.Room.NONE and room != Defs.Room.HEART
 	var claimed := not solid and not is_room and grid.owner[i] > 0
 	if not (is_room or claimed or solid):
 		return out
-	var my_y := base_y(grid, p)
+	var my_y := _base_y(p)
 	var open := []  # directions whose neighbour is across the outline
 	for d in Grid.DIRS8:
 		var q := p + d
@@ -295,14 +338,18 @@ func _outline_distance(p: Vector2i, top: Array[Vector3]) -> PackedFloat32Array:
 			continue
 		var qi := grid.idx(q)
 		var qk := grid.kind[qi]
-		if is_room:
+		if fog:
+			# Uncharted: the torn edge runs along every explored neighbour.
+			if _known(qi):
+				open.append(d)
+		elif is_room:
 			if grid.room[qi] != room or grid.owner[qi] != grid.owner[i]:
 				open.append(d)
 		elif claimed:
-			if not Defs.is_solid(qk) and qk != Defs.Tile.LAVA and qk != Defs.Tile.HEART \
+			if not _solid_at(qi) and qk != Defs.Tile.LAVA and qk != Defs.Tile.HEART \
 					and grid.owner[qi] != grid.owner[i]:
 				open.append(d)
-		elif not Defs.is_solid(qk) or base_y(grid, q) < my_y - 0.5:
+		elif not _solid_at(qi) or _base_y(q) < my_y - 0.5:
 			open.append(d)
 	if open.is_empty():
 		return out
@@ -329,7 +376,7 @@ func _near_lava(p: Vector2i) -> bool:
 	for dy in range(-2, 3):
 		for dx in range(-2, 3):
 			var q := p + Vector2i(dx, dy)
-			if grid.in_bounds(q) and grid.kind[grid.idx(q)] == Defs.Tile.LAVA:
+			if grid.in_bounds(q) and _lava_at(grid.idx(q)):
 				return true
 	return false
 
@@ -345,7 +392,7 @@ func _heat(v: Vector3) -> float:
 	for dy in range(-2, 3):
 		for dx in range(-2, 3):
 			var q := c + Vector2i(dx, dy)
-			if not grid.in_bounds(q) or grid.kind[grid.idx(q)] != Defs.Tile.LAVA:
+			if not grid.in_bounds(q) or not _lava_at(grid.idx(q)):
 				continue
 			var ex := maxf(maxf(q.x - fx, fx - q.x - 1.0), 0.0)
 			var ez := maxf(maxf(q.y - fz, fz - q.y - 1.0), 0.0)
@@ -378,13 +425,13 @@ func _side_ao(f: float) -> float:
 ## Fake ambient occlusion on floors near walls and higher ground.
 func _floor_ao(p: Vector2i, v: Vector3) -> float:
 	var ts := Defs.TILE_SIZE
-	var my_y := base_y(grid, p)
+	var my_y := _base_y(p)
 	var occ := 0.0
 	for d in Grid.DIRS8:
 		var q := p + d
 		if not grid.in_bounds(q):
 			continue
-		var rise := base_y(grid, q) - my_y
+		var rise := _base_y(q) - my_y
 		if rise < 0.5:
 			continue
 		# Distance (in tiles) from the vertex to tile q's rectangle.

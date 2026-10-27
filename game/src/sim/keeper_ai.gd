@@ -789,7 +789,7 @@ func staging_tile(target: int) -> Vector2i:
 			return p
 		for d in Grid.DIRS8:
 			var q := p + d
-			if g.in_bounds(q) and seen[g.idx(q)] == 0 and g.can_step(q, p):
+			if g.in_bounds(q) and seen[g.idx(q)] == 0 and g.is_walkable(q) and g.can_step(q, p):
 				seen[g.idx(q)] = 1
 				queue.append(q)
 	return Vector2i(-1, -1)

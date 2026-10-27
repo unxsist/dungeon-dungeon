@@ -140,6 +140,20 @@ const SOUNDS := {
 	"ui_punch_clock": {"vol": -6.0, "pitch": 0.0, "cd": 0.5, "max": 1, "bus": "UI"},
 	"ui_drawer": {"vol": -8.0, "pitch": 0.04, "cd": 0.3, "max": 1, "bus": "UI"},
 	"ui_speed": {"vol": -12.0, "pitch": 0.0, "cd": 0.15, "max": 1, "bus": "UI"},
+	# --- Explore: points of interest (PoiView) and corporate events ---
+	"poi_found": {"vol": -4.0, "pitch": 0.0, "cd": 1.5, "max": 1, "bus": "UI"},
+	"crate_open": {"vol": -3.0, "pitch": 0.04, "cd": 0.5, "max": 1, "dist": 90.0},
+	"mimic_bite": {"vol": -2.0, "pitch": 0.04, "cd": 0.5, "max": 1, "dist": 90.0},
+	"gem_hit": {"vol": -9.0, "pitch": 0.1, "cd": 0.08, "max": 3},
+	"vent_whoosh": {"vol": -4.0, "pitch": 0.04, "cd": 1.0, "max": 1, "dist": 90.0},
+	"holy_wake": {"vol": -3.0, "pitch": 0.02, "cd": 2.0, "max": 1, "dist": 110.0},
+	"walk_in": {"vol": -4.0, "pitch": 0.03, "cd": 0.8, "max": 1, "dist": 90.0},
+	"corp_memo": {"vol": -4.0, "pitch": 0.0, "cd": 2.0, "max": 1, "bus": "UI"},
+	"fire_alarm": {"vol": -7.0, "pitch": 0.0, "cd": 3.0, "max": 1, "bus": "UI"},
+	"party_horn": {"vol": -6.0, "pitch": 0.05, "cd": 2.0, "max": 1, "bus": "UI"},
+	"power_down": {"vol": -5.0, "pitch": 0.0, "cd": 3.0, "max": 1, "bus": "UI"},
+	"cash_register": {"vol": -6.0, "pitch": 0.03, "cd": 2.0, "max": 1, "bus": "UI"},
+	"bus_horn": {"vol": -6.0, "pitch": 0.0, "cd": 3.0, "max": 1, "bus": "UI"},
 }
 
 ## Voice and hurt sound suffix per creature kind.

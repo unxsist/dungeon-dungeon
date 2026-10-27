@@ -243,3 +243,210 @@ static func _place_gates(s: GameState, starts: Array[Vector2i], portal_spots: Ar
 				g.elev[i] = level
 				_put(g, q, Defs.Tile.FLOOR)
 		_put(g, best, Defs.Tile.GATE)
+
+
+# --- Explore: points of interest -------------------------------------------------------------
+# Every keeper gets the same kit, laid out in its own frame (along: towards the map centre,
+# across: 90 degrees to that), so 2 and 4 keepers are rotations of each other and 3 nearly so.
+# Per map the kit is jittered and its crates' loot shuffled (the same for everyone). With two
+# keepers on opposite corners, the two empty corners get a contested Heavenly outpost each.
+
+## [type, along, across, minimum map size, ruin room]
+const POI_KIT := [
+	["ruin", 15, 7, 0, Defs.Room.LIBRARY],
+	["outpost", 21, 8, 64, 0],
+	["crate", 9, -8, 0, 0],
+	["vent", 11, 8, 0, 0],
+	["gem", 6, -13, 0, 0],
+	["crate", 14, 13, 0, 0],
+	["crate", 19, -11, 64, 0],
+	["ruin_hostile", 25, -12, 90, Defs.Room.WORKSHOP],
+	["vent", 24, -3, 90, 0],
+	["gem", 22, 16, 90, 0],
+	["crate", 28, 5, 90, 0],
+]
+## Pocket radius (Chebyshev) carved around each point of interest.
+const POI_RADIUS := {"crate": 1, "vent": 1, "gem": 2, "ruin": 2, "ruin_hostile": 2, "outpost": 2}
+## Neutral staff found in abandoned offices, per room type.
+const RUIN_STAFF := {
+	Defs.Room.LIBRARY: [Defs.Creature.SUCCUBUS, Defs.Creature.GOBLIN],
+	Defs.Room.WORKSHOP: [Defs.Creature.TROLL, Defs.Creature.TROLL],
+	Defs.Room.TRAINING: [Defs.Creature.HELLHOUND, Defs.Creature.TROLL],
+	Defs.Room.BREAK_ROOM: [Defs.Creature.GOBLIN, Defs.Creature.HELLHOUND],
+	Defs.Room.LAIR: [Defs.Creature.HELLHOUND, Defs.Creature.SUCCUBUS],
+}
+
+
+static func place_pois(s: GameState) -> void:
+	var g := s.grid
+	var rng := RandomNumberGenerator.new()
+	rng.seed = s.map_seed * 7919 + 17
+	var hearts: Array[Vector2i] = []
+	for fac in s.factions:
+		hearts.append(fac.heart)
+	var avoid: Array[Vector2i] = []
+	for i in g.kind.size():
+		if g.kind[i] == Defs.Tile.PORTAL or g.kind[i] == Defs.Tile.GATE:
+			avoid.append(g.pos(i))
+	var placed: Array = []  # [Vector2i, radius]
+	var loot := [Defs.Loot.GOLD, Defs.Loot.SOULS, Defs.Loot.IMP, Defs.Loot.BLUEPRINT, Defs.Loot.RESEARCH, Defs.Loot.MIMIC]
+	for n in loot.size():
+		var k := rng.randi_range(n, loot.size() - 1)
+		var t: int = loot[n]
+		loot[n] = loot[k]
+		loot[k] = t
+	var crates := 0
+	var mid := Vector2((g.width - 1) / 2.0, (g.height - 1) / 2.0)
+	for item: Array in POI_KIT:
+		if g.width < int(item[3]):
+			continue
+		var type: String = item[0]
+		var r: int = POI_RADIUS[type]
+		var spots := _poi_spots(g, hearts, avoid, placed, float(item[1]) + rng.randf_range(-2.0, 2.0),
+			float(item[2]) + rng.randf_range(-3.0, 3.0), r, mid)
+		if spots.is_empty():
+			continue
+		var extra: int = item[4]
+		if type == "crate":
+			extra = loot[crates % loot.size()]
+			crates += 1
+		for k in spots.size():
+			_place_poi(s, type, spots[k], extra, rng, k)
+			placed.append([spots[k], r])
+	# Two keepers on opposite corners: a contested outpost in each empty corner.
+	if hearts.size() == 2 and g.width >= 64:
+		for p in [Vector2i(hearts[1].x, hearts[0].y), Vector2i(hearts[0].x, hearts[1].y)]:
+			if _poi_ok(g, p, 2, hearts, avoid, placed):
+				_place_poi(s, "outpost_big", p, 0, rng, 0)
+				placed.append([p, 2])
+
+
+## Spots for one kit item, one per keeper, as near the nominal (along, across) as fits for all.
+static func _poi_spots(g: Grid, hearts: Array[Vector2i], avoid: Array[Vector2i], placed: Array, along: float,
+		across: float, r: int, mid: Vector2) -> Array[Vector2i]:
+	var offsets: Array[Vector2] = []
+	for da in range(-7, 8):
+		for dc in range(-10, 11):
+			offsets.append(Vector2(da, dc))
+	offsets.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.length_squared() < b.length_squared())
+	var spots: Array[Vector2i] = []
+	for o in offsets:
+		spots.clear()
+		for h in hearts:
+			var dir := (mid - Vector2(h)).normalized()
+			var perp := Vector2(-dir.y, dir.x)
+			var p := Vector2i((Vector2(h) + dir * (along + o.x) + perp * (across + o.y)).round())
+			if not _poi_ok(g, p, r, hearts, avoid, placed):
+				spots.clear()
+				break
+			spots.append(p)
+		if not spots.is_empty() and not _spots_clash(spots, r):
+			return spots
+	spots.clear()
+	return spots
+
+
+static func _poi_ok(g: Grid, p: Vector2i, r: int, hearts: Array[Vector2i], avoid: Array[Vector2i], placed: Array) -> bool:
+	if p.x < r + 3 or p.y < r + 3 or p.x > g.width - r - 4 or p.y > g.height - r - 4:
+		return false
+	for h in hearts:
+		if CreatureAI.cheb(p, h) < START_CLEAR_RADIUS + 3 + r:
+			return false
+	for a in avoid:
+		if CreatureAI.cheb(p, a) < r + 4:
+			return false
+	for pl: Array in placed:
+		if CreatureAI.cheb(p, pl[0]) < r + int(pl[1]) + 3:
+			return false
+	return true
+
+
+static func _spots_clash(spots: Array[Vector2i], r: int) -> bool:
+	for a in spots.size():
+		for b in range(a + 1, spots.size()):
+			if CreatureAI.cheb(spots[a], spots[b]) < 2 * r + 3:
+				return true
+	return false
+
+
+## Carve a pocket of floor (Chebyshev radius r) at one level, opening up any rock or lava around it
+## to diggable earth so imps can always get there.
+static func _pocket(g: Grid, p: Vector2i, r: int) -> int:
+	var level := g.get_elev(p)
+	for dy in range(-r - 1, r + 2):
+		for dx in range(-r - 1, r + 2):
+			var q := p + Vector2i(dx, dy)
+			if q.x < 2 or q.y < 2 or q.x >= g.width - 2 or q.y >= g.height - 2:
+				continue
+			var i := g.idx(q)
+			if g.kind[i] == Defs.Tile.PORTAL or g.kind[i] == Defs.Tile.GATE or g.owner[i] != 0:
+				continue
+			if maxi(absi(dx), absi(dy)) <= r:
+				g.elev[i] = level
+				_put(g, q, Defs.Tile.FLOOR)
+				g.room[i] = Defs.Room.NONE
+			elif g.kind[i] == Defs.Tile.ROCK or g.kind[i] == Defs.Tile.LAVA:
+				_put(g, q, Defs.Tile.EARTH)
+	return level
+
+
+static func _place_poi(s: GameState, type: String, p: Vector2i, extra: int, rng: RandomNumberGenerator, k: int) -> void:
+	var g := s.grid
+	match type:
+		"crate":
+			_pocket(g, p, 1)
+			_put(g, p, Defs.Tile.CRATE)
+			g.hp[g.idx(p)] = extra
+		"vent":
+			_pocket(g, p, 1)
+			_put(g, p, Defs.Tile.VENT)
+		"gem":
+			# A seam of gem crystals in a pocket of bedrock, reached through earth.
+			_pocket(g, p, 1)
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					var q := p + Vector2i(dx, dy)
+					var d := maxi(absi(dx), absi(dy))
+					if g.in_bounds(q) and g.owner[g.idx(q)] == 0 and g.kind[g.idx(q)] != Defs.Tile.PORTAL:
+						_put(g, q, Defs.Tile.GEM if d == 0 or (d == 1 and (dx == 0 or dy == 0) and (dx + dy) > 0) else Defs.Tile.EARTH)
+		"ruin", "ruin_hostile":
+			_pocket(g, p, 2)
+			var room := extra if extra != 0 else Defs.Room.LIBRARY
+			for dy in range(-1, 2):
+				for dx in range(-2, 3):
+					g.room[g.idx(p + Vector2i(dx, dy))] = room
+			# A collapsed corner, so it looks the part.
+			var corner := p + Vector2i(2 if k % 2 == 0 else -2, -2)
+			if g.in_bounds(corner):
+				_put(g, corner, Defs.Tile.EARTH)
+			var kinds: Array = RUIN_STAFF.get(room, [Defs.Creature.TROLL, Defs.Creature.GOBLIN])
+			var hostile := type == "ruin_hostile"
+			for n in kinds.size():
+				_neutral(s, kinds[n], p + Vector2i(-1 + 2 * n, 0), 3 if hostile else 1, 5 if hostile else Defs.MOOD_START)
+		"outpost", "outpost_big":
+			_pocket(g, p, 2)
+			_put(g, p, Defs.Tile.OUTPOST)
+			var guards := [Defs.Creature.ANGEL, Defs.Creature.CHERUB, Defs.Creature.CHERUB]
+			var level := 2
+			if type == "outpost_big":
+				guards = [Defs.Creature.PALADIN, Defs.Creature.ANGEL, Defs.Creature.ANGEL, Defs.Creature.CHERUB]
+				level = 3
+			var offs := [Vector2i(-1, 1), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, -1)]
+			for n in guards.size():
+				_neutral(s, guards[n], p + offs[n], level, Defs.MOOD_START)
+
+
+## A sleeping neutral creature (Explore reads its role from its kind and mood).
+static func _neutral(s: GameState, kind: int, p: Vector2i, level: int, mood: int) -> void:
+	var c := Creature.new()
+	c.id = s.next_id
+	s.next_id += 1
+	c.kind = kind
+	c.faction = Defs.NEUTRAL
+	c.level = level
+	c.hp = Defs.max_hp(kind, level)
+	c.mood = mood
+	c.tile = p
+	c.from_tile = p
+	c.state = Defs.CState.SLEEP
+	s.creatures[c.id] = c

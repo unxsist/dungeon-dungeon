@@ -20,6 +20,8 @@ var marks := PackedByteArray()
 ## Room type (Defs.Room) and a per-room value: lair bed owner id, break room snack stock
 var room := PackedByteArray()
 var room_val := PackedInt32Array()
+## Fog of war (Explore): bit f set = keeper f has explored the tile. Empty = no fog, all known.
+var explored := PackedByteArray()
 
 
 func _init(w: int = 0, h: int = 0) -> void:
@@ -111,7 +113,7 @@ func to_dict() -> Dictionary:
 	return {
 		"w": width, "h": height,
 		"kind": kind, "elev": elev, "owner": owner, "hp": hp, "marks": marks,
-		"room": room, "room_val": room_val,
+		"room": room, "room_val": room_val, "explored": explored,
 	}
 
 
@@ -126,4 +128,5 @@ static func from_dict(d: Dictionary) -> Grid:
 	g.marks = d["marks"]
 	g.room = d["room"]
 	g.room_val = d["room_val"]
+	g.explored = d.get("explored", PackedByteArray())
 	return g

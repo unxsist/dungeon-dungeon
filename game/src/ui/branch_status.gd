@@ -172,7 +172,7 @@ func _process(delta: float) -> void:
 		return
 	var heroes := 0
 	for c: Creature in st.creatures.values():
-		if Defs.is_hero(c.kind):
+		if Defs.is_hero(c.kind) and c.faction == Defs.HEROES:  # (not dormant outpost guards)
 			heroes += 1
 	if heroes > 0:
 		_wave_value.text = "%d heroes" % heroes

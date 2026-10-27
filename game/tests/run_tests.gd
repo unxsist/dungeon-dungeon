@@ -31,6 +31,10 @@ func _initialize() -> void:
 		# Campaign
 		"test_campaign_levels", "test_campaign_unlocks", "test_campaign_objectives", "test_campaign_fail_and_triggers",
 		"test_campaign_career", "test_replication_campaign",
+		# Explore: fog of war, points of interest, corporate events
+		"test_fog_basics", "test_fog_replication", "test_pois_fair", "test_gem_seam", "test_crates",
+		"test_soul_vent", "test_ruin_applicants", "test_outpost_guards", "test_hostile_rehire",
+		"test_corp_events", "test_corp_event_effects", "test_replication_corp_events", "test_perf_fog",
 	]
 	# -- --only=test_a,test_b runs a subset.
 	for a in OS.get_cmdline_user_args():
@@ -2278,6 +2282,22 @@ func _fx_count(events: Array, fx: String) -> int:
 	return n
 
 
+# --- Explore: fog of war, points of interest, corporate events ------------------------------
+
+## A skirmish map as the menu makes it (points of interest, fog, events), hero waves off.
+func _explore_map(map_seed: int, size_name: String = "medium", keepers: int = 2, fog := true) -> GameState:
+	var cfg := MatchConfig.normalized({"size": size_name, "keepers": keepers, "heroes": false, "fog": fog})
+	return MatchConfig.generate(cfg, map_seed)
+
+
+func _explored_count(s: GameState, f: int) -> int:
+	var n := 0
+	for v in s.grid.explored:
+		if v & (1 << f):
+			n += 1
+	return n
+
+
 func test_staff_defs() -> bool:
 	for k in [Defs.Creature.VAMPIRE, Defs.Creature.MINOTAUR, Defs.Creature.GREMLIN, Defs.Creature.SKELETON]:
 		check(not Defs.is_hero(k), "%s is an employee" % Defs.creature_title(k))
@@ -2926,4 +2946,511 @@ func test_replication_campaign() -> bool:
 	check(client.state.mission.get("obj", []).size() == 3, "objectives replicated")
 	host.free()
 	client.free()
+	return true
+
+
+## Claim a block of floor for keeper f (dev-style, through events).
+func _claim_rect(sim: Simulation, f: int, a: Vector2i, b: Vector2i, k := Defs.Tile.FLOOR) -> void:
+	var g := sim.state.grid
+	for y in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
+		for x in range(mini(a.x, b.x), maxi(a.x, b.x) + 1):
+			var p := Vector2i(x, y)
+			if g.get_kind(p) == Defs.Tile.HEART:
+				continue
+			sim.emit({"t": GameState.Ev.TILE, "p": p, "k": k, "o": f, "h": 0, "e": g.get_elev(p)})
+
+
+func test_fog_basics() -> bool:
+	var s := _explore_map(101)
+	var g := s.grid
+	check(g.explored.size() == g.width * g.height, "fog layer covers the map")
+	var me := s.factions[0]
+	var rival := s.factions[1]
+	check(Explore.known(s, 0, g.idx(me.heart)), "own Boss is known")
+	check(not Explore.known(s, 0, g.idx(rival.heart)), "the rival's Boss is uncharted")
+	check(Explore.known(s, 1, g.idx(rival.heart)), "the rival knows its own Boss")
+	check(Explore.known(s, -1, g.idx(rival.heart)), "spectators see everything")
+	var start := _explored_count(s, 0)
+	check(start > 50 and start < g.width * g.height / 4, "a keeper starts knowing its start area (%d tiles)" % start)
+	var off := _explore_map(101, "medium", 2, false)
+	check(off.grid.explored.is_empty() and Explore.known(off, 0, off.grid.idx(off.factions[1].heart)), "no fog: everything known")
+	# Sight stops at walls.
+	var t := Grid.new(20, 20)
+	for i in t.kind.size():
+		t.kind[i] = Defs.Tile.FLOOR
+	for y in 20:
+		t.kind[t.idx(Vector2i(10, y))] = Defs.Tile.EARTH
+	var seen := Explore.sight(t, Vector2i(7, 10), 6)
+	check(t.idx(Vector2i(10, 10)) in seen, "the wall itself is seen")
+	check(not t.idx(Vector2i(12, 10)) in seen, "nothing behind the wall is seen")
+	check(t.idx(Vector2i(3, 10)) in seen and t.idx(Vector2i(7, 4)) in seen, "open floor in range is seen")
+	# Digging and walking explore; orders for uncharted tiles are refused (AI keepers excepted).
+	var sim := Simulation.new(s)
+	var h := me.heart
+	var far := g.idx(rival.heart + Vector2i(3, 0))
+	sim.queue_command(0, {"c": Simulation.Cmd.MARK_DIG, "a": rival.heart + Vector2i(3, 0), "b": rival.heart + Vector2i(3, 0), "on": true})
+	sim.queue_command(0, {"c": Simulation.Cmd.MARK_DIG, "a": h - Vector2i(6, 6), "b": h + Vector2i(6, 6), "on": true})
+	for i in 1500:
+		sim.step()
+	check(g.marks[far] == 0, "no digging orders in uncharted rock")
+	var reach := Vector2i(-1, -1)
+	for i in g.kind.size():
+		if not Explore.known(s, 0, i) and Explore.can_dig(s, 0, i) and Defs.is_diggable(g.kind[i]):
+			reach = g.pos(i)
+			break
+	check(reach.x >= 0, "uncharted walls next to charted ground can be ordered dug (tunnels into the dark)")
+	check(_explored_count(s, 0) > start + 40, "digging out explored more (%d -> %d)" % [start, _explored_count(s, 0)])
+	_claim_rect(sim, 0, h + Vector2i(8, 8), h + Vector2i(9, 9))
+	sim.step()
+	check(Explore.known(s, 0, g.idx(h + Vector2i(10, 10))), "claimed territory reveals its surroundings")
+	return true
+
+
+func test_fog_replication() -> bool:
+	var host := Host.new()
+	host.auto_tick = false
+	host.setup(_explore_map(102, "small"), [0], KeeperAI.Level.NORMAL)
+	var client := Client.new()
+	var _link := LocalLink.new(host, client)
+	var h := client.state.factions[0].heart
+	client.send_command({"c": Simulation.Cmd.MARK_DIG, "a": h - Vector2i(7, 7), "b": h + Vector2i(7, 7), "on": true})
+	var before := _explored_count(client.state, 0)
+	for i in 2400:
+		host.step_once()
+	check(_explored_count(client.state, 0) > before, "the client's fog lifts as its imps dig")
+	check(client.state.grid.explored == host.sim.state.grid.explored, "fog layers match")
+	check(client.state.compute_hash() == host.sim.state.compute_hash(), "mirror matches host with fog and points of interest")
+	check(client.desync_count == 0, "no desyncs with fog")
+	host.free()
+	client.free()
+	return true
+
+
+func test_pois_fair() -> bool:
+	for setup: Array in [["small", 2], ["medium", 2], ["large", 2], ["medium", 3], ["large", 4], ["small", 4]]:
+		for map_seed in [201, 202, 203]:
+			var s := _explore_map(map_seed, setup[0], setup[1])
+			var g := s.grid
+			var per: Array = []
+			for f in s.factions:
+				per.append({})
+			# Count each keeper's points of interest by the nearest heart.
+			var ex := Explore.new(Simulation.new(s))
+			ex.rescan()
+			var shared := 0
+			for site: Dictionary in ex.sites:
+				var at: Vector2i = site["at"]
+				var best := -1
+				var best_d := 1 << 30
+				var tie := false
+				for f in s.factions:
+					var d := CreatureAI.cheb(at, f.heart)
+					if d < best_d:
+						best_d = d
+						best = f.id
+						tie = false
+					elif d == best_d:
+						tie = true
+				if tie:
+					shared += 1
+					continue
+				var key: String = site["type"]
+				per[best][key] = int(per[best].get(key, 0)) + 1
+			var ok := true
+			if setup[1] == 3:
+				# A triangle is only nearly symmetric: count the kits overall.
+				var total := {}
+				for site: Dictionary in ex.sites:
+					total[site["type"]] = int(total.get(site["type"], 0)) + 1
+				for k: String in total:
+					if int(total[k]) % 3 != 0:
+						ok = false
+				per[0] = total
+				for k: String in total:
+					per[0][k] = int(total[k]) / 3
+			else:
+				for f in range(1, per.size()):
+					if per[f] != per[0]:
+						ok = false
+			check(ok, "%s map, %d keepers, seed %d: every keeper gets the same points of interest %s" % [setup[0], setup[1], map_seed, per])
+			check(int(per[0].get("crate", 0)) >= 2 and per[0].has("vent") and per[0].has("ruin"), "a keeper's kit has crates, a vent and an abandoned office %s" % [per[0]])
+			if setup[0] != "small":
+				check(per[0].has("outpost") or shared > 0, "medium and large maps have a Heavenly outpost")
+			# Every point of interest can be reached by digging (no sealed rock pockets).
+			for site: Dictionary in ex.sites:
+				var at: Vector2i = site["at"]
+				var open := false
+				for d in Grid.DIRS8:
+					var q: Vector2i = at + d * 2
+					if g.in_bounds(q) and g.get_kind(q) != Defs.Tile.ROCK:
+						open = true
+				check(open, "%s at %s can be dug to" % [site["type"], at])
+			var n := 0
+			for c: Creature in s.creatures.values():
+				if c.faction == Defs.NEUTRAL:
+					n += 1
+			check(n >= s.factions.size() * 2, "neutral staff sleep in abandoned offices")
+	return true
+
+
+func test_gem_seam() -> bool:
+	var sim := _quiet_map(301)
+	var s := sim.state
+	var g := s.grid
+	var h := s.factions[0].heart
+	var gem := h + Vector2i(0, 3)
+	sim.emit({"t": GameState.Ev.TILE, "p": gem, "k": Defs.Tile.GEM, "o": -1, "h": Defs.tile_prop(Defs.Tile.GEM, "dig_hp"), "e": g.get_elev(gem)})
+	sim.queue_command(0, {"c": Simulation.Cmd.MARK_DIG, "a": gem, "b": gem, "on": true})
+	var gold0 := s.factions[0].gold
+	for i in 1200:
+		sim.step()
+	check(g.get_kind(gem) == Defs.Tile.GEM, "the gem seam is still there")
+	check(g.hp[g.idx(gem)] == Defs.tile_prop(Defs.Tile.GEM, "dig_hp"), "the seam never wears down")
+	check(sim.rules.get_stat(0, "gold") > 500, "imps mined gold from the seam (%d)" % sim.rules.get_stat(0, "gold"))
+	check(s.factions[0].gold > gold0, "and delivered it")
+	return true
+
+
+func test_crates() -> bool:
+	for loot: int in [Defs.Loot.GOLD, Defs.Loot.SOULS, Defs.Loot.IMP, Defs.Loot.BLUEPRINT, Defs.Loot.RESEARCH, Defs.Loot.MIMIC]:
+		var sim := _quiet_map(302)
+		var s := sim.state
+		var g := s.grid
+		var h := s.factions[0].heart
+		var at := h + Vector2i(0, 4)
+		sim.emit({"t": GameState.Ev.TILE, "p": at, "k": Defs.Tile.CRATE, "o": -1, "h": loot, "e": g.get_elev(at)})
+		sim.emit({"t": GameState.Ev.TILE, "p": at + Vector2i(0, 1), "k": Defs.Tile.FLOOR, "o": -1, "h": 0, "e": g.get_elev(at)})
+		if loot == Defs.Loot.MIMIC:
+			sim.spawn_creature(Defs.Creature.IMP, 0, h + Vector2i(1, 2))
+		sim.step()
+		var fac := s.factions[0]
+		var before := [fac.gold, fac.souls, s.count_creatures(0, Defs.Creature.IMP), fac.craft, fac.research]
+		var hp0 := 0
+		for c: Creature in s.creatures.values():
+			if c.faction == 0:
+				hp0 += c.hp
+		check(g.get_kind(at) == Defs.Tile.CRATE, "crate %d waits unopened" % loot)
+		# Claim the floor next to it.
+		_claim_rect(sim, 0, h + Vector2i(0, 3), h + Vector2i(0, 3))
+		for i in 12:
+			sim.step()
+		check(g.get_kind(at) == Defs.Tile.FLOOR, "crate %d opened when the next tile was claimed" % loot)
+		match loot:
+			Defs.Loot.GOLD:
+				check(fac.gold > before[0], "gold crate pays out")
+			Defs.Loot.SOULS:
+				check(fac.souls >= before[1] + 100, "souls crate pays out")
+			Defs.Loot.IMP:
+				check(s.count_creatures(0, Defs.Creature.IMP) == before[2] + 1, "an imp was in the crate")
+			Defs.Loot.BLUEPRINT:
+				check(fac.craft > before[3], "a flat-pack trap adds crafting points")
+			Defs.Loot.RESEARCH:
+				check(fac.research > before[4], "a thesis adds research")
+			Defs.Loot.MIMIC:
+				var hp1 := 0
+				for c: Creature in s.creatures.values():
+					if c.faction == 0:
+						hp1 += c.hp
+				check(hp1 < hp0, "the mimic bit someone")
+	# A random crate (hp 0) opens to something.
+	var sim2 := _quiet_map(303)
+	var h2 := sim2.state.factions[0].heart
+	var at2 := h2 + Vector2i(3, 0)
+	sim2.emit({"t": GameState.Ev.TILE, "p": at2, "k": Defs.Tile.CRATE, "o": -1, "h": 0, "e": sim2.state.grid.get_elev(at2)})
+	for i in 12:
+		sim2.step()
+	check(sim2.state.grid.get_kind(at2) == Defs.Tile.FLOOR, "a crate next to the Boss's office opens at once")
+	return true
+
+
+func test_soul_vent() -> bool:
+	var sim := _quiet_map(304)
+	var s := sim.state
+	var h := s.factions[0].heart
+	var at := h + Vector2i(0, -5)
+	sim.emit({"t": GameState.Ev.TILE, "p": at, "k": Defs.Tile.VENT, "o": -1, "h": 0, "e": s.grid.get_elev(at)})
+	sim.explore.rescan()
+	for i in 40:
+		sim.step()
+	var other := Simulation.new(MapGen.generate(304, 56, 2))
+	other.state.next_wave = -1
+	var s0 := s.factions[0].souls
+	var o0 := other.state.factions[0].souls
+	for i in 200:
+		sim.step()
+		other.step()
+	check(s.factions[0].souls - s0 <= other.state.factions[0].souls - o0 + 1, "an unclaimed vent pays nothing")
+	_claim_rect(sim, 0, at, at, Defs.Tile.VENT)
+	s0 = s.factions[0].souls
+	o0 = other.state.factions[0].souls
+	for i in 400:
+		sim.step()
+		other.step()
+	var extra := (s.factions[0].souls - s0) - (other.state.factions[0].souls - o0)
+	check(extra >= 18 and extra <= 23, "a claimed vent pays about a soul per second (+%d in 20 s)" % extra)
+	return true
+
+
+## A small abandoned office next to keeper 0's Boss with two sleeping applicants.
+func _ruin_near(sim: Simulation, hostile: bool) -> Array:
+	var s := sim.state
+	var g := s.grid
+	var h := s.factions[0].heart
+	var c0 := h + Vector2i(0, 6)
+	for dy in range(-1, 2):
+		for dx in range(-2, 3):
+			var p := c0 + Vector2i(dx, dy)
+			sim.emit({"t": GameState.Ev.TILE, "p": p, "k": Defs.Tile.FLOOR, "o": -1, "h": 0, "e": g.get_elev(h)})
+			sim.emit({"t": GameState.Ev.ROOM, "p": p, "r": Defs.Room.LIBRARY, "v": 0})
+	var out := []
+	for n in 2:
+		var c := sim.spawn_creature(Defs.Creature.TROLL if hostile else Defs.Creature.SUCCUBUS, Defs.NEUTRAL, c0 + Vector2i(-1 + 2 * n, 0), 2)
+		sim.emit({"t": GameState.Ev.STATE, "id": c.id, "s": Defs.CState.SLEEP, "tg": Vector2i(-1, -1)})
+		sim.emit({"t": GameState.Ev.NEEDS, "id": c.id, "e": 100, "f": 100, "m": 5 if hostile else 80, "o": 0})
+		out.append(c)
+	sim.explore.rescan()
+	return out
+
+
+func test_ruin_applicants() -> bool:
+	var sim := _quiet_map(305)
+	var s := sim.state
+	var g := s.grid
+	var h := s.factions[0].heart
+	var apps := _ruin_near(sim, false)
+	for i in 100:
+		sim.step()
+	check(apps[0].faction == Defs.NEUTRAL and apps[0].state == Defs.CState.SLEEP, "applicants sleep at their desks")
+	check(sim.explore.neutrals[apps[0].id]["role"] == "applicant", "they are applicants")
+	# A hero (or rival) passing by leaves them be: they are not combatants.
+	check(not sim.explore.is_combatant(apps[0]), "applicants are not combatants")
+	# Your territory reaches the office: they join, and the room stays.
+	_claim_rect(sim, 0, h + Vector2i(-2, 3), h + Vector2i(2, 6))
+	for i in 20:
+		sim.step()
+	check(apps[0].faction == 0 and apps[1].faction == 0, "walk-in applicants joined keeper 0")
+	check(g.get_room(h + Vector2i(0, 6)) == Defs.Room.LIBRARY and g.is_owned_by(h + Vector2i(0, 6), 0),
+		"the abandoned Library is yours, furniture and all")
+	check(g.get_room(h + Vector2i(2, 7)) == Defs.Room.LIBRARY and not g.is_owned_by(h + Vector2i(2, 7), 0),
+		"unclaimed office tiles stay an abandoned Library")
+	for i in 400:
+		sim.step()
+	check(apps[0].state != Defs.CState.SLEEP or apps[0].energy < 100, "the new hires get going")
+	return true
+
+
+func test_outpost_guards() -> bool:
+	var sim := _quiet_map(306)
+	var s := sim.state
+	var g := s.grid
+	var h := s.factions[0].heart
+	var post := h + Vector2i(0, 7)
+	for dy in range(-2, 3):
+		for dx in range(-2, 3):
+			sim.emit({"t": GameState.Ev.TILE, "p": post + Vector2i(dx, dy), "k": Defs.Tile.FLOOR, "o": -1, "h": 0, "e": g.get_elev(h)})
+	sim.emit({"t": GameState.Ev.TILE, "p": post, "k": Defs.Tile.OUTPOST, "o": -1, "h": 0, "e": g.get_elev(h)})
+	var guards := []
+	for n in 2:
+		var c := sim.spawn_creature(Defs.Creature.CHERUB, Defs.NEUTRAL, post + Vector2i(-1 + 2 * n, 1), 1)
+		sim.emit({"t": GameState.Ev.STATE, "id": c.id, "s": Defs.CState.SLEEP, "tg": Vector2i(-1, -1)})
+		guards.append(c)
+	sim.explore.rescan()
+	for i in 60:
+		sim.step()
+	check(guards[0].state == Defs.CState.SLEEP, "outpost guards sleep")
+	var souls0 := s.factions[0].souls
+	var hound := sim.spawn_creature(Defs.Creature.HELLHOUND, 0, h + Vector2i(0, 3), 6)
+	_claim_rect(sim, 0, h + Vector2i(-1, 3), h + Vector2i(1, 4))
+	var woke := false
+	for i in 1600:
+		sim.step()
+		if guards[0].state != Defs.CState.SLEEP:
+			woke = true
+	check(woke, "the guards woke up when a hellhound came close")
+	check(not s.creatures.has(guards[0].id) and not s.creatures.has(guards[1].id), "the hellhound beat the guards")
+	check(s.wave == 0, "beating outpost guards is no audit")
+	# Walk someone up to the outpost: Heaven's petty cash.
+	sim.emit({"t": GameState.Ev.PLACE, "id": hound.id, "p": post + Vector2i(0, -1)})
+	for i in 30:
+		sim.step()
+	check(g.get_kind(post) == Defs.Tile.FLOOR, "the outpost was looted")
+	check(s.factions[0].souls >= souls0 + int(Defs.LOOT_PROPS[Defs.Loot.OUTPOST]["souls"]), "its petty cash includes souls")
+	return true
+
+
+func test_hostile_rehire() -> bool:
+	var sim := _quiet_map(307)
+	var s := sim.state
+	var h := s.factions[0].heart
+	var exes := _ruin_near(sim, true)
+	check(sim.explore.neutrals[exes[0].id]["role"] == "hostile", "upset ex-employees are hostile")
+	var hounds := []
+	for n in 3:
+		hounds.append(sim.spawn_creature(Defs.Creature.HELLHOUND, 0, h + Vector2i(-1 + n, 3), 8))
+	_claim_rect(sim, 0, h + Vector2i(-2, 3), h + Vector2i(2, 4))
+	var fought := false
+	for i in 2400:
+		sim.step()
+		if exes[0].state == Defs.CState.FIGHT or exes[1].state == Defs.CState.FIGHT:
+			fought = true
+		if exes[0].faction == 0 and exes[1].faction == 0:
+			break
+	check(fought, "the ex-employees fought back")
+	check(exes[0].faction == 0 and exes[1].faction == 0, "knocked out, they signed back on with keeper 0")
+	return true
+
+
+func test_corp_events() -> bool:
+	var s := _explore_map(401, "small", 2)
+	s.next_wave = Defs.FIRST_WAVE_TICKS
+	var sim := Simulation.new(s)
+	sim.heroes.targets = [0]
+	for f in 2:
+		sim.set_keeper_ai(f, KeeperAI.Level.NORMAL)
+	check(s.corp_next == Defs.CORP_FIRST_TICKS, "the first corporate event is scheduled")
+	var seen := {}
+	var warned := 0
+	s.corp_next = 300
+	for i in 15 * 60 * Defs.TICK_RATE:
+		var evs := sim.step()
+		for ev: Dictionary in evs:
+			if ev["t"] == GameState.Ev.FX and ev["fx"] == "corp_warning":
+				warned += 1
+				seen[ev["e"]] = true
+	check(warned >= 3, "events every few minutes (%d in 15 min)" % warned)
+	check(seen.size() >= 3, "a variety of events (%s)" % [seen.keys()])
+	check(sim.rejected[0] == 0 and sim.rejected[1] == 0, "AI keepers carry on through the events")
+	var off := _explore_map(401, "small", 2)
+	check(MatchConfig.generate(MatchConfig.normalized({"events": false}), 3).corp_next == -1, "events can be switched off")
+	check(off.corp_next >= 0, "events are on by default")
+	return true
+
+
+## A base with staff for corporate event checks: rooms, a few recruits, plenty of gold.
+func _event_base(map_seed: int) -> Simulation:
+	var sim := _quiet_map(map_seed)
+	DevScenarios.apply("rooms", sim, 0)
+	for i in 10:
+		sim.step()
+	var h := sim.state.factions[0].heart
+	for k in [Defs.Creature.TROLL, Defs.Creature.SUCCUBUS, Defs.Creature.GOBLIN]:
+		sim.spawn_creature(k, 0, h + Vector2i(1, 2))
+	return sim
+
+
+func test_corp_event_effects() -> bool:
+	var sim := _event_base(402)
+	var s := sim.state
+	var h := s.factions[0].heart
+	for i in 200:
+		sim.step()
+	# Quarter-end: wages now, a bonus at the end (room in the treasury for it).
+	sim.set_resources(0, 3000, s.factions[0].souls)
+	var gold0 := s.factions[0].gold
+	sim.corp.announce("quarter_end", 0)
+	check(s.factions[0].gold < gold0, "quarter-end: wages paid early")
+	var mid := s.factions[0].gold
+	for i in 46 * Defs.TICK_RATE:
+		sim.step()
+	check(s.factions[0].gold >= mid + int(Defs.CORP_EVENT_PROPS["quarter_end"]["bonus"]), "and a bonus at the end")
+	# Fire drill: staff gather at the Boss.
+	sim.corp.announce("fire_drill", 0)
+	for i in 30 * Defs.TICK_RATE:
+		sim.step()
+	var near := 0
+	var staff := 0
+	for c: Creature in s.creatures.values():
+		if c.faction == 0 and Defs.creature_prop(c.kind, "needs") and c.state != Defs.CState.SLEEP:
+			staff += 1
+			if CreatureAI.cheb(c.tile, h) <= 3:
+				near += 1
+	check(staff > 0 and near * 2 >= staff, "fire drill: staff gathered at the Boss (%d of %d)" % [near, staff])
+	for i in 12 * Defs.TICK_RATE:
+		sim.step()
+	check(s.corp_event == "" and s.corp_next > s.tick, "the drill ended and the next event is scheduled")
+	# Black Friday doubles mined gold.
+	sim.corp.announce("black_friday", 0)
+	check(sim.corp.gold_mult() == 2.0, "Black Friday: gold counts double")
+	for i in 46 * Defs.TICK_RATE:
+		sim.step()
+	check(sim.corp.gold_mult() == 1.0, "and then it doesn't")
+	# Hellhound day: two puppies per keeper, who go home afterwards.
+	var hounds0 := s.count_creatures(0, Defs.Creature.HELLHOUND)
+	sim.corp.announce("hellhound_day", 0)
+	check(s.count_creatures(0, Defs.Creature.HELLHOUND) == hounds0 + 2, "two visiting hellhounds")
+	for i in 61 * Defs.TICK_RATE:
+		sim.step()
+	check(s.count_creatures(0, Defs.Creature.HELLHOUND) <= hounds0, "the puppies went home")
+	# Casual Friday: faster.
+	sim.corp.announce("casual_friday", 0)
+	var imp: Creature = null
+	for c: Creature in s.creatures.values():
+		if c.faction == 0 and c.kind == Defs.Creature.IMP:
+			imp = c
+	check(sim.ai.step_ticks(imp, Vector2i(0, 0), Vector2i(1, 0)) < roundi(Defs.TICK_RATE / 2.4), "Casual Friday: everyone moves faster")
+	for i in 61 * Defs.TICK_RATE:
+		sim.step()
+	# Team retreat: fighters gain XP at the minibus stop.
+	var xp0 := 0
+	for c: Creature in s.creatures.values():
+		if c.faction == 0 and c.kind == Defs.Creature.HELLHOUND:
+			xp0 += c.xp + c.level * 1000
+	sim.corp.announce("team_retreat", 0)
+	for i in 46 * Defs.TICK_RATE:
+		sim.step()
+	var xp1 := 0
+	for c: Creature in s.creatures.values():
+		if c.faction == 0 and c.kind == Defs.Creature.HELLHOUND:
+			xp1 += c.xp + c.level * 1000
+	check(xp1 > xp0, "team-building retreat: fighters gained experience")
+	# Power cut and office party run without trouble.
+	for e in ["power_cut", "office_party", "inspection"]:
+		sim.corp.announce(e, 0)
+		for i in (int(Defs.CORP_EVENT_PROPS[e]["secs"]) + 1) * Defs.TICK_RATE:
+			sim.step()
+		check(s.corp_event == "", "%s ran its course" % e)
+	return true
+
+
+func test_replication_corp_events() -> bool:
+	var host := Host.new()
+	host.auto_tick = false
+	host.setup(_explore_map(403, "small"), [0], KeeperAI.Level.NORMAL)
+	var client := Client.new()
+	var _link := LocalLink.new(host, client)
+	DevScenarios.apply("rooms", host.sim, 0)
+	for e in ["fire_drill", "hellhound_day", "quarter_end", "office_party"]:
+		host.sim.corp.announce(e, 2 * Defs.TICK_RATE)
+		for i in 20 * Defs.TICK_RATE:
+			host.step_once()
+	for i in 80 * Defs.TICK_RATE:
+		host.step_once()
+	check(client.state.compute_hash() == host.sim.state.compute_hash(), "mirror matches host through corporate events")
+	check(client.desync_count == 0, "no desyncs through corporate events")
+	host.free()
+	client.free()
+	return true
+
+
+func test_perf_fog() -> bool:
+	var s := _explore_map(404, "large", 4)
+	var sim := Simulation.new(s)
+	for f in 4:
+		sim.set_keeper_ai(f, KeeperAI.Level.HARD)
+	for i in 3000:
+		sim.step()
+	var t0 := Time.get_ticks_usec()
+	var ticks := 600
+	var worst := 0
+	for i in ticks:
+		var a := Time.get_ticks_usec()
+		sim.step()
+		worst = maxi(worst, Time.get_ticks_usec() - a)
+	var ms := (Time.get_ticks_usec() - t0) / 1000.0 / ticks
+	print("    %.2f ms per tick (worst %.1f ms) with fog, points of interest and 4 hard AI keepers, %d creatures" % [ms, worst / 1000.0, s.creatures.size()])
+	check(ms < 10.0, "tick under 10 ms with fog on a large map")
+	var t1 := Time.get_ticks_usec()
+	for i in 200:
+		Explore.sight(s.grid, s.factions[0].heart, Defs.SIGHT_RADIUS)
+	print("    sight scan: %.3f ms" % ((Time.get_ticks_usec() - t1) / 1000.0 / 200))
 	return true

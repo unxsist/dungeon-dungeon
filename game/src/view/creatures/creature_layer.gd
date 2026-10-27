@@ -43,9 +43,12 @@ var _onboarding: Dictionary = {}
 
 ## Ring materials per keeper colour.
 var _ring_mats: Dictionary = {}
+## Fog of war: rivals, heroes and neutrals only show inside the local keeper's sight (Explore).
+var fog: FogSight
 
 func setup(c: Client) -> void:
 	client = c
+	fog = FogSight.new(c)
 	for p in _puppets.values():
 		p.queue_free()
 	_puppets.clear()
@@ -223,6 +226,8 @@ func _process(_delta: float) -> void:
 	if not client or not client.is_ready():
 		return
 	_clock += _delta
+	if fog:
+		fog.update(_delta)
 	var g := client.state.grid
 	var rt := client.render_tick()
 	var cam := get_viewport().get_camera_3d()
@@ -279,7 +284,10 @@ func _process(_delta: float) -> void:
 				p.hop = 0.0
 			_hide_tag(id)
 			continue
-		p.visible = true
+		p.visible = not fog or fog.shows(cr)
+		if not p.visible:
+			_hide_tag(id)
+			continue
 
 		var from := _tile_pos(cr.from_tile, id)
 		var to := _tile_pos(cr.tile, id)
