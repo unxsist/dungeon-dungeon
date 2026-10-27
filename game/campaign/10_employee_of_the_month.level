@@ -1,0 +1,92 @@
+; Mission 10: Employee of the Month (Pride Plaza). Floor 10.
+; New: the Conference Room and its Middle Managers (meetings), the Inspector (a Seraph who condemns
+; traps), the Reinforced Door and the Alarm Bell. Known: everything up to Recycling, Temps, Coffee
+; Break and abandoned offices; random corporate events stay on.
+; No rival: four audits through the Pearly Gate at the far end of the Hall of Fame, a great open
+; atrium east of your office. The Inspector leads the third. The old boardroom (open floor behind a
+; little earth) north-east of the office fits a Conference Room. Narrow necks between the atrium and
+; your floor take doors well.
+
+[mission]
+id = employee_of_the_month
+title = Employee of the Month
+region = Pride Plaza
+pitch = Heaven's Inspector is coming to judge your branch. Hire a Middle Manager and hold your ground.
+par = 1500
+seed = 1010
+start = {"gold": 3600, "souls": 380, "imps": 6, "research": 150}
+events = 420
+new = {"rooms": ["CONFERENCE"], "creatures": ["MINOTAUR"], "heroes": ["SERAPH"], "traps": ["STEEL_DOOR", "ALARM"]}
+audits = {"first": 300, "every": 240, "count": 4, "teams": {"1": ["ANGEL", "ANGEL", "CHERUB", "CHERUB"], "2": ["PALADIN", "ANGEL", "ANGEL", "CHERUB"], "3": ["ANGEL", "ANGEL", "CHERUB", "CHERUB"], "4": ["PALADIN", "SERAPH", "ANGEL", "ANGEL", "CHERUB", "CHERUB"]}, "extra": {"3": [{"spawn": "SERAPH", "fallback": "PALADIN", "level": 3, "tag": "inspector"}]}}
+say_brief = cmp_pride_brief
+say_won = cmp_pride_won
+say_lost = cmp_lost
+
+[briefing]
+TO: Regional Director, Branch 666
+FROM: Head Office, Department of Recognition and Other Cheap Rewards
+RE: Employee of the Month
+
+Pride Plaza is where Hell's finest branches hang their portraits. Heaven has decided to judge them. Four audits will come down the Hall of Fame, the grand atrium east of your office. The third is led by an Inspector: a Seraph with six wings, a clipboard and a habit of condemning traps. IT is not in this building. Fix them by hand.
+
+Your staff need managing. You have been cleared for a Conference Room. Meetings cheer the grumpy up, mostly because they are not work, and a room of nine tiles attracts a Middle Manager, who chairs them and micromanages everyone else into working faster.
+
+The Workshop can now make Reinforced Doors, which hold three times as long, and Alarm Bells, which call your fighters when an auditor steps on one.
+
+[debrief_won]
+Your branch has been named Employee of the Month. The plaque is small, the portrait is unflattering and the Inspector's report is mostly about the Middle Manager. Head Office is proud. Briefly.
+
+[debrief_lost]
+The Inspector's report has one line: "Branch closed." It is underlined twice.
+
+[objectives]
+primary = {"id": "audits", "kind": "audits", "n": 4, "text": "Survive 4 audits", "hint": "Down the Hall of Fame, from the Pearly Gate in the east"}
+primary = {"id": "inspector", "kind": "hero_boss", "tag": "inspector", "text": "Send the Inspector home", "hint": "The Inspector leads the third audit"}
+primary = {"id": "manager", "kind": "staff", "of": "MINOTAUR", "n": 1, "text": "Hire a Middle Manager", "hint": "A Conference Room of 9 tiles and a free Lair bed"}
+bonus = {"id": "alarm", "kind": "traps", "trap": "ALARM", "n": 1, "text": "Install an Alarm Bell"}
+bonus = {"id": "door", "kind": "traps", "trap": "STEEL_DOOR", "n": 1, "text": "Hang a Reinforced Door"}
+bonus = {"id": "boss", "kind": "boss_hp", "pct": 60, "text": "Keep your Boss above 60%"}
+
+[triggers]
+on = {"when": {"time": 6}, "do": [{"say": "cmp_new_conference"}, {"memo": "The old boardroom, north-east of your office, is nine tiles: just right for a Conference Room.", "at": "m"}]}
+on = {"when": {"time": 90}, "do": [{"say": "cmp_new_doors"}]}
+on = {"when": {"hired": "MINOTAUR"}, "do": [{"memo": "A Middle Manager has joined. He chairs the meetings in the Conference Room and stands over everyone else until they work faster."}]}
+on = {"when": {"wave": 3}, "do": [{"say": "cmp_new_inspector"}, {"memo": "The Inspector is here: a holy beam that reaches five tiles, and every trap inspected is condemned OUT OF ORDER until an imp fixes it."}]}
+on = {"when": {"wave": 4}, "do": [{"say": "cmp_pride_last"}]}
+
+[markers]
+h = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 1, "level": 3}
+t = {"tile": "floor", "claim": true, "spawn": "TROLL", "owner": 1, "level": 2}
+s = {"tile": "floor", "claim": true, "spawn": "SUCCUBUS", "owner": 1, "level": 2}
+g = {"tile": "floor", "claim": true, "spawn": "GOBLIN", "owner": 1, "level": 2}
+m = {"tile": "floor"}
+
+[map]
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%$$$%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%$$$$$%%%%%%%%%%%%%%%%%%%%%%%%%$$$%%%%%%%%%%%%%%%
+%%%$$$%%%%%%%%%%%%%%%%%%%%%%%%%$$$$$%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%$$$%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%,LLLL,TTT,%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%,LLLL,TTT,%%%mmm%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%,LLLL,BBB,%%%mmm%%%%#.#.#.#.#.#.#.#.#.#%%%%%%%
+%%%%,,,,,,BBB,%%%mmm%%%%...................%%%%%%%
+%%%%%,,,,,,,,,%%%%%%%%%%...................%%%%%%%
+%%%%%%%%,,,,,%%%%%%%%%%%...................%%%%%%%
+%%%%%%%%,,,,,%%%%%%%%%%%...................%%%%%%%
+%%%%%%%%,,1,,,o,%%%%%%%%...................%%.G.%%
+%%%%%%%%,,,,,,,,%%%%%%%%...................%%%%%%%
+%%%%%%%%,,,,,%%%%%%%%%%%...................%%%%%%%
+%%%%,,,,,,,,,%%%%%%%%%%%...................%%%%%%%
+%%%%,XXX,RR,h,h,%%%%%%%%...................%%%%%%%
+%%%%,XXX,WW,t,t,%%%%%%%%#.#.#.#.#.#.#.#.#.#%%%%%%%
+%%%%,,s,,g,,h,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%$$$%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%$$$$$%%%%%%%%%%%%%%%%%%%$$$$%%%%%%%
+%%%%%%%%%%%%%%%%$$$%%%%%%%%%%%%%%%%%%%%$$$$%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

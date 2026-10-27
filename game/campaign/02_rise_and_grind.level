@@ -1,0 +1,86 @@
+; Mission 2: Rise and Grind (the Sloth Suburbs). Floor 2.
+; New: the Break Room and its Hellhounds, payday and wages, slapping.
+; Known: digging, Treasury, Lair, portal, Accountant Goblins, Summon Imp.
+; You inherit a sleepy branch: a Treasury, a small Lair, three Accountant Goblins who nap more than
+; they count, and a claimed portal. Wake them up with a slap, build a Break Room so Hellhounds apply,
+; and keep everyone paid through two paydays. No rival, no audits. Side business: the suburbs'
+; lottery winnings, buried under the cul-de-sac in the south-east.
+
+[mission]
+id = rise_and_grind
+title = Rise and Grind
+region = The Sloth Suburbs
+pitch = Your new branch came fully staffed. Fully asleep, too. Wake them up and keep them paid.
+par = 660
+seed = 202
+start = {"gold": 900, "souls": 220, "imps": 4}
+new = {"mechanics": ["payday", "slap"], "rooms": ["BREAK_ROOM"], "creatures": ["HELLHOUND"]}
+say_brief = cmp_sloth_brief
+say_won = cmp_sloth_won
+say_lost = cmp_lost
+
+[briefing]
+TO: Assistant to the Branch Manager, Branch 666
+FROM: Head Office, Department of Productivity (Thoughts and Prayers Division)
+RE: Your new branch in the Sloth Suburbs
+
+Welcome to the Sloth Suburbs, where the lawns are long and the lunches are longer. Your new branch comes with a Treasury, a Lair and three Accountant Goblins. Head Office has not seen them awake.
+
+A slap works wonders. Right-click a slacker and they will work faster for a while. They will also like you a little less, which is the correct amount.
+
+Every four minutes is payday: each employee takes their wage from the Treasury. Keep enough gold for it, or they sulk, then strike.
+
+And hire some muscle. Build a Break Room, and Hellhounds will apply. They want snacks, a bed and forty gold. They do not want to be woken up.
+
+[debrief_won]
+Two paydays, everyone paid, and nobody asleep at their desk for more than an hour at a time. In the Sloth Suburbs that counts as a productivity miracle.
+
+[debrief_lost]
+The branch fell asleep. Permanently.
+
+[objectives]
+primary = {"id": "breakroom", "kind": "room", "room": "BREAK_ROOM", "n": 6, "text": "Build a Break Room of 6 tiles", "hint": "Its vending machines feed everyone; Hellhounds apply once there is one"}
+primary = {"id": "hounds", "kind": "staff", "of": "HELLHOUND", "n": 3, "text": "Hire 3 Hellhounds", "hint": "They need a Break Room and a free Lair bed each: grow the Lair"}
+primary = {"id": "slaps", "kind": "slaps", "n": 3, "text": "Slap 3 slackers awake", "hint": "Right-click one of your staff (sleepers count too)"}
+primary = {"id": "paydays", "kind": "paydays", "n": 2, "text": "Get through 2 paydays", "hint": "Every 4 minutes; the countdown is in the top bar"}
+bonus = {"id": "paid", "kind": "paid", "text": "Pay everyone in full on every payday"}
+bonus = {"id": "lottery", "kind": "area", "marker": "w", "text": "Dig up the suburbs' lottery winnings", "hint": "Under the cul-de-sac, south-east"}
+
+[triggers]
+on = {"when": {"time": 6}, "do": [{"say": "cmp_new_slap"}, {"memo": "Your goblins are asleep on the job. Right-click one to slap it awake: faster work for a while, a little less love for you."}]}
+on = {"when": {"time": 70}, "do": [{"say": "cmp_new_breakroom"}]}
+on = {"when": {"time": 195}, "do": [{"say": "cmp_new_payday"}, {"memo": "Payday in 45 seconds. Every employee takes their wage from the Treasury and the Boss's desk."}]}
+on = {"when": {"paydays": 1}, "do": [{"memo": "Payday 1 of 2 is behind you. The next one is in four minutes. It always is."}]}
+on = {"when": {"hired": "HELLHOUND"}, "do": [{"memo": "Your first Hellhound. It guards, it fights, it eats. Mostly it eats."}]}
+on = {"when": {"area": "w"}, "do": [{"gold": 1, "add": 1500}, {"say": "cmp_sloth_lottery"}, {"memo": "The suburbs' lottery winnings: 1,500 gold. Nobody could be bothered to collect them.", "at": "w"}]}
+
+[markers]
+g = {"tile": "floor", "claim": true, "spawn": "GOBLIN", "owner": 1, "level": 1}
+w = {"tile": "floor"}
+
+[map]
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%$$$%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%$$$$$%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%$$$%%%%%%
+%%%%%,TTT,LLL,%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%,TTT,LLL,%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%,TTT,,g,,%%%%%%$$%%%%%%%%%%%%%%%%%%%%
+%%%%%,,,,g,,g,%%%%%%$$%%%%%%%%%%%%%%%%%%%%
+%%%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%,,1,,,,,o,%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%,,,,,%%,,,%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%$$$%%%%%%%%%%%%%%%%%%%%
+%%$$%%%%%%%%%%%%%%$$$$$%%%%%%%%%%%%%%%%%%%
+%%$$%%%%%%%%%%%%%%%$$$%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%##%%%%%%%%%%%%%%%%%%%%##%%%%%%%%%
+%%%%%%%%%##%%%%%%%%%%%%%%%%%%%%##%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%#####%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%#www#%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%#www#%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%##%##%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

@@ -20,17 +20,25 @@ extends RefCounted
 ##   no_quit                (bonus) nobody quits          paid            (bonus) every payday paid in full
 ##   sites {site, n}        points of interest taken: "crate"/"outpost" opened, "ruin" claimed, "vent" owned
 ##   explored {pct}         chart pct% of the map (fog of war)    walk_ins {n}   neutral staff who joined you
+## Using what a mission introduces (Campaign `new`):
+##   slaps {n}              slap n times                  assign {n, room}  drop n staff on their work room (that one)
+##   unlocked {spell}       research clears the spell     cast {spell, n}   cast it n times
+##   traps {n, trap}        n traps/doors installed at once (of that kind)
+##   staff {n, level, of}   n staff (of level >= level; of: only that creature kind)
 ## Fail conditions: the Boss falls (always), quit (a staff member quits), time {secs}, and any
 ## primary objective that fails (boss_hp, race).
 ##
 ## Triggers, {"when": {...}, "do": [...], "once": true}; every key of "when" must hold:
 ##   start, time: secs, area: marker, done: objective id, gone: tag, gold: n, headhunted: n,
-##   boss: slot + below: pct, wave: n, closed: slot, staff: n, room: name, paydays: n
+##   boss: slot + below: pct, wave: n, closed: slot, staff: n, room: name, paydays: n,
+##   hired: creature kind (one works for you), unlocked: spell, cast: spell, slaps: n, traps: n
 ## Actions: say: narrator key | memo: text (+ at: marker) | spawn: KIND (owner: slot or "heroes",
 ##   at: marker|"gate"|"portal", level, count, tag, fallback) | tiles: marker (kind, owner) |
 ##   audit: true | ai: slot (level: easy|normal|hard|off) | gold: slot|"all" (add, mult) | win | lose: why |
 ##   event: corporate event id (CorpEvents; lead: secs of warning, default 10; say: a narrator key
 ##   instead of the event's own line)
+## Audits: {"first": secs, "every": secs, "count": n, "extra": {"3": [spawn specs]}, "teams": {"1": ["CHERUB"]}}:
+## a wave with a team brings exactly those heroes (HeroAI.teams) instead of a random one.
 
 const EVAL_TICKS := 10
 ## After an audit starts, its heroes trickle in for up to this long.
@@ -57,6 +65,12 @@ var audits_done := 0
 var paydays := 0
 var unpaid_paydays := 0
 var boss_low := 100
+## Using the new things: slaps given, staff dropped on their work room (id -> room), casts per
+## Defs.Spell, the most traps/doors installed at once per Defs.Trap (-1: all kinds).
+var slaps := 0
+var assigned: Dictionary = {}
+var casts: Dictionary = {}
+var traps_best: Dictionary = {}
 var result := ""
 var why := ""
 var _owners: Dictionary = {}
@@ -65,6 +79,9 @@ var _wave_seen := 0
 var _wave_at := -1
 var _status_sig := ""
 var _audits: Dictionary = {}
+## creature id -> the slapped_until last seen; Defs.Spell -> the cooldown tick last seen
+var _slap_seen: Dictionary = {}
+var _cd_seen: Dictionary = {}
 
 
 func _init(simulation: Simulation, level: Dictionary, faction: int = 0, mission_number: int = 0) -> void:
@@ -105,7 +122,7 @@ static func _goal(kind: String, spec: Dictionary) -> int:
 			return int(spec.get("pct", 50))
 		"rooms":
 			return (spec.get("rooms", []) as Array).size()
-		"hero_boss", "area", "no_quit", "paid":
+		"hero_boss", "area", "no_quit", "paid", "unlocked":
 			return 1
 		"explored":
 			return int(spec.get("pct", 50))
@@ -123,6 +140,15 @@ func setup() -> void:
 			sim.set_keeper_ai(slot, _ai_level(String(kspec.get("ai", "normal"))))
 	sim.heroes.targets.clear()
 	sim.heroes.targets.append(f)
+	sim.heroes.teams.clear()
+	var teams: Dictionary = _audits.get("teams", {})
+	for wave: String in teams:
+		var kinds: Array[int] = []
+		for spec: Variant in teams[wave]:
+			var kl := LevelLoader.creature_or_fallback(String(spec), "ANGEL")
+			if kl[0] >= 0:
+				kinds.append(kl[0])
+		sim.heroes.teams[int(wave)] = kinds
 	if int(_audits.get("count", 0)) > 0:
 		sim.emit({"t": GameState.Ev.WAVE, "n": 0, "next": state.tick + int(float(_audits.get("first", 600)) * Defs.TICK_RATE)})
 	else:
@@ -167,6 +193,7 @@ func tick() -> void:
 	if state.tick % EVAL_TICKS != 0:
 		return
 	_watch_staff()
+	_watch_hands()
 	_evaluate()
 	_run_triggers()
 	_decide()
@@ -253,10 +280,51 @@ func _watch_staff() -> void:
 	boss_low = mini(boss_low, 100 * me.heart_hp / Defs.HEART_HP)
 
 
-func _staff(min_level: int = 1) -> int:
+## Using what the mission introduced: slaps, staff dropped on their work room, spells cast, traps
+## installed. Read from the state (and the creatures' brains) every evaluation.
+func _watch_hands() -> void:
+	var brains: Dictionary = sim.ai.brains
+	for c: Creature in state.creatures.values():
+		if c.faction != f:
+			continue
+		if c.slapped_until > int(_slap_seen.get(c.id, 0)):
+			_slap_seen[c.id] = c.slapped_until
+			slaps += 1
+		var room := int((brains.get(c.id, {}) as Dictionary).get("assigned", -1))
+		if room > 0:
+			assigned[c.id] = room
+	var cds: Dictionary = state.arsenal.cooldowns.get(f, {})
+	for s: int in cds:
+		if int(cds[s]) != int(_cd_seen.get(s, -1)):
+			_cd_seen[s] = int(cds[s])
+			casts[s] = int(casts.get(s, 0)) + 1
+	var now := {-1: 0}
+	for p: Vector2i in state.arsenal.traps:
+		var t: Dictionary = state.arsenal.traps[p]
+		if int(t["f"]) == f and int(t["s"]) == Defs.TrapState.ARMED:
+			now[-1] += 1
+			now[int(t["k"])] = int(now.get(int(t["k"]), 0)) + 1
+	for k: int in now:
+		traps_best[k] = maxi(int(traps_best.get(k, 0)), int(now[k]))
+	for id: int in _slap_seen.keys():
+		if not state.creatures.has(id):
+			_slap_seen.erase(id)
+
+
+func _staff(min_level: int = 1, kind: int = -1) -> int:
 	var n := 0
 	for c: Creature in state.creatures.values():
-		if c.faction == f and int(Defs.cprop(c.kind, "wage", 0)) > 0 and not Defs.is_hero(c.kind) and c.level >= min_level:
+		if c.faction == f and int(Defs.cprop(c.kind, "wage", 0)) > 0 and not Defs.is_hero(c.kind) and c.level >= min_level \
+				and (kind < 0 or c.kind == kind):
+			n += 1
+	return n
+
+
+## Staff of a kind, temps (no wage) included.
+func _of_kind(kind: int) -> int:
+	var n := 0
+	for c: Creature in state.creatures.values():
+		if c.faction == f and c.kind == kind:
 			n += 1
 	return n
 
@@ -305,6 +373,11 @@ func _value(o: Dictionary) -> int:
 				return int(headhunted_kinds.get(LevelLoader.creature_id(String(spec["of"])), 0))
 			return headhunted
 		"staff":
+			if spec.has("of"):
+				var kind := LevelLoader.creature_id(String(spec["of"]))
+				if int(spec.get("level", 1)) <= 1:
+					return _of_kind(kind)
+				return _staff(int(spec.get("level", 1)), kind)
 			return _staff(int(spec.get("level", 1)))
 		"room":
 			return sim.rooms_of(f, LevelLoader.room_id(String(spec.get("room", ""))))
@@ -341,6 +414,23 @@ func _value(o: Dictionary) -> int:
 			return _explored_pct()
 		"walk_ins":
 			return walk_ins
+		"slaps":
+			return slaps
+		"assign":
+			var room := LevelLoader.room_id(String(spec.get("room", ""))) if spec.has("room") else -1
+			var n := 0
+			for id: int in assigned:
+				if room < 0 or int(assigned[id]) == room:
+					n += 1
+			return n
+		"unlocked":
+			var s := LevelLoader.spell_id(String(spec.get("spell", "")))
+			return 1 if s >= 0 and state.arsenal.is_unlocked(f, s) else 0
+		"cast":
+			return int(casts.get(LevelLoader.spell_id(String(spec.get("spell", ""))), 0))
+		"traps":
+			var k := LevelLoader.trap_id(String(spec["trap"])) if spec.has("trap") else -1
+			return int(traps_best.get(k, 0))
 	return 0
 
 
@@ -571,6 +661,22 @@ func _holds(when: Dictionary) -> bool:
 					return false
 			"paydays":
 				if paydays < int(v):
+					return false
+			"hired":
+				if _of_kind(LevelLoader.creature_id(String(v))) <= 0:
+					return false
+			"unlocked":
+				var s := LevelLoader.spell_id(String(v))
+				if s < 0 or not state.arsenal.is_unlocked(f, s):
+					return false
+			"cast":
+				if int(casts.get(LevelLoader.spell_id(String(v)), 0)) <= 0:
+					return false
+			"slaps":
+				if slaps < int(v):
+					return false
+			"traps":
+				if int(traps_best.get(-1, 0)) < int(v):
 					return false
 			_:
 				return false

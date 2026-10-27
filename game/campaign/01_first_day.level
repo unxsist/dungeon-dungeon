@@ -1,21 +1,20 @@
-; Mission 1: First Day (Limbo Business Park)
-; No rival, no audits: dig, build, hire, hit the quota. The previous branch's night shift is still
-; asleep in its old Break Room east of the office: claim the floor up to them and they sign on (and
-; the Break Room is yours). A soul vent north of the office, Lost Property on the way east. Two
-; secrets: Limbo's petty cash vault (north-east, behind the rock) and an accountant lost since 1347
-; (south, past the car park).
+; Mission 1: First Day (Limbo Business Park). Floor 1 of the tower.
+; New: digging for gold, the Treasury, the Lair, the portal and its Accountant Goblins, Summon Imp.
+; Tiny and calm: no rival, no audits, no payday worth worrying about. A gold vein right next to the
+; office, a bigger one south-east, and the portal a short dig east. Two secrets: Limbo's petty cash
+; vault (north-east, behind the rock) and an accountant lost since 1347 (south-east, past the car park).
 
 [mission]
 id = first_day
 title = First Day
 region = Limbo Business Park
-pitch = Your branch opens today. Dig some gold, build the basics, hire staff and hit your first quota.
-par = 900
+pitch = Your branch opens today. Dig some gold, build a Treasury and a Lair, and hire your first staff.
+par = 600
 seed = 101
-start = {"gold": 700, "souls": 160, "imps": 4}
-grants = {"rooms": ["TRAINING"], "spells": ["MEETING"]}
-say_brief = cmp_m1_brief
-say_won = cmp_m1_won
+start = {"gold": 500, "souls": 200, "imps": 4}
+new = {"mechanics": ["dig", "portal"], "rooms": ["TREASURY", "LAIR"], "creatures": ["GOBLIN"], "spells": ["SUMMON_IMP"]}
+say_brief = cmp_limbo_brief
+say_won = cmp_limbo_won
 say_lost = cmp_lost
 
 [briefing]
@@ -25,72 +24,59 @@ RE: Your first day
 
 Congratulations on your franchise licence. Your branch sits in Limbo Business Park, a neighbourhood best described as "beige". Nobody here is in a hurry. That includes the gold.
 
-Head Office expects the basics: a Treasury, a Lair and a Break Room. Hire four employees. Then bank three thousand gold so we can take most of it.
+Today is simple. Mark the gold next to your office and your imps will dig it out and carry it home. Build a Treasury to keep it in and a Lair for your staff to sleep in.
 
-Your predecessor's night shift is still asleep in the old Break Room, just east of your office. Nobody told them the branch closed. Claim the floor up to them and they will assume they still work here. Technically, they will be right.
-
-Rumour has it the old Limbo branch hid its petty cash somewhere north-east. It was never audited. Nothing in Limbo ever is.
+There is a portal a short dig to the east. Claim it, and Accountant Goblins will apply. They count gold in the Treasury, and each one needs a bed. Hire three, bank two thousand gold, and Head Office will consider you employed.
 
 [debrief_won]
 Quota met. Head Office has noted that you exist, which is more than most interns achieve in their first eternity.
-
-Your next posting is the Sloth Suburbs, where the neighbours are lazy, loud and in the way. You have been cleared for the Training Room and the Rally Flag. Use them.
 
 [debrief_lost]
 Your branch did not survive its first day. Please return your lanyard.
 
 [objectives]
-primary = {"id": "rooms", "kind": "rooms", "rooms": ["TREASURY", "LAIR", "BREAK_ROOM"], "n": 4, "text": "Build a Treasury, a Lair and a Break Room", "hint": "4 tiles each, on your claimed floor (the old Break Room counts once you claim it)"}
-primary = {"id": "staff", "kind": "staff", "n": 4, "text": "Hire 4 employees", "hint": "Claim the portal, or wake the night shift. Every hire needs a Lair bed"}
-primary = {"id": "quota", "kind": "gold", "n": 3000, "text": "Bank 3,000 gold", "hint": "Mark gold for digging; imps carry it home"}
-bonus = {"id": "nightshift", "kind": "walk_ins", "n": 2, "text": "Welcome back the night shift", "hint": "Claim the floor up to the old Break Room, east of your office"}
+primary = {"id": "rooms", "kind": "rooms", "rooms": ["TREASURY", "LAIR"], "n": 4, "text": "Build a Treasury and a Lair", "hint": "Dig out some space first: rooms go on your claimed floor, 4 tiles each"}
+primary = {"id": "staff", "kind": "staff", "of": "GOBLIN", "n": 3, "text": "Hire 3 Accountant Goblins", "hint": "Claim the portal to the east. Every hire needs a Lair bed"}
+primary = {"id": "quota", "kind": "gold", "n": 2000, "text": "Bank 2,000 gold", "hint": "Mark gold for digging; imps carry it home"}
+bonus = {"id": "imps", "kind": "imps", "n": 6, "text": "Summon 2 more imps", "hint": "The Summon Imp spell, on your claimed floor. It costs souls"}
 bonus = {"id": "vault", "kind": "area", "marker": "v", "text": "Find Limbo's lost petty cash", "hint": "Somewhere north-east, behind the rock"}
 
 [triggers]
-on = {"when": {"time": 40}, "do": [{"memo": "Facilities report: your predecessor's night shift is asleep in the old Break Room, east of your office. Dig over and claim the floor next to them.", "at": "n"}]}
-on = {"when": {"time": 150}, "do": [{"memo": "HR reminder: fun is mandatory. Attendance at mandatory fun is also mandatory."}]}
-on = {"when": {"done": "rooms"}, "do": [{"say": "cmp_m1_rooms"}]}
-on = {"when": {"done": "nightshift"}, "do": [{"say": "cmp_m1_nightshift"}]}
-on = {"when": {"area": "v"}, "do": [{"say": "cmp_m1_vault"}, {"memo": "You found the old branch's petty cash. Nobody has counted it since the Middle Ages.", "at": "v"}]}
+on = {"when": {"time": 4}, "do": [{"say": "cmp_new_dig"}, {"memo": "Left-drag over the gold next to your office to mark it. Imps dig, claim the floor and haul the gold to the Boss.", "at": "g"}]}
+on = {"when": {"time": 60}, "do": [{"say": "cmp_new_treasury"}]}
+on = {"when": {"done": "rooms"}, "do": [{"say": "cmp_new_portal"}, {"memo": "The portal is east of your office. Dig to it: once your imps claim it, Accountant Goblins apply.", "at": "p"}]}
+on = {"when": {"time": 200}, "do": [{"say": "cmp_new_summon"}]}
+on = {"when": {"hired": "GOBLIN"}, "do": [{"memo": "Your first Accountant Goblin. He counts gold in the Treasury and sleeps in the Lair. On payday he wants sixty gold of it."}]}
+on = {"when": {"area": "v"}, "do": [{"say": "cmp_limbo_vault"}, {"memo": "You found the old branch's petty cash. Nobody has counted it since the Middle Ages.", "at": "v"}]}
 on = {"when": {"area": "i"}, "do": [{"spawn": "GOBLIN", "owner": 1, "at": "i", "level": 3}, {"memo": "An Accountant Goblin, lost in the car park since 1347, has joined your branch. He is still filing.", "at": "i"}]}
-on = {"when": {"gold": 2000}, "do": [{"memo": "Two thirds of quota. Head Office is cautiously unsurprised."}]}
+on = {"when": {"gold": 1300}, "do": [{"memo": "Two thirds of quota. Head Office is cautiously unsurprised."}]}
 
 [markers]
 v = {"tile": "floor"}
 i = {"tile": "floor"}
-n = {"tile": "floor", "room": "BREAK_ROOM"}
-a = {"tile": "floor", "room": "BREAK_ROOM", "spawn": "HELLHOUND", "owner": "neutral"}
-g = {"tile": "floor", "room": "BREAK_ROOM", "spawn": "GOBLIN", "owner": "neutral"}
-c = {"tile": "crate", "loot": "GOLD"}
+g = {"tile": "gold"}
+p = {"tile": "earth"}
 
 [map]
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%%%$$%%%%%%%%%%%%%%%%%%%%%%##########%
-%%%%$$$$%%%%%%%%%%%%%%%%%%%%#$$$$$$$$$#%
-%%%%%$$%%%%%%%%%%%%%%%%%%%%%#vvvvvvvvv#%
-%%%%%%%%%%%%%%%%%%....%%%%%%#vvvvvvvvv#%
-%%%%%%%%%%%%%%%%%%.P..%%%%%%#vvvvvvvvv#%
-%%%%%%%%%%%%%%%%%%....%%%%%%####vvv####%
-%%%%%##%%%%%^%%%%%%%%%%%%%%%%%##%%%##%%%
-%%%%%##%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%%%%%,,,,,%$$$%%%%%%%%%%%%%%%%%%%%%%%%
-%%%%%%%,,,,,%$$$%%%%%%%c%%%%%%%%%%%%%%%%
-%%%%%%%,,1,,%%%%%%%%%%%%%%$$%%%%%%%%%%%%
-%%%%%%%,,,,,%%%%%%%%%%%%%$$$$%%%%%%%%%%%
-%%%%%%%,,,,,%%%%%%%%%%%%%%$$%%%%%%%%%%%%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%%%%%%%%%%%%%%%nnnn%%%%%%%%%%%%%%%%%%%
-%%%%##%%%%%%%%%%%nangn%%%%%%%%%%%%%%%%%%
-%%%%##%%%%%%%%%%%nnnnn%%%%%%%%%%%%%%%%%%
-%%%%%%%%%%%%#%#%#%#%#%#%#%%%%%%%%%%%%%%%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%%%%%%%%%%#%#%#%#%#%#%#%%%%%%%%%%%%%%%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%%%%%%%%%%#%#%#%#%#%#%#%%%#####%%%%%%%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%#iii#%%%%%%%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%#iii#%%%%%%%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%##%##%%%%%%%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%#########%%
+%%%$$%%%%%%%%%%%%%%%%%%%%%%#vvvvvvv#%%
+%%$$$$%%%%%%%%%%%%%%%%%%%%%#v$$$$$v#%%
+%%%$$%%%%%%%%%%%%%%%%%%%%%%#vvvvvvv#%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%###vvv###%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%,,,,,%%ggg%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%,,,,,%%ggg%%%%%%...%%%%%%%%%%%%
+%%%%%%%,,1,,%%%%%%%%%%p.P.%%%%%%%%%%%%
+%%%%%%%,,,,,%%%%%%%%%%%...%%%%%%%%%%%%
+%%%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%$$$%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%$$$$%%%%%%%%%%%%%%%%%
+%%%%##%%%%%%%%%%%%$$%%%%%%%%%%%%%%%%%%
+%%%%##%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%#####%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%#iii#%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%#iii#%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%##%##%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

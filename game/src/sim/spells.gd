@@ -54,7 +54,8 @@ func _update_unlocks() -> void:
 		if old < 0:
 			continue
 		for s: int in Defs.SPELL_PROPS:
-			if mask & (1 << s) and not old & (1 << s):
+			# (Campaign: spells the mission doesn't offer clear quietly.)
+			if mask & (1 << s) and not old & (1 << s) and Objectives.allows(state, "spells", s):
 				sim.emit({"t": GameState.Ev.FX, "fx": "spell_unlocked", "p": fac.heart, "f": fac.id, "s": s})
 				sim.notice(fac.id, "R&D cleared a new spell for use: %s!" % Defs.spell_prop(s, "name"), "", "spell_unlocked")
 

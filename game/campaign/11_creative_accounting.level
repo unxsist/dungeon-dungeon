@@ -1,0 +1,109 @@
+; Mission 11: Creative Accounting (the Fraud Financial District). Floor 11.
+; New: the HR Office and its Legal Counsel, the Server Room and its IT Support, and server heat; fog
+; of war and random corporate events together for the first time.
+; Known: everything up to the Conference Room, Middle Managers, the Inspector, Reinforced Doors and
+; Alarm Bells.
+; Ponzi & Partners (Normal) runs the north-east. The trading floor in the middle (open, a soul vent,
+; a neutral portal on its east side) is contested. A defunct audit firm's HR Office sits in the
+; dark north-west with its Legal Counsel asleep in a filing cabinet: claim the floor around it and
+; both are yours. Lost Property and gem seams in the fog.
+
+[mission]
+id = creative_accounting
+title = Creative Accounting
+region = The Fraud Financial District
+pitch = Ponzi & Partners is cooking the books. Poach its staff, then close it. Mind your servers.
+par = 1800
+seed = 1111
+start = {"gold": 3800, "souls": 420, "imps": 6, "research": 150}
+fog = true
+events = 240
+keeper = {"slot": 2, "name": "Ponzi & Partners", "ai": "normal", "gold": 2600, "imps": 5, "research": 90}
+new = {"rooms": ["HR_OFFICE", "SERVER"], "creatures": ["VAMPIRE", "GREMLIN"], "mechanics": ["heat"]}
+say_brief = cmp_fraud_brief
+say_won = cmp_fraud_won
+say_lost = cmp_lost
+
+[briefing]
+TO: Regional Director, Branch 666
+FROM: Head Office, Department of Creative Accounting
+RE: Ponzi & Partners
+
+Ponzi & Partners, in the north-east of the Fraud Financial District, has been paying its old staff with its new staff's money for six centuries. Head Office admires this. Head Office would like the staff.
+
+Poach three of them, then close the branch. You have been cleared for an HR Office: captives onboard faster in its interview booths than in a bed, and Legal Counsel apply to it, who sue your rivals when there is nobody to onboard. A defunct audit firm left one in the dark, north-west, with its lawyer asleep in a filing cabinet.
+
+You have also been cleared for a Server Room. It speeds up research and crafting, and it runs hot. IT Support keeps it cool. Imps put out the fires. Nobody turns it off and on again.
+
+The district has not been surveyed since the last bubble, and Head Office's events calendar is, as ever, a surprise.
+
+[debrief_won]
+Ponzi & Partners is closed and its staff are on your payroll. The books balance. Do not ask how.
+
+[debrief_lost]
+The audit trail leads to your Boss's office. So did Ponzi & Partners.
+
+[objectives]
+primary = {"id": "poach", "kind": "headhunt", "n": 3, "text": "Headhunt 3 of Ponzi & Partners' staff", "hint": "Knock them out; imps carry them to an HR booth or a free Lair bed", "fail_text": "You closed Ponzi & Partners before poaching three of its staff."}
+primary = {"id": "it", "kind": "staff", "of": "GREMLIN", "n": 1, "text": "Hire IT Support", "hint": "A Server Room of 4 tiles and a free Lair bed"}
+primary = {"id": "close", "kind": "close", "n": 1, "slot": 2, "text": "Close Ponzi & Partners", "hint": "After the headhunting: closing them first fails the poaching"}
+bonus = {"id": "lawyer", "kind": "staff", "of": "VAMPIRE", "n": 1, "text": "Sign a Legal Counsel", "hint": "The abandoned HR Office, north-west, comes with one"}
+bonus = {"id": "explored", "kind": "explored", "pct": 55, "text": "Chart 55% of the district"}
+bonus = {"id": "boss", "kind": "boss_hp", "pct": 60, "text": "Keep your Boss above 60%"}
+
+[triggers]
+on = {"when": {"time": 6}, "do": [{"say": "cmp_new_hr"}]}
+on = {"when": {"time": 40}, "do": [{"memo": "A defunct audit firm's HR Office lies north-west, in the fog. Claim the floor around it: the office and its sleeping Legal Counsel are yours.", "at": "r"}]}
+on = {"when": {"time": 120}, "do": [{"say": "cmp_new_server"}]}
+on = {"when": {"hired": "GREMLIN"}, "do": [{"memo": "IT Support has joined. It keeps the Server Room cool, fixes condemned traps, and now and then hacks a rival's."}]}
+on = {"when": {"headhunted": 1}, "do": [{"say": "cmp_fraud_first"}]}
+
+[markers]
+a = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 2, "level": 2}
+b = {"tile": "floor", "claim": true, "spawn": "GOBLIN", "owner": 2, "level": 2}
+c = {"tile": "floor", "claim": true, "spawn": "SUCCUBUS", "owner": 2, "level": 2}
+d = {"tile": "floor", "claim": true, "spawn": "TROLL", "owner": 2, "level": 2}
+h = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 1, "level": 3}
+t = {"tile": "floor", "claim": true, "spawn": "TROLL", "owner": 1, "level": 2}
+s = {"tile": "floor", "claim": true, "spawn": "SUCCUBUS", "owner": 1, "level": 2}
+g = {"tile": "floor", "claim": true, "spawn": "GOBLIN", "owner": 1, "level": 2}
+r = {"tile": "floor", "room": "HR_OFFICE"}
+v = {"tile": "floor", "room": "HR_OFFICE", "spawn": "VAMPIRE", "owner": "neutral", "level": 2}
+
+[map]
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%$$$%%%%%,,,,,,,,,,,,,,,%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%$$$%%%%%,LLLL,TTT,RRR,,%%%
+%%%%%%%%%%%%%%%%%%%%**%%%%%%%%$$$%%%%%,LLLL,TTT,BBB,,%%%
+%%%%%%%%%%%%%%%%%%%%**%%%%%%%%%%%%%%%%,a,a,b,,,c,,,,,%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%,,,,,%%%%%%%%
+%%%%%%.......%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%,,,,,,,,,,%%%
+%%%%%%.rrrrr.%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%,,2,,,XXX,%%%
+%%%%%%.rrvrr.%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%,,,,,,WWW,%%%
+%%%%%%.rrrrr.%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%,,,,,,d,a,%%%
+%%%%%%.......%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%,,o,,%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%,,,,,%%%
+%%$$$%%%%%%%%%%%%%%%%%..............%%%%%%%%%%%%%%%%%%%%
+%%$$$%%%%%%%%%%%%%%%%%.#..#..#..#...%%%%%%%%%%%%%%%%%%%%
+%%$$$%%%%%%%%%%%%...%%..............%%%%%%%%%%%%%%%%$$$%
+%%%%%%%%%%%%%%%%%.P.%%..............%%%%%%%%%%%%%%%%$$$%
+%%%%%%%%%%%%%%%%%...%%......^.......%.%%%%%%%%%%%%%%$$$%
+%%%%%%%%%%%%%%%%%%%%%%...............P%%%%%%%%%%%%%%%%%%
+%%%,,,,,,,,,,,,%%%%%%%..............%.%%%%%%%%%%%%%%%%%%
+%%%,LLLL,TTT,,,%%%%%%%..............%%%%%%%%%%%%%%%%%%%%
+%%%,LLLL,TTT,,,%%%%%%%.#..#..#..#...%%%%%%%%%%%%%%%%%%%%
+%%%,LLLL,BBB,,,%%%%%%%..............%%%%%%%%%%%%%%%%%%%%
+%%%,RRR,,BBB,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%,,,,,,,,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%,,,,,,,,,%%%%%%%%%%%%%%%%%%%%%%%***%%%%%%%%%%%%%
+%%%%%%%%,,1,,,o,,%%%%%%%%%%%%%%%%%%%%%%%***%%%%%%%%%%%%%
+%%%%%%%%,,,,,,,,,%%%%%%%%%%%%%&%%%%%%%%%***%%%%%%%%%%%%%
+%%%%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%,XXX,WWW,hh,%%%$$$%%%%%%%%%%%%%%%$$$$$%%%%%%%%%%%%%%%
+%%%,XXX,WWW,,h,%%%$$$%%%%%%%%%%%%%%%$$$$$%%%%%%%%%%%%%%%
+%%%s,g,,,,,,t,,%%%$$$%%%%%%%%%%%%%%%$$$$$%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%&%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

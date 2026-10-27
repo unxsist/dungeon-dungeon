@@ -341,7 +341,7 @@ static func progress_text(o: Dictionary, tick: int) -> String:
 	match String(o.get("kind", "")):
 		"gold", "mined", "race":
 			return "%s / %s" % [UiTheme.num(cur), UiTheme.num(goal)]
-		"staff", "headhunt", "close", "audits", "paydays", "imps", "rooms":
+		"staff", "headhunt", "close", "audits", "paydays", "imps", "rooms", "slaps", "assign", "cast", "traps", "walk_ins", "sites":
 			return "%d / %d" % [cur, goal]
 		"room":
 			return "%d / %d tiles" % [cur, goal]

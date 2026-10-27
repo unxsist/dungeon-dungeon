@@ -1,0 +1,93 @@
+; Mission 4: Office Romance (Lust Lane). Floor 4.
+; New: the Library and its Succubi from HR, research, and the first spell it clears: Mandatory
+; Overtime. Known: digging, Treasury, Lair, Break Room, Training Room, portal, Goblins, Hellhounds,
+; payday, slapping, dropping staff on rooms, a Cherub audit.
+; A furnished branch with a claimed portal. North-east of the office lies the old reading room (open
+; floor behind a few tiles of earth), just right for a Library. Lust Lane, the boulevard to the
+; Pearly Gate in the east, brings three Cherub Interns at 6:30. Side business: the love letters
+; vault in the north-west.
+
+[mission]
+id = office_romance
+title = Office Romance
+region = Lust Lane
+pitch = Lust Lane's finest want a Library. Hire two Succubi, let them read, and put Overtime to work.
+par = 840
+seed = 404
+start = {"gold": 1800, "souls": 260, "imps": 5}
+new = {"rooms": ["LIBRARY"], "creatures": ["SUCCUBUS"], "mechanics": ["research"], "spells": ["OVERTIME"]}
+audits = {"first": 390, "count": 1, "teams": {"1": ["CHERUB", "CHERUB", "CHERUB"]}}
+say_brief = cmp_lust_brief
+say_won = cmp_lust_won
+say_lost = cmp_lost
+
+[briefing]
+TO: Assistant to the Branch Manager, Branch 666
+FROM: Head Office, Human Resources (the Other Kind)
+RE: Talent on Lust Lane
+
+Lust Lane is where Hell's most attractive talent goes to be underpaid. Head Office would like some of it.
+
+Build a Library, and Succubi from HR will apply. They read, and reading is research: enough of it, and R&D clears new spells for you. The first is Mandatory Overtime. Cast it on a slacker and they work twice as hard. They enjoy it half as much.
+
+Succubi are not cheap. One hundred and fifty gold a payday, plus compliments. Keep the Treasury full.
+
+The old reading room north-east of your office is still standing. Dig through and it is yours to furnish. Three Cherub Interns are expected on Lust Lane later today. Your Hellhounds have been told.
+
+[debrief_won]
+Two Succubi, one Library and a branch on Mandatory Overtime. Productivity is up. Morale is "complicated".
+
+[debrief_lost]
+The romance is over. So is the branch.
+
+[objectives]
+primary = {"id": "library", "kind": "room", "room": "LIBRARY", "n": 9, "text": "Build a Library of 9 tiles", "hint": "The old reading room, north-east of your office, is the right size"}
+primary = {"id": "succubi", "kind": "staff", "of": "SUCCUBUS", "n": 2, "text": "Hire 2 Succubi from HR", "hint": "They need a Library and a free Lair bed each"}
+primary = {"id": "research", "kind": "unlocked", "spell": "OVERTIME", "text": "Research Mandatory Overtime", "hint": "Succubi research while they read in the Library"}
+primary = {"id": "overtime", "kind": "cast", "spell": "OVERTIME", "n": 2, "text": "Cast Overtime on 2 slackers", "hint": "Spells tab; click one of your staff. It costs souls"}
+bonus = {"id": "boss", "kind": "boss_hp", "pct": 90, "text": "Keep your Boss above 90%"}
+bonus = {"id": "letters", "kind": "area", "marker": "v", "text": "Find the vault of love letters", "hint": "North-west, behind the rock"}
+
+[triggers]
+on = {"when": {"time": 6}, "do": [{"say": "cmp_new_library"}, {"memo": "The old reading room is north-east of your office. Dig through, let your imps claim it, and build the Library there.", "at": "r"}]}
+on = {"when": {"hired": "SUCCUBUS"}, "do": [{"say": "cmp_new_research"}]}
+on = {"when": {"unlocked": "OVERTIME"}, "do": [{"say": "cmp_new_overtime"}, {"memo": "Mandatory Overtime is in your Spells tab. Click it, then click one of your staff."}]}
+on = {"when": {"time": 330}, "do": [{"memo": "Three Cherub Interns are coming up Lust Lane from the Pearly Gate in the east. They want an autograph. They will take your Boss's.", "at": "s"}]}
+on = {"when": {"area": "v"}, "do": [{"gold": 1, "add": 1200}, {"say": "cmp_lust_letters"}, {"memo": "A vault of love letters, and 1,200 gold in perfume money. Head Office has filed both.", "at": "v"}]}
+
+[markers]
+h = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 1, "level": 2}
+g = {"tile": "floor", "claim": true, "spawn": "GOBLIN", "owner": 1, "level": 1}
+r = {"tile": "floor"}
+v = {"tile": "floor"}
+s = {"tile": "floor"}
+
+[map]
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%#####%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%#vvv#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%$$$%%%%%%%%
+%#v$v#%%%%%%%%%%%%%%%%%%%%%%%%%%%%$$$$$%%%%%%%
+%#vvv#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%$$$%%%%%%%%
+%##v##%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%,LLL,TTT,BBB,%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%,LLL,TTT,BBB,%%%%%rrrr%%%%%%%%%%%%%%%%%%%
+%%%%%,LLL,TTT,BBB,%%%%%rrrr%%%%%%%%%%%%%%%%%%%
+%%%%%,,,,,,,,,,,,,%%%%%rrrr%%%%%%%%%%%%%%%%%%%
+%%%%%,XXX,h,h,h,g,%%%%%rrrr%%%%%%%%%%%%%%%%%%%
+%%%%%,XXX,,,,,,g,,%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%,,1,,,,,o,%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%,,,,,%%,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%$$$%%%%%%%%%%%%%%%%%%%%%%%%
+%%$$%%%%%%%%%%%%%%$$$$%%%%%%%%%%%%%%%%%%%%%%%%
+%%$$%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%..#....#....#...%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%sssssssssssssssss.%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%.................G%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%..#....#....#....%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%$$$%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%$$$%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

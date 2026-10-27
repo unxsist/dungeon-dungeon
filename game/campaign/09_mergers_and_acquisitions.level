@@ -1,12 +1,13 @@
-; Mission 7: Mergers & Acquisitions (Greed Street)
-; Two rival branches (Easy while their merger talks last, Normal from 10:00) face each other across
-; Greed Street and fight each other too:
-; the AI goes for the nearest rival, and they are each other's. Close both. At 12:00 the market
-; crashes (everyone's gold halves); every branch you close pays a severance package, and the other
-; one loses its nerve (Easy). Fog of war
-; (scout for them) and random corporate events. Points of interest: a Heavenly field office between
-; you and them, Lost Property sealed inside two gold vaults, and the ruins of Lehman Brimstone in the
-; south-west, whose ex-employees are still waiting for their bonuses.
+; Mission 9: Mergers & Acquisitions (Greed Street). Floor 9.
+; New: Shredding & Recycling and its Temp Workers, the Coffee Break spell, abandoned offices (the
+; ruins of Lehman Brimstone, with their unpaid ex-employees). Random corporate events are on now.
+; Known: everything up to fog of war, points of interest and corporate events.
+; Two rival branches (Easy while their merger talks last, Normal from 12:00) face each other across
+; Greed Street and fight each other too: the AI goes for the nearest rival, and they are each other's.
+; Close both. At 10:00 the market crashes (everyone's gold halves); every branch you close pays a
+; severance package, and the other one loses its nerve (Easy). Points of interest: a Heavenly field
+; office between you and them, Lost Property sealed inside two gold vaults, and the ruins of Lehman
+; Brimstone in the south-west, whose ex-employees are still waiting for their bonuses.
 
 [mission]
 id = mergers_and_acquisitions
@@ -14,15 +15,14 @@ title = Mergers & Acquisitions
 region = Greed Street
 pitch = Hoarders & Co and Wasters Inc. are at each other's throats. Let them weaken each other, then acquire both.
 par = 2100
-seed = 707
-start = {"gold": 3000, "souls": 350, "imps": 6, "research": 150}
-fog = true
+seed = 909
+start = {"gold": 3200, "souls": 380, "imps": 6, "research": 150}
 events = 300
-keeper = {"slot": 2, "name": "Hoarders & Co", "ai": "easy", "gold": 2400, "imps": 4, "research": 60}
-keeper = {"slot": 3, "name": "Wasters Inc.", "ai": "easy", "gold": 2400, "imps": 4, "research": 60}
-grants = {"heroes": ["ARCHANGEL"]}
-say_brief = cmp_m7_brief
-say_won = cmp_m7_won
+keeper = {"slot": 2, "name": "Hoarders & Co", "ai": "easy", "gold": 2200, "imps": 4, "research": 60}
+keeper = {"slot": 3, "name": "Wasters Inc.", "ai": "easy", "gold": 2200, "imps": 4, "research": 60}
+new = {"rooms": ["RECYCLING"], "creatures": ["SKELETON"], "spells": ["COFFEE"], "mechanics": ["ruins"]}
+say_brief = cmp_greed_brief
+say_won = cmp_greed_won
 say_lost = cmp_lost
 
 [briefing]
@@ -32,16 +32,14 @@ RE: Greed Street
 
 Two branches on Greed Street, Hoarders & Co and Wasters Inc., have spent four hundred years arguing about money. One keeps it. The other spends it. Both hate each other more than they hate you, which Head Office considers a business opportunity.
 
-Acquire both. How you do it is your affair. Head Office suggests patience: let them weaken each other first, then plant your flag.
+Acquire both. Head Office suggests patience: let them weaken each other first, then plant your flag.
 
-Our analysts predict a market correction at some point. Our analysts are always right, eventually.
+You have been cleared for Shredding and Recycling. It turns the departed into souls, and now and then into a Temp: free labour, for as long as the contract lasts. R&D adds the Coffee Break, which wakes up and patches up everyone nearby.
 
-Greed Street has not been surveyed since the last boom. Somewhere in the dark are two sealed vaults, a Heavenly field office that nobody has audited, and what is left of Lehman Brimstone, whose staff are still waiting for their bonuses. They are not waiting quietly.
+South-west lie the ruins of Lehman Brimstone. Claim an abandoned office and it is yours, furniture included. Its ex-employees are still waiting for their bonuses. They are not waiting quietly.
 
 [debrief_won]
 Both branches acquired. Their gold, staff and grudges now belong to Head Office, which already had plenty of all three.
-
-There is one posting left: the Frozen Accounts. Heaven has noticed you, and its Regional Manager is coming in person. He has slides.
 
 [debrief_lost]
 The merger went ahead. Without you. With your Boss's office, though.
@@ -49,14 +47,18 @@ The merger went ahead. Without you. With your Boss's office, though.
 [objectives]
 primary = {"id": "close_a", "kind": "close", "n": 1, "slot": 2, "text": "Acquire Hoarders & Co"}
 primary = {"id": "close_b", "kind": "close", "n": 1, "slot": 3, "text": "Acquire Wasters Inc."}
-bonus = {"id": "poach", "kind": "headhunt", "n": 3, "text": "Headhunt 3 employees"}
+bonus = {"id": "temps", "kind": "staff", "of": "SKELETON", "n": 2, "text": "Take on 2 Temp Workers", "hint": "Build Shredding & Recycling; imps haul the fallen there"}
+bonus = {"id": "ruin", "kind": "sites", "site": "ruin", "n": 1, "text": "Claim Lehman Brimstone's old Workshop", "hint": "South-west. Its ex-employees want their bonuses first"}
 bonus = {"id": "vaults", "kind": "sites", "site": "crate", "n": 2, "text": "Crack both gold vaults", "hint": "Lost Property inside two rings of gold. Dig through the gold"}
 
 [triggers]
-on = {"when": {"time": 30}, "do": [{"memo": "Hoarders & Co and Wasters Inc. will go for each other first. Let them. They are somewhere north, in the dark."}]}
-on = {"when": {"time": 600}, "do": [{"ai": 2, "level": "normal"}, {"ai": 3, "level": "normal"}, {"memo": "Merger talks between Hoarders & Co and Wasters Inc. have collapsed. Both branches are on a war footing (Normal)."}]}
-on = {"when": {"time": 690}, "do": [{"memo": "Market tremors on Greed Street. Head Office's analysts are selling everything."}]}
-on = {"when": {"time": 720}, "do": [{"gold": "all", "mult": 0.5}, {"say": "cmp_m7_crash"}, {"memo": "THE MARKET CRASHED. Every branch's gold has halved. Head Office's has not, somehow."}]}
+on = {"when": {"time": 6}, "do": [{"say": "cmp_new_recycling"}]}
+on = {"when": {"time": 30}, "do": [{"memo": "Hoarders & Co and Wasters Inc. will go for each other first. Let them. They are north, across Greed Street."}]}
+on = {"when": {"time": 70}, "do": [{"say": "cmp_new_ruins"}, {"memo": "Lehman Brimstone's old Workshop is south-west. Beat its ex-employees and they sign with you; claim the floor and the Workshop is yours.", "at": "w"}]}
+on = {"when": {"time": 160}, "do": [{"say": "cmp_new_coffee"}]}
+on = {"when": {"time": 570}, "do": [{"memo": "Market tremors on Greed Street. Head Office's analysts are selling everything."}]}
+on = {"when": {"time": 600}, "do": [{"gold": "all", "mult": 0.5}, {"say": "cmp_greed_crash"}, {"memo": "THE MARKET CRASHED. Every branch's gold has halved. Head Office's has not, somehow."}]}
+on = {"when": {"time": 720}, "do": [{"ai": 2, "level": "normal"}, {"ai": 3, "level": "normal"}, {"memo": "Merger talks between Hoarders & Co and Wasters Inc. have collapsed. Both branches are on a war footing (Normal)."}]}
 on = {"when": {"closed": 2}, "do": [{"gold": 1, "add": 2000}, {"ai": 3, "level": "easy"}, {"memo": "Hoarders & Co is closed. Their severance package (2,000 gold) has been paid. To you. Wasters Inc. has seen the news and is updating its CV (they play Easy now)."}]}
 on = {"when": {"closed": 3}, "do": [{"gold": 1, "add": 2000}, {"ai": 2, "level": "easy"}, {"memo": "Wasters Inc. is closed. Their severance package (2,000 gold) has been paid. To you. Hoarders & Co has started shredding documents (they play Easy now)."}]}
 
@@ -65,6 +67,7 @@ a = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 2, "level": 
 b = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 3, "level": 2}
 h = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 1, "level": 2}
 k = {"tile": "floor", "claim": true, "spawn": "TROLL", "owner": 1, "level": 2}
+s = {"tile": "floor", "claim": true, "spawn": "SUCCUBUS", "owner": 1, "level": 2}
 c = {"tile": "crate", "loot": "GOLD"}
 w = {"tile": "floor", "room": "WORKSHOP"}
 z = {"tile": "floor", "room": "WORKSHOP", "spawn": "TROLL", "owner": "neutral", "hostile": true, "level": 3}
@@ -104,10 +107,10 @@ z = {"tile": "floor", "room": "WORKSHOP", "spawn": "TROLL", "owner": "neutral", 
 %%%%%%%%%%%%%%%%%%%%$###$%%%%%%%%%%%$###$%%%%%%%%%%%%%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%$$$%%%%%%%%%%%%%$$$%%%%%%%%%%%%%%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%%%%%%%%%%%%%%%%%%%%%%,LLL,,,,,BBB,%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%,LLL,RXW,BBB,%%%%%%%%%%%%%%%%%%%%%%%
 %%%%wwww%%%%%%%%%%%%%%%%,LLL,TTT,BBB,%%%%%%%%%%%%%%%%%%%%%%%
 %%%wzwzw%%%%%%%%%%%%%%%%,LLL,TTT,BBB,%%%%%%%%%%%%%%%%%%%%%%%
-%%%wwwww%%%%%%%%%%%%%%%%,,h,,,k,,,h,,%%%%%%%%%%%%%%%%%%%%%%%
+%%%wwwww%%%%%%%%%%%%%%%%,,h,,sk,,,h,,%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%%$$$%%%%%%%%%%%%%%%%%,,1,,%%%%%%%%%%%%%%%%%$$$%%%%%%%

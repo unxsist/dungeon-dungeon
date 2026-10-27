@@ -1,23 +1,26 @@
-; Mission 8: Regional Manager (the Frozen Accounts)
-; The finale. Branch 999 (Normal, Hard once the Regional Manager has gone) to the north, four audits through the Pearly Gate to the east, the
-; last led by the Archangel Regional Manager himself (a heavily promoted Paladin in builds without
-; the staff branch) with two Seraph Inspectors. While he is here, Branch 999 hides under its desks,
-; and Head Office picks that moment for a fire drill (everyone to the Boss's office, which is where
-; he is going). A soul vent in the frozen hall between the branches; Lost Property in the west.
+; Mission 12: Regional Manager (the Frozen Accounts). Floor 12, the top.
+; New: the Archangel Regional Manager (heals his team, smites crowds, stuns staff with Mandatory
+; Compliance Training). Everything else is known; random corporate events stay on.
+; The finale. Branch 999 to the north (Easy, Normal once the Regional Manager has gone), three audits
+; through the Pearly Gate to the east, the last led by the Regional Manager himself with two
+; Inspectors. While he is here, Branch 999 hides under its desks, and Head Office picks that moment
+; for a fire drill (everyone to the Boss's office, which is where he is going). A soul vent in the
+; frozen hall between the branches; Lost Property in the west.
 
 [mission]
 id = regional_manager
 title = Regional Manager
 region = The Frozen Accounts
 pitch = The Archangel Regional Manager is coming in person, and Branch 999 wants your corner office. Survive both.
-par = 2400
-seed = 808
-start = {"gold": 4000, "souls": 450, "imps": 7, "research": 200}
-keeper = {"slot": 2, "name": "Branch 999", "ai": "normal", "gold": 3500, "imps": 6, "research": 150}
-audits = {"first": 300, "every": 270, "count": 4, "extra": {"4": [{"spawn": "ARCHANGEL", "fallback": "PALADIN", "level": 4, "tag": "regional"}, {"spawn": "SERAPH", "fallback": "ANGEL", "level": 2, "count": 2}]}}
-grants = {}
-say_brief = cmp_m8_brief
-say_won = cmp_m8_won
+par = 2100
+seed = 1212
+start = {"gold": 4200, "souls": 480, "imps": 7, "research": 200}
+events = 480
+keeper = {"slot": 2, "name": "Branch 999", "ai": "easy", "gold": 3000, "imps": 5, "research": 120}
+new = {"heroes": ["ARCHANGEL"]}
+audits = {"first": 300, "every": 300, "count": 3, "teams": {"1": ["PALADIN", "ANGEL", "ANGEL", "SERAPH", "CHERUB", "CHERUB"], "2": ["PALADIN", "SERAPH", "ANGEL", "ANGEL", "CHERUB", "CHERUB"], "3": ["ANGEL", "ANGEL"]}, "extra": {"3": [{"spawn": "ARCHANGEL", "fallback": "PALADIN", "level": 3, "tag": "regional"}, {"spawn": "SERAPH", "fallback": "ANGEL", "level": 2, "count": 2}]}}
+say_brief = cmp_frozen_brief
+say_won = cmp_frozen_won
 say_lost = cmp_lost
 
 [briefing]
@@ -27,9 +30,11 @@ RE: The quarterly review
 
 The Frozen Accounts are where Hell keeps the books nobody is allowed to read. It is cold. It is quiet. It is about to be audited by the Archangel Regional Manager of the Heavenly Compliance Department, in person, with slides.
 
-Branch 999, to the north, would like your job and has the staff to try. Hold the branch through four audits, send the Regional Manager home, and close Branch 999.
+He heals his auditors, smites crowds and sends staff on Mandatory Compliance Training, which stuns them where they stand. Spread out. Bring everything you have learned.
 
-Do this, and there is a corner office at Head Office with your name on it. Do not do this, and there is a mailroom with your name on it.
+Branch 999, to the north, would like your job. Hold the branch through three audits, send the Regional Manager home, and close Branch 999.
+
+Do this, and there is a corner office at the top of the tower with your name on it. Do not, and there is a mailroom with your name on it.
 
 [debrief_won]
 The Regional Manager has left, taking his slides and most of his dignity. Branch 999 is closed. The Frozen Accounts have never been so balanced.
@@ -40,16 +45,17 @@ Effective immediately, you are Chief Executive Overlord of Hell, Incorporated. Y
 The quarterly review did not go well. The Regional Manager's slides now include a photo of your empty desk.
 
 [objectives]
-primary = {"id": "regional", "kind": "hero_boss", "tag": "regional", "text": "Send the Regional Manager home", "hint": "He leads the fourth audit, at about 18:00"}
+primary = {"id": "regional", "kind": "hero_boss", "tag": "regional", "text": "Send the Regional Manager home", "hint": "He leads the third audit, at about 15:00"}
 primary = {"id": "close", "kind": "close", "n": 1, "slot": 2, "text": "Close Branch 999"}
 bonus = {"id": "boss", "kind": "boss_hp", "pct": 50, "text": "Keep your Boss above 50%"}
-bonus = {"id": "fast", "kind": "time", "secs": 2700, "text": "Finish within 45:00"}
+bonus = {"id": "fast", "kind": "time", "secs": 2400, "text": "Finish within 40:00"}
 
 [triggers]
-on = {"when": {"time": 30}, "do": [{"memo": "Four audits come through the Pearly Gate to the east. The fourth brings the Regional Manager."}]}
-on = {"when": {"wave": 3}, "do": [{"memo": "Head Office intelligence: the next audit is the big one. Clear your desk of anything incriminating. So, your desk."}]}
-on = {"when": {"wave": 4}, "do": [{"say": "cmp_m8_arrives"}, {"ai": 2, "level": "off"}, {"memo": "The Regional Manager has arrived. Branch 999 is hiding under its desks until he leaves."}, {"event": "fire_drill", "lead": 15, "say": "cmp_m8_drill"}]}
-on = {"when": {"gone": "regional"}, "do": [{"say": "cmp_m8_gone"}, {"ai": 2, "level": "hard"}, {"memo": "The Regional Manager has left the building. Branch 999 has crawled out from under its desks."}]}
+on = {"when": {"time": 6}, "do": [{"say": "cmp_new_regional"}]}
+on = {"when": {"time": 30}, "do": [{"memo": "Three audits come through the Pearly Gate to the east. The third brings the Regional Manager."}]}
+on = {"when": {"wave": 2}, "do": [{"memo": "Head Office intelligence: the next audit is the big one. Clear your desk of anything incriminating. So, your desk."}]}
+on = {"when": {"wave": 3}, "do": [{"say": "cmp_frozen_arrives"}, {"ai": 2, "level": "off"}, {"memo": "The Regional Manager has arrived. Branch 999 is hiding under its desks until he leaves."}, {"event": "fire_drill", "lead": 15, "say": "cmp_frozen_drill"}]}
+on = {"when": {"gone": "regional"}, "do": [{"say": "cmp_frozen_gone"}, {"ai": 2, "level": "normal"}, {"memo": "The Regional Manager has left the building. Branch 999 has crawled out from under its desks."}]}
 
 [markers]
 r = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 2, "level": 3}

@@ -16,8 +16,10 @@ static func tex(name: String) -> Texture2D:
 	return null
 
 
-## The vignette of mission n (m1..m8).
+## The vignette of mission n (Campaign.MISSIONS "art": m1..m12).
 static func vignette(n: int) -> Texture2D:
+	if n >= 1 and n <= Campaign.count():
+		return tex(String(Campaign.MISSIONS[n - 1].get("art", "m%d" % n)))
 	return tex("m%d" % n)
 
 
