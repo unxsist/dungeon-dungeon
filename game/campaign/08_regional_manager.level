@@ -1,0 +1,107 @@
+; Mission 8: Regional Manager (the Frozen Accounts)
+; The finale. Branch 999 (Hard) to the north, four audits through the Pearly Gate to the east, the
+; last led by the Archangel Regional Manager himself (a heavily promoted Paladin in builds without
+; the staff branch) with two Seraph Inspectors. While he is here, Branch 999 hides under its desks.
+
+[mission]
+id = regional_manager
+title = Regional Manager
+region = The Frozen Accounts
+pitch = The Archangel Regional Manager is coming in person, and Branch 999 wants your corner office. Survive both.
+par = 2400
+seed = 808
+start = {"gold": 4000, "souls": 450, "imps": 7, "research": 200}
+keeper = {"slot": 2, "name": "Branch 999", "ai": "hard", "gold": 3500, "imps": 6, "research": 150}
+audits = {"first": 300, "every": 270, "count": 4, "extra": {"4": [{"spawn": "ARCHANGEL", "fallback": "PALADIN", "level": 4, "tag": "regional"}, {"spawn": "SERAPH", "fallback": "ANGEL", "level": 2, "count": 2}]}}
+grants = {}
+say_brief = cmp_m8_brief
+say_won = cmp_m8_won
+say_lost = cmp_lost
+
+[briefing]
+TO: VP of Torment, Branch 666
+FROM: The Office of the Chief Executive Overlord
+RE: The quarterly review
+
+The Frozen Accounts are where Hell keeps the books nobody is allowed to read. It is cold. It is quiet. It is about to be audited by the Archangel Regional Manager of the Heavenly Compliance Department, in person, with slides.
+
+Branch 999, to the north, would like your job and has the staff to try. Hold the branch through four audits, send the Regional Manager home, and close Branch 999.
+
+Do this, and there is a corner office at Head Office with your name on it. Do not do this, and there is a mailroom with your name on it.
+
+[debrief_won]
+The Regional Manager has left, taking his slides and most of his dignity. Branch 999 is closed. The Frozen Accounts have never been so balanced.
+
+Effective immediately, you are Chief Executive Overlord of Hell, Incorporated. Your new office has a view of everything. Please do not touch the thermostat.
+
+[debrief_lost]
+The quarterly review did not go well. The Regional Manager's slides now include a photo of your empty desk.
+
+[objectives]
+primary = {"id": "regional", "kind": "hero_boss", "tag": "regional", "text": "Send the Regional Manager home", "hint": "He leads the fourth audit, at about 18:00"}
+primary = {"id": "close", "kind": "close", "n": 1, "slot": 2, "text": "Close Branch 999"}
+bonus = {"id": "boss", "kind": "boss_hp", "pct": 50, "text": "Keep your Boss above 50%"}
+bonus = {"id": "fast", "kind": "time", "secs": 2700, "text": "Finish within 45:00"}
+
+[triggers]
+on = {"when": {"time": 30}, "do": [{"memo": "Four audits come through the Pearly Gate to the east. The fourth brings the Regional Manager."}]}
+on = {"when": {"wave": 3}, "do": [{"memo": "Head Office intelligence: the next audit is the big one. Clear your desk of anything incriminating. So, your desk."}]}
+on = {"when": {"wave": 4}, "do": [{"say": "cmp_m8_arrives"}, {"ai": 2, "level": "off"}, {"memo": "The Regional Manager has arrived. Branch 999 is hiding under its desks until he leaves."}]}
+on = {"when": {"gone": "regional"}, "do": [{"say": "cmp_m8_gone"}, {"ai": 2, "level": "hard"}, {"memo": "The Regional Manager has left the building. Branch 999 has crawled out from under its desks."}]}
+
+[markers]
+r = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 2, "level": 3}
+q = {"tile": "floor", "claim": true, "spawn": "TROLL", "owner": 2, "level": 3}
+h = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 1, "level": 3}
+s = {"tile": "floor", "claim": true, "spawn": "SUCCUBUS", "owner": 1, "level": 2}
+t = {"tile": "floor", "claim": true, "spawn": "TROLL", "owner": 1, "level": 2}
+
+[map]
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%,TTT,LLL,BBB,XXX,%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%,TTT,LLL,BBB,XXX,%%%$$$%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%,TTT,LLL,BBB,XXX,%%%$$$%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%,,r,,,q,,,,,,,r,,%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%$$$%%%%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%$$$%%%%%%%%,,2,,%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%$$$%%%%%%%%,,,,,%%%%%%%,,,%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%,,,,,,,,,,,,,o,%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%,,,%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%#%%%#%%%#%%%#%%%#%%%#%%%#%%%#%%%#%%%#%%%#%%%#%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%..#############..%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%##..#############..##%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%#####..#############..#####%%%%%%%%$$$%%%%%
+%%%%%%%%%%%%%%%%######..#############..######%%%%%%%$$$%%%%%
+%%%%%%$$$%%%%%%#######..#############..#######%%%%%%$$$%%%%%
+%%%%%%$$$%%%%%#...............................#%%%%%%%%%%%%%
+%%%%%%$$$%%%%%#...............................#%%%%%%%%%%%%%
+%%%%%%%%%%%%%%########..#############..########%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%#######..#############..#######%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%######..#############..######%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%#####..#############..#####%%%%%%%#%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%##..#############..##%%%%%%%%%%#%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%..#############..%%%%%%%%%%%%#%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%#%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%...%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%.G.%%%
+%%%%%%%%#%%%#%%%#%%%#%%%#%%%#%%%#%%%#%%%#%%%#%%%#%%%#%...%%%
+%%%%%%%%%%%%%%%%%%%%,LLL,TTT,BBB,XXX,RRR,%%%%%%%%%%#%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%,LLL,TTT,BBB,XXX,RRR,WWW%%%%%%%#%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%,LLL,,,,,,,,,XXX,,,,,WWW%%%%%%%#%%%%%%%%
+%%%%%%%%%%$$$%%%%%%%,,,,h,h,h,,,s,,,t,,,,WWW%%%%%%%#%%%%%%%%
+%%%%%%%%%%$$$%%%%%%%%%%%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%...%%%%%%%%,,1,,%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%.P.%%%%%%%%,,,,,%%%%%%%$$$%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%...%%%%%%%%,,,,,%%%%%%%$$$%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%$$$%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

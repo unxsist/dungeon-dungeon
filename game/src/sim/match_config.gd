@@ -5,6 +5,8 @@ extends RefCounted
 ##    "seed": int (-1: random), "heroes": bool}
 ## Built by the New Game / Host LAN dialogs or from command-line flags (--size, --players,
 ## --ai, --seed, --no-heroes).
+## Campaign: {"mission": n} (1-based, Campaign.MISSIONS; --mission=N) plays that hand-made level
+## (LevelLoader) instead of a generated map; its keepers, AI levels and audits come from the level.
 
 const SIZES := {"small": 56, "medium": 72, "large": 96}
 const SIZE_TITLES := {"small": "Small", "medium": "Medium", "large": "Large"}
@@ -34,6 +36,8 @@ static func from_args(args: Dictionary) -> Dictionary:
 		cfg["seed"] = int(args["seed"])
 	if args.has("no-heroes"):
 		cfg["heroes"] = false
+	if args.has("mission"):
+		cfg["mission"] = int(args["mission"])
 	return cfg
 
 
@@ -44,6 +48,8 @@ static func normalized(d: Dictionary) -> Dictionary:
 		if d.has(k):
 			cfg[k] = d[k]
 	cfg["keepers"] = clampi(int(cfg["keepers"]), 1, Defs.MAX_FACTIONS)
+	if int(d.get("mission", 0)) > 0:
+		cfg["mission"] = int(d["mission"])
 	return cfg
 
 
@@ -60,7 +66,22 @@ static func ai_level(cfg: Dictionary) -> int:
 
 ## Generate the map for a configuration and seed.
 static func generate(cfg: Dictionary, map_seed: int) -> GameState:
+	if int(cfg.get("mission", 0)) > 0:
+		return mission_state(int(cfg["mission"]))
 	var s := MapGen.generate(map_seed, map_size(cfg.get("size", "medium")), int(cfg.get("keepers", 2)))
 	if not bool(cfg.get("heroes", true)):
 		s.next_wave = -1
+	return s
+
+
+## A campaign mission's level (Campaign.MISSIONS, 1-based) as a fresh GameState, with its
+## unlocks in GameState.mission. Waves stay off until Objectives schedules the mission's audits.
+static func mission_state(n: int) -> GameState:
+	var n_ok := clampi(n, 1, Campaign.count())
+	var lv := Campaign.level(n_ok).duplicate(true)
+	var s := LevelLoader.build(lv)
+	for e: String in lv["errors"]:
+		push_warning("Level %s: %s" % [Campaign.path(n_ok), e])
+	s.next_wave = -1
+	s.mission = Objectives.initial_status(lv, n_ok, Campaign.unlocks_for(n_ok))
 	return s

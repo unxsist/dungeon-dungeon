@@ -1,0 +1,92 @@
+; Mission 4: The Headhunter (Lust Lane)
+; Desire Dynamics (Normal) has the best-paid staff in the district. Knock them out, let your imps
+; drag them into your big Lair, and after 30 seconds of onboarding they work for you. Lust Lane, the
+; open boulevard down the middle, is where the fights happen. Three headhunts in, the rival
+; lawyers up (Hard).
+
+[mission]
+id = the_headhunter
+title = The Headhunter
+region = Lust Lane
+pitch = Desire Dynamics has the best staff on Lust Lane. Poach five of them.
+par = 1320
+seed = 404
+start = {"gold": 2400, "souls": 320, "imps": 5, "research": 20}
+keeper = {"slot": 2, "name": "Desire Dynamics", "ai": "normal", "gold": 2500, "imps": 5, "research": 60}
+grants = {"rooms": ["HR_OFFICE"], "creatures": ["VAMPIRE"]}
+say_brief = cmp_m4_brief
+say_won = cmp_m4_won
+say_lost = cmp_lost
+
+[briefing]
+TO: Branch Manager, Branch 666
+FROM: Head Office, Talent Acquisition (Hostile Division)
+RE: Recruitment drive
+
+Desire Dynamics, across Lust Lane, employs the most attractive staff in the district. Head Office wants them. Head Office does not want to pay for them.
+
+Knock their employees out. Your imps will carry them into your Lair, where a short onboarding turns them into your employees. Poach five. Keep beds free: nobody is headhunted without one.
+
+Your branch has a large Lair, four seasoned hellhounds and an ethically flexible recruitment policy.
+
+[debrief_won]
+Five new employees, zero signing bonuses. Desire Dynamics has filed a complaint with HR. HR is now yours.
+
+Head Office has approved an HR Office for your next posting. Unfortunately, your next posting is the Gluttony Food Court, and the budget has been "reviewed".
+
+[debrief_lost]
+You went headhunting and lost your head.
+
+[objectives]
+primary = {"id": "poach", "kind": "headhunt", "n": 5, "text": "Headhunt 5 of Desire Dynamics' staff", "hint": "Knock them out; imps carry them to a free Lair bed", "fail_text": "You closed Desire Dynamics before poaching five of its staff. Head Office wanted talent, not rubble."}
+bonus = {"id": "succubus", "kind": "headhunt", "of": "SUCCUBUS", "n": 1, "text": "Poach a Succubus from HR"}
+bonus = {"id": "close", "kind": "close", "n": 1, "slot": 2, "text": "Close Desire Dynamics too"}
+
+[triggers]
+on = {"when": {"time": 30}, "do": [{"memo": "Plant the Rally Flag on Lust Lane, the boulevard between you. Your fighters knock out whoever comes; your imps do the paperwork."}]}
+on = {"when": {"headhunted": 1}, "do": [{"say": "cmp_m4_first"}]}
+on = {"when": {"headhunted": 3}, "do": [{"say": "cmp_m4_lawyers"}, {"ai": 2, "level": "hard"}, {"memo": "Desire Dynamics has sent a cease and desist letter, and hired lawyers. They are playing Hard now."}]}
+
+[markers]
+h = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 1, "level": 3}
+s = {"tile": "floor", "claim": true, "spawn": "SUCCUBUS", "owner": 2, "level": 2}
+g = {"tile": "floor", "claim": true, "spawn": "GOBLIN", "owner": 2, "level": 2}
+k = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 2, "level": 2}
+
+[map]
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%........%%%%%%%%%%%%%%%%%%%%%
+%%$$$%%%%%%%%%%%%%%%%........%%%%%%%%%%%%%%%%%%%%%
+%%$$$%%%%%%%%%%%%%%%%........%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%........%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%..####..%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%..####..%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%........%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%...............%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%...............%%%%%%,LLLL,RRR,TTT%%
+%%%,LLLLLL,,,,%%%%%%%........%%%%%%,LLLL,RRR,TTT%%
+%%%,LLLLLL,TT,%%%%%%%........%%%%%%,LLLL,RRR,TTT%%
+%%%,LLLLLL,TT,%%%%%%%..####..%%%%%%,,s,,,,s,,,g,%%
+%%%,,,,,,,,,,,%%%%%%%..####..%%%%%%,,,,g,,,,,,,,%%
+%%%%%%,,,,,%%%%%%%%%%........%%%%%%%%%%,,,,,%%%%%%
+%%%%%%,,,,,%%%%$$%%%%........%%%%$$%%%%,,,,,%%%%%%
+%%%%%%,,1,,%%%%$$%%%%...P....%%%%$$%%%%,,2,,%%%%%%
+%%%%%%,,,,,%%%%$$%%%%........%%%%$$%%%%,,,,,%%%%%%
+%%%%%%,,,,,%%%%%%%%%%........%%%%%%%%%%,,,,,%%%%%%
+%%%,,,,,,,,,,,%%%%%%%........%%%%%%,,,,,,,,,,,,,%%
+%%%,BBB,,,h,h,%%%%%%%........%%%%%%,,,,,k,,k,,,,%%
+%%%,BBB,,,,h,,%%%%%%%..####..%%%%%%,BBB,,,,,XXX,%%
+%%%,BBB,,,h,,,%%%%%%%..####..%%%%%%,BBB,,o,,XXX,%%
+%%%%%%%%%%%%%%%%%%%%%..............,BBB,,,,,XXX,%%
+%%%%%%%%%%%%%%%%%%%%%...............%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%........%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%........%%%%%%%%%%%%%%%%%%%%%
+%%%...%%%%%%%%%%%%%%%........%%%%%%%%%%%%%%%%%%%%%
+%%%.P.%%%%%%%%%%%%%%%..####..%%%%%%%%%%%%%%%%%%%%%
+%%%...%%%%%%%%%%%%%%%..####..%%%%%%%%%%%%%%%%$$$%%
+%%%%%%%%%%%%%%%%%%%%%........%%%%%%%%%%%%%%%%$$$%%
+%%%%%%%%%%%%%%%%%%%%%........%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%........%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

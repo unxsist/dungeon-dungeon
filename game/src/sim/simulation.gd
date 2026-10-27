@@ -290,6 +290,9 @@ func recruit_candidates(f: int) -> Array[int]:
 		var attract: Dictionary = Defs.creature_prop(kind, "attract")
 		if attract.is_empty() or Defs.is_hero(kind):
 			continue
+		# Campaign hook: a mission may not offer this creature yet.
+		if not Objectives.allows(state, "creatures", kind):
+			continue
 		var ok := true
 		for room: int in attract:
 			if rooms_of(f, room) < int(attract[room]):
@@ -449,6 +452,10 @@ func _apply_command(f: int, cmd: Dictionary) -> void:
 
 
 func _run_command(f: int, cmd: Dictionary) -> void:
+	# Campaign hook: a mission only offers some rooms, spells and traps.
+	if not Objectives.allows_command(state, cmd):
+		notice(f, "Head Office hasn't approved that for this branch yet.", "", "no_unlock")
+		return
 	match cmd.get("c", -1):
 		Cmd.MARK_DIG:
 			_cmd_mark_dig(f, cmd)

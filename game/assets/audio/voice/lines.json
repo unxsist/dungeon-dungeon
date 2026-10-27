@@ -215,5 +215,119 @@
 	],
 	"temp_crumble": [
 		"A temp's contract has ended. And so, it seems, has the temp."
+	],
+	"cmp_m1_brief": [
+		"Welcome to Limbo Business Park, Junior Keeper. Build a Treasury, a Lair and a Break Room. Hire four employees. Then bank three thousand gold, so Head Office can take most of it."
+	],
+	"cmp_m1_rooms": [
+		"Facilities approved. Now hire some staff. They will need beds. And snacks. And, apparently, rights."
+	],
+	"cmp_m1_vault": [
+		"You found the old branch's petty cash. Nobody has counted it since the Middle Ages. Neither will we."
+	],
+	"cmp_m1_won": [
+		"Quota met. Head Office has noted that you exist. That is more than most interns achieve."
+	],
+	"cmp_m2_brief": [
+		"The Sloth Suburbs. Your neighbours, Branch Thirteen, have not filed a report in three hundred years. They are asleep. Close them down with the Rally Flag before they wake up."
+	],
+	"cmp_m2_awake": [
+		"Branch Thirteen has woken up from its nap. They have noticed you. They are cross about it."
+	],
+	"cmp_m2_half": [
+		"Branch Thirteen's Boss is at half strength. Keep the meeting going."
+	],
+	"cmp_m2_won": [
+		"Branch Thirteen is closed. In the suburbs, nobody even noticed."
+	],
+	"cmp_m3_brief": [
+		"Compliance Week in Heresy Heights. Heaven is sending three audits through the Pearly Gate. The last is led by an Inspector. Six wings, one clipboard, no sense of humour. Send him home."
+	],
+	"cmp_m3_cherub": [
+		"A cherub intern has wandered in. He is looking for the break room. Show him the way out."
+	],
+	"cmp_m3_inspector": [
+		"The Inspector has arrived. Hide everything. Especially the evidence."
+	],
+	"cmp_m3_won": [
+		"Compliance Week is over. Heaven's report calls you regrettably compliant. Head Office has framed it."
+	],
+	"cmp_m4_brief": [
+		"Lust Lane. Desire Dynamics employs the most attractive staff in the district. Head Office wants five of them. Knock them out, drag them home, and let onboarding do the rest."
+	],
+	"cmp_m4_first": [
+		"Your first poached employee. Welcome them warmly. Then lock the door."
+	],
+	"cmp_m4_lawyers": [
+		"Desire Dynamics has sent a cease and desist letter. They have lawyered up. Expect them to fight harder."
+	],
+	"cmp_m4_won": [
+		"Five new employees. Zero signing bonuses. Talent acquisition at its finest."
+	],
+	"cmp_m5_brief": [
+		"The Gluttony Food Court. Twelve hungry employees, one tiny Break Room and three hundred and fifty gold. Survive three paydays. If anyone quits, so do you."
+	],
+	"cmp_m5_gravy": [
+		"The gravy river has cooled. There is a way across to the old vault."
+	],
+	"cmp_m5_two": [
+		"Two paydays down. One to go. Nobody panic. Especially not you."
+	],
+	"cmp_m5_inspector": [
+		"The Heavenly Health Inspector is here. Do not let him see the vending machines."
+	],
+	"cmp_m5_won": [
+		"Three paydays, zero resignations. The staff are fed, paid and only moderately resentful. Head Office calls this a culture."
+	],
+	"cmp_m5_lost": [
+		"Someone quit. Then they told everyone else why. Please clear your desk."
+	],
+	"cmp_m6_brief": [
+		"The Lava Quarter. Branch Four-Oh-Four is racing you for the district. First to mine six thousand gold keeps it. The gems are on the island in the lava. The lava will recede. Eventually."
+	],
+	"cmp_m6_bridges": [
+		"The lava has receded. There are bridges to the gem island. Go, go, go. Mind the edges."
+	],
+	"cmp_m6_eruption": [
+		"An eruption! Fresh gem seams on the shore. Geology is on your side, for once."
+	],
+	"cmp_m6_won": [
+		"Six thousand gold, mined and counted. The Lava Quarter is yours."
+	],
+	"cmp_m6_lost": [
+		"Branch Four-Oh-Four got there first. Head Office has awarded you a very small plaque."
+	],
+	"cmp_m7_brief": [
+		"Greed Street. Hoarders and Company and Wasters Incorporated hate each other more than they hate you. Let them fight. Then acquire them both."
+	],
+	"cmp_m7_crash": [
+		"The market has crashed. Everyone's gold has been halved. Except Head Office's."
+	],
+	"cmp_m7_won": [
+		"Both branches acquired. Their gold, their staff and their grudges now belong to Head Office."
+	],
+	"cmp_m8_brief": [
+		"The Frozen Accounts. The Archangel Regional Manager is coming in person, with slides. Branch Nine-Nine-Nine wants your job. Survive the review, send him home, and close them down. A corner office awaits."
+	],
+	"cmp_m8_arrives": [
+		"The Regional Manager has arrived. He has brought slides. So many slides."
+	],
+	"cmp_m8_gone": [
+		"The Regional Manager has left the building. Branch Nine-Nine-Nine has come out from under its desks."
+	],
+	"cmp_m8_won": [
+		"It is done. Effective immediately, you are Chief Executive Overlord of Hell, Incorporated. Please do not touch the thermostat."
+	],
+	"cmp_won": [
+		"Objectives met. Head Office is... satisfied."
+	],
+	"cmp_lost": [
+		"Mission failed. Head Office would like a word. Several, actually."
+	],
+	"cmp_promoted": [
+		"Congratulations. You have been promoted. The salary is the same. The title is longer."
+	],
+	"no_unlock": [
+		"Head Office has not approved that for this branch."
 	]
 }

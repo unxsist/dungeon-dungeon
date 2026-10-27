@@ -1,0 +1,322 @@
+class_name CampaignRuntime
+extends Node
+## Glue between the campaign and a running match. main.gd calls two hooks:
+##   intercept(main, args, boot)        boot mode "campaign" or --campaign: show the CampaignScreen
+##                                      on its own (no match) and return true
+##   on_session_started(main, client, hud, world, narrator)   a match started; if it is a mission
+##                                      (GameState.mission set by MatchConfig), run it
+## For a mission it sets up the host side (Objectives, ticked after every step), the mission's
+## checklist in the HUD's objectives slot, the briefing memo (pauses until "Get to work"), Head
+## Office's lines (FX "mission_say"), and at the end the Performance Review (MissionDebrief), which
+## records the result in the career (Campaign.record) and offers Continue / Retry / Main menu.
+##
+## Dev flags: --campaign (the map; --campaign-pick=N selects mission N, --campaign-hover=N hovers it,
+## --campaign-career=N pretends N missions are done), --mission=N (boot it), --no-briefing,
+## --mission-end=won|lost (finish at once, for debrief screenshots).
+
+const DEBRIEF_DELAY := 2.5
+const MUSIC := ["res://assets/audio/music/campaign.ogg", "res://assets/audio/music/office_hours.ogg"]
+
+var main: Node
+var client: Client
+var hud: Node
+var world: Node
+var narrator: Node
+var objectives: Objectives
+var panel: ObjectivesPanel
+var briefing: MissionBriefing
+var debrief: MissionDebrief
+var screen: CampaignScreen
+var number := 0
+var _end_at := -1.0
+var _recorded := false
+var _ended := false
+
+
+## The Session autoload, looked up at runtime (test scripts compile this class before autoloads exist).
+static func session() -> Node:
+	return (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Session")
+
+
+static func cmd_args() -> Dictionary:
+	var s := session()
+	return s.call("parse_args") if s else {}
+
+
+# --- Hooks ----------------------------------------------------------------------
+
+static func intercept(owner: Node, args: Dictionary, boot: Dictionary) -> bool:
+	var mode := String(boot.get("mode", ""))
+	if mode != "campaign" and not (boot.is_empty() and args.has("campaign") and not args.has("mission")):
+		return false
+	var rt := CampaignRuntime.new()
+	rt.name = "CampaignRuntime"
+	rt.main = owner
+	owner.add_child(rt)
+	rt.open_screen(args, boot)
+	return true
+
+
+static func on_session_started(owner: Node, c: Client, h: Node, w: Node, n: Node) -> void:
+	if c == null or not c.is_ready() or c.state.mission.is_empty():
+		return
+	var rt := CampaignRuntime.new()
+	rt.name = "CampaignRuntime"
+	rt.main = owner
+	owner.add_child(rt)
+	rt.start_mission(c, h, w, n)
+
+
+# --- The campaign map on its own ---------------------------------------------------
+
+func open_screen(args: Dictionary, boot: Dictionary) -> void:
+	GameSettings.apply(not args.has("screenshot"))
+	var parent: Node = self
+	var vp: SubViewport = null
+	if args.has("screenshot"):
+		var sz := String(args.get("shot-size", "1600x900")).split("x")
+		vp = SubViewport.new()
+		vp.size = Vector2i(int(sz[0]), int(sz[1]))
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(vp)
+		parent = vp
+	var layer := CanvasLayer.new()
+	parent.add_child(layer)
+	var root := UiRoot.new()
+	layer.add_child(root)
+	screen = CampaignScreen.new()
+	if args.has("campaign-career"):
+		screen.career = _fake_career(int(args["campaign-career"]))
+	screen.focus_mission = int(boot.get("focus", args.get("campaign-pick", 0)))
+	root.add_child(screen)
+	screen.start_mission.connect(_restart)
+	screen.closed.connect(func() -> void: _restart({"mode": "menu"}))
+	if args.has("campaign-hover"):
+		screen.hover(int(args["campaign-hover"]))
+	if not args.has("screenshot") and not args.has("mute"):
+		_play_music()
+	if vp:
+		await get_tree().create_timer(float(args.get("shot-delay", 2.0))).timeout
+		await RenderingServer.frame_post_draw
+		vp.get_texture().get_image().save_png(String(args["screenshot"]))
+		print("Saved screenshot to ", args["screenshot"])
+		get_tree().quit()
+
+
+## A career with the first n missions done (screenshots), not saved.
+static func _fake_career(n: int) -> Dictionary:
+	var c := {"completed": {}, "grades": {}, "stars": {}, "times": {}, "last": mini(n + 1, Campaign.count())}
+	var grades := ["A", "B", "A", "C", "B", "A", "B", "A"]
+	for i in range(1, n + 1):
+		c["completed"][i] = true
+		c["grades"][i] = grades[(i - 1) % grades.size()]
+		c["stars"][i] = 3 if grades[(i - 1) % grades.size()] == "A" else 2
+	return c
+
+
+func _play_music() -> void:
+	for p: String in MUSIC:
+		if ResourceLoader.exists(p):
+			var player := AudioStreamPlayer.new()
+			player.stream = load(p)
+			player.bus = "Music" if AudioServer.get_bus_index("Music") >= 0 else "Master"
+			player.volume_db = -4.0
+			add_child(player)
+			player.play()
+			return
+
+
+func _restart(boot: Dictionary) -> void:
+	if main and main.has_method("_restart"):
+		main.call("_restart", boot)
+		return
+	session().set_meta("boot", boot)
+	get_tree().paused = false
+	await get_tree().process_frame
+	session().call("shutdown")
+	get_tree().reload_current_scene()
+
+
+# --- A mission in progress ------------------------------------------------------
+
+func start_mission(c: Client, h: Node, w: Node, n: Node) -> void:
+	client = c
+	hud = h
+	world = w
+	narrator = n
+	# Keep the checklist current under the briefing memo (which pauses the match).
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	number = int(client.state.mission.get("n", 0))
+	var lv := Campaign.level(number)
+	var args := cmd_args()
+	var host: Host = session().get("host")
+	if host:
+		objectives = Objectives.new(host.sim, lv, client.faction, number)
+		objectives.setup()
+		host.ticked.connect(objectives.on_ticked)
+	if narrator:
+		narrator.set("welcome_key", String(lv["mission"].get("say_brief", "")))
+	if hud:
+		# The mission has its own end screen.
+		hud.set("_results_shown", true)
+		panel = ObjectivesPanel.new()
+		panel.name = "MissionPanel"
+		var slot: Variant = hud.get("objectives_slot")
+		if slot is Control:
+			(slot as Control).add_child(panel)
+			(slot as Control).move_child(panel, 0)
+		else:
+			panel.position = Vector2(16, 176)
+			hud.add_child(panel)
+		panel.set_header(String(lv["mission"].get("title", "Mission")), CampaignArt.tex("briefcase"))
+		panel.set_actions([["brief", "Memo"]])
+		panel.action.connect(func(id: String) -> void:
+			if id == "brief":
+				show_briefing())
+	client.events_applied.connect(_on_events)
+	if not args.has("no-briefing") and not args.has("mission-end"):
+		show_briefing.call_deferred()
+	if args.has("mission-end") and objectives:
+		_dev_end.call_deferred(String(args["mission-end"]))
+
+
+func show_briefing() -> void:
+	if not hud or (briefing and briefing.visible) or _ended:
+		return
+	if briefing == null:
+		briefing = MissionBriefing.new()
+		briefing.z_index = 6
+		hud.add_child(briefing)
+		briefing.started.connect(func() -> void: get_tree().paused = false)
+		briefing.back_to_map.connect(func() -> void: _restart({"mode": "campaign", "focus": number}))
+	briefing.open(number, Campaign.level(number), session().get("enet") == null)
+
+
+func _on_events(events: Array) -> void:
+	for ev: Dictionary in events:
+		if int(ev["t"]) == GameState.Ev.FX and String(ev.get("fx", "")) == "mission_say" \
+				and int(ev.get("f", -1)) == client.faction and narrator:
+			narrator.call("say", String(ev.get("key", "")))
+
+
+func _process(delta: float) -> void:
+	if not client or not client.is_ready():
+		return
+	var st := client.state.mission
+	if st.is_empty():
+		return
+	if panel:
+		if (st.get("obj", []) as Array).is_empty():
+			# Before the first tick (the briefing pauses the match): the level's own list.
+			st = st.duplicate()
+			st["obj"] = Objectives.preview(Campaign.level(number))
+		var rows := objective_rows(st, client.state.tick)
+		panel.set_items(rows)
+		var primaries := 0
+		var done := 0
+		for o: Dictionary in st.get("obj", []):
+			if not o["bonus"]:
+				primaries += 1
+				if o["done"]:
+					done += 1
+		panel.set_header(String(st.get("title", "")), CampaignArt.tex("briefcase"), "%d/%d" % [done, primaries])
+	if String(st.get("result", "")) != "" and not _ended:
+		_ended = true
+		_end_at = DEBRIEF_DELAY
+		_record(st)
+	if _end_at >= 0.0:
+		_end_at -= delta
+		if _end_at < 0.0:
+			show_debrief()
+
+
+func _record(st: Dictionary) -> void:
+	if _recorded:
+		return
+	_recorded = true
+	var args := cmd_args()
+	# --campaign-career=N (screenshots): a pretend career, never saved.
+	var fake := args.has("campaign-career")
+	var career := _fake_career(int(args["campaign-career"])) if fake else Campaign.load_career()
+	var res := Campaign.record(career, number, st)
+	if not fake:
+		Campaign.save_career(career)
+	set_meta("record", res)
+	set_meta("career", career)
+
+
+func show_debrief() -> void:
+	if not hud:
+		return
+	if briefing:
+		briefing.visible = false
+	if hud.get("pause_menu") is Control:
+		hud.get("pause_menu").call("close")
+	debrief = MissionDebrief.new()
+	debrief.z_index = 7
+	hud.add_child(debrief)
+	var career: Dictionary = get_meta("career", Campaign.load_career())
+	var res: Dictionary = get_meta("record", {})
+	var me := client.my_faction()
+	debrief.open(number, Campaign.level(number), client.state.mission, career, res, session().get("enet") == null, me.stats if me else {})
+	debrief.continue_pressed.connect(func() -> void: _restart({"mode": "campaign", "focus": mini(number + 1, Campaign.count()) if client.state.mission.get("result", "") == "won" else number}))
+	debrief.retry_pressed.connect(func() -> void: _restart(Campaign.boot(number)))
+	debrief.menu_pressed.connect(func() -> void: _restart({"mode": "menu"}))
+	if bool(res.get("new_rank", false)) and narrator:
+		narrator.call("say", "cmp_promoted")
+
+
+func _dev_end(res: String) -> void:
+	await get_tree().create_timer(0.5).timeout
+	if res == "won":
+		for o in objectives.objs:
+			if not o["bonus"]:
+				o["done"] = true
+		objectives._finish("won", "")
+	else:
+		var why := "The Boss fell. Your branch has been closed."
+		if not objectives.fails.is_empty():
+			why = String(objectives.fails[0].get("text", why))
+		objectives._finish("lost", why)
+
+
+# --- The checklist ----------------------------------------------------------------
+
+## ObjectivesPanel rows for a mission status: primaries with checkboxes, bonuses with stars,
+## progress after a dot ("Bank 3,000 gold · 2,140 / 3,000").
+static func objective_rows(st: Dictionary, tick: int) -> Array:
+	var rows: Array = []
+	for o: Dictionary in st.get("obj", []):
+		var text := String(o["text"])
+		var prog := progress_text(o, tick)
+		if prog != "" and not o["done"] and not o["failed"]:
+			text += "  ·  " + prog
+		if o["failed"]:
+			text += "  ·  missed"
+		var row := {"text": text, "hint": String(o.get("hint", "")), "done": bool(o["done"]) or bool(o["failed"])}
+		if o["bonus"]:
+			row["icon"] = CampaignArt.tex("star" if o["done"] else "star_empty")
+		elif o["failed"]:
+			row["icon"] = CampaignArt.tex("lock_chain")
+		rows.append(row)
+	return rows
+
+
+static func progress_text(o: Dictionary, tick: int) -> String:
+	var cur := int(o.get("cur", 0))
+	var goal := int(o.get("goal", 0))
+	match String(o.get("kind", "")):
+		"gold", "mined", "race":
+			return "%s / %s" % [UiTheme.num(cur), UiTheme.num(goal)]
+		"staff", "headhunt", "close", "audits", "paydays", "imps", "rooms":
+			return "%d / %d" % [cur, goal]
+		"room":
+			return "%d / %d tiles" % [cur, goal]
+		"time", "survive":
+			var left := maxi(0, goal - tick / Defs.TICK_RATE)
+			return ("%d:%02d left" % [left / 60, left % 60]) if String(o["kind"]) == "time" else ("%d:%02d to go" % [left / 60, left % 60])
+		"boss_hp":
+			return "now %d%%" % cur
+		"lost":
+			return "%d lost" % cur
+	return ""
