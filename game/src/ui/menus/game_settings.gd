@@ -76,6 +76,9 @@ const PRESET_TITLES := [["low", "Low"], ["medium", "Medium"], ["high", "High"], 
 ## Okabe-Ito based keeper colours that stay apart with red-green colour blindness.
 const COLORBLIND_FACTIONS := [Color("e8762c"), Color("2f7fd6"), Color("f0d23c"), Color("cc79a7")]
 
+## Lights besides the sun whose shadows follow the Shadows setting.
+const SHADOW_GROUP := &"setting_shadows"
+
 ## Bumped on every save, so running systems (main.gd) can pick changes up.
 static var revision := 0
 static var _tree_hooked := false
@@ -200,6 +203,9 @@ static func apply_view(vp: Viewport, world: Node) -> void:
 		var sun := world.find_child("Sun", true, false)
 		if sun is DirectionalLight3D:
 			(sun as DirectionalLight3D).shadow_enabled = shadows
+		if world.is_inside_tree():
+			for l in world.get_tree().get_nodes_in_group(SHADOW_GROUP):
+				(l as Light3D).shadow_enabled = shadows
 	if Models._outline:
 		Models._outline.set_shader_parameter("width", 0.035 if outlines else 0.0)
 	var tree := world.get_tree() if world and world.is_inside_tree() else null

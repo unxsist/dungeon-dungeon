@@ -800,11 +800,16 @@ func _animate_biped(delta: float) -> void:
 		_spin_stars(t, Vector2(top() * 0.45, 0.3))
 		return
 	if hoist > 0.0:
-		# Something big held up overhead with both hands, wobbling.
-		_rot("arm_front", 168.0 + sin(t * 9.0) * 5.0)
-		_rot("arm_back", 162.0 - sin(t * 9.0) * 5.0)
+		# Something big held up overhead with both hands, wobbling: the arms spread up in a V
+		# and come in front of the head (a chibi head would hide them otherwise).
+		_rot("arm_front", -150.0 + sin(t * 9.0) * 5.0)
+		_rot("arm_back", 150.0 - sin(t * 9.0) * 5.0)
 		_rot("tool", -40.0)
 		_rot("head", -6.0 + sin(t * 4.5) * 3.0)
+		for arm in ["arm_front", "arm_back"]:
+			if _pivots.has(arm) and _pivots.has("head"):
+				var lift := float(_pivots["head"].get_meta("layer", 5.0)) - float(_pivots[arm].get_meta("layer", 0.0)) + 0.3
+				_pivots[arm].position.z = _base_pos[arm].z + lift * LAYER_GAP
 		body_y *= 0.5
 	_bob(body_y)
 	# Lying down (sleep) tips the whole puppet onto its back.

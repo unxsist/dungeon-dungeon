@@ -18,6 +18,8 @@ signal play_again
 const RESULTS_DELAY := 2.5
 ## Seconds the pointer rests on a room before its card shows.
 const ROOM_HOVER_SEC := 0.45
+## The fog is everywhere: its Uncharted card waits for a longer rest of the pointer.
+const FOG_HOVER_SEC := 1.4
 
 var client: Client
 var hand: HandController
@@ -524,7 +526,10 @@ func _room_info(delta: float) -> Dictionary:
 			_room_hover = key
 			_room_hover_time = 0.0
 	_room_hover_time += delta
-	if _room_hover.x >= 0 and _room_hover_time >= ROOM_HOVER_SEC and _room_hover != pinned_room:
+	var wait := ROOM_HOVER_SEC
+	if g.in_bounds(_room_hover) and not Explore.known(client.state, client.faction, g.idx(_room_hover)):
+		wait = FOG_HOVER_SEC
+	if _room_hover.x >= 0 and _room_hover_time >= wait and _room_hover != pinned_room:
 		var d := RoomInfo.describe(client, _room_hover)
 		if not d.is_empty():
 			d["pinned"] = false

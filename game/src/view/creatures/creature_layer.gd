@@ -393,7 +393,7 @@ func _place_carried(id: int, cr: Creature, p: PaperPuppet, cam_away: Vector3) ->
 		imp.hoist = 0.15
 		p.scale = Vector3.ONE * HOIST_SCALE
 		var thick := p.top() * 0.2 * HOIST_SCALE  # half the lying body's depth
-		p.position = base + Vector3(0, imp.top() * 1.02 + imp.hop + thick, 0) + cam_away * 0.05
+		p.position = base + Vector3(0, imp.top() * 0.95 + imp.hop + thick, 0) + cam_away * 0.05
 		return
 	var shoulder := (imp.top() if imp else 2.3) * 0.74 + (imp.hop if imp else 0.0)
 	if p.kind == Defs.Creature.HELLHOUND:

@@ -134,7 +134,8 @@ func _make_heart(f: Faction) -> Dictionary:
 	key.light_color = Color(1.0, 0.7, 0.45)
 	key.light_energy = 0.9
 	key.omni_range = 20.0
-	key.shadow_enabled = true
+	key.shadow_enabled = GameSettings.shadows
+	key.add_to_group(GameSettings.SHADOW_GROUP)  # Settings > Video > Shadows
 	key.position = Vector3(0, 10.5, 4.0)
 	root.add_child(key)
 

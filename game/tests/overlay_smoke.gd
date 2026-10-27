@@ -114,7 +114,8 @@ func _run() -> void:
 		"a carried creature rides on the imp's shoulders")
 	check(absf(pm._body_root.rotation.z) > 1.4, "a carried biped is held horizontal")
 	check(pm.hoisted and pi.hoist > 0.0 and pm.position.y > pi.position.y + pi.top() * 0.9,
-		"a troll is too big for an imp's back: hoisted overhead, the imp's arms up")
+		"a troll is too big for an imp's back: hoisted overhead")
+	check(pi._pivots["arm_front"].rotation_degrees.z > 120.0, "the imp holds it up with its arms (%.0f)" % pi._pivots["arm_front"].rotation_degrees.z)
 	check(tm.visible == false, "a carried creature shows no tag")
 	sim.emit({"t": GameState.Ev.FX, "fx": "rescue_drop", "id": imp.id, "v": mine.id, "p": imp.tile})
 	sim.emit({"t": GameState.Ev.STATE, "id": mine.id, "s": Defs.CState.IDLE, "tg": Vector2i(-1, -1)})
