@@ -4,7 +4,7 @@ extends UiRoot
 ## a swinging NOW HIRING sign and the branch manager with something to say. Entries:
 ## Continue (the newest save), Career (CampaignScreen, when the campaign is in this build),
 ## Skirmish (a match against AI rivals), Orientation Day (the tutorial), Multiplayer (LAN host /
-## join; Steam later), then Load Game, Settings, Credits ("Employee Directory") and Quit.
+## join; Steam later), then Load Game, Settings and Quit.
 ## Emits start(boot) with a boot dictionary for main.gd, or load_slot(slot) for a save:
 ##   {"mode": "single", + MatchConfig keys} | {"mode": "tutorial"}
 ##   | {"mode": "host", "port": P, + MatchConfig keys} | {"mode": "join", "address": A, "port": P}
@@ -25,7 +25,6 @@ var _host_dialog: PanelContainer
 var _join_dialog: PanelContainer
 var _multi_dialog: PanelContainer
 var _career_dialog: PanelContainer
-var _credits: CreditsRoll
 var _campaign: Control
 var _address: LineEdit
 var _seed_edit: LineEdit
@@ -128,7 +127,6 @@ func _ready() -> void:
 	_menu.add_child(_extras)
 	_small_button("Load", "menu_load", func() -> void: _open(_files), "Load")
 	_small_button("Settings", "menu_settings", open_settings, "Settings")
-	_small_button("Credits", "menu_credits", _open_credits, "Credits")
 	_small_button("Quit", "menu_quit", func() -> void: get_tree().quit(), "Quit")
 	_polaroid = _build_polaroid(cont)
 
@@ -223,10 +221,6 @@ func _ready() -> void:
 	_join_dialog = _build_join()
 	_multi_dialog = _build_multiplayer()
 	_career_dialog = _build_career_soon()
-	_credits = CreditsRoll.new()
-	_credits.visible = false
-	_credits.closed.connect(_close_dialogs)
-	add_child(_credits)
 	_close_dialogs()
 
 	if Session.has_meta("menu_notice"):
@@ -767,13 +761,6 @@ func _open_career() -> void:
 	MenuFx.sfx(self, "ui_whoosh")
 
 
-func _open_credits() -> void:
-	_close_dialogs()
-	_set_front(false)
-	_credits.open()
-	MenuFx.sfx(self, "ui_whoosh")
-
-
 ## Show or hide the front page (menu, logo, sign, bubble).
 func _set_front(on: bool) -> void:
 	_menu.visible = on
@@ -814,8 +801,6 @@ func _sync_choices(dialog: Control) -> void:
 func _close_dialogs() -> void:
 	for d in _dialogs.get_children():
 		(d as Control).visible = false
-	if _credits:
-		_credits.visible = false
 	if _campaign:
 		_campaign.visible = false
 	if _menu:
@@ -842,8 +827,6 @@ func open_dialog(dialog_name: String) -> void:
 			_open(_join_dialog)
 		"load":
 			_open(_files)
-		"credits":
-			_open_credits()
 		"career":
 			_open_career()
 		"settings":

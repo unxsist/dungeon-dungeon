@@ -7,7 +7,7 @@ extends Node
 ##
 ## Dev flags (after `--`):
 ##   --menu                 show the main menu even with other flags (for screenshots);
-##                          --menu-dialog=skirmish|multiplayer|load|credits|career|settings[:TAB]|host|join
+##                          --menu-dialog=skirmish|multiplayer|load|career|settings[:TAB]|host|join
 ##                          opens a dialog (TAB: 0-4, Settings tab)
 ##   --load=SLOT            load a save (auto, quick, 1-8; see SaveSlots) instead of a new match
 ##   --ui-tip=..., --ui-select=KIND, --ui-pause, --ui-settings, --ui-help, --ui-memos,

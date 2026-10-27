@@ -230,7 +230,7 @@ func _run() -> void:
 	menu.start.connect(func(b: Dictionary) -> void: started.append(b))
 	for entry in ["Career", "Skirmish", "Tutorial", "Multiplayer"]:
 		check(menu._menu.has_node(entry), "the menu has %s" % entry)
-	for entry in ["Load", "Settings", "Credits", "Quit"]:
+	for entry in ["Load", "Settings", "Quit"]:
 		check(menu._extras.has_node(entry), "the menu has %s" % entry)
 	var new_game: Button = menu._menu.get_node("Skirmish")
 	new_game.pressed.emit()

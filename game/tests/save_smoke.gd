@@ -410,11 +410,6 @@ func _ui() -> void:
 	sparks.queue_free()
 	GameSettings.set_quality("high")
 	sp.closed.emit()
-	menu.open_dialog("credits")
-	await _wait(0.3)
-	check(menu._credits.visible and menu._credits._column.get_child_count() > 10, "the Employee Directory rolls")
-	menu._credits.closed.emit()
-	check(not menu._credits.visible and menu._menu.visible, "and closes back to the menu")
 	menu.open_dialog("multiplayer")
 	await process_frame
 	check(menu._multi_dialog.visible and menu._multi_dialog.find_child("Steam", true, false).disabled, "Multiplayer: LAN now, Steam coming soon")
