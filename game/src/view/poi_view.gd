@@ -38,6 +38,8 @@ var _soul_core: ShaderMaterial
 var _audio: AudioDirector
 var _clock := 0.0
 var _power_was := false
+var _hide_t := 0.0
+var _hid_any := false
 
 
 func setup(c: Client, t: TerrainView) -> void:
@@ -228,13 +230,14 @@ func _soulfire(n: Node3D) -> void:
 		var sh: Shader = load("res://shaders/deco_flame.gdshader")
 		_soul_flame = ShaderMaterial.new()
 		_soul_flame.shader = sh
-		_soul_flame.set_shader_parameter("base_color", Color(0.3, 1.0, 0.45))
-		_soul_flame.set_shader_parameter("tip_color", Color(0.75, 1.0, 0.95))
+		_soul_flame.set_shader_parameter("base_color", Color(0.1, 0.85, 0.3))
+		_soul_flame.set_shader_parameter("tip_color", Color(0.35, 1.0, 0.75))
+		_soul_flame.set_shader_parameter("energy", 1.0)
 		_soul_core = ShaderMaterial.new()
 		_soul_core.shader = sh
-		_soul_core.set_shader_parameter("base_color", Color(0.85, 1.0, 0.7))
-		_soul_core.set_shader_parameter("tip_color", Color(0.5, 1.0, 0.8))
-		_soul_core.set_shader_parameter("energy", 1.6)
+		_soul_core.set_shader_parameter("base_color", Color(0.6, 1.0, 0.5))
+		_soul_core.set_shader_parameter("tip_color", Color(0.2, 0.95, 0.6))
+		_soul_core.set_shader_parameter("energy", 1.3)
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		for s in mi.mesh.get_surface_count():
 			var m := mi.get_active_material(s)
@@ -331,6 +334,42 @@ func _process(delta: float) -> void:
 				var s := n as Sprite3D
 				s.position.y = float(s.get_meta("bob")) + sin(_clock * 1.6 + float(s.get_meta("phase"))) * 0.18
 	_power_cut_flicker()
+	_hide_t -= delta
+	if _hide_t <= 0.0:
+		_hide_t = 0.3
+		_hide_uncharted()
+
+
+## Landmarks (Bosses, portals, Pearly Gates) and room furniture on uncharted ground would poke
+## out of the fog: hide them until the tile they stand on is explored.
+func _hide_uncharted() -> void:
+	var world := terrain.get_parent() as WorldView if terrain else null
+	if not world or not Explore.fog_on(client.state):
+		if world and _hid_any:
+			_hid_any = false
+			for n in world.props.get_children() + world.room_decor.get_children():
+				if n is Node3D:
+					(n as Node3D).visible = true
+		return
+	_hid_any = true
+	for n in world.props.get_children():
+		if n is Node3D:
+			(n as Node3D).visible = _known_at((n as Node3D).global_position)
+	for n in world.room_decor.get_children():
+		if not n is Node3D or n.get_child_count() == 0:
+			continue
+		var any := false
+		for piece in n.get_children():
+			if piece is Node3D and _known_at((piece as Node3D).global_position):
+				any = true
+				break
+		(n as Node3D).visible = any
+
+
+func _known_at(at: Vector3) -> bool:
+	var g := client.state.grid
+	var p := Vector2i(floori(at.x / Defs.TILE_SIZE), floori(at.z / Defs.TILE_SIZE))
+	return not g.in_bounds(p) or terrain.known(g.idx(p))
 
 
 ## Power cut: the wall torches and lava lamps sputter (corporate event).
@@ -479,7 +518,7 @@ func _audio_director() -> AudioDirector:
 
 func _play(id: String, at: Vector3, db: float) -> void:
 	var a := _audio_director()
-	if a and SoundBank.SOUNDS.has(id):
+	if a and SoundBank.sounds.has(id):
 		a.play_at(id, at + Vector3(0, 1.0, 0), db)
 
 

@@ -507,8 +507,8 @@ func _cmd_mark_dig(f: int, cmd: Dictionary) -> void:
 			var i := g.idx(p)
 			if not Defs.is_diggable(g.kind[i]):
 				continue
-			# --- Explore: no digging orders for uncharted tiles (AI keepers ignore the fog).
-			if on and not keepers.has(f) and not Explore.known(state, f, i):
+			# --- Explore: no digging orders deep in uncharted rock (AI keepers ignore the fog).
+			if on and not keepers.has(f) and not Explore.can_dig(state, f, i):
 				continue
 			var m := g.marks[i]
 			var nm := (m | bit) if on else (m & ~bit)

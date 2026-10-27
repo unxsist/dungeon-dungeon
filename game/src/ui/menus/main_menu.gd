@@ -240,6 +240,7 @@ func _build_new_game() -> PanelContainer:
 	_choice_row(grid, "Keepers", "keepers", [[2, "2"], [3, "3"], [4, "4"]], "you + AI rivals")
 	_choice_row(grid, "Rivals", "ai", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]])
 	_audits_row(grid)
+	_explore_rows(grid)
 	var label := _row_label(grid, "Seed")
 	label.tooltip_text = "Same seed, same map. Leave empty for a fresh one."
 	_seed_edit = LineEdit.new()
@@ -365,6 +366,22 @@ func _audits_row(grid: GridContainer) -> void:
 	grid.add_child(cb)
 
 
+## --- Explore: fog of war and corporate events (MatchConfig "fog", "events").
+func _explore_rows(grid: GridContainer) -> void:
+	for row: Array in [["Fog", "fog", "Uncharted dungeon (fog of war)"], ["Events", "events", "Corporate events (fire drills, parties...)"]]:
+		_row_label(grid, row[0])
+		var cb := CheckButton.new()
+		cb.text = row[2]
+		cb.button_pressed = bool(_cfg.get(row[1], true))
+		cb.focus_mode = Control.FOCUS_NONE
+		cb.set_meta("key", row[1])
+		var key: String = row[1]
+		cb.toggled.connect(func(on: bool) -> void:
+			_cfg[key] = on
+			_update_summary())
+		grid.add_child(cb)
+
+
 func _build_host() -> PanelContainer:
 	var d := _dialog("Host a LAN game", "Open a branch for colleagues on your network (port %d). The AI minds empty desks until they arrive." % EnetLinks.DEFAULT_PORT)
 	var vb: VBoxContainer = d[1]
@@ -373,6 +390,7 @@ func _build_host() -> PanelContainer:
 	_choice_row(grid, "Site", "size", [["small", "Small"], ["medium", "Medium"], ["large", "Large"]])
 	_choice_row(grid, "AI", "ai", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]])
 	_audits_row(grid)
+	_explore_rows(grid)
 	_row_buttons(vb, "Open branch", func() -> void:
 		var cfg := _cfg.duplicate()
 		cfg["seed"] = -1

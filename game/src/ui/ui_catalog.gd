@@ -238,6 +238,8 @@ static func spell_wait(spell: int, client: Client) -> float:
 
 
 static func activity(c: Creature) -> String:
+	if c.faction == Defs.NEUTRAL:
+		return neutral_activity(c)
 	var verb: String = STATE_TEXT.get(c.state, "Busy")
 	if c.state == Defs.CState.WORK:
 		verb = WORK_TEXT.get(c.kind, verb)
@@ -269,6 +271,9 @@ static func mood_color(mood: float) -> Color:
 ## Icon for a notice, guessed from its text (notices are plain strings from the host).
 static func notice_icon(text: String) -> String:
 	var t := text.to_lower()
+	var ex := explore_notice_icon(t)
+	if ex != "":
+		return ex
 	if "quit" in t or "walked out" in t:
 		return "exit"
 	if "joined" in t:
@@ -295,3 +300,36 @@ static func notice_is_bad(text: String) -> bool:
 		if w in t:
 			return true
 	return false
+
+
+
+# --- Explore: points of interest, neutral creatures, corporate events ------------------------
+
+## Notice icon for exploration and corporate event memos (t lower case), "" if none fits.
+static func explore_notice_icon(t: String) -> String:
+	if t.begins_with("memo from head office"):
+		for e: String in CorpEvents.INFO:
+			if CorpEvents.title(e).to_lower() in t:
+				return CorpEvents.icon(e)
+	for pair: Array in [["mimic", "poi_mimic"], ["lost property", "poi_crate"], ["gem seam", "poi_gem"],
+			["soul vent", "poi_vent"], ["abandoned", "poi_ruin"], ["ex-employee", "poi_ruin"],
+			["heavenly field office", "poi_outpost"], ["petty cash", "poi_outpost"], ["walk-in", "poi_ruin"],
+			["fire drill", "ev_fire_drill"], ["quarter", "ev_quarter_end"], ["team-building", "ev_retreat"],
+			["surprise inspection", "ev_inspection"], ["back to work", "clock"]]:
+		if String(pair[0]) in t:
+			return pair[1]
+	return ""
+
+
+## What a neutral creature (an applicant, an ex-employee, an outpost guard) is up to.
+static func neutral_activity(c: Creature) -> String:
+	var hero := Defs.is_hero(c.kind)
+	if c.state == Defs.CState.SLEEP:
+		if hero:
+			return "Asleep at the field office"
+		return "Asleep at a desk (disgruntled)" if c.mood < Defs.MOOD_FIGHT else "Asleep at a desk (walk-in applicant)"
+	if c.state == Defs.CState.FIGHT:
+		return "Defending Heaven's petty cash" if hero else "Demanding severance"
+	if c.state == Defs.CState.DOWN:
+		return "Reconsidering its options"
+	return "On patrol" if hero else "Looking for its old boss"

@@ -73,6 +73,7 @@ func setup(c: Client, hand_controller: HandController) -> void:
 	commands.setup(client, hand, tooltip)
 	minimap.setup(client, hand)
 	roster.setup(client, hand, tooltip)
+	banners.watch(client)  # corporate events and discoveries (Explore)
 	status.setup(client, tooltip)
 	warnings.setup(client, tooltip)
 

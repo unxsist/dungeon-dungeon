@@ -196,5 +196,89 @@
 		"Adequate.",
 		"Very good. Moving on.",
 		"Head Office approves."
+	],
+	"found_gem": [
+		"A gem seam. It never runs out. Neither, I'm told, does your overdraft."
+	],
+	"found_vent": [
+		"A soul vent. Claim it, and it pays you souls forever. Hell's pension scheme. Unlike yours."
+	],
+	"found_crate": [
+		"Lost property. Claim the floor next to it and see what's inside. It's probably not a mimic."
+	],
+	"found_ruin": [
+		"An abandoned branch office. The staff are still asleep at their desks. Reach them, and they're yours."
+	],
+	"found_ruin_hostile": [
+		"An abandoned branch office. Its former staff were never paid their severance. They'd like a word."
+	],
+	"found_outpost": [
+		"A Heavenly field office. The auditors are asleep. Wake them, beat them, and take the petty cash."
+	],
+	"crate_gold": [
+		"A briefcase full of gold. Finders keepers. It's in the handbook."
+	],
+	"crate_souls": [
+		"A jar of souls, labelled do not open. You opened it."
+	],
+	"crate_imp": [
+		"There was an imp in there. It has been waiting for its lift since sixteen sixty-six."
+	],
+	"crate_blueprint": [
+		"A flat-pack trap. Some assembly required. The instructions are in Latin."
+	],
+	"crate_research": [
+		"Someone's thesis on soul economics. Research is up. Morale is not."
+	],
+	"crate_mimic": [
+		"It was a mimic filing cabinet! Please file an incident report."
+	],
+	"outpost_looted": [
+		"Heaven's petty cash. Gold, souls, and confiscated paperwork. Do enjoy it."
+	],
+	"vent_claimed": [
+		"The soul vent is yours. Contributions will be collected automatically."
+	],
+	"ruin_claimed": [
+		"You have acquired an abandoned office, furniture and all. Head Office calls that synergy."
+	],
+	"walk_in": [
+		"A walk-in applicant. No interview, no references, no problem."
+	],
+	"rehired": [
+		"After a frank exchange of views, the former employee has agreed to return. On probation."
+	],
+	"outpost_awake": [
+		"You have woken a Heavenly field office. The auditors are not morning people."
+	],
+	"ruin_awake": [
+		"The ex-employees are awake, and they want their severance. Knock some sense into them."
+	],
+	"corp_fire_drill": [
+		"Attention all staff. Fire drill in ten seconds. Everyone to the Boss's office. Imps are contractors: they may keep digging."
+	],
+	"corp_office_party": [
+		"Attention all staff. The office party starts in ten seconds. Attendance is mandatory. So is fun."
+	],
+	"corp_black_friday": [
+		"Attention all staff. It's Black Friday. For the next minute, every nugget of gold counts double. Dig like you mean it."
+	],
+	"corp_casual_friday": [
+		"Attention all staff. Casual Friday. The dress code is suspended. Please don't."
+	],
+	"corp_power_cut": [
+		"Attention all staff. Somebody plugged in a third kettle. The Library and the Workshop are about to go dark."
+	],
+	"corp_team_retreat": [
+		"Attention all staff. Team-building retreat. Some of your fighters are off to do trust falls. Try not to get invaded."
+	],
+	"corp_hellhound_day": [
+		"Attention all staff. It's Bring Your Hellhound to Work Day. Please keep the puppies away from the shredder."
+	],
+	"corp_inspection": [
+		"Attention all staff. Surprise inspection. Heaven is sending a single inspector. It is never just one inspector. This time, it is."
+	],
+	"corp_quarter_end": [
+		"Attention all staff. Quarter-end push. Wages are due early, but Head Office will match half the gold you mine."
 	]
 }

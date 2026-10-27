@@ -330,8 +330,12 @@ func decide(c: Creature, b: Dictionary) -> bool:
 				ai._set_state(c, Defs.CState.IDLE)
 				b["wait"] = 20 + c.id % 9
 				return true
-			var job := ai._find(c, func(_q: Vector2i, i: int) -> bool:
-				return g.room[i] == Defs.Room.HEART and g.owner[i] == f + 1)
+			# Spread out over the office: each picks its own spot on the assembly grid.
+			var job := ai._find(c, func(q: Vector2i, i: int) -> bool:
+				return g.room[i] == Defs.Room.HEART and g.owner[i] == f + 1 and posmod(q.x * 3 + q.y * 5 + c.id, 4) == 0)
+			if job.is_empty():
+				job = ai._find(c, func(_q: Vector2i, i: int) -> bool:
+					return g.room[i] == Defs.Room.HEART and g.owner[i] == f + 1)
 			if job.is_empty() or job["path"].is_empty():
 				return false
 			job["type"] = CreatureAI.Job.RALLY

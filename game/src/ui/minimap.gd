@@ -163,7 +163,7 @@ func _draw() -> void:
 	var px := size.x / g.width
 	# The Bosses' desks
 	for f: Faction in client.state.factions:
-		if f.heart.x >= 0 and _heart_icon:
+		if f.heart.x >= 0 and _heart_icon and Explore.known(client.state, client.faction, g.idx(f.heart)):
 			var c := _tile_to_local(Vector2(f.heart) + Vector2(0.5, 0.5))
 			var s := px * 4.2
 			draw_circle(c, s * 0.5, Color(Defs.FACTION_COLORS[f.id], 0.35))

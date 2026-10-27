@@ -118,3 +118,111 @@ func _next() -> void:
 	tw.tween_property(_stack, "scale:y", 0.0, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(_stack, "modulate:a", 0.0, 0.25)
 	tw.tween_callback(_next)
+
+
+
+# --- Explore: corporate event announcements, the pinned event memo, discoveries -------------
+
+const CORP_TINT := Color("ffe08a")
+const FOUND_TINT := Color("c8f5d2")
+## Discovery banners: Explore.FOUND key -> [title, subtitle, icon].
+const FOUND_BANNERS := {
+	"gem": ["GEM SEAM FOUND", "It never runs out. Mark it for digging", "poi_gem"],
+	"vent": ["SOUL VENT FOUND", "Claim it for a soul a second, forever", "poi_vent"],
+	"crate": ["LOST PROPERTY", "Claim the floor next to it to open it", "poi_crate"],
+	"ruin": ["ABANDONED OFFICE", "Reach it with your territory: free room, free staff", "poi_ruin"],
+	"ruin_hostile": ["ABANDONED OFFICE", "Its ex-employees want their severance", "poi_ruin"],
+	"outpost": ["HEAVENLY FIELD OFFICE", "Sleeping auditors guard Heaven's petty cash", "poi_outpost"],
+}
+
+var _corp_client: Client
+## The pinned memo: the running corporate event and how long it has left.
+var _memo: PanelContainer
+var _memo_icon: TextureRect
+var _memo_title: Label
+var _memo_sub: Label
+
+
+## Follow the client for corporate events (CorpEvents) and discoveries (Explore).
+func watch(c: Client) -> void:
+	_corp_client = c
+	if not c.events_applied.is_connected(_on_explore_events):
+		c.events_applied.connect(_on_explore_events)
+	if not _memo:
+		_build_memo()
+
+
+func _build_memo() -> void:
+	_memo = PanelContainer.new()
+	var sb := UiTheme.flat(UiTheme.PAPER, UiTheme.INK, 3, 10, Vector4(14, 6, 18, 6))
+	sb.shadow_color = Color(0, 0, 0, 0.3)
+	sb.shadow_size = 4
+	sb.shadow_offset = Vector2(2, 3)
+	_memo.add_theme_stylebox_override("panel", sb)
+	_memo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_memo.rotation = 0.01
+	_memo.visible = false
+	add_child(_memo)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_memo.add_child(hb)
+	_memo_icon = TextureRect.new()
+	_memo_icon.custom_minimum_size = Vector2(44, 44)
+	_memo_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_memo_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_memo_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(_memo_icon)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", -4)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(vb)
+	_memo_title = Label.new()
+	_memo_title.theme_type_variation = "Title"
+	_memo_title.add_theme_font_size_override("font_size", 22)
+	_memo_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(_memo_title)
+	_memo_sub = Label.new()
+	_memo_sub.theme_type_variation = "Small"
+	_memo_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(_memo_sub)
+
+
+func _on_explore_events(events: Array) -> void:
+	var st := _corp_client.state
+	for ev: Dictionary in events:
+		if ev["t"] == GameState.Ev.CORP and String(ev["e"]) != "":
+			var e := String(ev["e"])
+			var secs := maxi(0, ceili((int(ev["s"]) - st.tick) / float(Defs.TICK_RATE)))
+			var when := "Starts in %d seconds: " % secs if secs > 0 else ""
+			show_banner("MEMO: %s" % CorpEvents.title(e).to_upper(), when + CorpEvents.subtitle(e), CorpEvents.icon(e), CORP_TINT, 4.0)
+		elif ev["t"] == GameState.Ev.FX and String(ev["fx"]) == "poi_found" and int(ev.get("f", -1)) == _corp_client.faction:
+			var b: Array = FOUND_BANNERS.get(String(ev.get("poi", "")), [])
+			if not b.is_empty():
+				show_banner(b[0], b[1], b[2], FOUND_TINT, 2.5, ev.get("p", Vector2i(-1, -1)))
+
+
+func _process(_delta: float) -> void:
+	if not _memo or not _corp_client or not _corp_client.is_ready():
+		return
+	var st := _corp_client.state
+	var on := st.corp_event != ""
+	# Keep out of the way of the hand's mode banner and of big banners.
+	var hud := get_parent()
+	var mode_banner: Control = hud.get("_banner") if hud else null
+	if mode_banner and mode_banner.visible:
+		on = false
+	if _busy:
+		on = false
+	_memo.visible = on
+	if not on:
+		return
+	var e := st.corp_event
+	var running := st.tick >= st.corp_start
+	var secs := maxi(0, ceili(((st.corp_until if running else st.corp_start) - st.tick) / float(Defs.TICK_RATE)))
+	_memo_icon.texture = UiTheme.icon(CorpEvents.icon(e))
+	_memo_title.text = "%s  %d:%02d" % [CorpEvents.title(e).to_upper(), secs / 60, secs % 60]
+	_memo_sub.text = CorpEvents.subtitle(e) if running else "Starts soon: " + CorpEvents.subtitle(e)
+	var sz := _memo.get_combined_minimum_size()
+	_memo.size = sz
+	_memo.position = Vector2(-sz.x / 2.0, -92)

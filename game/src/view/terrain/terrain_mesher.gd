@@ -140,7 +140,7 @@ func material_key(p: Vector2i) -> String:
 	var i := grid.idx(p)
 	var o := grid.owner[i] - 1
 	if not _known(i):
-		return "fog"
+		return "fog_marked" if _marked(i) else "fog"
 	match grid.kind[i]:
 		Defs.Tile.GEM:
 			return "gem_marked" if _marked(i) else "gem"
@@ -159,7 +159,7 @@ func material_key(p: Vector2i) -> String:
 		_:
 			var room := grid.room[i]
 			if room != Defs.Room.NONE and room != Defs.Room.HEART:
-				return "room_%d" % room
+				return ("ruin_%d" if o < 0 else "room_%d") % room  # ruin: an abandoned office (Explore)
 			return "floor" if o < 0 else "claimed_%d" % o
 
 

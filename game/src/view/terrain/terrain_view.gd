@@ -148,7 +148,9 @@ func _material(key: String) -> Material:
 	var f := int(parts[parts.size() - 1])
 	var color: Color = factions[f].color if f < factions.size() else Color.WHITE
 	var mat: ShaderMaterial
-	if key.begins_with("claimed_"):
+	if key.begins_with("ruin_"):
+		mat = _ruin_material(f)
+	elif key.begins_with("claimed_"):
 		mat = _claimed_material(color)
 	elif key.begins_with("room_"):
 		mat = _room_material(f)
@@ -253,6 +255,9 @@ func _build_materials() -> void:
 	fog.set_shader_parameter("parchment", _tex("fog_parchment"))
 	fog.set_shader_parameter("parchment_normal", _tex("fog_parchment_n"))
 	_materials["fog"] = fog
+	var fog_marked: ShaderMaterial = fog.duplicate()
+	fog_marked.set_shader_parameter("mark_strength", 1.0)
+	_materials["fog_marked"] = fog_marked
 
 
 ## Reinforced walls: renovated office brick with the owner's colour on a trim band.
@@ -315,6 +320,19 @@ func _build_skirt() -> void:
 ## Room floors: a distinct procedural pattern per room type (see RoomFloors).
 func _room_material(room: int) -> ShaderMaterial:
 	return RoomFloors.material(room)
+
+
+## An abandoned branch office's floor: the room's pattern, dusty, faded and unlit.
+func _ruin_material(room: int) -> ShaderMaterial:
+	var m := RoomFloors.material(room)
+	var dust := Color(0.42, 0.34, 0.3)
+	for k in ["color_a", "color_b"]:
+		var c: Color = m.get_shader_parameter(k)
+		var grey := c.get_luminance()
+		m.set_shader_parameter(k, Color(grey, grey, grey).lerp(c, 0.35).lerp(dust, 0.35) * 0.7)
+	m.set_shader_parameter("trim_color", (m.get_shader_parameter("trim_color") as Color) * 0.6)
+	m.set_shader_parameter("glow", 0.0)
+	return m
 
 
 func _portal_material(claimed: bool, color: Color) -> ShaderMaterial:

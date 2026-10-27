@@ -2312,6 +2312,12 @@ func test_fog_basics() -> bool:
 	for i in 1500:
 		sim.step()
 	check(g.marks[far] == 0, "no digging orders in uncharted rock")
+	var reach := Vector2i(-1, -1)
+	for i in g.kind.size():
+		if not Explore.known(s, 0, i) and Explore.can_dig(s, 0, i) and Defs.is_diggable(g.kind[i]):
+			reach = g.pos(i)
+			break
+	check(reach.x >= 0, "uncharted walls next to charted ground can be ordered dug (tunnels into the dark)")
 	check(_explored_count(s, 0) > start + 40, "digging out explored more (%d -> %d)" % [start, _explored_count(s, 0)])
 	_claim_rect(sim, 0, h + Vector2i(8, 8), h + Vector2i(9, 9))
 	sim.step()

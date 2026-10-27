@@ -26,6 +26,9 @@ uniform float ink_width = 0.09;
 // Interior darkening further from the edge, and the drifting ink clouds.
 uniform float depth_dark : hint_range(0.0, 1.0) = 0.35;
 uniform float drift : hint_range(0.0, 1.0) = 0.25;
+// Marked for digging (a blind tunnel order): the same pulsing hazard frame as on walls.
+uniform float mark_strength : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 mark_color : source_color = vec3(1.0, 0.7, 0.15);
 
 varying vec3 world_pos;
 varying float side_f;
@@ -92,6 +95,17 @@ void fragment() {
 		col = mix(col, ink_color, (aa_step(inner - 0.03, e) * (1.0 - aa_step(inner + 0.03, e))) * 0.8);
 		// A faint warm glow on the torn edge so it reads at night-time zoom.
 		emission += edge_color * paper * 0.04;
+	}
+
+	if (mark_strength > 0.0 && !is_side) {
+		float pulse = 0.65 + 0.35 * sin(TIME * 4.0);
+		vec2 tl = fract(world_pos.xz / 4.0);
+		float d = min(min(tl.x, 1.0 - tl.x), min(tl.y, 1.0 - tl.y)) * 4.0;
+		float frame = aa_step(0.14, d) * (1.0 - aa_step(0.27, d));
+		float stripe = aa_step(0.75, fract((world_pos.x + world_pos.z) * 0.5));
+		col = mix(col, mark_color * 0.7, mark_strength * stripe * 0.25);
+		col = mix(col, mark_color, mark_strength * frame * 0.9);
+		emission += mark_color * mark_strength * frame * 0.4 * pulse;
 	}
 
 	ALBEDO = col * COLOR.rgb;

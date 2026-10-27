@@ -21,6 +21,8 @@ extends RefCounted
 ## CreatureAI hands neutral creatures to tick_neutral() instead of running them itself.
 
 const NO_TILE := Vector2i(-1, -1)
+## Digging orders reach this many tiles past charted ground (can_dig).
+const DIG_REACH := 3
 ## Discovery notices per site type: [text, narrator key].
 const FOUND := {
 	"gem": ["A gem seam! It never runs out: mark it for digging and your imps will mine it forever. Slowly.", "found_gem"],
@@ -75,6 +77,21 @@ func _init(simulation: Simulation) -> void:
 static func known(s: GameState, f: int, i: int) -> bool:
 	var ex := s.grid.explored
 	return ex.is_empty() or f < 0 or f >= Defs.MAX_FACTIONS or (ex[i] & (1 << f)) != 0
+
+
+## May keeper f order digging at tile index i? Within DIG_REACH tiles of charted ground (so tunnels
+## can be dragged into the dark, but nobody marks a rival's base from across the map).
+static func can_dig(s: GameState, f: int, i: int) -> bool:
+	if known(s, f, i):
+		return true
+	var g := s.grid
+	var p := g.pos(i)
+	for dy in range(-DIG_REACH, DIG_REACH + 1):
+		for dx in range(-DIG_REACH, DIG_REACH + 1):
+			var q := p + Vector2i(dx, dy)
+			if g.in_bounds(q) and known(s, f, g.idx(q)):
+				return true
+	return false
 
 
 static func fog_on(s: GameState) -> bool:
