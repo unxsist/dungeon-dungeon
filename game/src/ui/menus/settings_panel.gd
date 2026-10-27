@@ -11,7 +11,7 @@ enum Tab { GAMEPLAY, VIDEO, AUDIO, CONTROLS, ACCESS }
 const TABS := [["Gameplay", "tab_gameplay"], ["Video", "tab_video"], ["Audio", "tab_audio"],
 	["Controls", "tab_controls"], ["Accessibility", "tab_access"]]
 const LABEL_W := 250.0
-const PAGE := Vector2(940, 560)
+const PAGE := Vector2(1100, 620)
 
 var tab := Tab.GAMEPLAY
 var _tabs: Array[Button] = []
@@ -23,7 +23,7 @@ var _preset_row: HBoxContainer
 ## Controls: the key button waiting for a key ([action, slot, button]), and its rows.
 var _listening: Array = []
 var _key_buttons: Dictionary = {}  # [action, slot] -> Button
-var _conflict_labels: Dictionary = {}  # action -> Label
+var _conflict_labels: Dictionary = {}  # action -> its title Label (red when double-booked)
 var _conflict_head: Label
 
 
@@ -58,7 +58,8 @@ func _ready() -> void:
 		b.toggle_mode = true
 		b.button_group = group
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(0, 50)
+		# expand_icon leaves the icon out of the minimum size: make room for it.
+		b.custom_minimum_size = Vector2(UiTheme.font("title").get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x + 80, 50)
 		b.pressed.connect(show_tab.bind(i))
 		bar.add_child(b)
 		_tabs.append(b)
@@ -66,14 +67,11 @@ func _ready() -> void:
 	var well := PanelContainer.new()
 	well.add_theme_stylebox_override("panel", UiTheme.flat(Color(1, 0.98, 0.93, 0.6), UiTheme.TAN, 2, 12, Vector4(18, 14, 18, 14)))
 	vb.add_child(well)
-	var stack := Control.new()
-	stack.custom_minimum_size = PAGE
-	well.add_child(stack)
+	well.custom_minimum_size = PAGE
 	for i in TABS.size():
 		var scroll := ScrollContainer.new()
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		stack.add_child(scroll)
+		well.add_child(scroll)
 		var page := VBoxContainer.new()
 		page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		page.add_theme_constant_override("separation", 12)
@@ -156,7 +154,7 @@ func _build_video(page: VBoxContainer) -> void:
 		_commit())
 	var res: Array = []
 	for r: Vector2i in GameSettings.RESOLUTIONS:
-		res.append([r, "%d × %d" % [r.x, r.y]])
+		res.append([r, "Automatic" if r.x <= 0 else "%d × %d" % [r.x, r.y]])
 	_stepper(g, "Window size", res, func() -> Variant: return GameSettings.resolution, func(v: Variant) -> void:
 		GameSettings.resolution = v
 		_commit())
@@ -229,31 +227,42 @@ func _build_controls(page: VBoxContainer) -> void:
 	_conflict_head.theme_type_variation = "Bold"
 	_conflict_head.add_theme_color_override("font_color", UiTheme.BAD)
 	_conflict_head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_conflict_head.custom_minimum_size = Vector2(900, 0)
 	page.add_child(_conflict_head)
+	# Two columns of key groups: the camera and the interface left, tools, time and files right.
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 40)
+	page.add_child(cols)
+	var sides: Array[VBoxContainer] = []
+	for i in 2:
+		var side := VBoxContainer.new()
+		side.add_theme_constant_override("separation", 10)
+		cols.add_child(side)
+		sides.append(side)
 	var group := ""
 	var g: GridContainer = null
 	for a: Array in Keybinds.ACTIONS:
 		if a[2] != group:
 			group = a[2]
-			g = _grid(page, group, 4)
+			g = _grid(sides[0 if group in ["Camera", "Interface"] else 1], group, 3)
 		var action: StringName = a[0]
-		_label(g, a[1])
+		var l := Label.new()
+		l.theme_type_variation = "Bold"
+		l.add_theme_font_size_override("font_size", 18)
+		l.text = a[1]
+		l.custom_minimum_size = Vector2(200, 0)
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		g.add_child(l)
+		_conflict_labels[action] = l
 		for slot in 2:
 			var b := Button.new()
-			b.custom_minimum_size = Vector2(150, 44)
+			b.custom_minimum_size = Vector2(118, 42)
 			b.focus_mode = Control.FOCUS_NONE
-			b.add_theme_font_size_override("font_size", 18)
+			b.add_theme_font_size_override("font_size", 17)
 			b.pressed.connect(_listen.bind(action, slot, b))
+			b.tooltip_text = "Primary key" if slot == 0 else "Alternate key"
 			g.add_child(b)
 			_key_buttons[[action, slot]] = b
-		var warn := Label.new()
-		warn.theme_type_variation = "Small"
-		warn.add_theme_color_override("font_color", UiTheme.BAD)
-		warn.add_theme_font_size_override("font_size", 14)
-		warn.custom_minimum_size = Vector2(250, 0)
-		warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		g.add_child(warn)
-		_conflict_labels[action] = warn
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 14)
 	page.add_child(hb)
@@ -327,21 +336,31 @@ func _input(event: InputEvent) -> void:
 
 
 func _refresh_keys() -> void:
+	var clashes := Keybinds.all_conflicts()
 	for key: Array in _key_buttons:
 		var ks := Keybinds.keys(key[0])
 		var b: Button = _key_buttons[key]
-		b.text = Keybinds.key_name(ks[key[1]]) if key[1] < ks.size() else "—"
-	var clashes := Keybinds.all_conflicts()
-	for action: StringName in _conflict_labels:
+		var k: int = ks[key[1]] if key[1] < ks.size() else KEY_NONE
+		b.text = Keybinds.key_name(k) if k != KEY_NONE else "—"
+		var clash := clashes.has(k)
+		b.modulate = Color(1.0, 0.62, 0.55) if clash else Color.WHITE
 		var others: Array[String] = []
+		for o: StringName in clashes.get(k, []):
+			if o != key[0]:
+				others.append(Keybinds.title(o))
+		b.tooltip_text = ("Also: %s" % ", ".join(others)) if clash else ("Primary key" if key[1] == 0 else "Alternate key")
+	for action: StringName in _conflict_labels:
+		var bad := false
 		for k in Keybinds.keys(action):
-			for o: StringName in clashes.get(k, []):
-				if o != action:
-					others.append(Keybinds.title(o))
-		(_conflict_labels[action] as Label).text = "Also: %s" % ", ".join(others) if not others.is_empty() else ""
-	_conflict_head.text = "" if clashes.is_empty() else \
-		"%d key%s do double duty (marked below). That's allowed, but only one of them will work." % [clashes.size(),
-		"" if clashes.size() == 1 else "s"]
+			bad = bad or clashes.has(k)
+		(_conflict_labels[action] as Label).add_theme_color_override("font_color", UiTheme.BAD if bad else UiTheme.INK)
+	var names: Array[String] = []
+	for k: int in clashes:
+		var titles: Array[String] = []
+		for a: StringName in clashes[k]:
+			titles.append(Keybinds.title(a))
+		names.append("%s (%s)" % [Keybinds.key_name(k), " and ".join(titles)])
+	_conflict_head.text = "" if clashes.is_empty() else "Double-booked: %s. Only one of them will answer." % "; ".join(names)
 	_conflict_head.visible = not clashes.is_empty()
 
 
@@ -456,7 +475,7 @@ func _check(parent: Control, text: String, on: bool, action: Callable, tip := ""
 	hint.add_theme_color_override("font_color", UiTheme.MUTED)
 	hint.text = tip
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.custom_minimum_size = Vector2(300, 0)
+	hint.custom_minimum_size = Vector2(270, 0)
 	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	parent.add_child(hint)
 	return func() -> void:
@@ -488,7 +507,7 @@ func _choice(parent: Control, text: String, options: Array, get_v: Callable, on_
 		b.toggle_mode = true
 		b.button_group = group
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(maxf(70.0, 14.0 * String(o[1]).length() + 30.0), 46)
+		b.custom_minimum_size = Vector2(maxf(64.0, 12.0 * String(o[1]).length() + 26.0), 46)
 		b.add_theme_font_size_override("font_size", 18)
 		b.set_meta("value", o[0])
 		var value: Variant = o[0]

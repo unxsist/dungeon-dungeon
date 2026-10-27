@@ -7,6 +7,8 @@ extends Control
 
 signal play_again
 signal quit_to_menu
+## "File an appeal": reopen the newest save (shown after a defeat when there is one).
+signal load_requested(slot: String)
 
 const STAT_ROWS := [
 	["time", "hourglass", "Time in office"],
@@ -36,6 +38,7 @@ var _branches: VBoxContainer
 var _card: Control
 var _t := 0.0
 var _victory := false
+var _appeal: Button
 
 
 func _ready() -> void:
@@ -118,6 +121,13 @@ func _ready() -> void:
 	buttons.add_child(_button("Main menu", "exit", func() -> void:
 		_unpause()
 		quit_to_menu.emit()))
+	_appeal = _button("File an appeal", "", func() -> void:
+		_unpause()
+		load_requested.emit(SaveSlots.latest()))
+	_appeal.icon = UiTheme.texture("res://assets/ui/menu/menu_load.png")
+	_appeal.tooltip_text = "Reopen your newest save"
+	_appeal.visible = false
+	buttons.add_child(_appeal)
 	var watch := Button.new()
 	watch.text = "Keep watching the dungeon"
 	watch.theme_type_variation = "RowButton"
@@ -166,6 +176,7 @@ func open(state: GameState, faction: int, pause_tree: bool) -> void:
 	var me := state.factions[faction] if faction >= 0 and faction < state.factions.size() else null
 	_victory = state.winner >= 0 and state.winner == faction
 	var lost := me != null and not me.alive
+	_appeal.visible = lost and pause_tree and not SaveSlots.latest().is_empty()
 	_ribbon_title.text = "VICTORY!" if _victory else ("DEFEAT" if lost else "MATCH OVER")
 	_ribbon_title.add_theme_color_override("font_color", Color("ffe08a") if _victory else UiTheme.CREAM)
 	_mascot.texture = UiTheme.texture("res://assets/ui/results_%s.png" % ("victory" if _victory or not lost else "defeat"))

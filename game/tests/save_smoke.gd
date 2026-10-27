@@ -2,7 +2,8 @@ extends SceneTree
 ## Save/load tests: determinism (save at tick T, keep running K ticks, load the save into a fresh
 ## host, run K ticks, compare state hashes), the slot files, and the menus that use them.
 ##   godot --headless -s res://tests/save_smoke.gd [-- --only=determinism|files|ui --quick]
-## No Hud / MainMenu / Session type hints: a -s script compiles before autoloads exist.
+## No Hud / MainMenu / SaveDirector / PauseMenu type hints: they use the Session autoload, and a -s
+## script compiles before autoloads exist.
 
 var _fails := 0
 var _checks := 0
@@ -216,5 +217,199 @@ var _extra_back: Variant = null
 
 # --- UI -------------------------------------------------------------------------
 
+func _wait(sec: float) -> void:
+	await create_timer(sec).timeout
+
+
+func _boot(boot: Dictionary) -> Node:
+	var session: Node = root.get_node("Session")
+	session.set_meta("boot", boot)
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	current_scene = main
+	await _wait(0.6)
+	return current_scene
+
+
+## Wait for the scene main.gd restarts into.
+func _next_scene(old: Node) -> Node:
+	for i in 60:
+		await _wait(0.1)
+		if current_scene != old and is_instance_valid(current_scene) and current_scene.is_inside_tree():
+			await _wait(0.5)
+			return current_scene
+	return current_scene
+
+
+func _key(code: Key) -> void:
+	var ev := InputEventKey.new()
+	ev.physical_keycode = code
+	ev.keycode = code
+	ev.pressed = true
+	root.push_input(ev)
+	var up := ev.duplicate()
+	up.pressed = false
+	root.push_input(up)
+
+
 func _ui() -> void:
-	pass
+	print("--- ui")
+	SaveSlots.wipe()
+	Keybinds.reset()
+	var session: Node = root.get_node("Session")
+	var main := await _boot({"mode": "single", "size": "small", "keepers": 2, "seed": 5, "heroes": false, "ai": "easy"})
+	var hud: Node = main.get_node("UI/Hud")
+	var saves: Node = main.get_node("SaveDirector")
+	check(saves != null and saves.can_save(), "a single player match can be saved (%s)" % (saves.why_not() if saves else "no director"))
+	var host: Host = session.host
+	for i in 300:
+		host.step_once()
+	await _wait(0.2)
+
+	# Game speed: paused, the host stops ticking; 3x runs three times as many ticks.
+	session.set_speed(0.0)
+	var t0: int = host.sim.state.tick
+	await _wait(0.4)
+	check(host.sim.state.tick == t0 and host.speed == 0.0, "paused: no ticks (%d -> %d)" % [t0, host.sim.state.tick])
+	session.set_speed(3.0)
+	t0 = host.sim.state.tick
+	await _wait(0.5)
+	var fast: int = host.sim.state.tick - t0
+	check(fast >= 22, "3x runs about 30 ticks in half a second (%d)" % fast)
+	_key(KEY_P)
+	await process_frame
+	check(session.speed == 0.0, "P pauses")
+	_key(KEY_P)
+	await process_frame
+	check(session.speed == 1.0, "P again resumes at 1x")
+	_key(KEY_EQUAL)
+	await process_frame
+	check(session.speed == 2.0, "= speeds up")
+	_key(KEY_MINUS)
+	await process_frame
+	check(session.speed == 1.0, "- slows down")
+	check(hud.get_node("GameSpeed").visible, "the speed widget shows in single player")
+
+	# Save into drawer 3, quick save with F5.
+	session.set_speed(0.0)
+	var err: int = await saves.save_to("3")
+	check(err == OK and not SaveSlots.meta("3").is_empty(), "saves into drawer 3")
+	var saved_tick: int = host.sim.state.tick
+	var saved_hash: int = host.sim.state.compute_hash()
+	var meta := SaveSlots.meta("3")
+	check(int(meta.get("tick", -1)) == saved_tick and String(meta.get("title", "")) == client_name(session),
+		"the drawer knows the branch and the time (%s)" % meta)
+	_key(KEY_F5)
+	await _wait(0.3)
+	check(not SaveSlots.meta(SaveSlots.QUICK).is_empty(), "F5 quick saves")
+
+	# The autosave: every N minutes of play into its own drawer.
+	var mins := GameSettings.autosave_minutes
+	GameSettings.autosave_minutes = 1
+	saves._schedule_auto()
+	for i in 60 * Defs.TICK_RATE + 5:
+		host.step_once()
+	for i in 3:
+		await process_frame
+	check(not SaveSlots.meta(SaveSlots.AUTO).is_empty() and bool(SaveSlots.meta(SaveSlots.AUTO).get("auto", false)),
+		"a minute of play later, the autosave drawer is filled")
+	GameSettings.autosave_minutes = mins
+	saves._schedule_auto()
+	saved_tick = host.sim.state.tick
+	err = await saves.save_to("3")
+	saved_hash = host.sim.state.compute_hash()
+
+	# The coffee break: Save and Load open the filing cabinet.
+	hud.open_pause()
+	await process_frame
+	var pm: Node = hud.pause_menu
+	check(pm.visible and not pm._save_btn.disabled and not pm._load_btn.disabled, "the coffee break offers Save and Load")
+	pm._open_files(0)
+	await process_frame
+	check(pm._files.visible and pm._files._list.get_child_count() == SaveSlots.all_slots().size(), "Save lists every drawer")
+	var auto_card: Button = pm._files._list.get_node("Slot_auto")
+	check(auto_card.disabled, "the autosave drawer is read-only")
+	pm._back()
+	pm._open_files(1)
+	await process_frame
+	check(pm._files._list.get_child_count() == 3, "Load lists the filled drawers (%d)" % pm._files._list.get_child_count())
+	pm.close()
+
+	# Load drawer 3 back: the scene restarts into the saved match.
+	for i in 200:
+		host.step_once()
+	check(host.sim.state.compute_hash() != saved_hash, "the match moved on since the save")
+	saves.load_requested.emit("3")
+	main = await _next_scene(main)
+	check(main.has_node("UI/Hud") and main._loaded, "loading restarts into the match")
+	host = session.host
+	check(host != null and host.sim.state.tick >= saved_tick and host.sim.state.tick < saved_tick + 60,
+		"the loaded match starts at the saved time (%d vs %d)" % [host.sim.state.tick if host else -1, saved_tick])
+	var client: Client = session.client
+	check(client.is_ready() and client.state.factions.size() == 2 and client.my_faction() != null, "you are back at your desk")
+
+	# Quick load (F9) and the main menu's Continue.
+	_key(KEY_F9)
+	main = await _next_scene(main)
+	check(main.has_node("UI/Hud") and main._loaded, "F9 quick loads")
+	main.get_node("UI/Hud").quit_to_menu.emit()
+	main = await _next_scene(main)
+	var menu: Node = main.get_node("UI/MainMenu")
+	var cont: Button = menu._menu.get_node("Continue")
+	check(cont.visible, "Continue shows when there is a save")
+	check(String(cont.get_node("Caption").text).begins_with("Drawer 3"), "Continue picks the newest save (%s)" % cont.get_node("Caption").text)
+	cont.pressed.emit()
+	main = await _next_scene(main)
+	check(main.has_node("UI/Hud") and main._loaded, "Continue loads it")
+
+	# Settings and keys, from the main menu.
+	main.get_node("UI/Hud").quit_to_menu.emit()
+	main = await _next_scene(main)
+	menu = main.get_node("UI/MainMenu")
+	menu.open_dialog("settings:3")
+	await process_frame
+	var sp: Node = menu._settings
+	check(sp.visible and sp.tab == 3, "settings open on the Controls tab")
+	var btn: Button = sp._key_buttons[[&"build_lair", 0]]
+	btn.pressed.emit()
+	_key(KEY_L)
+	await process_frame
+	check(Keybinds.keys(&"build_lair")[0] == KEY_L, "a key can be rebound (Lair on L)")
+	var ev := InputEventKey.new()
+	ev.physical_keycode = KEY_L
+	ev.pressed = true
+	check((Keybinds.translate(ev) as InputEventKey).physical_keycode == KEY_3, "L reaches the hand as the Lair's old key")
+	ev.physical_keycode = KEY_3
+	check((Keybinds.translate(ev) as InputEventKey).physical_keycode == KEY_NONE, "3 no longer builds a Lair")
+	(sp._key_buttons[[&"build_library", 0]] as Button).pressed.emit()
+	_key(KEY_L)
+	await process_frame
+	check(Keybinds.all_conflicts().has(KEY_L) and sp._conflict_head.visible, "a key on two actions is flagged")
+	Keybinds.reset()
+	check(Keybinds.keys(&"build_lair")[0] == KEY_3 and Keybinds.all_conflicts().is_empty(), "reset to defaults")
+	for i in sp.TABS.size():
+		sp.show_tab(i)
+		await process_frame
+		check(sp._pages[i].visible, "settings tab %s shows" % sp.TABS[i][0])
+	var rev := GameSettings.revision
+	GameSettings.set_quality("low")
+	GameSettings.save_settings()
+	await process_frame
+	await process_frame
+	check(GameSettings.revision > rev and not GameSettings.shadows, "a quality preset sets its details")
+	GameSettings.set_quality("high")
+	GameSettings.save_settings()
+	sp.closed.emit()
+	menu.open_dialog("credits")
+	await _wait(0.3)
+	check(menu._credits.visible and menu._credits._column.get_child_count() > 10, "the Employee Directory rolls")
+	menu._credits.closed.emit()
+	check(not menu._credits.visible and menu._menu.visible, "and closes back to the menu")
+	menu.open_dialog("multiplayer")
+	await process_frame
+	check(menu._multi_dialog.visible and menu._multi_dialog.find_child("Steam", true, false).disabled, "Multiplayer: LAN now, Steam coming soon")
+	SaveSlots.wipe()
+
+
+func client_name(session: Node) -> String:
+	return (session.client as Client).my_faction().display_name

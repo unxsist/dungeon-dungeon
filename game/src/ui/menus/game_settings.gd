@@ -38,7 +38,8 @@ static var pause_on_focus_loss := true
 # --- Video ---
 ## "windowed", "borderless" (fullscreen window) or "fullscreen" (exclusive).
 static var window_mode := "windowed"
-static var resolution := Vector2i(1600, 900)
+## Window size when windowed ((0, 0): leave it to the window manager / project default).
+static var resolution := Vector2i.ZERO
 static var vsync := true
 ## Frames per second cap (0: none).
 static var fps_cap := 0
@@ -62,7 +63,7 @@ static var reduce_shake := false
 static var reduce_flashes := false
 
 const WINDOW_MODES := [["windowed", "Windowed"], ["borderless", "Borderless"], ["fullscreen", "Fullscreen"]]
-const RESOLUTIONS := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3840, 2160)]
+const RESOLUTIONS := [Vector2i.ZERO, Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3840, 2160)]
 const FPS_CAPS := [0, 30, 60, 120, 144]
 const AUTOSAVE_CHOICES := [0, 2, 5, 10, 15]
 ## Quality presets: [shadows, particles, outlines, msaa, render_scale]
@@ -180,7 +181,7 @@ static func apply(window := true) -> void:
 			want = DisplayServer.WINDOW_MODE_FULLSCREEN
 	if DisplayServer.window_get_mode() != want:
 		DisplayServer.window_set_mode(want)
-	if want == DisplayServer.WINDOW_MODE_WINDOWED:
+	if want == DisplayServer.WINDOW_MODE_WINDOWED and resolution.x > 0:
 		var screen := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
 		var sz := Vector2i(mini(resolution.x, screen.size.x), mini(resolution.y, screen.size.y))
 		if DisplayServer.window_get_size() != sz:

@@ -113,7 +113,7 @@ static func describe(st: GameState, faction: int, config: Dictionary, boot: Dict
 	if title == "":
 		title = me.display_name if me else "Branch"
 	return {
-		"title": title, "mode": mode, "tick": st.tick, "saved": int(Time.get_unix_time_from_system()),
+		"title": title, "mode": mode, "tick": st.tick, "saved": Time.get_unix_time_from_system(),
 		"gold": me.gold if me else 0, "souls": me.souls if me else 0, "staff": staff, "imps": imps,
 		"keepers": st.factions.size(), "wave": st.wave, "seed": int(config.get("seed_used", st.map_seed)),
 		"map": "%s, %d keepers, seed %d" % [site, st.factions.size(), int(config.get("seed_used", st.map_seed))],

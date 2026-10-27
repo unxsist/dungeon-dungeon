@@ -48,7 +48,7 @@ func _ready() -> void:
 	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(_sub)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(1180, 610)
+	scroll.custom_minimum_size = Vector2(1270, 610)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	vb.add_child(scroll)
 	_list = GridContainer.new()
@@ -95,7 +95,7 @@ func refresh() -> void:
 func _card(slot: String, meta: Dictionary) -> Control:
 	var b := Button.new()
 	b.theme_type_variation = "RowButton"
-	b.custom_minimum_size = Vector2(580, 138)
+	b.custom_minimum_size = Vector2(620, 138)
 	b.focus_mode = Control.FOCUS_NONE
 	b.name = "Slot_" + slot
 	var bg := PanelContainer.new()
@@ -159,12 +159,17 @@ func _card(slot: String, meta: Dictionary) -> Control:
 		line.text = "%s in office · %s gold · %d staff, %d imps" % [SaveGame.time_text(int(meta.get("tick", 0))),
 			UiTheme.num(int(meta.get("gold", 0))), int(meta.get("staff", 0)), int(meta.get("imps", 0))]
 	info.add_child(line)
+	var bottom := HBoxContainer.new()
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info.add_child(bottom)
 	var map := Label.new()
 	map.theme_type_variation = "Small"
 	map.add_theme_font_size_override("font_size", 14)
 	map.add_theme_color_override("font_color", UiTheme.MUTED)
 	map.text = String(meta.get("map", "")) + (" · audit %d" % int(meta.get("wave", 0)) if int(meta.get("wave", 0)) > 0 else "")
-	info.add_child(map)
+	map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	map.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bottom.add_child(map)
 	var status := Label.new()
 	status.name = "Status"
 	status.theme_type_variation = "Bold"
@@ -177,10 +182,9 @@ func _card(slot: String, meta: Dictionary) -> Control:
 		shred.tooltip_text = "Delete this save"
 		shred.focus_mode = Control.FOCUS_NONE
 		shred.add_theme_font_size_override("font_size", 15)
-		shred.custom_minimum_size = Vector2(80, 36)
-		shred.size_flags_vertical = Control.SIZE_SHRINK_END
+		shred.custom_minimum_size = Vector2(76, 32)
 		shred.pressed.connect(_shred.bind(slot, status))
-		hb.add_child(shred)
+		bottom.add_child(shred)
 	var writable := mode == Mode.LOAD or slot != SaveSlots.AUTO
 	b.disabled = not writable
 	if not writable:

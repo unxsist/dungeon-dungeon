@@ -106,7 +106,7 @@ static func list() -> Array[Dictionary]:
 		if not m.is_empty():
 			m["slot"] = s
 			out.append(m)
-	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("saved", 0)) > int(b.get("saved", 0)))
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.get("saved", 0)) > float(b.get("saved", 0)))
 	return out
 
 

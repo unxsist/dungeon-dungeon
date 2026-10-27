@@ -347,6 +347,7 @@ func _build_polaroid(cont: Button) -> Control:
 	p.add_theme_stylebox_override("panel", UiTheme.flat(Color("fffaf0"), UiTheme.INK, 3, 4, Vector4(10, 10, 10, 26)))
 	p.position = Vector2(610, 330)
 	p.rotation = deg_to_rad(4)
+	p.z_index = 5
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.visible = false
 	add_child(p)
@@ -751,7 +752,6 @@ func _open_career() -> void:
 func _open_credits() -> void:
 	_close_dialogs()
 	_set_front(false)
-	_mascot.visible = true
 	_credits.open()
 	MenuFx.sfx(self, "ui_whoosh")
 
@@ -810,7 +810,7 @@ func open_settings() -> void:
 
 
 ## A dialog by name (dev flag --menu-dialog): skirmish (new), multiplayer, host, join, load,
-## credits, career, settings[:TAB].
+## credits, career, settings[:TAB], continue (the newest save's photo next to Continue).
 func open_dialog(dialog_name: String) -> void:
 	var parts := dialog_name.split(":")
 	match parts[0]:
@@ -832,6 +832,8 @@ func open_dialog(dialog_name: String) -> void:
 			open_settings()
 			if parts.size() > 1:
 				_settings.show_tab(int(parts[1]))
+		"continue":
+			_polaroid.visible = _menu.get_node("Continue").visible
 
 
 func _process(delta: float) -> void:

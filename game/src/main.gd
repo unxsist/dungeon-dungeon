@@ -30,6 +30,8 @@ extends Node
 ##   --tutorial             Orientation Day (the guided first match); --tutorial-step=N starts at
 ##                          step N (0-based, Tutorial.STEPS) with what the earlier steps built
 ##   --no-advisor           hide the "What now?" advisor panel
+##   --ui-save=SLOT[,SLOT]  save into those slots after a second (for load-screen screenshots)
+##   --ui-files=save|load   open the coffee break's filing cabinet; --ui-speed=0|1|2|3 sets the speed
 
 ## Seed and scenario of the dungeon running behind the main menu.
 const MENU_SEED := 4242
@@ -66,6 +68,8 @@ func _ready() -> void:
 	var boot: Dictionary = Session.get_meta("boot", {})
 	if Session.has_meta("boot"):
 		Session.remove_meta("boot")
+	if args.has("screenshot"):
+		SaveSlots.DIR = "user://shot_saves/"  # screenshot runs never touch the player's saves
 	if boot.is_empty() and args.has("load"):
 		boot = {"mode": "load", "slot": String(args["load"])}
 	_boot = boot
@@ -182,6 +186,7 @@ func _add_saves(ui: CanvasLayer) -> void:
 	_hud.pause_menu.director = _saves
 	_hud.pause_menu.load_requested.connect(func(slot: String) -> void: _restart({"mode": "load", "slot": slot}))
 	_hud.pause_menu.handbook.connect(_hud.toggle_help)
+	_hud.results.load_requested.connect(func(slot: String) -> void: _restart({"mode": "load", "slot": slot}))
 
 
 ## Subtitles for Head Office, and the objectives memo: Orientation Day's checklist in the
@@ -320,6 +325,7 @@ func _on_started(client: Client) -> void:
 		_build_demo.call_deferred(String(args["build-demo"]).split(","))
 	if _hud:
 		_hud.dev.call_deferred(args)
+		_dev_saves.call_deferred(args)
 	if args.has("screenshot"):
 		var path := String(args["screenshot"])
 		var shots := int(args.get("shots", 1))
@@ -442,3 +448,20 @@ func _notification(what: int) -> void:
 		return
 	if Session.client and Session.client.is_ready() and not _hud.results.visible:
 		_hud.open_pause()
+
+
+## Dev flags for screenshots of saving: --ui-save=SLOT[,SLOT...], --ui-files=save|load, --ui-speed=N.
+func _dev_saves(args: Dictionary) -> void:
+	if not (args.has("ui-save") or args.has("ui-files") or args.has("ui-speed")):
+		return
+	await get_tree().create_timer(1.0).timeout
+	if args.has("ui-save"):
+		for slot in String(args["ui-save"]).split(","):
+			await _saves.save_to(slot, true)
+			await get_tree().create_timer(0.4).timeout
+	if args.has("ui-speed"):
+		Session.set_speed(float(args["ui-speed"]))
+	if args.has("ui-files"):
+		_hud.open_pause()
+		await get_tree().process_frame
+		_hud.pause_menu._open_files(SaveLoadPanel.Mode.SAVE if String(args["ui-files"]) == "save" else SaveLoadPanel.Mode.LOAD)

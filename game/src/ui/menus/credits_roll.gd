@@ -6,6 +6,7 @@ extends Control
 signal closed
 
 const SPEED := 70.0
+const CARD_W := 640.0
 ## [name, title, department, note, photo]
 const STAFF := [
 	["unxsist", "Director of Operations", "Executive Floor",
@@ -55,6 +56,18 @@ func _ready() -> void:
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
+	# The branch manager shows his badge while the directory rolls.
+	var mascot := TextureRect.new()
+	mascot.texture = UiTheme.texture("res://assets/ui/menu/mascot_badge.png")
+	mascot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mascot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mascot.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	mascot.offset_left = -560
+	mascot.offset_top = -720
+	mascot.offset_right = -60
+	mascot.offset_bottom = -20
+	mascot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(mascot)
 	_scroll = Control.new()
 	_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_scroll.clip_contents = true
@@ -100,55 +113,51 @@ func _line(text: String, variation: String, size: int, color := Color(-1, 0, 0))
 	_column.add_child(l)
 
 
-## An ID card: the photo, the name, the job title, the department and a line about them.
+## An ID card: the photo, the name, the job title, the department and a line about them. Laid
+## out on the card art (id_card.png, 900 x 690: red header 170-320, photo box, three form lines).
 func _card(s: Array) -> Control:
+	var k := CARD_W / 900.0
 	var card := TextureRect.new()
 	card.texture = UiTheme.texture("res://assets/ui/menu/id_card.png")
-	card.custom_minimum_size = Vector2(660, 404)
+	card.custom_minimum_size = Vector2(900, 690) * k
 	card.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	card.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	card.stretch_mode = TextureRect.STRETCH_SCALE
 	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.rotation = deg_to_rad(randf_range(-1.5, 1.5))
-	card.pivot_offset = Vector2(330, 202)
+	card.pivot_offset = card.custom_minimum_size * 0.5
 	var photo := TextureRect.new()
 	photo.texture = UiTheme.texture(s[4])
 	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	photo.position = Vector2(40, 140)
-	photo.size = Vector2(180, 180)
+	photo.position = Vector2(66, 362) * k
+	photo.size = Vector2(262, 268) * k
 	photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(photo)
-	var vb := VBoxContainer.new()
-	vb.position = Vector2(250, 132)
-	vb.size = Vector2(380, 220)
-	vb.add_theme_constant_override("separation", 2)
-	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(vb)
-	var n := Label.new()
-	n.theme_type_variation = "Title"
-	n.text = s[0]
-	n.add_theme_font_size_override("font_size", 34)
-	vb.add_child(n)
-	var t := Label.new()
-	t.theme_type_variation = "Bold"
-	t.text = s[1]
-	t.add_theme_font_size_override("font_size", 22)
-	t.add_theme_color_override("font_color", UiTheme.DEEP_RED)
-	vb.add_child(t)
-	var d := Label.new()
-	d.theme_type_variation = "Small"
-	d.text = String(s[2]).to_upper()
-	d.add_theme_font_size_override("font_size", 14)
-	vb.add_child(d)
-	var note := Label.new()
-	note.theme_type_variation = "Body"
-	note.text = s[3]
-	note.add_theme_font_size_override("font_size", 17)
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.custom_minimum_size = Vector2(370, 0)
-	vb.add_child(note)
+	_text(card, String(s[2]).to_upper(), "Bold", 17, Vector2(565, 222) * k, Vector2(320, 70) * k, UiTheme.CREAM)
+	_text(card, s[0], "Title", 32, Vector2(372, 344) * k, Vector2(480, 64) * k)
+	_text(card, s[1], "Bold", 21, Vector2(372, 444) * k, Vector2(480, 50) * k, UiTheme.DEEP_RED)
+	_text(card, s[3], "Body", 16, Vector2(372, 506) * k, Vector2(480, 130) * k)
 	return card
+
+
+func _text(parent: Control, text: String, variation: String, font_size: int, at: Vector2, sz: Vector2, color := Color(-1, 0, 0)) -> Label:
+	var l := Label.new()
+	l.theme_type_variation = variation
+	l.text = text
+	l.add_theme_font_size_override("font_size", font_size)
+	if color.r >= 0.0:
+		l.add_theme_color_override("font_color", color)
+	if variation == "Body":
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(sz.x, 0)
+	l.position = at
+	l.size = sz
+	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM if variation != "Body" else VERTICAL_ALIGNMENT_TOP
+	l.clip_text = variation != "Body"
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
+	return l
 
 
 func open() -> void:
