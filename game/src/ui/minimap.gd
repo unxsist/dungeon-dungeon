@@ -27,7 +27,7 @@ var _poi_icons: Dictionary = {}
 var _pings: Array = []
 # POLISH: only the tiles events touched are redrawn (a whole big map took ~12 ms, four times a
 # second); the whole map again every FULL_SEC, and when the palette changes.
-const FULL_SEC := 5.0
+const FULL_SEC := 15.0
 var _data := PackedByteArray()
 var _dirty: Dictionary = {}  # tile index -> true
 var _poi_at: Dictionary = {}  # tile index -> [tile, icon name, known]
