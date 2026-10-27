@@ -80,7 +80,9 @@ static func running(s: GameState, e: String = "") -> bool:
 func tick() -> void:
 	var t := state.tick
 	if state.corp_event != "":
-		if not _started and t >= state.corp_start:
+		if not _started and t > state.corp_start + 1:
+			_started = true  # resumed mid-event (a loaded game): its start already happened
+		elif not _started and t >= state.corp_start:
 			_started = true
 			_begin(state.corp_event)
 		elif _started and t >= state.corp_until:
