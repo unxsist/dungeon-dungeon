@@ -13,13 +13,13 @@ seed = 9101
 no_portal = true
 par = 90
 start = {"gold": 0, "souls": 250, "imps": 5}
-medals = {"by": "time", "gold": 50, "silver": 80}
+medals = {"by": "time", "gold": 40, "silver": 55}
 say_brief = chl_intro
 say_won = chl_won
 say_lost = chl_failed
 
 [briefing]
-Your staff missed two paydays and walked out. They are standing around the office with placards. The placards are also unpaid.
+Your staff missed three paydays and walked out. They are standing around the office with placards. The placards are also unpaid.
 
 Unpaid staff strike until they are paid. Payday tries again every few seconds as soon as there is gold in the Treasury, so all you need is gold. Lots of it. Quickly.
 
@@ -31,7 +31,7 @@ fail = {"kind": "quit", "text": "A striker quit. HR would like a word. Several w
 fail = {"kind": "time", "secs": 150, "text": "Two and a half minutes of placards. The union has taken over the branch."}
 
 [triggers]
-on = {"when": {"start": true}, "do": [{"owe": 2}, {"mood": 26}]}
+on = {"when": {"start": true}, "do": [{"owe": 3}, {"mood": 55}]}
 on = {"when": {"time": 2}, "do": [{"memo": "Everyone is on strike until they are paid. Mark that gold vein under the office for digging (drag over it with the dig tool).", "at": "v"}]}
 on = {"when": {"done": "paid"}, "do": [{"memo": "Everyone's paid. The placards are being recycled into a suggestion box."}]}
 
@@ -55,6 +55,7 @@ v = {"tile": "gold"}
 %%%%%,,,,,%,TTT,%%%%%%%%%%%%%%%%%%%%
 %%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%%%%%vv%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%vvv%%%%%%%%%%%%%%%%%%%%%%
