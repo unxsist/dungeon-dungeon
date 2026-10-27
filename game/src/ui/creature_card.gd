@@ -127,7 +127,10 @@ func show_creature(c: Creature, pinned: bool) -> void:
 	_portrait.texture = UiTheme.portrait(c.kind)
 	_title.text = Defs.creature_title(c.kind)
 	var side := ""
-	if Defs.is_hero(c.kind):
+	if c.faction == Defs.NEUTRAL:
+		# Explore: dozing applicants, disgruntled ex-employees and outpost guards belong to nobody.
+		side = "  ·  Heavenly field office" if Defs.is_hero(c.kind) else "  ·  Unaffiliated"
+	elif Defs.is_hero(c.kind):
 		side = "  ·  Heaven"
 	elif Session.client and c.faction != Session.client.faction and c.faction < Session.client.state.factions.size():
 		side = "  ·  " + Session.client.state.factions[c.faction].display_name

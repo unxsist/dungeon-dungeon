@@ -149,6 +149,79 @@ func _drag_checks(client: Client, hand: HandController, cam: Camera3D, g: Grid, 
 	hand.pointer_override = Vector2(-1, -1)
 
 
+## Fog of war (Explore): tools can't target uncharted tiles, dig orders reach only DIG_REACH into
+## the fog, uncharted tiles and points of interest get a card, effects in the fog don't show and
+## neutral creatures are "Unaffiliated".
+func _fog_checks(main: Node, client: Client, world: WorldView) -> void:
+	var hand := world.hand
+	var cam := world.rig.camera
+	var g := client.state.grid
+	var f := client.faction
+	var st := client.state
+	var sim: Simulation = root.get_node("Session").host.sim
+	check(Explore.fog_on(st), "the default match has fog of war")
+	# A diggable uncharted tile far beyond dig reach, and an uncharted floor tile.
+	var deep := Vector2i(-1, -1)
+	var dark_floor := Vector2i(-1, -1)
+	for i in g.kind.size():
+		if Explore.known(st, f, i):
+			continue
+		if deep.x < 0 and Defs.is_diggable(g.kind[i]) and not Explore.can_dig(st, f, i):
+			deep = g.pos(i)
+		if dark_floor.x < 0 and g.is_walkable(g.pos(i)):
+			dark_floor = g.pos(i)
+	check(deep.x >= 0 and dark_floor.x >= 0, "the map has uncharted rock and floor")
+	world.rig.focus(TerrainMesher.tile_center(g, deep), true)
+	await _wait(0.3)
+	hand.set_mode(HandController.Mode.HAND)
+	hand.pointer_override = _screen(cam, g, deep)
+	await process_frame
+	await process_frame
+	check(hand.hover_tile == deep, "the pointer is over the uncharted rock")
+	check(hand.cursor_name() == "no", "no pickaxe deep in the fog (%s)" % hand.cursor_name())
+	await _press(hand, _screen(cam, g, deep), true)
+	await _press(hand, _screen(cam, g, deep), false)
+	await _wait(0.3)
+	check(not hand.dragging() and not g.is_marked_by(deep, f), "a click deep in the fog marks nothing")
+	check(not hand._can_cast_at(dark_floor), "spells can't target uncharted floor")
+	hand.set_mode(HandController.Mode.TRAP, Defs.Trap.RED_TAPE)
+	check(not hand._can_trap(dark_floor), "traps can't go on uncharted floor")
+	hand.set_mode(HandController.Mode.SUMMON)
+	check(not hand._can_place(dark_floor), "imps can't be summoned into the fog")
+	hand.set_mode(HandController.Mode.HAND)
+	# Cards: uncharted ground and a point of interest.
+	var d := RoomInfo.describe(client, deep)
+	check(d.get("title", "") == "Uncharted" and d.get("icon") != null, "uncharted tiles get a card (%s)" % d.get("title", ""))
+	var hud: Node = main.find_child("Hud", true, false)
+	hud.set("_room_hover", deep)
+	hud.set("_room_hover_time", 10.0)
+	var shown: Dictionary = hud.call("_room_info", 0.1)
+	check(shown.get("title", "") == "Uncharted", "hovering the fog shows the Uncharted card")
+	var h := client.my_faction().heart
+	var gem := h + Vector2i(0, -3)
+	sim.emit({"t": GameState.Ev.TILE, "p": gem, "k": Defs.Tile.GEM, "o": -1, "h": 0, "e": g.get_elev(h)})
+	sim.emit({"t": GameState.Ev.REVEAL, "f": f, "i": PackedInt32Array([g.idx(gem)])})
+	await _wait(0.3)
+	d = RoomInfo.describe(client, gem)
+	check(d.get("title", "") == "Gem Seam" and not (d.get("lines", []) as Array).is_empty(), "a gem seam gets a card with its yield")
+	# Effects of others' doing in the fog don't show; your own (and ones in sight) do.
+	var rival := (f + 1) % st.factions.size()
+	check(world.fx.in_fog({"t": GameState.Ev.FX, "fx": "hit", "p": deep, "f": rival}), "a rival's hit in the fog is hidden")
+	check(not world.fx.in_fog({"t": GameState.Ev.FX, "fx": "hit", "p": deep, "f": f}), "your own effects always show")
+	check(not world.fx.in_fog({"t": GameState.Ev.FX, "fx": "hit", "p": h, "f": rival}), "effects in sight show")
+	# Neutral staff are nobody's.
+	var temp := sim.spawn_creature(Defs.Creature.GOBLIN, Defs.NEUTRAL, h + Vector2i(1, 1))
+	await _wait(0.2)
+	var card: Node = hud.get("card")  # (untyped: the HUD compiles against the Session autoload)
+	card.call("show_creature", client.state.get_creature(temp.id), false)
+	var sub: String = (card.get("_sub") as Label).text
+	check(sub.contains("Unaffiliated"), "the card says a neutral creature is Unaffiliated (%s)" % sub)
+	sim.emit({"t": GameState.Ev.DESPAWN, "id": temp.id})
+	world.rig.focus(TerrainMesher.tile_center(g, h), true)
+	hand.pointer_override = Vector2(-1, -1)
+	await _wait(0.3)
+
+
 func _run() -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
@@ -282,6 +355,8 @@ func _run() -> void:
 	await _click(hand, cam.unproject_position(TerrainMesher.tile_center(g, spot)), MOUSE_BUTTON_LEFT)
 	await _wait(0.3)
 	check(not client.state.arsenal.traps.has(spot), "LMB in dismantle mode cancels it")
+
+	await _fog_checks(main, client, world)
 
 	print("VIEW SMOKE: ", "PASSED" if _fails == 0 else "FAILED (%d)" % _fails)
 	quit(1 if _fails > 0 else 0)

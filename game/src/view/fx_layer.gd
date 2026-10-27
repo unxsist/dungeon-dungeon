@@ -71,6 +71,8 @@ func setup(c: Client, creature_layer: CreatureLayer) -> void:
 func on_event(ev: Dictionary) -> void:
 	if ev["t"] != GameState.Ev.FX:
 		return
+	if in_fog(ev):
+		return
 	if _staff_fx(ev):
 		return
 	if _creature_fx(ev):
@@ -752,6 +754,30 @@ const RALLY_FLAG_SCALE := 1.4
 
 
 ## FX about a creature (id), placed at its puppet; returns false for every other FX.
+## Fog of war: an effect of someone else's doing that happens entirely out of the local keeper's
+## current sight (FogSight) doesn't show. Effects without a place (or of your own doing) always do.
+func in_fog(ev: Dictionary) -> bool:
+	var fog: FogSight = creatures.fog if creatures else null
+	if fog == null or not fog.active() or int(ev.get("f", -99)) == client.faction:
+		return false
+	var spots: Array[Vector2i] = []
+	if ev.get("p") is Vector2i:
+		spots.append(ev["p"])
+	for key in ["id", "victim", "v"]:
+		var c := client.state.get_creature(int(ev.get(key, -1))) if ev.get(key) is int else null
+		if c:
+			if c.faction == client.faction:
+				return false
+			spots.append(c.tile)
+			spots.append(c.from_tile)
+	if spots.is_empty():
+		return false
+	for at in spots:
+		if fog.in_sight(at):
+			return false
+	return true
+
+
 func _creature_fx(ev: Dictionary) -> bool:
 	var fx := String(ev["fx"])
 	if not fx in ["rescue_pickup", "rescue_drop", "headhunt_start", "headhunted", "rally"]:

@@ -478,11 +478,11 @@ func _room_info(delta: float) -> Dictionary:
 	var t := hand.hover_tile if hand.mode == HandController.Mode.HAND and hand.hover_creature < 0 else Vector2i(-1, -1)
 	var g := client.state.grid
 	var key := Vector2i(-1, -1)
-	if g.in_bounds(t) and (g.get_room(t) != Defs.Room.NONE or g.get_kind(t) == Defs.Tile.PORTAL):
+	if g.in_bounds(t) and (g.get_room(t) != Defs.Room.NONE or g.get_kind(t) == Defs.Tile.PORTAL or RoomInfo.has_poi_card(client, t)):
 		key = t
 	if key != _room_hover:
-		# Moving within the same room keeps the card up.
-		if key.x >= 0 and _room_hover.x >= 0 and _room_hover_time >= ROOM_HOVER_SEC and RoomInfo.region(g, _room_hover).has(g.idx(key)):
+		# Moving within the same room (or the same fog) keeps the card up.
+		if key.x >= 0 and _room_hover.x >= 0 and _room_hover_time >= ROOM_HOVER_SEC and RoomInfo.same_card(client, _room_hover, key):
 			_room_hover = key
 		else:
 			_room_hover = key
