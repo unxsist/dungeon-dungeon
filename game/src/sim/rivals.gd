@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ## Personas: every AI keeper (Simulation.set_keeper_ai) is run by a named rival branch manager
 ## (PERSONAS), replicated as Faction.persona (Ev.RIVAL). The persona changes how its KeeperAI plays
-## (tuned()), and the rival phones the human keepers with a taunt (FX "taunt" {f, to, p, e}; the
+## (tuned()), and the rival phones the human keepers with a taunt (FX "taunt" {f, to, who, e}; the
 ## client plays the voice line rival_<persona>_<event> through the Narrator and shows a RivalCard)
 ## when it introduces itself, raids you, loses a fight to you, poaches one of your staff, loses its
 ## Boss, or beats you. Skirmish picks them at random or from MatchConfig "rival" (configure());
@@ -112,7 +112,7 @@ func configure(pref: String) -> void:
 		var hb := b in sim.heroes.targets
 		return hb and not ha or (ha == hb and a < b))
 	for f: int in fs:
-		_set_persona(f, "")
+		set_persona(f, "")
 	for f: int in fs:
 		assign(f)
 
@@ -120,7 +120,7 @@ func configure(pref: String) -> void:
 ## Set (or clear, level < 0) the persona of a keeper the AI starts or stops running.
 func on_keeper(f: int, level: int) -> void:
 	if level < 0:
-		_set_persona(f, "")
+		set_persona(f, "")
 	elif state.factions[f].persona == "":
 		assign(f)
 	else:
@@ -147,10 +147,11 @@ func assign(f: int) -> void:
 		if free.is_empty():
 			free = ORDER.duplicate()
 		p = free[sim.rng.randi_range(0, free.size() - 1)]
-	_set_persona(f, p)
+	set_persona(f, p)
 
 
-func _set_persona(f: int, p: String) -> void:
+## Keeper f is run by persona p from now on ("" none; dev scenarios and tests set it directly).
+func set_persona(f: int, p: String) -> void:
 	if state.factions[f].persona != p:
 		sim.emit({"t": GameState.Ev.RIVAL, "f": f, "p": p})
 	_apply(f)
@@ -199,7 +200,7 @@ func taunt(f: int, to: int, e: String) -> bool:
 	if _said.has(key) and (every <= 0 or state.tick < int(_said[key]) + every):
 		return false
 	_said[key] = state.tick
-	sim.emit({"t": GameState.Ev.FX, "fx": "taunt", "f": f, "to": to, "p": p, "e": e, "at": state.tick})
+	sim.emit({"t": GameState.Ev.FX, "fx": "taunt", "f": f, "to": to, "who": p, "e": e, "at": state.tick})
 	return true
 
 

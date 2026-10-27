@@ -113,7 +113,7 @@ static func _art(file: String) -> Texture2D:
 
 ## Show a caption (also used without a narrator, e.g. tests).
 func show_line(_key: String, text: String, seconds: float) -> void:
-	if text == "" or not enabled:
+	if text == "" or not enabled or Narrator.speaker(_key) != "":  # COMBAT: rivals get a RivalCard
 		return
 	_set_speaker_text(text)
 	_talking = true

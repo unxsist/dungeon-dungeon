@@ -165,7 +165,22 @@ const SOUNDS := {
 	"extinguish": {"vol": -5.0, "pitch": 0.06, "cd": 0.3, "max": 2},
 	"meltdown": {"vol": -2.0, "pitch": 0.03, "cd": 1.0, "max": 1, "dist": 70.0},
 	"hr_stamp": {"vol": -8.0, "pitch": 0.08, "cd": 0.25, "max": 2},
+	# COMBAT: weight-class impacts layered under the strike sounds (COMBAT_HITS), wind-ups, knock-out
+	# bells, drops onto enemies, the battle spells and a rival keeper's phone call.
+	"hit_light": {"vol": -9.0, "pitch": 0.1, "cd": 0.06, "max": 3, "dist": 80.0},
+	"hit_medium": {"vol": -7.0, "pitch": 0.08, "cd": 0.06, "max": 3, "dist": 90.0},
+	"hit_heavy": {"vol": -4.0, "pitch": 0.06, "cd": 0.1, "max": 2, "dist": 100.0},
+	"windup_heavy": {"vol": -10.0, "pitch": 0.08, "cd": 0.2, "max": 2, "dist": 70.0},
+	"swing_whoosh": {"vol": -14.0, "pitch": 0.12, "cd": 0.08, "max": 2, "dist": 50.0},
+	"ko_bell": {"vol": -8.0, "pitch": 0.03, "cd": 2.0, "max": 1},
+	"drop_slam": {"vol": -3.0, "pitch": 0.06, "cd": 0.2, "max": 2},
+	"spell_team_building": {"vol": -5.0, "pitch": 0.03, "cd": 0.5, "max": 1},
+	"spell_mandatory_fun": {"vol": -5.0, "pitch": 0.03, "cd": 0.5, "max": 1},
+	"spell_retreat": {"vol": -5.0, "pitch": 0.03, "cd": 0.5, "max": 1},
+	"rival_call": {"vol": -8.0, "pitch": 0.0, "cd": 3.0, "max": 1, "bus": "UI"},
 }
+## COMBAT: the impact layered under a strike, per attacker weight class (Defs.weight).
+const COMBAT_HITS := ["hit_light", "hit_medium", "hit_heavy"]
 ## Rooms part: a loop that hovers at the nearest tile of each of these rooms (only during
 ## meetings for the Conference Room). room -> [path, volume dB]
 const ROOM_LOOPS := {

@@ -8,6 +8,10 @@ static func apply(scenario: String, sim: Simulation, f: int) -> void:
 	# --- Explore: its own scenarios; the older ones play without fog of war.
 	if _explore_scenarios(scenario, sim, f):
 		return
+	# COMBAT: a rival keeper on the phone (taunt=NAME[:EVENT]).
+	if scenario.begins_with("taunt"):
+		_taunt(sim, f, scenario)
+		return
 	match scenario:
 		"rooms":
 			_rooms(sim, f)
@@ -52,6 +56,9 @@ static func apply(scenario: String, sim: Simulation, f: int) -> void:
 		# Rooms part: HR Office, Shredding & Recycling, Conference Room, Server Room.
 		"office":
 			_office(sim, f)
+		# COMBAT
+		"brawl":
+			_brawl(sim, f)
 		_:
 			push_warning("Unknown scenario: " + scenario)
 
@@ -964,3 +971,79 @@ static func _office(sim: Simulation, f: int) -> void:
 	sim.room_rules._heat[f] = Defs.SERVER_HEAT_MAX * 0.5
 	sim.room_rules._ignite(g.idx(_off(g, h, 19, 3)), true)
 	_say_focus("office", _off(g, h, 16, 1))
+
+
+# --- COMBAT: a big readable fight, a rival on the phone -----------------------------------------
+
+## Your furnished base with a hall off it where six of your fighters meet six of a rival's (a
+## persona's: the Rusher unless the match picked one), a Troll dropped into their line ("Surprise
+## reorg!") and a trio of auditors picking on two of your hounds nearby.
+static func _brawl(sim: Simulation, f: int) -> void:
+	_furnish(sim, f)
+	var s := sim.state
+	var g := s.grid
+	var rival := (f + 1) % s.factions.size()
+	if rival == f:
+		return
+	sim.rivals.set_persona(rival, "rusher")
+	var h := s.factions[f].heart
+	var level := g.get_elev(h)
+	for y in range(-3, 10):
+		for x in range(11, 22):
+			var p := _off(g, h, x, y)
+			if not g.in_bounds(p) or g.get_kind(p) in [Defs.Tile.HEART, Defs.Tile.PORTAL, Defs.Tile.GATE] or g.get_room(p) != Defs.Room.NONE:
+				continue
+			sim.emit({"t": GameState.Ev.TILE, "p": p, "k": Defs.Tile.FLOOR, "o": f, "h": 0, "e": level})
+	var mine := [[Defs.Creature.TROLL, 4], [Defs.Creature.HELLHOUND, 4], [Defs.Creature.SUCCUBUS, 3],
+		[Defs.Creature.HELLHOUND, 3], [Defs.Creature.MINOTAUR, 3], [Defs.Creature.VAMPIRE, 3]]
+	var theirs := [[Defs.Creature.HELLHOUND, 4], [Defs.Creature.TROLL, 4], [Defs.Creature.HELLHOUND, 3],
+		[Defs.Creature.GOBLIN, 3], [Defs.Creature.SUCCUBUS, 3], [Defs.Creature.HELLHOUND, 3]]
+	for n in 6:
+		var row := n % 3 - 1
+		_fresh(sim, mine[n][0], f, _off(g, h, 14 - n / 3, 2 + row * 2), mine[n][1])
+		var c := _fresh(sim, theirs[n][0], rival, _off(g, h, 17 + n / 3, 2 + row * 2), theirs[n][1])
+		sim.ai.brain(c)["raid"] = f
+	# Two hounds caught by an audit further down the hall.
+	for n in 2:
+		_fresh(sim, Defs.Creature.HELLHOUND, f, _off(g, h, 13 + n * 2, 8), 2)
+	var heroes := [Defs.Creature.PALADIN, Defs.Creature.ANGEL, Defs.Creature.CHERUB]
+	for n in 3:
+		var hc := sim.spawn_creature(heroes[n], Defs.HEROES, _off(g, h, 13 + n, 9), 3)
+		sim.ai.brain(hc)["wait"] = 0
+	# A Troll from the Lair, dropped into the rival's line a moment later (screenshots: --shot-delay=1.8).
+	var drop := _fresh(sim, Defs.Creature.TROLL, f, _off(g, h, 8, -2), 5)
+	sim.queue_command(f, {"c": Simulation.Cmd.PICKUP, "id": drop.id})
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree:
+		tree.create_timer(1.6).timeout.connect(func() -> void:
+			# Onto the rival fighter nearest the middle of the hall, wherever the fight has taken it.
+			var mid := _off(g, h, 16, 3)
+			var at := _off(g, h, 18, 3)
+			var best := 1 << 20
+			for c: Creature in s.creatures.values():
+				var d := (c.tile - mid).length_squared()
+				if c.faction == rival and c.state != Defs.CState.DOWN and g.is_owned_by(c.tile, f) and d < best:
+					best = d
+					at = c.tile
+			sim.queue_command(f, {"c": Simulation.Cmd.DROP, "p": at})
+			_say_focus("brawl drop", at))
+	sim.emit({"t": GameState.Ev.WAVE, "n": s.wave, "next": s.tick + Defs.WAVE_INTERVAL_TICKS})
+	_say_focus("brawl", _off(g, h, 16, 4))
+
+
+## --scenario=taunt=NAME[:EVENT]: the first rival becomes persona NAME (Rivals.PERSONAS) and phones
+## in EVENT (Rivals.EVENTS, default raid: its strike force charges your furnished base too).
+static func _taunt(sim: Simulation, f: int, scenario: String) -> void:
+	var spec := scenario.trim_prefix("taunt").trim_prefix("=").split(":")
+	var p := String(spec[0]) if spec.size() > 0 and Rivals.PERSONAS.has(String(spec[0])) else "rusher"
+	var e := String(spec[1]) if spec.size() > 1 and Rivals.EVENTS.has(String(spec[1])) else "raid"
+	var rival := (f + 1) % sim.state.factions.size()
+	if rival == f:
+		return
+	if e == "raid":
+		_raid(sim, f)
+	else:
+		_furnish(sim, f)
+	sim.rivals.set_persona(rival, p)
+	sim.rivals.taunt(rival, f, e)
+	_say_focus("taunt", sim.state.factions[f].heart)
