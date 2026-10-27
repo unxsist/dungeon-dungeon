@@ -181,7 +181,7 @@ func current_text() -> String:
 
 func _process(delta: float) -> void:
 	_now += minf(delta, 0.1)
-	var show := enabled and _until > _now
+	var show := enabled and _until > _now and not get_tree().paused
 	_panel.modulate.a = move_toward(_panel.modulate.a, 1.0 if show else 0.0, delta / FADE)
 	_panel.visible = _panel.modulate.a > 0.01
 	if _panel.visible:

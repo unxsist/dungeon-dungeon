@@ -11,6 +11,7 @@ extends RefCounted
 ##            world), Well (a sunken area), Chip, Pill / PillGood / PillWarn / PillBad / PillAccent,
 ##            Toast, Avatar (round; set clip_children to crop a picture), Kbd (a key cap),
 ##            Ribbon (an accent banner), Tooltip, DialogRetro / DialogRetroTitle (Hell 95)
+##   docs     DocPage, DocKpi; labels DocTitle, DocHeading, DocBody, DocMuted, DocValue (HellosDoc)
 ##   labels   Title, TitleLight, Heading, Value, Caption (tracked caps), Small, Body, Bold, Mono,
 ##            KbdText, PillText, TextGood / TextWarn / TextBad / TextAccent / TextMuted, RetroText
 ##   buttons  Button (secondary), BigButton / PrimaryButton (lava), GhostButton, DangerButton,
@@ -43,6 +44,13 @@ const LAVA_LO := Color("a3281c")
 ## One accent per state.
 const WARN := Color("f5a524")
 const INFO := Color("62c8ea")
+
+## Documents (HellosDoc): light pages opened in the dark viewer.
+const DOC_BG := Color("f7f1e8")
+const DOC_TILE := Color("eee4d6")
+const DOC_LINE := Color("e0d3c1")
+const DOC_INK := Color("2a1a18")
+const DOC_MUTED := Color("806a5e")
 
 # --- The old palette names, remapped onto HellOS ------------------------------------------------
 const INK := TEXT
@@ -349,10 +357,12 @@ static func svg_icon(svg: String) -> Texture2D:
 	return it
 
 
-## A checklist box: ticked (lava, with a tick) or open.
-static func check(done: bool) -> Texture2D:
+## A checklist box: ticked (green, with a tick) or open; light: an open box for document pages.
+static func check(done: bool, light := false) -> Texture2D:
 	if done:
 		return svg_icon(_SVG_BOX.replace("CHECK", _SVG_TICK).replace("FILL", "#3ecf8e").replace("RIM", "#3ecf8e"))
+	if light:
+		return svg_icon(_SVG_BOX.replace("CHECK", "").replace("FILL", "#fffaf3").replace("RIM", "#a8968a"))
 	return svg_icon(_SVG_BOX.replace("CHECK", "").replace("FILL", "#231a1b").replace("RIM", "#6a5250"))
 
 
@@ -401,6 +411,12 @@ static func _build() -> Theme:
 	_label(t, "TextMuted", font(500), 15, TEXT_3)
 	_label(t, "PillText", font(600), 12, TEXT_2)
 	_label(t, "RetroText", font("retro"), 15, Color("1a1010"))
+	# On document pages.
+	_label(t, "DocTitle", font("title"), 40, DOC_INK)
+	_label(t, "DocHeading", font("heading"), 18, DOC_INK)
+	_label(t, "DocBody", font(450), 17, DOC_INK)
+	_label(t, "DocMuted", font(500), 14, DOC_MUTED)
+	_label(t, "DocValue", font("title"), 30, DOC_INK)
 
 	# Panels
 	t.set_stylebox("panel", "PanelContainer", card())
@@ -418,6 +434,14 @@ static func _build() -> Theme:
 	t.set_stylebox("panel", "Ribbon", ribbon)
 	_variation(t, "Chip", "PanelContainer")
 	t.set_stylebox("panel", "Chip", flat(SURFACE_2, LINE, 1, 999, Vector4(10, 4, 12, 4)))
+	_variation(t, "DocPage", "PanelContainer")
+	var doc := flat(DOC_BG, Color(0, 0, 0, 0), 0, 6, Vector4(40, 32, 40, 32))
+	doc.shadow_color = Color(0, 0, 0, 0.55)
+	doc.shadow_size = 30
+	doc.shadow_offset = Vector2(0, 10)
+	t.set_stylebox("panel", "DocPage", doc)
+	_variation(t, "DocKpi", "PanelContainer")
+	t.set_stylebox("panel", "DocKpi", flat(DOC_TILE, Color(0, 0, 0, 0), 0, 10, Vector4(14, 10, 14, 10)))
 	_variation(t, "Kpi", "PanelContainer")
 	t.set_stylebox("panel", "Kpi", flat(SURFACE, LINE, 1, 10, Vector4(8, 3, 12, 3)))
 	_variation(t, "Pill", "PanelContainer")

@@ -131,7 +131,8 @@ func _fit_history() -> void:
 	_history_panel.position = Vector2(-HISTORY_SIZE.x, -h - 10)
 
 
-func push(text: String) -> void:
+## A new memo; quiet ones only go into the history (the Hud shows refusals as a Hell 95 box).
+func push(text: String, quiet := false) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	# Repeats of the newest memo just bump a counter.
 	if not _entries.is_empty() and _entries[0]["text"] == text and now - float(_entries[0]["time"]) < SHOW_SEC:
@@ -144,6 +145,13 @@ func push(text: String) -> void:
 	_entries.push_front(e)
 	if _entries.size() > MAX_HISTORY:
 		_entries.pop_back()
+	if quiet:
+		if _expanded:
+			var q := _slip(e, false)
+			_history.add_child(q)
+			_history.move_child(q, 0)
+			_fit_history.call_deferred()
+		return
 	var slip := _show(e)
 	# Slide up into place.
 	slip.modulate.a = 0.0

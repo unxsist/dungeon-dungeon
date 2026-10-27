@@ -842,7 +842,13 @@ func select_creature(id: int) -> void:
 		hand.rig.focus(TerrainMesher.tile_center(client.state.grid, c.tile))
 
 
+## A memo from the host. Refusals (an illegal order: not enough gold, not your territory) pop up
+## as a Hell 95 error box and only go into the memo history.
 func show_notice(text: String) -> void:
+	if UiCatalog.is_refusal(text):
+		Hell95Dialog.toast(self, text, "Hell 95 - Request denied")
+		notices.push(text, true)
+		return
 	notices.push(text)
 
 

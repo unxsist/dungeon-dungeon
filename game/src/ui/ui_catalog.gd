@@ -322,6 +322,14 @@ static func notice_icon(text: String) -> String:
 	return "warning"
 
 
+## An order the host turned down (the same texts AudioDirector buzzes at).
+static func is_refusal(text: String) -> bool:
+	for k in ["Not enough", "can only", "only be", "Rooms go on", "denied", "too much", "hand is full"]:
+		if text.contains(k):
+			return true
+	return false
+
+
 ## Bad news gets a red edge in the log.
 static func notice_is_bad(text: String) -> bool:
 	var t := text.to_lower()
