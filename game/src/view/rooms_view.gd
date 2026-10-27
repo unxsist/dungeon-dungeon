@@ -80,7 +80,7 @@ func _sync_bags() -> void:
 		var hero := Defs.is_hero(int(r["k"]))
 		var node := Models.instance("body_bag_hero" if hero else "body_bag")
 		if not hero:
-			Models.tint(node, "faction", Defs.side_color(int(r["f"])))
+			Models.tint(node, "faction", GameSettings.keeper_color(int(r["f"]), client.state))
 		var big := Defs.CREATURE_PROPS.has(int(r["k"])) and int(Defs.creature_prop(int(r["k"]), "hp")) >= 150
 		node.scale = Vector3.ONE * (1.15 if big else 0.9)
 		node.rotation.y = float(posmod(id * 37, 628)) / 100.0

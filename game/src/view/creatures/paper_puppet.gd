@@ -20,7 +20,7 @@ const PAPER_WHITE := Color(1.0, 0.98, 0.94)
 ## screen-right limbs (arm_back, leg_back) are the near ones: the tool arm goes behind the torso,
 ## the other arm and leg come forward, tail and wings come to the front.
 const BACK_LAYERS := {"arm_front": 2.6, "tool": 2.55, "arm_back": 3.3, "leg_back": 2.2, "tail": 4.6,
-	"wings": 3.6, "sack": 3.4}
+	"wings": 3.6, "wing_far": 3.55, "sack": 3.4}
 ## Limbs whose shading (far = darker) swaps with the back view.
 const BACK_SWAP := ["arm_front", "arm_back", "leg_front", "leg_back"]
 const FAR_MODULATE := Color(0.86, 0.8, 0.8)
@@ -64,7 +64,7 @@ static func _load_json_rig(dir: String) -> Dictionary:
 		"scale": 1.0,
 		"shadow": Vector2(1.3, 0.8) if biped else Vector2(2.6, 1.0),
 		"height": float(d["height"]),
-		"bob": ["head", "arm_front", "arm_back", "sack", "tail", "wings"] if biped else ["head", "tail"],
+		"bob": ["head", "arm_front", "arm_back", "sack", "tail", "wings", "wing_far"] if biped else ["head", "tail"],
 		"parts": parts,
 	}
 
@@ -166,6 +166,15 @@ var hop := 0.0
 var lying_on_furniture := false
 ## Facing of the imp carrying this creature (CARRIED): slung across its shoulders.
 var carried_facing := 1.0
+## POLISH, set by CreatureLayer every frame:
+## seconds left of holding a big load overhead (arms up; an imp hoisting a troll),
+var hoist := 0.0
+## in a Conference Room meeting (listening, the odd raised hand or doze),
+var meeting := false
+## Casual Friday: the tie is off.
+var casual := false
+## Carried overhead (too big for the shoulders): stiff as a plank instead of dangling.
+var hoisted := false
 
 var _rig: Dictionary
 ## World units per viewBox unit for this creature (UNIT * rig scale)
@@ -200,6 +209,8 @@ var _flash := 0.0
 ## White "hit" flash (taking a blow), next to the red slap flash.
 var _hit_flash := 0.0
 var _lie := 0.0
+## Per puppet offset for the meeting's hand-raising and dozing (so they don't all do it at once).
+var _quirk := randf()
 
 
 func _init(creature_kind: int = Defs.Creature.IMP) -> void:
@@ -280,7 +291,7 @@ func _make_part(dir: String, part: Array) -> void:
 	_base_pos[name_] = pivot.position
 	var abs_y: float = pivot.position.y + (float(parent.get_meta("abs_y", 0.0)) if parent_name != "" else 0.0)
 	pivot.set_meta("abs_y", abs_y)
-	if parent_name == "" and name_ != "wings":
+	if parent_name == "" and name_ != "wings" and name_ != "wing_far":
 		_top = maxf(_top, abs_y + pivot_px.y * _unit)
 
 	var s := Sprite3D.new()
@@ -578,7 +589,7 @@ func _process(delta: float) -> void:
 		_pivots["tool"].visible = anim_state != Defs.CState.STRIKE
 	_stars.visible = anim_state == Defs.CState.DAZED or anim_state == Defs.CState.DOWN or anim_state == CARRIED
 	if _tie:
-		_tie.visible = not _back and anim_state != Defs.CState.STRIKE
+		_tie.visible = not _back and not casual and anim_state != Defs.CState.STRIKE
 	# Blink now and then (the sleeping face doubles as closed eyes).
 	_blink_left = maxf(0.0, _blink_left - delta)
 	_blink_in -= delta
@@ -610,6 +621,7 @@ func _process(delta: float) -> void:
 	var sq := sin(_squash * PI) * 0.25
 	_body_root.scale = Vector3(1.0 + sq, 1.0 - sq, 1.0)
 	_body_root.position.y = hop
+	hoist = maxf(0.0, hoist - delta)
 
 	var tint := Color(1.6, 0.6, 0.6) if _flash > 0.0 else Color.WHITE
 	var hi := 1.35 if highlighted else 1.0
@@ -621,7 +633,8 @@ func _process(delta: float) -> void:
 		if ko:
 			c = c.lerp(Color(0.62, 0.6, 0.66), 0.45)
 		if _hit_flash > 0.0:
-			c = c.lerp(Color(3.0, 3.0, 3.0), _hit_flash * 0.8)
+			# Settings > Accessibility "Reduce flashes" keeps the hit flash a soft glow.
+			c = c.lerp(Color(3.0, 3.0, 3.0), _hit_flash * (0.25 if GameSettings.reduce_flashes else 0.8))
 		c.a = 1.0
 		s.modulate = c
 
@@ -751,6 +764,8 @@ func _animate_biped(delta: float) -> void:
 			_rot("head", sin(t * 5.0) * 14.0)
 			_rot("tail", -20.0)
 			body_rot = sin(t * 5.0) * 8.0
+		Defs.CState.IDLE when meeting:
+			_meeting_pose(t)
 		_:
 			_rot("leg_front", 0.0)
 			_rot("leg_back", 0.0)
@@ -760,6 +775,18 @@ func _animate_biped(delta: float) -> void:
 			_rot("tail", sin(t * 4.0) * 14.0)
 			_rot("tool", 10.0)
 			body_y = sin(t * 3.0) * 2.0
+	if anim_state == CARRIED and hoisted:
+		# Held up overhead like a rolled-up carpet: arms past the head, legs out straight.
+		_rot("arm_front", 172.0 + sin(t * 9.0) * 6.0)
+		_rot("arm_back", 166.0 - sin(t * 9.0) * 6.0)
+		_rot("leg_front", 6.0 + sin(t * 7.0) * 5.0)
+		_rot("leg_back", -4.0 - sin(t * 7.0) * 5.0)
+		_rot("head", -8.0 + sin(t * 4.5) * 5.0)
+		_rot("tail", sin(t * 9.0) * 20.0)
+		_rot("tool", 60.0)
+		_carried_pose(t)
+		_spin_stars(t, Vector2(top() * 0.45, 0.3))
+		return
 	if anim_state == CARRIED:
 		# Slung across the carrier's shoulders, belly down, limbs dangling.
 		_rot("arm_front", 90.0 + sin(t * 9.0) * 14.0)
@@ -772,6 +799,18 @@ func _animate_biped(delta: float) -> void:
 		_carried_pose(t)
 		_spin_stars(t, Vector2(top() * 0.45, 0.3))
 		return
+	if hoist > 0.0:
+		# Something big held up overhead with both hands, wobbling: the arms spread up in a V
+		# and come in front of the head (a chibi head would hide them otherwise).
+		_rot("arm_front", -150.0 + sin(t * 9.0) * 5.0)
+		_rot("arm_back", 150.0 - sin(t * 9.0) * 5.0)
+		_rot("tool", -40.0)
+		_rot("head", -6.0 + sin(t * 4.5) * 3.0)
+		for arm in ["arm_front", "arm_back"]:
+			if _pivots.has(arm) and _pivots.has("head"):
+				var lift := float(_pivots["head"].get_meta("layer", 5.0)) - float(_pivots[arm].get_meta("layer", 0.0)) + 0.3
+				_pivots[arm].position.z = _base_pos[arm].z + lift * LAYER_GAP
+		body_y *= 0.5
 	_bob(body_y)
 	# Lying down (sleep) tips the whole puppet onto its back.
 	_body_root.rotation.z = deg_to_rad(lerpf(body_rot, 80.0, _lie))
@@ -887,6 +926,35 @@ func _animate_quad(delta: float) -> void:
 
 ## Held horizontal, centred over the carrier's shoulders (the puppet's origin; CreatureLayer
 ## places it). Bipeds lie belly down with the head forward; quads lie across.
+## In a meeting: a hand at the chin, nodding along. Now and then a hand goes up ("quick
+## question...") or the head droops (it's a long one). (Seated read badly: the chair backs hid
+## everyone.)
+func _meeting_pose(t: float) -> void:
+	var phase := fmod(t * 0.07 + _quirk, 1.0)
+	var asking := phase < 0.08
+	var dozing := phase > 0.55 and phase < 0.68
+	_rot("leg_front", 2.0)
+	_rot("leg_back", -2.0)
+	_rot("tail", sin(t * 2.0) * 8.0)
+	_rot("tool", -30.0)
+	if asking:
+		_rot("arm_back", 170.0 + sin(t * 10.0) * 8.0)
+		_rot("arm_front", 30.0)
+		_rot("head", -10.0)
+	elif dozing:
+		_rot("arm_front", 20.0)
+		_rot("arm_back", 10.0)
+		_rot("head", 16.0 + sin(t * 1.2) * 3.0)
+	else:
+		_rot("arm_front", 128.0 + sin(t * 1.4) * 4.0)  # chin in hand
+		_rot("arm_back", 25.0)
+		_rot("head", -4.0 + sin(t * 1.7) * 5.0)  # nodding along
+	_zzz.visible = dozing
+	if dozing:
+		_zzz.position.y = top() * 0.8 + sin(t * 2.0) * 0.08
+		_zzz.modulate.a = 0.5 + 0.3 * sin(t * 3.0)
+
+
 func _carried_pose(_t: float) -> void:
 	_lie = 0.0
 	_bob(0.0)

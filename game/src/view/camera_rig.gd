@@ -2,6 +2,7 @@ class_name CameraRig
 extends Node3D
 ## Keeper camera: pan (WASD / arrows / middle drag / screen edge), zoom (wheel),
 ## rotate (Q/E), tilt (Ctrl + wheel). The pivot rides over terrain height.
+## shake() jolts the camera for big hits (Settings > Accessibility "Reduce screen shake" stops it).
 
 @export var pan_speed := 34.0
 @export var zoom_min := 14.0
@@ -26,6 +27,13 @@ var _ground_y := 0.0
 var _dragging := false
 ## Edge panning only while the mouse is really inside the window.
 var _mouse_in_window := false
+## Screen shake: trauma 0..1 decays over time; the jolt grows with its square.
+var _trauma := 0.0
+var _shake_t := 0.0
+
+const SHAKE_DECAY := 1.8
+## Shakes fade out with distance from the camera's focus (world units).
+const SHAKE_RANGE := 36.0
 
 
 func _ready() -> void:
@@ -115,7 +123,26 @@ func _process(delta: float) -> void:
 
 	position = position.lerp(Vector3(_target.x, 0, _target.z), clampf(delta * 12.0, 0.0, 1.0))
 	_dist = lerpf(_dist, _target_dist, clampf(delta * 10.0, 0.0, 1.0))
+	if GameSettings.reduce_shake:
+		_trauma = 0.0
+	_trauma = maxf(0.0, _trauma - delta * SHAKE_DECAY)
+	_shake_t += delta
 	_apply()
+
+
+## Jolt the camera (amount 0..1). With a world position, the shake fades with distance from
+## what the camera looks at, so a fight across the map does not rattle the screen.
+func shake(amount: float, at: Vector3 = Vector3.INF) -> void:
+	if GameSettings.reduce_shake:
+		return
+	var k := 1.0
+	if at != Vector3.INF:
+		k = clampf(1.0 - Vector2(at.x - position.x, at.z - position.z).length() / SHAKE_RANGE, 0.0, 1.0)
+	_trauma = minf(1.0, _trauma + amount * k)
+
+
+func shaking() -> bool:
+	return _trauma > 0.0
 
 
 func _flat_basis() -> Basis:
@@ -130,3 +157,8 @@ func _apply() -> void:
 	var p := deg_to_rad(_pitch)
 	camera.position = Vector3(0, sin(p) * _dist, cos(p) * _dist)
 	camera.rotation = Vector3(-p, 0, 0)
+	if _trauma > 0.0:
+		var s := _trauma * _trauma
+		var t := _shake_t * 31.0
+		camera.position += Vector3(sin(t * 1.13), sin(t * 0.91 + 1.7), 0.0) * s * 0.012 * _dist
+		camera.rotation.z = sin(t * 0.77 + 0.4) * s * 0.025

@@ -129,6 +129,26 @@ func set_bar(on: bool, frac: float, color: Color) -> void:
 		fill.position.x = (TROUGH.position.x - 0.5) * BAR_W + w * frac * 0.5
 
 
+## What the tag covers, in its own (unscaled) units: x left to right, y bottom to top. The fight
+## bubble, K.O. and the contract sit on top. CreatureLayer stacks overlapping tags with it.
+func extent() -> Rect2:
+	var left := -BADGE_H * 0.5
+	var right := BADGE_H * 0.5
+	if _bar_on:
+		left = (-BAR_W * 0.5 - BADGE_H * 0.18 - BADGE_H * 0.45) if _badge_on else -BAR_W * 0.5
+		right = BAR_W * 0.5 + (BADGE_H * 0.12 if _badge_on else 0.0)
+	var top := BADGE_H * 0.5
+	if fight.visible:
+		top += FIGHT_H * 1.12  # it bobs and pulses
+		left = minf(left, fight.position.x - FIGHT_H * 0.6)
+		right = maxf(right, fight.position.x + FIGHT_H * 0.6)
+	if ko.visible:
+		top += 0.45
+	if contract and contract.visible:
+		top += CONTRACT_H * 1.4
+	return Rect2(left, -BADGE_H * 0.5, right - left, top + BADGE_H * 0.5)
+
+
 ## Badge on the left end of the bar, or centred on its own.
 func _layout() -> void:
 	badge.position = Vector3(-BAR_W * 0.5 - BADGE_H * 0.18 if _bar_on else 0.0, 0, 0.01)

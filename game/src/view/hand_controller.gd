@@ -10,6 +10,9 @@ extends Node3D
 ##   RMB on own creature ........ slap
 ##   1 / button ................. Summon Imp spell, then LMB on own territory
 ##   2 - 6 ...................... build Treasury / Lair / Break Room / Library / Workshop
+##   8 .......................... build Training Room
+##   Shift+2 - Shift+5 .......... build HR Office / Shredding & Recycling / Conference Room /
+##                                Server Room (the office floor, upstairs from 2 - 5)
 ##   7 .......................... sell rooms: drag over them
 ##   spell buttons .............. SPELL mode: LMB on a creature or a tile (area spells show
 ##                                their radius), per Defs.SPELL_PROPS "target"
@@ -26,6 +29,16 @@ enum Mode { HAND, SUMMON, BUILD, SELL, SPELL, TRAP, DISMANTLE }
 const ROOM_KEYS := {
 	KEY_2: Defs.Room.TREASURY, KEY_3: Defs.Room.LAIR, KEY_4: Defs.Room.BREAK_ROOM,
 	KEY_5: Defs.Room.LIBRARY, KEY_6: Defs.Room.WORKSHOP, KEY_8: Defs.Room.TRAINING,
+	# The office rooms: Shift + the classic room keys (Keybinds.code_of).
+	KEY_2 | KEY_MASK_SHIFT: Defs.Room.HR_OFFICE, KEY_3 | KEY_MASK_SHIFT: Defs.Room.RECYCLING,
+	KEY_4 | KEY_MASK_SHIFT: Defs.Room.CONFERENCE, KEY_5 | KEY_MASK_SHIFT: Defs.Room.SERVER,
+}
+## The Keybinds action of each room's key (Settings > Controls).
+const ROOM_ACTIONS := {
+	Defs.Room.TREASURY: &"build_treasury", Defs.Room.LAIR: &"build_lair", Defs.Room.BREAK_ROOM: &"build_break_room",
+	Defs.Room.LIBRARY: &"build_library", Defs.Room.WORKSHOP: &"build_workshop", Defs.Room.TRAINING: &"build_training",
+	Defs.Room.HR_OFFICE: &"build_hr_office", Defs.Room.RECYCLING: &"build_recycling",
+	Defs.Room.CONFERENCE: &"build_conference", Defs.Room.SERVER: &"build_server",
 }
 const SELL_KEY := KEY_7
 
@@ -223,9 +236,11 @@ func _process(delta: float) -> void:
 		elif mode == Mode.SPELL:
 			col = Color(0.85, 0.35, 1.0) if _can_cast_at(hover_tile) else Color(0.6, 0.6, 0.6, 0.6)
 		elif mode == Mode.TRAP:
-			col = Defs.side_color(client.faction) if _can_trap(hover_tile) else Color(0.6, 0.6, 0.6, 0.6)
+			col = GameSettings.keeper_color(client.faction, client.state) if _can_trap(hover_tile) else Color(0.6, 0.6, 0.6, 0.6)
 		elif mode == Mode.DISMANTLE:
 			col = Color(1.0, 0.3, 0.25) if _can_dismantle(hover_tile) else Color(0.6, 0.6, 0.6, 0.6)
+		elif not _can_dig(hover_tile):
+			col = Color(0.6, 0.6, 0.6, 0.6)  # too deep in the fog to order anything
 		(_marker.material_override as ShaderMaterial).set_shader_parameter("color", col)
 
 	# Drag rectangle (it stays on the last tile while the pointer is over the HUD)
@@ -325,7 +340,7 @@ func cursor_name() -> String:
 	if hover_creature >= 0:
 		return "open"
 	if dragging() or (on_map and Defs.is_diggable(g.get_kind(hover_tile))):
-		return "dig"
+		return "dig" if dragging() or _can_dig(hover_tile) else "no"
 	return "point"
 
 
@@ -347,6 +362,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	event = Keybinds.translate(event)  # rebound keys (Settings > Controls) arrive as their defaults
 	if event is InputEventKey and event.pressed and not event.echo:
+		var code := Keybinds.code_of(event as InputEventKey)
+		if ROOM_KEYS.has(code):
+			set_mode(Mode.BUILD, ROOM_KEYS[code])
+			return
 		match event.physical_keycode:
 			KEY_1:
 				set_mode(Mode.SUMMON)
@@ -410,7 +429,7 @@ func _auto_mark(g: Grid, a: Vector2i, b: Vector2i) -> int:
 	for y in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
 		for x in range(mini(a.x, b.x), maxi(a.x, b.x) + 1):
 			var p := Vector2i(x, y)
-			if Defs.is_diggable(g.get_kind(p)):
+			if Defs.is_diggable(g.get_kind(p)) and _can_dig(p):
 				if not g.is_marked_by(p, client.faction):
 					return 1
 				any = true
@@ -423,23 +442,23 @@ func _on_left_press(g: Grid) -> void:
 			if spell_target() in ["own_creature", "own_down"]:
 				if hover_creature >= 0:
 					client.send_command({"c": Simulation.Cmd.CAST, "s": spell, "id": hover_creature})
-			elif g.in_bounds(hover_tile):
+			elif g.in_bounds(hover_tile) and _known(hover_tile):
 				client.send_command({"c": Simulation.Cmd.CAST, "s": spell, "p": hover_tile})
 			return
 		Mode.TRAP:
-			if g.in_bounds(hover_tile):
+			if g.in_bounds(hover_tile) and _known(hover_tile):
 				client.send_command({"c": Simulation.Cmd.PLACE_TRAP, "k": trap_kind, "p": hover_tile})
 			return
 		Mode.DISMANTLE:
-			if g.in_bounds(hover_tile):
+			if g.in_bounds(hover_tile) and _known(hover_tile):
 				client.send_command({"c": Simulation.Cmd.REMOVE_TRAP, "p": hover_tile})
 			return
 	if mode == Mode.SUMMON:
-		if g.in_bounds(hover_tile):
+		if g.in_bounds(hover_tile) and _known(hover_tile):
 			client.send_command({"c": Simulation.Cmd.SUMMON_IMP, "p": hover_tile})
 		return
 	if mode == Mode.BUILD or mode == Mode.SELL:
-		if g.in_bounds(hover_tile):
+		if g.in_bounds(hover_tile) and _known(hover_tile):
 			_drag_start = hover_tile
 			_drag_end = hover_tile
 		return
@@ -447,6 +466,9 @@ func _on_left_press(g: Grid) -> void:
 		client.send_command({"c": Simulation.Cmd.PICKUP, "id": hover_creature})
 		return
 	if g.in_bounds(hover_tile):
+		# Deep in the fog: nothing to mark here (Explore.can_dig, which the host enforces too).
+		if not _can_dig(hover_tile):
+			return
 		_drag_start = hover_tile
 		_drag_end = hover_tile
 		if Defs.is_diggable(g.get_kind(hover_tile)):
@@ -472,15 +494,27 @@ func _on_right_press(g: Grid) -> void:
 		_slap_time = 0.3
 
 
+## Fog of war: has the local keeper charted tile p (always true without fog)?
+func _known(p: Vector2i) -> bool:
+	var g := client.state.grid
+	return g.in_bounds(p) and Explore.known(client.state, client.faction, g.idx(p))
+
+
+## May the local keeper mark tile p for digging (charted, or within Explore.DIG_REACH of it)?
+func _can_dig(p: Vector2i) -> bool:
+	var g := client.state.grid
+	return g.in_bounds(p) and Explore.can_dig(client.state, client.faction, g.idx(p))
+
+
 func _can_build(p: Vector2i) -> bool:
 	var g := client.state.grid
-	return g.in_bounds(p) and g.get_kind(p) == Defs.Tile.FLOOR and g.is_owned_by(p, client.faction) \
+	return g.in_bounds(p) and _known(p) and g.get_kind(p) == Defs.Tile.FLOOR and g.is_owned_by(p, client.faction) \
 		and g.get_room(p) == Defs.Room.NONE
 
 
 func _can_sell(p: Vector2i) -> bool:
 	var g := client.state.grid
-	return g.in_bounds(p) and g.is_owned_by(p, client.faction) and g.get_room(p) in Defs.BUILDABLE_ROOMS
+	return g.in_bounds(p) and _known(p) and g.is_owned_by(p, client.faction) and g.get_room(p) in Defs.BUILDABLE_ROOMS
 
 
 func _can_cast_at(p: Vector2i) -> bool:
@@ -489,20 +523,20 @@ func _can_cast_at(p: Vector2i) -> bool:
 		"own_creature", "own_down":
 			var c := client.state.get_creature(hover_creature)
 			return c != null and (c.state == Defs.CState.DOWN) == (spell_target() == "own_down")
-	return g.in_bounds(p) and g.is_walkable(p)
+	return g.in_bounds(p) and _known(p) and g.is_walkable(p)
 
 
 func _can_trap(p: Vector2i) -> bool:
-	return mode == Mode.TRAP and Traps.placement_error(client.state, client.faction, trap_kind, p) == ""
+	return mode == Mode.TRAP and _known(p) and Traps.placement_error(client.state, client.faction, trap_kind, p) == ""
 
 
 func _can_dismantle(p: Vector2i) -> bool:
-	return int(client.state.arsenal.trap_at(p).get("f", -1)) == client.faction
+	return _known(p) and int(client.state.arsenal.trap_at(p).get("f", -1)) == client.faction
 
 
 func _can_place(p: Vector2i) -> bool:
 	var g := client.state.grid
-	return g.in_bounds(p) and g.is_walkable(p) and g.is_owned_by(p, client.faction)
+	return g.in_bounds(p) and _known(p) and g.is_walkable(p) and g.is_owned_by(p, client.faction)
 
 
 static func _surface(g: Grid, t: Vector2i, through_walls: bool) -> float:

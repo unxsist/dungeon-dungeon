@@ -112,7 +112,7 @@ func _make_heart(f: Faction) -> Dictionary:
 	add_child(root)
 	var model := Models.instance("heart")
 	model.name = "Model"
-	Models.tint(model, "faction", f.color, 0.3)
+	Models.tint(model, "faction", GameSettings.keeper_color(f.id, client.state), 0.3)
 	_picture(model, "nameplate", "nameplate.jpg")
 	_picture(model, "photo", "portrait_eon_old.jpg")
 	_picture(model, "box_label", "box_label.jpg")
@@ -134,12 +134,13 @@ func _make_heart(f: Faction) -> Dictionary:
 	key.light_color = Color(1.0, 0.7, 0.45)
 	key.light_energy = 0.9
 	key.omni_range = 20.0
-	key.shadow_enabled = true
+	key.shadow_enabled = GameSettings.shadows
+	key.add_to_group(GameSettings.SHADOW_GROUP)  # Settings > Video > Shadows
 	key.position = Vector3(0, 10.5, 4.0)
 	root.add_child(key)
 
 	var seat: Node3D = model.find_child("BossSeat", true, false)
-	var boss := BossView.new(f.color)
+	var boss := BossView.new(GameSettings.keeper_color(f.id, client.state))
 	boss.name = "Boss"
 	boss.position = seat.position
 	root.add_child(boss)
@@ -152,7 +153,7 @@ func _make_heart(f: Faction) -> Dictionary:
 		var piece := Models.instance("landmark_lamp" if c.y > 0 else "landmark_easel")
 		piece.position = Vector3(off.x, 0, off.y)
 		piece.rotation.y = atan2(-off.x, -off.y) * 0.5 if c.y < 0 else 0.0
-		Models.tint(piece, "faction", f.color, 0.3)
+		Models.tint(piece, "faction", GameSettings.keeper_color(f.id, client.state), 0.3)
 		if c.y < 0:
 			_picture(piece, "canvas", "portrait_eon.jpg" if c.x < 0 else POSTERS[f.id % POSTERS.size()])
 		root.add_child(piece)
@@ -278,7 +279,7 @@ func _make_portal(p: Vector2i) -> Dictionary:
 
 
 func _color_portal(p: Vector2i, o: int) -> void:
-	var col: Color = client.state.factions[o].color if o >= 0 else NEUTRAL
+	var col: Color = GameSettings.keeper_color(o, client.state) if o >= 0 else NEUTRAL
 	var d: Dictionary = _portals[p]
 	d["color"] = col
 	var model: Node3D = d["model"]

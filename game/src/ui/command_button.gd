@@ -33,7 +33,7 @@ var _lock_icon: TextureRect
 func _init(title: String, tex: Texture2D, hotkey: String = "", cost_icon_name: String = "gold") -> void:
 	toggle_mode = true
 	focus_mode = Control.FOCUS_NONE
-	custom_minimum_size = Vector2(108, 126)
+	custom_minimum_size = Vector2(104, 126)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var vb := VBoxContainer.new()
@@ -57,6 +57,7 @@ func _init(title: String, tex: Texture2D, hotkey: String = "", cost_icon_name: S
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_label.clip_text = true
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_label.set_meta("fit_width", 96.0)  # Settings > Text size grows it only while it fits
 	vb.add_child(name_label)
 	var cost_row := HBoxContainer.new()
 	cost_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -74,18 +75,18 @@ func _init(title: String, tex: Texture2D, hotkey: String = "", cost_icon_name: S
 	cost_label.theme_type_variation = "Small"
 	cost_label.add_theme_font_override("font", UiTheme.font(600))
 	cost_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cost_label.set_meta("fit_width", 74.0)
 	cost_row.add_child(cost_label)
 
 	badge = Label.new()
-	badge.text = hotkey
-	badge.visible = hotkey != ""
 	badge.add_theme_font_override("font", UiTheme.font("title"))
 	badge.add_theme_font_size_override("font_size", 17)
 	badge.add_theme_color_override("font_color", UiTheme.CREAM)
-	badge.add_theme_stylebox_override("normal", UiTheme.flat(UiTheme.INK, UiTheme.CREAM, 2, 8, Vector4(7, 0, 7, 1)))
 	badge.position = Vector2(8, 6)
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.draw.connect(_draw_shift)
 	add_child(badge)
+	set_hotkey(hotkey)
 	_shutter = Control.new()
 	_shutter.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_shutter.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -96,6 +97,27 @@ func _init(title: String, tex: Texture2D, hotkey: String = "", cost_icon_name: S
 	mouse_exited.connect(func() -> void: _pop(1.0, 0.0))
 
 
+## The hotkey badge: "3", or "Shift+2" drawn as a little shift arrow and the 2 (the fonts have
+## no arrow glyphs).
+func set_hotkey(hotkey: String) -> void:
+	var shift := hotkey.begins_with("Shift+")
+	badge.text = hotkey.trim_prefix("Shift+")
+	badge.visible = hotkey != ""
+	badge.set_meta("shift", shift)
+	badge.add_theme_stylebox_override("normal", UiTheme.flat(UiTheme.INK, UiTheme.CREAM, 2, 8, Vector4(21 if shift else 7, 0, 7, 1)))
+	badge.reset_size()
+	badge.queue_redraw()
+
+
+func _draw_shift() -> void:
+	if not badge.get_meta("shift", false):
+		return
+	var c := Vector2(12, badge.size.y * 0.5 + 0.5)
+	var pts := PackedVector2Array([c + Vector2(0, -7), c + Vector2(6.5, 0), c + Vector2(3, 0), c + Vector2(3, 6),
+		c + Vector2(-3, 6), c + Vector2(-3, 0), c + Vector2(-6.5, 0)])
+	badge.draw_colored_polygon(pts, UiTheme.CREAM)
+
+
 func _pop(k: float, tilt: float) -> void:
 	icon_rect.pivot_offset = icon_rect.size * Vector2(0.5, 0.8)
 	var tw := icon_rect.create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -104,7 +126,9 @@ func _pop(k: float, tilt: float) -> void:
 
 
 func set_cost(text: String, ok: bool = true) -> void:
-	cost_label.text = text
+	if cost_label.text != text:
+		cost_label.text = text
+		GameSettings.refit_text(cost_label)
 	affordable = ok
 
 

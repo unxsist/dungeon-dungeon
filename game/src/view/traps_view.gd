@@ -87,7 +87,7 @@ func _make(p: Vector2i, rec: Dictionary, ghost: bool) -> Dictionary:
 	var model := Models.instance(String(Defs.trap_prop(kind, "model")))
 	root.add_child(model)
 	var f: int = rec["f"]
-	var col := Defs.side_color(f)
+	var col := GameSettings.keeper_color(f, client.state)
 	if ghost:
 		_ghostify(model, col)
 	else:
@@ -154,7 +154,7 @@ func show_cursor(kind: int, tile: Vector2i, ok: bool) -> void:
 		add_child(_cursor)
 		var model := Models.instance(String(Defs.trap_prop(kind, "model")))
 		_cursor.add_child(model)
-		_ghostify(model, Defs.side_color(client.faction) if ok else Color(0.35, 0.35, 0.38))
+		_ghostify(model, GameSettings.keeper_color(client.faction, client.state) if ok else Color(0.35, 0.35, 0.38))
 		_cursor_kind = kind
 		_cursor_ok = ok
 	_cursor.visible = true

@@ -76,6 +76,9 @@ const PRESET_TITLES := [["low", "Low"], ["medium", "Medium"], ["high", "High"], 
 ## Okabe-Ito based keeper colours that stay apart with red-green colour blindness.
 const COLORBLIND_FACTIONS := [Color("e8762c"), Color("2f7fd6"), Color("f0d23c"), Color("cc79a7")]
 
+## Lights besides the sun whose shadows follow the Shadows setting.
+const SHADOW_GROUP := &"setting_shadows"
+
 ## Bumped on every save, so running systems (main.gd) can pick changes up.
 static var revision := 0
 static var _tree_hooked := false
@@ -200,9 +203,14 @@ static func apply_view(vp: Viewport, world: Node) -> void:
 		var sun := world.find_child("Sun", true, false)
 		if sun is DirectionalLight3D:
 			(sun as DirectionalLight3D).shadow_enabled = shadows
+		if world.is_inside_tree():
+			for l in world.get_tree().get_nodes_in_group(SHADOW_GROUP):
+				(l as Light3D).shadow_enabled = shadows
 	if Models._outline:
 		Models._outline.set_shader_parameter("width", 0.035 if outlines else 0.0)
-	_apply_text_scale(world.get_tree() if world and world.is_inside_tree() else null)
+	var tree := world.get_tree() if world and world.is_inside_tree() else null
+	_apply_text_scale(tree)
+	_apply_particles(tree)
 
 
 ## Particle density, reduced flashes and the text size for nodes added from now on.
@@ -232,6 +240,12 @@ static func _scale_particles(n: Node) -> void:
 		n.set("amount", want)
 
 
+## A label's text changed: fit it again (for "fit_width" labels under a larger text size).
+static func refit_text(c: Control) -> void:
+	if text_scale > 1.001 or c.has_meta("base_font_size"):
+		_scale_text(c)
+
+
 static func _scale_text(n: Node) -> void:
 	if not is_instance_valid(n) or not n is Control:
 		return
@@ -240,7 +254,24 @@ static func _scale_text(n: Node) -> void:
 	if not c.has_meta("base_font_size"):
 		c.set_meta("base_font_size", c.get_theme_font_size(prop))
 	var want := roundi(int(c.get_meta("base_font_size")) * text_scale)
+	# Labels on fixed-size cards (meta "fit_width") grow only as far as their text still fits.
+	if c.has_meta("fit_width") and c is Label:
+		var l := c as Label
+		var font := l.get_theme_font("font")
+		var base := int(c.get_meta("base_font_size"))
+		while want > base and font and font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, want).x > float(c.get_meta("fit_width")):
+			want -= 1
 	c.add_theme_font_size_override(prop, want)
+
+
+## Particle density for the emitters already running (the setting changed mid-match).
+static func _apply_particles(tree: SceneTree) -> void:
+	if not tree:
+		return
+	for n in tree.root.find_children("*", "CPUParticles3D", true, false):
+		_scale_particles(n)
+	for n in tree.root.find_children("*", "GPUParticles3D", true, false):
+		_scale_particles(n)
 
 
 ## Re-scale every text node already in the tree (the setting changed).
@@ -251,6 +282,17 @@ static func _apply_text_scale(tree: SceneTree) -> void:
 		if n is Label or n is Button or n is RichTextLabel or n is LineEdit:
 			if n.has_meta("base_font_size") or text_scale > 1.001:
 				_scale_text(n)
+
+
+## A keeper's colour as this player sees it: the colourblind-safe set when that is on (read live,
+## so it holds on LAN clients too), else the match's own; heroes and unknown sides: Defs.side_color.
+## Every view and HUD element that paints a keeper's colour goes through here.
+static func keeper_color(f: int, state: GameState = null) -> Color:
+	if colorblind and f >= 0 and f < COLORBLIND_FACTIONS.size():
+		return COLORBLIND_FACTIONS[f]
+	if state and f >= 0 and f < state.factions.size():
+		return state.factions[f].color
+	return Defs.side_color(f)
 
 
 ## Keeper colours for a new match: the colourblind-safe set when that is on.

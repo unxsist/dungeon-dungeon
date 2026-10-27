@@ -88,6 +88,9 @@ static func describe(client: Client, p: Vector2i) -> Dictionary:
 	if not g.in_bounds(p):
 		return {}
 	var i := g.idx(p)
+	var poi := describe_poi(client, p)
+	if not poi.is_empty():
+		return poi
 	var tiles := region(g, p)
 	if tiles.is_empty():
 		return {}
@@ -415,7 +418,7 @@ static func _office_room(client: Client, d: Dictionary, room: int, tiles: Array[
 			var cooled := RoomRules.server_cooled(st, f)
 			var hot := racks.size() > cooled
 			d["bar"] = [minf(1.0, float(racks.size()) / cooled), UiTheme.BAD if hot else Color("4ce6ff"),
-				"%d / %d racks cooled" % [racks.size(), cooled]]
+				("%d racks, cooling for %d: running hot" if hot else "%d racks, cooling for %d") % [racks.size(), cooled]]
 			var per_min := roundi((racks.size() - burning) * Defs.SERVER_OUTPUT * 60.0)
 			lines.append(["research", "+%d research and +%d crafting a minute" % [per_min, per_min]])
 			if burning > 0:
@@ -427,3 +430,62 @@ static func _office_room(client: Client, d: Dictionary, room: int, tiles: Array[
 	var kind := Defs.room_recruit(room)
 	if kind >= 0:
 		lines.append(["portal", "Attracts: " + Defs.creature_title(kind)])
+
+
+# --- Fog of war and points of interest (Explore.describe as a room card) ----------------------
+
+## Does tile p get a card of its own: uncharted, a point of interest or an abandoned office?
+static func has_poi_card(client: Client, p: Vector2i) -> bool:
+	var st := client.state
+	var g := st.grid
+	if not g.in_bounds(p):
+		return false
+	var i := g.idx(p)
+	return not Explore.known(st, client.faction, i) or Explore.is_poi_kind(g.kind[i]) or Explore.is_ruin(g, i)
+
+
+## The card for an uncharted tile, a point of interest or an abandoned office ({} otherwise).
+static func describe_poi(client: Client, p: Vector2i) -> Dictionary:
+	if not has_poi_card(client, p):
+		return {}
+	var st := client.state
+	var g := st.grid
+	var i := g.idx(p)
+	var e := Explore.describe(st, client.faction, p)
+	if e.is_empty():
+		return {}
+	var d := {"tile": p, "room": Defs.Room.NONE, "mine": false, "lines": [], "bar": [], "poi": true,
+		"title": e.get("title", ""), "icon": UiTheme.icon(String(e.get("icon", "poi_unknown"))),
+		"body": e.get("text", ""), "sub": "Point of interest"}
+	var lines: Array = d["lines"]
+	if not Explore.known(st, client.faction, i):
+		d["sub"] = "Fog of war"
+		d["body"] = ""
+		lines.append(["poi_unknown", e.get("text", ""), UiTheme.MUTED])
+		if Explore.can_dig(st, client.faction, i):
+			lines.append(["dig", "Close enough to charted ground: you can still mark it for digging"])
+		return d
+	match g.kind[i]:
+		Defs.Tile.GEM:
+			lines.append(["gold", "%d gold per pickaxe hit, forever" % Defs.GEM_GOLD_PER_HIT, UiTheme.GOOD])
+		Defs.Tile.VENT:
+			var o := g.owner[i] - 1
+			if o == client.faction:
+				d["sub"] = "Yours"
+			lines.append(["soul", "+%.0f soul a second to its owner" % Defs.VENT_SOULS_PER_SEC, UiTheme.GOOD])
+		Defs.Tile.OUTPOST:
+			d["sub"] = "Heavenly property"
+	if Explore.is_ruin(g, i):
+		d["sub"] = "%d tiles  ·  nobody's" % region(g, p).size()
+	return d
+
+
+## Do tiles a and b show the same card (the same room, or both in the same uncharted fog)?
+static func same_card(client: Client, a: Vector2i, b: Vector2i) -> bool:
+	var g := client.state.grid
+	if not g.in_bounds(a) or not g.in_bounds(b):
+		return false
+	if region(g, a).has(g.idx(b)):
+		return true
+	var da := describe_poi(client, a)
+	return not da.is_empty() and da.get("title") == describe_poi(client, b).get("title", "")

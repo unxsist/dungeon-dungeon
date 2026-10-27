@@ -146,7 +146,7 @@ func _material(key: String) -> Material:
 	# Faction-dependent materials are created on demand.
 	var parts := key.split("_")
 	var f := int(parts[parts.size() - 1])
-	var color: Color = factions[f].color if f < factions.size() else Color.WHITE
+	var color: Color = (GameSettings.keeper_color(f) if GameSettings.colorblind else factions[f].color) if f < factions.size() else Color.WHITE
 	var mat: ShaderMaterial
 	if key.begins_with("ruin_"):
 		mat = _ruin_material(f)

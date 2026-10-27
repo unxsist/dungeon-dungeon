@@ -40,8 +40,13 @@ const HERO_LINES := {
 }
 const DEFEAT_LINES := ["Case closed!", "Audit failed!", "Filed under 'Oops'.", "Escalating to management..."]
 
+## Camera shake per effect (CameraRig.shake; it fades with distance from the camera's focus).
+const SHAKES := {"heart_hit": 0.32, "smite": 0.45, "smite_holy": 0.5, "door_break": 0.35, "trap_fire": 0.16,
+	"keeper_defeated": 0.9, "regional_arrives": 0.55, "ko": 0.12}
+
 var client: Client
 var creatures: CreatureLayer
+var rig: CameraRig
 ## Per faction: floating Heart HP bar {root, fg}
 var _heart_bars: Array = []
 var _coin_tex: Texture2D
@@ -71,6 +76,10 @@ func setup(c: Client, creature_layer: CreatureLayer) -> void:
 func on_event(ev: Dictionary) -> void:
 	if ev["t"] != GameState.Ev.FX:
 		return
+	if in_fog(ev):
+		return
+	if rig and SHAKES.has(ev["fx"]) and ev.get("p") is Vector2i and client.state.grid.in_bounds(ev["p"]):
+		rig.shake(SHAKES[ev["fx"]], TerrainMesher.tile_center(client.state.grid, ev["p"]))
 	if _staff_fx(ev):
 		return
 	if _creature_fx(ev):
@@ -94,7 +103,7 @@ func on_event(ev: Dictionary) -> void:
 			_burst(at + Vector3(0, 1.5, 0), Color(0.5, 0.3, 0.2), 30, 0.32, 5.0, 0.9)
 		"claim":
 			var f: int = ev.get("f", 0)
-			var col: Color = client.state.factions[f].color if f < client.state.factions.size() else Color.WHITE
+			var col: Color = GameSettings.keeper_color(f, client.state) if f < client.state.factions.size() else Color.WHITE
 			_burst(at + Vector3(0, 0.2, 0), col.lightened(0.3), 16, 0.12, 3.0, 0.8, true)
 		"coins":
 			_textured_burst(at + Vector3(0, 1.5, 0), _coin_tex, 12, 0.35, 5.0, 1.0)
@@ -221,7 +230,7 @@ func _combat_fx(ev: Dictionary, at: Vector3) -> void:
 			_flash_light(at + Vector3(0, 3.0, 0), Color(1.0, 0.85, 0.4), 10.0, 1.5)
 		"raid":
 			var raider: int = ev.get("f", 0)
-			var col: Color = Defs.side_color(raider)
+			var col: Color = GameSettings.keeper_color(raider, client.state)
 			_burst(at + Vector3(0, 0.4, 0), col.lightened(0.2), 50, 0.22, 5.0, 0.9, true)
 			_float_text(at + Vector3(0, 3.0, 0), "CHARGE!", col.lightened(0.4), Color(0.2, 0.02, 0.02), 2.0, 1.4)
 		_:
@@ -476,7 +485,7 @@ func _power_fx(ev: Dictionary, at: Vector3, mine: bool) -> void:
 			_float_text(at + Vector3(0, 2.4, 0), "Zzz", Color(0.8, 0.85, 1.0), Color(0.1, 0.1, 0.3), 2.0, 1.2)
 		"meeting":
 			_burst(at + Vector3(0, 0.4, 0), Color(0.6, 0.45, 0.3), 30, 0.25, 4.0, 0.8)
-			_burst(at + Vector3(0, 3.5, 0), Defs.side_color(int(ev.get("f", 0))), 30, 0.16, 4.0, 0.9, true)
+			_burst(at + Vector3(0, 3.5, 0), GameSettings.keeper_color(int(ev.get("f", 0)), client.state), 30, 0.16, 4.0, 0.9, true)
 			_float_text(at + Vector3(0, 4.6, 0), "MANDATORY MEETING!", Color(1.0, 0.9, 0.6), Color(0.3, 0.05, 0.05), 2.5, 1.3)
 		"meeting_over":
 			_burst(at + Vector3(0, 2.0, 0), Color(0.9, 0.85, 0.75), 30, 0.2, 3.0, 0.8)
@@ -493,7 +502,7 @@ func _power_fx(ev: Dictionary, at: Vector3, mine: bool) -> void:
 			_burst(at + Vector3(0, 1.0, 0), Color(0.7, 0.55, 0.35), 10, 0.14, 2.5, 0.5)
 		"trap_installed":
 			_burst(at + Vector3(0, 0.4, 0), Color(0.75, 0.7, 0.65), 24, 0.2, 3.0, 0.7)
-			_burst(at + Vector3(0, 1.0, 0), Defs.side_color(int(ev.get("f", 0))), 18, 0.12, 3.5, 0.7, true)
+			_burst(at + Vector3(0, 1.0, 0), GameSettings.keeper_color(int(ev.get("f", 0)), client.state), 18, 0.12, 3.5, 0.7, true)
 		"dismantle", "trap_lost":
 			_burst(at + Vector3(0, 0.6, 0), Color(0.6, 0.45, 0.3), 26, 0.22, 3.5, 0.8)
 		"trap_fire":
@@ -651,10 +660,10 @@ func _update_powers(delta: float) -> void:
 			continue
 		if flag.is_empty():
 			var node := Models.instance("rally_flag")
-			Models.tint(node, "faction", Defs.side_color(f), 0.3)
+			Models.tint(node, "faction", GameSettings.keeper_color(f, client.state), 0.3)
 			node.scale = Vector3.ONE * RALLY_FLAG_SCALE
 			add_child(node)
-			var ring := _ring_decal(Defs.side_color(f), 2.6)
+			var ring := _ring_decal(GameSettings.keeper_color(f, client.state), 2.6)
 			add_child(ring)
 			flag = {"node": node, "cloth": node.find_child("Flag", true, false), "ring": ring}
 			_flags[f] = flag
@@ -752,6 +761,30 @@ const RALLY_FLAG_SCALE := 1.4
 
 
 ## FX about a creature (id), placed at its puppet; returns false for every other FX.
+## Fog of war: an effect of someone else's doing that happens entirely out of the local keeper's
+## current sight (FogSight) doesn't show. Effects without a place (or of your own doing) always do.
+func in_fog(ev: Dictionary) -> bool:
+	var fog: FogSight = creatures.fog if creatures else null
+	if fog == null or not fog.active() or int(ev.get("f", -99)) == client.faction:
+		return false
+	var spots: Array[Vector2i] = []
+	if ev.get("p") is Vector2i:
+		spots.append(ev["p"])
+	for key in ["id", "victim", "v"]:
+		var c := client.state.get_creature(int(ev.get(key, -1))) if ev.get(key) is int else null
+		if c:
+			if c.faction == client.faction:
+				return false
+			spots.append(c.tile)
+			spots.append(c.from_tile)
+	if spots.is_empty():
+		return false
+	for at in spots:
+		if fog.in_sight(at):
+			return false
+	return true
+
+
 func _creature_fx(ev: Dictionary) -> bool:
 	var fx := String(ev["fx"])
 	if not fx in ["rescue_pickup", "rescue_drop", "headhunt_start", "headhunted", "rally"]:
@@ -773,13 +806,13 @@ func _creature_fx(ev: Dictionary) -> bool:
 			_burst(at + Vector3(0, 1.2, 0), Color(0.98, 0.95, 0.85), 24, 0.2, 3.0, 0.8)
 		"headhunted":
 			var f := int(ev.get("f", 0))
-			var col := Defs.side_color(f)
+			var col := GameSettings.keeper_color(f, client.state)
 			_stamp(at + Vector3(0, 2.0, 0))
 			_burst(at + Vector3(0, 1.2, 0), col.lightened(0.3), 50, 0.2, 5.0, 1.0, true)
 			_burst(at + Vector3(0, 1.4, 0), Color(0.98, 0.95, 0.85), 24, 0.24, 4.0, 1.0)
 		"rally":
 			var f := int(ev.get("f", 0))
-			var col := Defs.side_color(f)
+			var col := GameSettings.keeper_color(f, client.state)
 			for n in 3:
 				_ring_pulse(at, col, 3.5 + n * 1.5, 1.0 + n * 0.25, n * 0.18)
 			_burst(at + Vector3(0, 0.5, 0), col.lightened(0.3), 40, 0.18, 6.0, 1.0, true)

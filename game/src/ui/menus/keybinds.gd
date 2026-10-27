@@ -8,6 +8,9 @@ extends RefCounted
 ## swallows a default key that was bound elsewhere; held() is the same for polled keys. So
 ## code that checks KEY_3 for the Lair keeps working when the player moves the Lair to L.
 ## Esc (cancel / coffee break) is not rebindable.
+##
+## A key may carry Shift (physical keycode | KEY_MASK_SHIFT, see code_of()): the office rooms
+## build on Shift+2..5. Translated events keep their Shift state for the default they stand for.
 
 ## [action, title, group, default physical keys]
 const ACTIONS := [
@@ -26,6 +29,11 @@ const ACTIONS := [
 	["build_workshop", "Build Workshop", "Tools", [KEY_6]],
 	["tool_sell", "Sell rooms", "Tools", [KEY_7]],
 	["build_training", "Build Training Room", "Tools", [KEY_8]],
+	# POLISH: the four office rooms, upstairs from the classic ones.
+	["build_hr_office", "Build HR Office", "Tools", [KEY_2 | KEY_MASK_SHIFT]],
+	["build_recycling", "Build Shredding & Recycling", "Tools", [KEY_3 | KEY_MASK_SHIFT]],
+	["build_conference", "Build Conference Room", "Tools", [KEY_4 | KEY_MASK_SHIFT]],
+	["build_server", "Build Server Room", "Tools", [KEY_5 | KEY_MASK_SHIFT]],
 	["next_tab", "Next command tab", "Interface", [KEY_TAB]],
 	["handbook", "Employee handbook", "Interface", [KEY_F1]],
 	["debug", "Debug overlay", "Interface", [KEY_F3]],
@@ -40,6 +48,8 @@ const RESERVED := [KEY_ESCAPE]
 
 static var PATH := "user://test_keybinds.cfg" if GameSettings.under_test() else "user://keybinds.cfg"
 static var _ready := false
+## Bumped whenever a binding changes (hotkey badges refresh on it).
+static var revision := 0
 ## default physical key -> action (for translate / held)
 static var _legacy: Dictionary = {}
 
@@ -82,14 +92,26 @@ static func keys(action: StringName) -> Array[int]:
 	var out: Array[int] = []
 	for e in InputMap.action_get_events(action):
 		if e is InputEventKey:
-			out.append((e as InputEventKey).physical_keycode)
+			out.append(code_of(e as InputEventKey))
 	return out
+
+
+## A key event as a key code: its physical key, plus KEY_MASK_SHIFT while Shift is held.
+static func code_of(e: InputEventKey) -> int:
+	return int(e.physical_keycode) | (KEY_MASK_SHIFT if e.shift_pressed else 0)
+
+
+## Keys that only modify others (never bound on their own).
+static func is_modifier(k: int) -> bool:
+	return (k & KEY_CODE_MASK) in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]
 
 
 ## The key's name on this keyboard layout ("W", "Space", "F5").
 static func key_name(k: int) -> String:
 	if k == KEY_NONE:
 		return "—"
+	if k & KEY_MASK_SHIFT:
+		return "Shift+" + key_name(k & KEY_CODE_MASK)
 	var shown := DisplayServer.keyboard_get_keycode_from_physical(k) if DisplayServer.get_name() != "headless" else k
 	var s := OS.get_keycode_string(shown if shown != KEY_NONE else k)
 	return s if s != "" else OS.get_keycode_string(k)
@@ -114,12 +136,14 @@ static func bind(action: StringName, slot: int, k: int) -> void:
 
 
 static func _set_keys(action: StringName, ks: Array) -> void:
+	revision += 1
 	InputMap.action_erase_events(action)
 	for k: int in ks:
 		if k == KEY_NONE:
 			continue
 		var e := InputEventKey.new()
-		e.physical_keycode = k as Key
+		e.physical_keycode = (k & KEY_CODE_MASK) as Key
+		e.shift_pressed = (k & KEY_MASK_SHIFT) != 0
 		InputMap.action_add_event(action, e)
 
 
@@ -189,27 +213,32 @@ static func translate(event: InputEvent) -> InputEvent:
 		return event
 	ensure()
 	var key := event as InputEventKey
-	var k := key.physical_keycode
-	if k in RESERVED:
+	if key.physical_keycode in RESERVED:
 		return event
-	for a: Array in ACTIONS:
-		var ks := keys(a[0])
-		var i := ks.find(k)
-		if i < 0:
-			continue
-		var d: Array = a[3]
-		var want: int = d[mini(i, d.size() - 1)] if not d.is_empty() else k
-		if want == k:
-			return event
-		var out := key.duplicate() as InputEventKey
-		out.physical_keycode = want as Key
-		out.keycode = want as Key
-		return out
-	if _legacy.has(k):
-		var out := key.duplicate() as InputEventKey
-		out.physical_keycode = KEY_NONE
-		out.keycode = KEY_NONE
-		return out
+	# Shift+key first; when nothing uses that, Shift+key acts as the plain key.
+	var codes: Array[int] = [code_of(key)]
+	if key.shift_pressed:
+		codes.append(int(key.physical_keycode))
+	for k in codes:
+		for a: Array in ACTIONS:
+			var ks := keys(a[0])
+			var i := ks.find(k)
+			if i < 0:
+				continue
+			var d: Array = a[3]
+			var want: int = d[mini(i, d.size() - 1)] if not d.is_empty() else k
+			if want == code_of(key):
+				return event
+			var out := key.duplicate() as InputEventKey
+			out.physical_keycode = (want & KEY_CODE_MASK) as Key
+			out.keycode = (want & KEY_CODE_MASK) as Key
+			out.shift_pressed = (want & KEY_MASK_SHIFT) != 0
+			return out
+		if _legacy.has(k):
+			var out := key.duplicate() as InputEventKey
+			out.physical_keycode = KEY_NONE
+			out.keycode = KEY_NONE
+			return out
 	return event
 
 

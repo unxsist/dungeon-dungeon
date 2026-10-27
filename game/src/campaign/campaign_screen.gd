@@ -189,7 +189,7 @@ func _build() -> void:
 
 	var column := VBoxContainer.new()
 	column.name = "Column"
-	column.add_theme_constant_override("separation", 16)
+	column.add_theme_constant_override("separation", 10)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(column)
 	_file = _personnel_file()
@@ -338,8 +338,8 @@ func _personnel_file() -> PanelContainer:
 		stats.add_child(v)
 	vb.add_child(_rule())
 	vb.add_child(CampaignArt.label("Cleared by Head Office", "Title", 20, UiTheme.DEEP_RED))
-	var grid := GridContainer.new()
-	grid.columns = 9
+	# (A flow, not a fixed grid: a full career's worth of icons wraps inside the card.)
+	var grid := HFlowContainer.new()
 	grid.add_theme_constant_override("h_separation", 4)
 	grid.add_theme_constant_override("v_separation", 4)
 	vb.add_child(grid)
@@ -350,7 +350,7 @@ func _personnel_file() -> PanelContainer:
 				continue
 			var t := CampaignArt.grant_icon(cat, name)
 			if t:
-				var icon := CampaignArt.picture(t, Vector2(42, 42))
+				var icon := CampaignArt.picture(t, Vector2(34, 34))
 				icon.tooltip_text = MissionDebrief._grant_name(cat, name)
 				icon.mouse_filter = Control.MOUSE_FILTER_PASS
 				grid.add_child(icon)
@@ -458,7 +458,7 @@ func _layout() -> void:
 	ribbon.position = Vector2(r.position.x + r.size.x / 2.0 - ribbon.size.x / 2.0, r.position.y - 52)
 	var column: Control = get_node("Column")
 	column.reset_size()
-	column.position = Vector2(22, maxf(14.0, (size.y - column.size.y) / 2.0))
+	column.position = Vector2(22, maxf(8.0, (size.y - column.size.y) / 2.0))
 	var hint: Control = get_node("Hint")
 	hint.reset_size()
 	hint.position = Vector2(r.position.x + r.size.x / 2.0 - hint.size.x / 2.0, r.end.y + 16)
@@ -541,7 +541,7 @@ func _show_card(n: int) -> void:
 		var column: Control = get_node_or_null("Column")
 		if column:
 			column.reset_size()
-			column.position.y = maxf(14.0, (size.y - column.size.y) / 2.0)
+			column.position.y = maxf(8.0, (size.y - column.size.y) / 2.0)
 	_card.visible = true
 
 
@@ -559,7 +559,7 @@ func _fill_card(n: int) -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 16)
 	vb.add_child(top)
-	var pic := CampaignArt.polaroid(n, 128, -3.0)
+	var pic := CampaignArt.polaroid(n, 112, -3.0)
 	if not open:
 		pic.modulate = Color(0.55, 0.5, 0.5)
 	top.add_child(pic)
@@ -568,7 +568,7 @@ func _fill_card(n: int) -> void:
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(names)
 	names.add_child(CampaignArt.label("Mission %d  ·  %s" % [n, String(m.get("region", ""))], "Small", 15, UiTheme.MUTED))
-	var t := CampaignArt.label(String(m.get("title", "")), "Title", 30, UiTheme.DEEP_RED)
+	var t := CampaignArt.label(String(m.get("title", "")), "Title", 26, UiTheme.DEEP_RED)
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.custom_minimum_size = Vector2(260, 0)
 	names.add_child(t)
@@ -604,22 +604,31 @@ func _fill_card(n: int) -> void:
 		vb.add_child(_goal_row(CampaignArt.tex("star_empty"), String(spec.get("text", "")), true))
 	var grants: Dictionary = m.get("grants", {})
 	if not grants.is_empty():
-		var g := HBoxContainer.new()
-		g.add_theme_constant_override("separation", 6)
+		# Medal, "Reward:" and the icons wrap within the card; the names go underneath.
+		var g := HFlowContainer.new()
+		g.add_theme_constant_override("h_separation", 6)
+		g.add_theme_constant_override("v_separation", 4)
 		g.add_child(CampaignArt.picture(CampaignArt.tex("medal"), Vector2(30, 30)))
-		g.add_child(CampaignArt.label("Reward:", "Bold", 16, UiTheme.MUTED))
+		var rl := CampaignArt.label("Reward:", "Bold", 16, UiTheme.MUTED)
+		rl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		g.add_child(rl)
+		var icons := 0
 		for cat in Campaign.CATEGORIES:
 			for name: String in grants.get(cat, []):
 				var tex := CampaignArt.grant_icon(cat, name)
 				if tex:
 					var ic := CampaignArt.picture(tex, Vector2(34, 34))
+					ic.tooltip_text = MissionDebrief._grant_name(cat, name)
+					ic.mouse_filter = Control.MOUSE_FILTER_PASS
 					g.add_child(ic)
-		var gl := CampaignArt.label(", ".join(Campaign.grant_titles(n)), "Small", 14, UiTheme.MUTED)
-		gl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		gl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		gl.custom_minimum_size = Vector2(150, 0)
-		g.add_child(gl)
+					icons += 1
 		vb.add_child(g)
+		# The names only when there are few (every icon has its name as a tooltip).
+		if icons <= 4:
+			var gl := CampaignArt.label(", ".join(Campaign.grant_titles(n)), "Small", 14, UiTheme.MUTED)
+			gl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			gl.custom_minimum_size = Vector2(CARD_W - 60, 0)
+			vb.add_child(gl)
 	var go := Button.new()
 	go.text = "Replay mission" if done else "Start mission"
 	go.icon = CampaignArt.tex("briefcase")
