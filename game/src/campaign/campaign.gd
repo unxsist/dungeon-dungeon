@@ -20,7 +20,7 @@ const LEVEL_DIR := "res://campaign/"
 const CAREER_VERSION := 2
 
 ## Mission files, in order: the HQ floor's theme (one of THEMES, the TOWER dresses a floor per
-## theme), the vignette (assets/ui/campaign/<art>.jpg) and where its pin sits on the old paper map.
+## theme), the vignette (assets/ui/campaign/<art>.jpg).
 const MISSIONS: Array[Dictionary] = [
 	{"file": "01_first_day.level", "theme": "limbo", "art": "m1"},
 	{"file": "02_rise_and_grind.level", "theme": "sloth", "art": "m9"},
