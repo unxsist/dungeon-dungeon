@@ -16,6 +16,8 @@ var _heart_hit_at: Array[int] = []
 var _heart_hit_by: Array[int] = []
 ## "f:area" -> tick of the last "fight" notice for keeper f in that area (keeper vs keeper fights).
 var _fight_notice_at: Dictionary = {}
+## Projectiles in flight (STAFF: ranged combat): [{at, a, v, f, k, lv}], in landing order.
+var _shots: Array = []
 
 
 func _init(simulation: Simulation) -> void:
@@ -27,6 +29,7 @@ func _init(simulation: Simulation) -> void:
 
 
 func tick() -> void:
+	_land_shots()
 	if state.tick % Defs.TICK_RATE != 0:
 		return
 	for fac in state.factions:
@@ -35,12 +38,13 @@ func tick() -> void:
 			sim.emit({"t": GameState.Ev.HEART, "f": fac.id, "hp": mini(Defs.HEART_HP, fac.heart_hp + Defs.HEART_REGEN_PER_SEC)})
 
 
-## One melee hit.
-func hit(attacker: Creature, victim: Creature) -> void:
+## One melee hit (ranged: a projectile landing, see shoot()).
+func hit(attacker: Creature, victim: Creature, ranged := false) -> void:
 	if victim.state == Defs.CState.HELD or victim.state == Defs.CState.CARRIED:
 		return
-	var dmg := Defs.attack_damage(attacker.kind, attacker.level)
-	sim.emit({"t": GameState.Ev.FX, "fx": "strike", "id": attacker.id, "victim": victim.id, "p": victim.tile, "dmg": dmg})
+	var dmg := modified_damage(attacker.kind, attacker.level, victim)
+	sim.emit({"t": GameState.Ev.FX, "fx": "strike", "id": attacker.id, "victim": victim.id, "p": victim.tile, "dmg": dmg,
+		"ranged": ranged})
 	_fight_notice(attacker, victim)
 	if victim.state == Defs.CState.DOWN:
 		_kill(victim, attacker)
@@ -48,6 +52,7 @@ func hit(attacker: Creature, victim: Creature) -> void:
 		return
 	var hp := victim.hp - dmg
 	gain_xp(attacker, Defs.XP_PER_HIT)
+	_drain(attacker, victim, dmg)
 	if hp > 0:
 		sim.emit({"t": GameState.Ev.HP, "id": victim.id, "hp": hp})
 		sim.ai.on_attacked(victim, attacker)
@@ -80,6 +85,9 @@ func _fight_notice(a: Creature, v: Creature) -> void:
 
 func _knock_down(c: Creature, by: Creature) -> void:
 	sim.rules.on_creature_beaten(c, by)
+	if Defs.cprop(c.kind, "temp", false):
+		sim.staff.crumble(c, "Knocked out")
+		return
 	sim.ai.knock_down(c)
 	sim.emit({"t": GameState.Ev.FX, "fx": "down", "id": c.id, "p": c.tile})
 	sim.notice(c.faction, "Your %s was knocked out by %s! Get it out of there before they finish the job." % [
@@ -114,6 +122,7 @@ func _defeat_hero(h: Creature, f: int, by_name: String) -> void:
 func harm(victim: Creature, dmg: int, f: int, cause: String) -> void:
 	if not state.creatures.has(victim.id) or victim.state == Defs.CState.HELD or victim.state == Defs.CState.CARRIED or dmg <= 0:
 		return
+	dmg = maxi(1, int(dmg * float(Defs.cprop(victim.kind, "armor", 1.0))))
 	var at := state.grid.idx(victim.tile)
 	sim.emit({"t": GameState.Ev.FX, "fx": "strike", "id": -1, "victim": victim.id, "p": victim.tile, "dmg": dmg})
 	if victim.state == Defs.CState.DOWN:
@@ -129,6 +138,8 @@ func harm(victim: Creature, dmg: int, f: int, cause: String) -> void:
 	elif Defs.creature_prop(victim.kind, "worker"):
 		sim.notice(victim.faction, "Your %s was killed by %s." % [Defs.creature_title(victim.kind), Defs.with_article(cause)], "", "killed", at)
 		sim.despawn_creature(victim, "death")
+	elif Defs.cprop(victim.kind, "temp", false):
+		sim.staff.crumble(victim, "Knocked out")
 	else:
 		sim.ai.knock_down(victim)
 		sim.emit({"t": GameState.Ev.FX, "fx": "down", "id": victim.id, "p": victim.tile})
@@ -205,3 +216,56 @@ func defeat_keeper(f: int, by: int = Defs.HEROES) -> void:
 		if o.alive:
 			sim.notice(o.id, "%s's Boss fell: the branch has been shut down by %s." % [fac.display_name, who], "", "keeper_defeated", at)
 	sim.rules.on_keeper_defeated(f)
+
+
+# --- STAFF part: ranged combat ----------------------------------------------------------
+# A ranged attacker's shot flies for a few ticks (FX "shot" with the projectile kind and the
+# flight time) and lands as a normal hit if the victim is still there to be hit. Armor reduces
+# damage taken, holy hits hurt holy_weak creatures (Legal Counsel) more, and "drain" heals the
+# attacker by a share of the damage dealt (FX "drain").
+
+## Fire a projectile at victim.
+func shoot(attacker: Creature, victim: Creature) -> void:
+	var d := (victim.tile - attacker.tile)
+	var flight := clampi(roundi(sqrt(float(d.x * d.x + d.y * d.y)) * 1.6), 2, 12)
+	sim.emit({"t": GameState.Ev.FX, "fx": "shot", "id": attacker.id, "victim": victim.id, "p": victim.tile,
+		"from": attacker.tile, "kind": String(Defs.cprop(attacker.kind, "projectile", "letter")), "ticks": flight})
+	_shots.append({"at": state.tick + flight, "a": attacker.id, "v": victim.id, "f": attacker.faction,
+		"k": attacker.kind, "lv": attacker.level})
+
+
+func _land_shots() -> void:
+	while not _shots.is_empty() and int(_shots[0]["at"]) <= state.tick:
+		var s: Dictionary = _shots.pop_front()
+		var victim := state.get_creature(int(s["v"]))
+		if not victim or victim.state == Defs.CState.DOWN or victim.faction == int(s["f"]):
+			continue
+		var attacker := state.get_creature(int(s["a"]))
+		if attacker:
+			hit(attacker, victim, true)
+		else:
+			harm(victim, modified_damage(int(s["k"]), int(s["lv"]), victim), int(s["f"]), Defs.creature_title(int(s["k"])))
+
+
+## Damage of a hit by a creature of this kind and level on victim (armor, holy weakness).
+func modified_damage(kind: int, level: int, victim: Creature) -> int:
+	var dmg := float(Defs.attack_damage(kind, level))
+	if Defs.cprop(kind, "holy", false):
+		dmg = holy_damage(victim.kind, int(dmg))
+	dmg *= float(Defs.cprop(victim.kind, "armor", 1.0))
+	return maxi(1, int(dmg))
+
+
+static func holy_damage(kind: int, dmg: int) -> int:
+	return int(dmg * float(Defs.cprop(kind, "holy_weak", 1.0)))
+
+
+func _drain(attacker: Creature, victim: Creature, dmg: int) -> void:
+	var share := float(Defs.cprop(attacker.kind, "drain", 0.0))
+	if share <= 0.0 or not state.creatures.has(attacker.id) or attacker.hp <= 0:
+		return
+	var mx := Defs.max_hp(attacker.kind, attacker.level)
+	var hp := mini(mx, attacker.hp + maxi(1, int(dmg * share)))
+	if hp > attacker.hp:
+		sim.emit({"t": GameState.Ev.HP, "id": attacker.id, "hp": hp})
+	sim.emit({"t": GameState.Ev.FX, "fx": "drain", "id": attacker.id, "victim": victim.id, "p": attacker.tile})

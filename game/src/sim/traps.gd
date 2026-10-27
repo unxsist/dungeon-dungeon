@@ -391,3 +391,100 @@ func hit_door(p: Vector2i, dmg: int, by: Creature) -> void:
 	sim.notice(f, "Your %s was broken down%s!" % [Defs.trap_prop(rec["k"], "name"),
 		(" by " + Defs.with_article(Defs.creature_title(by.kind))) if by else ""], "", "trap_broken", state.grid.idx(p))
 	_remove(p, "door_break")
+
+
+# --- STAFF part: IT Support and the Inspector ------------------------------------------
+# IT Support (Gremlins) re-arm fired or condemned traps and patch damaged doors of their own
+# keeper (service), and hack other keepers' traps and doors (hack). Inspectors (heroes) condemn
+# armed traps: "out of order" for Defs.CONDEMN_TICKS, or until IT Support re-arms them.
+
+## Does this armed trap or door of faction f want IT Support (still rearming, or a damaged door)?
+func needs_service(p: Vector2i) -> bool:
+	var rec := state.arsenal.trap_at(p)
+	if rec.is_empty() or int(rec["s"]) != Defs.TrapState.ARMED:
+		return false
+	if Defs.is_door(rec["k"]):
+		return int(rec["hp"]) < int(Defs.trap_prop(rec["k"], "hp", 0))
+	return int(_rearm.get(p, 0)) > state.tick + Defs.IT_SERVICE_TICKS
+
+
+## Tiles of faction f's armed traps and doors that need service, in a stable order.
+func service_list(f: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for p: Vector2i in _sorted_tiles():
+		if int(state.arsenal.traps[p]["f"]) == f and needs_service(p):
+			out.append(p)
+	return out
+
+
+## "Have you tried turning it off and on again?": the trap is armed again right away, or the door
+## gets patched up.
+func service(p: Vector2i, by: Creature) -> void:
+	var rec := state.arsenal.trap_at(p)
+	if rec.is_empty():
+		return
+	if Defs.is_door(rec["k"]):
+		var mx := int(Defs.trap_prop(rec["k"], "hp", 0))
+		_update(p, {"hp": mini(mx, int(rec["hp"]) + Defs.IT_DOOR_PATCH)})
+	else:
+		_rearm.erase(p)
+	sim.emit({"t": GameState.Ev.FX, "fx": "reboot", "id": by.id, "p": p, "f": rec["f"], "k": rec["k"]})
+
+
+## Armed traps and doors of keepers other than f (tile list, stable order).
+func hackable(f: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for p: Vector2i in _sorted_tiles():
+		var rec: Dictionary = state.arsenal.traps[p]
+		if int(rec["f"]) != f and int(rec["s"]) == Defs.TrapState.ARMED:
+			out.append(p)
+	return out
+
+
+## A Gremlin of another keeper hacks the trap (it is gone) or the door (heavy damage).
+func hack(p: Vector2i, by: Creature) -> void:
+	var rec := state.arsenal.trap_at(p)
+	if rec.is_empty() or int(rec["f"]) == by.faction:
+		return
+	var f: int = rec["f"]
+	var name: String = Defs.trap_prop(rec["k"], "name")
+	sim.emit({"t": GameState.Ev.FX, "fx": "hacked", "id": by.id, "p": p, "f": by.faction, "k": rec["k"]})
+	if Defs.is_door(rec["k"]):
+		hit_door(p, Defs.IT_DOOR_HACK, by)
+	else:
+		sim.notice(f, "IT Support from %s hacked your %s!" % [_keeper_name(by.faction), name], "", "trap_broken", state.grid.idx(p))
+		_remove(p, "trap_lost")
+	if by.faction >= 0 and by.faction < state.factions.size():
+		sim.notice(by.faction, "Your IT Support hacked %s's %s." % [_keeper_name(f), name], "hacked", "", state.grid.idx(p))
+
+
+func _keeper_name(f: int) -> String:
+	return state.factions[f].display_name if f >= 0 and f < state.factions.size() else "Heaven"
+
+
+## An armed, working trap (not a door) an Inspector may condemn.
+func condemnable(p: Vector2i) -> bool:
+	var rec := state.arsenal.trap_at(p)
+	return not rec.is_empty() and int(rec["s"]) == Defs.TrapState.ARMED and not Defs.is_door(rec["k"]) \
+		and int(_rearm.get(p, 0)) <= state.tick
+
+
+func condemnable_near(at: Vector2i, r: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for p: Vector2i in _sorted_tiles():
+		if CreatureAI.cheb(p, at) <= r and condemnable(p):
+			out.append(p)
+	return out
+
+
+## "OUT OF ORDER": the trap is revealed and won't fire for Defs.CONDEMN_TICKS.
+func condemn(p: Vector2i, by: Creature) -> void:
+	var rec := state.arsenal.trap_at(p)
+	if rec.is_empty():
+		return
+	_rearm[p] = state.tick + Defs.CONDEMN_TICKS
+	if not rec["seen"]:
+		_update(p, {"seen": true})
+	sim.emit({"t": GameState.Ev.FX, "fx": "condemned", "id": by.id if by else -1, "p": p, "f": rec["f"], "k": rec["k"]})
+	sim.notice(rec["f"], "An Inspector condemned your %s: OUT OF ORDER. IT Support can fix it." % Defs.trap_prop(rec["k"], "name"),
+		"condemned", "", state.grid.idx(p))

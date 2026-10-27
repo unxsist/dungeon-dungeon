@@ -144,6 +144,13 @@ enum Creature {
 	ANGEL,    ## Heroes ("Heavenly Compliance Department") from here on
 	PALADIN,
 	CHERUB,
+	# STAFF part: new employees and heroes (appended, so the old ids stay put).
+	VAMPIRE,    ## Legal Counsel (employee)
+	MINOTAUR,   ## Middle Manager (employee)
+	GREMLIN,    ## IT Support (employee)
+	SKELETON,   ## Temp Worker (employee, made by Shredding & Recycling)
+	SERAPH,     ## The Inspector (hero)
+	ARCHANGEL,  ## The Regional Manager (hero boss)
 }
 
 ## worker: does imp jobs (dig, claim, carry, reinforce).
@@ -237,7 +244,115 @@ const CREATURE_PROPS := {
 		"worker": false, "needs": false, "attract": {}, "wage": 0,
 		"attack": 3, "attack_ticks": 20, "hero": true, "bounty": 15, "wave_cost": 1,
 	},
+	# --- STAFF part: new employees and heroes ---------------------------------------
+	# range: ranged attackers shoot anyone within this many tiles (Chebyshev) they can see
+	# (Combat.line_of_sight); projectile: the paper projectile the view draws (FX "shot").
+	# kite: steps back from melee attackers. drain: share of the damage healed (life steal).
+	# holy: its hits are holy (holy_weak creatures take that much more). armor: damage taken factor.
+	# taunt: heroes within this many tiles go for it first. micro: micromanagement aura radius.
+	# temp: no wages, food or sleep; works any room; its contract (Defs.TEMP_CONTRACT_TICKS) runs out.
+	Creature.VAMPIRE: {
+		"name": "Vampire", "title": "Legal Counsel",
+		"hp": 90, "speed": 2.0, "dig_power": 0, "claim_ticks": 0, "carry_capacity": 0,
+		"worker": false, "needs": true,
+		"tire_per_sec": 0.4, "hunger_per_sec": 0.45, "sleep_per_sec": 4.0, "snack_food": 40, "eat_ticks": 50,
+		"attract": {Room.LAIR: 1, Room.HR_OFFICE: 9},
+		"attack": 11, "attack_ticks": 26, "range": 4, "projectile": "letter", "drain": 0.5, "kite": true,
+		"wage": 220, "work_room": Room.HR_OFFICE, "output": "legal", "rate": 2,
+		"lazy": 0.25, "brave": true, "trains": 0.35, "holy_weak": 1.6,
+	},
+	Creature.MINOTAUR: {
+		"name": "Minotaur", "title": "Middle Manager",
+		"hp": 330, "speed": 1.7, "dig_power": 0, "claim_ticks": 0, "carry_capacity": 0,
+		"worker": false, "needs": true,
+		"tire_per_sec": 0.5, "hunger_per_sec": 1.0, "sleep_per_sec": 4.0, "snack_food": 35, "eat_ticks": 50,
+		"attract": {Room.LAIR: 1, Room.CONFERENCE: 9},
+		"attack": 13, "attack_ticks": 22, "armor": 0.7, "taunt": 2, "micro": 3,
+		"wage": 130, "work_room": Room.CONFERENCE, "output": "meeting", "rate": 1,
+		"lazy": 0.0, "brave": true, "trains": 0.5,
+	},
+	Creature.GREMLIN: {
+		"name": "Gremlin", "title": "IT Support",
+		"hp": 38, "speed": 3.2, "dig_power": 0, "claim_ticks": 0, "carry_capacity": 0,
+		"worker": false, "needs": true,
+		"tire_per_sec": 0.7, "hunger_per_sec": 0.6, "sleep_per_sec": 6.0, "snack_food": 35, "eat_ticks": 30,
+		"attract": {Room.LAIR: 1, Room.SERVER: 4},
+		"attack": 6, "attack_ticks": 14, "range": 3, "projectile": "zap", "kite": true,
+		"wage": 70, "work_room": Room.SERVER, "output": "research", "rate": 1,
+		"lazy": 0.2, "brave": false, "coward": true, "trains": 0.15, "it_support": true,
+	},
+	Creature.SKELETON: {
+		"name": "Skeleton", "title": "Temp Worker",
+		"hp": 45, "speed": 2.1, "dig_power": 0, "claim_ticks": 0, "carry_capacity": 0,
+		"worker": false, "needs": true,
+		"tire_per_sec": 0.0, "hunger_per_sec": 0.0, "sleep_per_sec": 10.0, "snack_food": 0, "eat_ticks": 1,
+		"attract": {}, "attack": 7, "wage": 0, "work_room": Room.NONE,
+		"brave": true, "trains": 0.0, "temp": true,
+	},
+	Creature.SERAPH: {
+		"name": "Seraph", "title": "The Inspector",
+		"hp": 80, "speed": 2.2, "dig_power": 5, "claim_ticks": 0, "carry_capacity": 0,
+		"worker": false, "needs": false, "attract": {}, "wage": 0,
+		"attack": 9, "attack_ticks": 30, "range": 5, "projectile": "beam", "holy": true, "kite": true,
+		"inspects": 2, "hero": true, "bounty": 70, "wave_cost": 4,
+	},
+	Creature.ARCHANGEL: {
+		"name": "Archangel", "title": "The Regional Manager",
+		"hp": 950, "speed": 1.5, "dig_power": 16, "claim_ticks": 0, "carry_capacity": 0,
+		"worker": false, "needs": false, "attract": {}, "wage": 0,
+		"attack": 26, "attack_ticks": 26, "holy": true, "armor": 0.8, "boss": true,
+		"abilities": ["heal", "smite", "training"], "hero": true, "bounty": 500, "wave_cost": 12,
+	},
 }
+
+# --- STAFF part: abilities, temps, new heroes in the audits -------------------------
+
+## Hero abilities (HeroAI via Abilities), used on cooldowns (ticks).
+##   heal:     heroes within radius regain amount x their max HP
+##   smite:    marks the tile of the biggest crowd of staff within range; delay ticks later
+##             everyone within radius takes damage (holy)
+##   training: "mandatory compliance training": staff within radius are stunned for ticks
+const ABILITY_PROPS := {
+	"heal": {"cooldown": 12 * TICK_RATE, "radius": 4, "amount": 0.25},
+	"smite": {"cooldown": 9 * TICK_RATE, "range": 5, "radius": 1, "damage": 45, "delay": 24},
+	"training": {"cooldown": 22 * TICK_RATE, "radius": 3, "ticks": 4 * TICK_RATE},
+}
+## Inspectors join audits from this wave on; Regional Managers lead every ARCHANGEL_EVERY-th
+## audit from ARCHANGEL_FROM_WAVE (on top of the wave's budget).
+const SERAPH_FROM_WAVE := 3
+const ARCHANGEL_FROM_WAVE := 6
+const ARCHANGEL_EVERY := 3
+## Temp Workers: a contract this long, at most this many per keeper. They work any room at
+## TEMP_WORK_RATE points (or gold) per TEMP_WORK_TICKS.
+const TEMP_CONTRACT_TICKS := 3 * 60 * TICK_RATE
+const MAX_TEMPS := 8
+const TEMP_WORK_TICKS := 2 * TICK_RATE
+## Micromanagement (Middle Manager): staff in the aura work this much faster and lose mood.
+const MICRO_WORK := 1.25
+const MICRO_MOOD_PER_SEC := -0.5
+## Meetings (Middle Manager working the Conference Room): every MEETING_CALL_TICKS he pulls up to
+## MEETING_SEATS idle colleagues in for MEETING_TICKS; attendees gain MEETING_MOOD_PER_SEC.
+const MEETING_CALL_TICKS := 8 * TICK_RATE
+const MEETING_SEATS := 3
+const MEETING_TICKS := 10 * TICK_RATE
+const MEETING_MOOD_PER_SEC := 1.2
+## Legal Counsel in the HR Office: onboarding (headhunting) runs this many extra ticks per
+## tick per lawyer; with nobody to onboard they bill a rival keeper "rate" gold per second.
+const LEGAL_ONBOARD_SPEEDUP := 1
+## IT Support: ticks to service (re-arm a trap / patch a door), door HP patched per service,
+## ticks to hack an enemy trap or door, door damage per hack, how far they look (BFS steps).
+const IT_SERVICE_TICKS := 30
+const IT_DOOR_PATCH := 200
+const IT_HACK_TICKS := 50
+const IT_DOOR_HACK := 350
+const IT_RANGE := 30
+## Inspectors condemn enemy traps they walk past: "out of order" for this long.
+const CONDEMN_TICKS := 30 * TICK_RATE
+const CONDEMN_WORK_TICKS := 30
+
+
+static func is_ranged(kind: int) -> bool:
+	return int(CREATURE_PROPS[kind].get("range", 0)) > 1
 
 ## Faction id of the hero side. Heroes own no tiles and have no Faction entry.
 const HEROES := 7

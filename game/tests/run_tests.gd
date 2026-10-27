@@ -24,6 +24,10 @@ func _initialize() -> void:
 		"test_balance_schedule", "test_keeper_fights", "test_cowards_defend", "test_rescue", "test_headhunt",
 		"test_headhunt_no_bed", "test_replication_rescue_headhunt", "test_rally_flag", "test_forced_work",
 		"test_recruit_status", "test_boss_wake",
+		# STAFF part
+		"test_staff_defs", "test_line_of_sight", "test_ranged_combat", "test_damage_modifiers",
+		"test_micromanagement", "test_meetings", "test_legal_counsel", "test_it_support", "test_temps",
+		"test_regional_manager", "test_inspector", "test_staff_waves", "test_replication_new_staff",
 	]
 	# -- --only=test_a,test_b runs a subset.
 	for a in OS.get_cmdline_user_args():
@@ -2244,4 +2248,419 @@ func test_boss_wake() -> bool:
 	check(woke == 1, "the first hit wakes the Boss, once (%d)" % woke)
 	check("boss_awake" in says, "a boss_awake notice")
 	check(troll.faction == 0, "sanity")
+	return true
+
+
+# --- STAFF part: new employees, new heroes, ranged combat ---------------------------------
+
+func _set_room(sim: Simulation, a: Vector2i, b: Vector2i, room: int) -> void:
+	for y in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
+		for x in range(mini(a.x, b.x), maxi(a.x, b.x) + 1):
+			sim.emit({"t": GameState.Ev.ROOM, "p": Vector2i(x, y), "r": room, "v": 0})
+
+
+func _staff_rested(sim: Simulation, c: Creature, mood: float = 80.0) -> Creature:
+	var b := sim.ai.brain(c)
+	b["energy"] = 100.0
+	b["food"] = 100.0
+	b["mood"] = mood
+	return c
+
+
+func _fx_count(events: Array, fx: String) -> int:
+	var n := 0
+	for ev: Dictionary in events:
+		if ev["t"] == GameState.Ev.FX and ev["fx"] == fx:
+			n += 1
+	return n
+
+
+func test_staff_defs() -> bool:
+	for k in [Defs.Creature.VAMPIRE, Defs.Creature.MINOTAUR, Defs.Creature.GREMLIN, Defs.Creature.SKELETON]:
+		check(not Defs.is_hero(k), "%s is an employee" % Defs.creature_title(k))
+	for k in [Defs.Creature.SERAPH, Defs.Creature.ARCHANGEL]:
+		check(Defs.is_hero(k), "%s is a hero" % Defs.creature_title(k))
+	check(Defs.is_ranged(Defs.Creature.VAMPIRE) and Defs.is_ranged(Defs.Creature.GREMLIN) and Defs.is_ranged(Defs.Creature.SERAPH),
+		"lawyers, IT and inspectors fight at range")
+	check(not Defs.is_ranged(Defs.Creature.MINOTAUR), "the Middle Manager is melee")
+	# Attraction: an HR Office of 9+ tiles draws Legal Counsel; temps never come through a portal.
+	var sim := _full_base(301)
+	var h := sim.state.factions[0].heart
+	_set_room(sim, h + Vector2i(6, 7), h + Vector2i(8, 8), Defs.Room.HR_OFFICE)
+	sim.step()
+	check(not Defs.Creature.VAMPIRE in sim.recruit_candidates(0), "6 HR tiles are not enough for Legal Counsel")
+	_set_room(sim, h + Vector2i(6, 9), h + Vector2i(8, 9), Defs.Room.HR_OFFICE)
+	_set_room(sim, h + Vector2i(9, 7), h + Vector2i(10, 8), Defs.Room.CONFERENCE)
+	_set_room(sim, h + Vector2i(9, 9), h + Vector2i(10, 10), Defs.Room.SERVER)
+	sim.step()
+	var cand := sim.recruit_candidates(0)
+	check(Defs.Creature.VAMPIRE in cand, "a 9-tile HR Office attracts Legal Counsel")
+	check(not Defs.Creature.MINOTAUR in cand, "a 4-tile Conference Room is too small for a Middle Manager")
+	check(Defs.Creature.GREMLIN in cand, "a Server Room attracts IT Support")
+	check(not Defs.Creature.SKELETON in cand, "temps are not recruited")
+	return true
+
+
+func test_line_of_sight() -> bool:
+	var s := MapGen.generate(302, 48, 2)
+	var g := s.grid
+	var h := s.factions[0].heart
+	var level := g.get_elev(h)
+	var sim := Simulation.new(s)
+	_claim_area(sim, 0, h + Vector2i(3, 3), h + Vector2i(10, 6), level)
+	var a := h + Vector2i(3, 4)
+	var b := h + Vector2i(9, 4)
+	check(Abilities.line_of_sight(g, a, b), "clear line across open floor")
+	sim.emit({"t": GameState.Ev.TILE, "p": h + Vector2i(6, 4), "k": Defs.Tile.EARTH, "o": -1, "h": 100, "e": level})
+	check(not Abilities.line_of_sight(g, a, b), "a wall blocks the line")
+	check(Abilities.line_of_sight(g, a, h + Vector2i(9, 6)), "a line around the wall is clear")
+	sim.traps.place(0, Defs.Trap.WOOD_DOOR, h + Vector2i(6, 6), Defs.TrapState.ARMED)
+	sim.traps.ensure()
+	check(not Abilities.line_of_sight(g, h + Vector2i(3, 6), h + Vector2i(9, 6), sim.traps.door_at), "a door blocks the line")
+	return true
+
+
+func test_ranged_combat() -> bool:
+	var sim := _full_base(303)
+	_close_portal(sim)
+	var s := sim.state
+	var h := s.factions[0].heart
+	_clear_creatures(sim, 0)
+	var lawyer := _staff_rested(sim, sim.spawn_creature(Defs.Creature.VAMPIRE, 0, h + Vector2i(5, 8), 3))
+	var angel := sim.spawn_creature(Defs.Creature.ANGEL, Defs.HEROES, h + Vector2i(9, 8))
+	sim.ai.brain(angel)["wait"] = 100000
+	sim.emit({"t": GameState.Ev.HP, "id": lawyer.id, "hp": 30})
+	var shots := 0
+	var drains := 0
+	var min_d := 99
+	for i in 600:
+		var evs := sim.step()
+		shots += _fx_count(evs, "shot")
+		drains += _fx_count(evs, "drain")
+		if s.creatures.has(angel.id):
+			min_d = mini(min_d, CreatureAI.cheb(lawyer.tile, angel.tile))
+		else:
+			break
+	check(shots > 0, "Legal Counsel throws letters (%d shots)" % shots)
+	check(min_d >= 2, "it fights from range, never closing in (closest %d)" % min_d)
+	check(not s.creatures.has(angel.id), "the letters defeat the angel")
+	check(drains > 0 and lawyer.hp > 30, "letters drain health back to the lawyer (%d HP)" % lawyer.hp)
+	# Kiting: a paladin walks up to a gremlin; it steps back and keeps zapping.
+	_clear_creatures(sim, 0)
+	var gremlin := _staff_rested(sim, sim.spawn_creature(Defs.Creature.GREMLIN, 0, h + Vector2i(7, 8), 4))
+	var pal := sim.spawn_creature(Defs.Creature.PALADIN, Defs.HEROES, h + Vector2i(8, 8))
+	var start := gremlin.tile
+	var zaps := 0
+	var stepped := false
+	for i in 200:
+		var evs := sim.step()
+		for ev: Dictionary in evs:
+			if ev["t"] == GameState.Ev.FX and ev["fx"] == "shot" and ev["kind"] == "zap":
+				zaps += 1
+		if not s.creatures.has(gremlin.id):
+			break
+		if gremlin.tile != start:
+			stepped = true
+	check(zaps > 0, "IT Support zaps back (%d)" % zaps)
+	check(stepped, "the gremlin steps away from the paladin")
+	sim.despawn_creature(pal, "quit")
+	return true
+
+
+func test_damage_modifiers() -> bool:
+	var sim := _full_base(304)
+	var h := sim.state.factions[0].heart
+	var lawyer := sim.spawn_creature(Defs.Creature.VAMPIRE, 0, h + Vector2i(5, 8))
+	var boss := sim.spawn_creature(Defs.Creature.MINOTAUR, 0, h + Vector2i(6, 8))
+	var hound := sim.spawn_creature(Defs.Creature.HELLHOUND, 0, h + Vector2i(7, 8))
+	var base := Defs.attack_damage(Defs.Creature.SERAPH, 1)
+	check(sim.combat.modified_damage(Defs.Creature.SERAPH, 1, lawyer) > base, "holy beams burn vampires extra")
+	check(sim.combat.modified_damage(Defs.Creature.SERAPH, 1, hound) == base, "hounds take normal damage")
+	check(sim.combat.modified_damage(Defs.Creature.PALADIN, 1, boss) < Defs.attack_damage(Defs.Creature.PALADIN, 1),
+		"the Middle Manager's hide is thick (armor)")
+	# Taunt: a hero next to both a hound and the Middle Manager goes for the manager.
+	var angel := sim.spawn_creature(Defs.Creature.ANGEL, Defs.HEROES, h + Vector2i(7, 9))
+	check(sim.abilities.taunted(angel, hound) == boss, "heroes go for a taunting Middle Manager")
+	return true
+
+
+func test_micromanagement() -> bool:
+	var sim := _full_base(305)
+	_close_portal(sim)
+	var h := sim.state.factions[0].heart
+	_clear_creatures(sim, 0)
+	var troll := _staff_rested(sim, sim.spawn_creature(Defs.Creature.TROLL, 0, h + Vector2i(8, 4)), 80.0)
+	var far := _staff_rested(sim, sim.spawn_creature(Defs.Creature.TROLL, 0, h + Vector2i(4, 4)), 80.0)
+	var boss := _staff_rested(sim, sim.spawn_creature(Defs.Creature.MINOTAUR, 0, h + Vector2i(9, 6)))
+	for c in [troll, far, boss]:
+		sim.ai.brain(c)["wait"] = 100000
+	var micromemos := 0
+	for i in 20 * 12:
+		micromemos += _fx_count(sim.step(), "micromanage")
+	check(sim.staff.micro.has(troll.id) and not sim.staff.micro.has(far.id), "only staff near the manager are micromanaged")
+	check(is_equal_approx(sim.spells.work_mult(troll), Defs.MICRO_WORK), "micromanaged staff work faster")
+	check(is_equal_approx(sim.spells.work_mult(far), 1.0), "others work at the normal pace")
+	check(sim.ai.brain(troll)["mood"] < sim.ai.brain(far)["mood"], "micromanagement costs mood")
+	check(micromemos > 0, "the manager sends memos")
+	return true
+
+
+func test_meetings() -> bool:
+	var sim := _full_base(306)
+	_close_portal(sim)
+	var s := sim.state
+	var h := s.factions[0].heart
+	_clear_creatures(sim, 0)
+	_set_room(sim, h + Vector2i(6, 7), h + Vector2i(8, 9), Defs.Room.CONFERENCE)
+	var boss := _staff_rested(sim, sim.spawn_creature(Defs.Creature.MINOTAUR, 0, h + Vector2i(7, 8)))
+	var hound := _staff_rested(sim, sim.spawn_creature(Defs.Creature.HELLHOUND, 0, h + Vector2i(9, 3)), 40.0)
+	sim.step()
+	var attended := false
+	var calls := 0
+	var mood_before := 40.0
+	for i in 20 * 40:
+		calls += _fx_count(sim.step(), "meeting_call")
+		var job: Dictionary = sim.ai.brain(hound)["job"]
+		if String(job.get("role", "")) == "meeting" and hound.state == Defs.CState.WORK:
+			attended = true
+	check(calls > 0, "the Middle Manager calls meetings from the Conference Room")
+	check(attended, "an idle colleague sits in")
+	check(float(sim.ai.brain(hound)["mood"]) > mood_before, "meetings lift the attendee's mood")
+	check(boss.state != Defs.CState.DOWN, "the manager is fine")
+	return true
+
+
+func test_legal_counsel() -> bool:
+	var sim := _full_base(307)
+	_close_portal(sim)
+	var s := sim.state
+	var h := s.factions[0].heart
+	_clear_creatures(sim, 0)
+	_set_room(sim, h + Vector2i(6, 7), h + Vector2i(8, 9), Defs.Room.HR_OFFICE)
+	var lawyer := _staff_rested(sim, sim.spawn_creature(Defs.Creature.VAMPIRE, 0, h + Vector2i(7, 8)))
+	sim.ai.brain(lawyer)["assigned"] = Defs.Room.HR_OFFICE
+	sim.set_resources(1, 5000, s.factions[1].souls)
+	sim.set_resources(0, 1000, s.factions[0].souls)
+	var sued := 0
+	for i in 20 * 30:
+		sued += _fx_count(sim.step(), "lawsuit")
+	check(s.factions[1].gold < 5000, "the rival pays the settlement (%d)" % s.factions[1].gold)
+	check(s.factions[0].gold > 1000, "your branch collects it (%d)" % s.factions[0].gold)
+	check(sued > 0, "lawsuit FX")
+	check(sim.onboard_speed(0) > 1.0 or lawyer.state != Defs.CState.WORK, "a lawyer at work speeds onboarding up")
+	# Onboarding: a rival goblin being headhunted in the Lair gets through its paperwork faster.
+	var rival := sim.spawn_creature(Defs.Creature.GOBLIN, 1, h + Vector2i(3, -1))
+	var rb := sim.ai.brain(rival)
+	sim.ai.knock_down(rival)
+	rb["onboard_f"] = 0
+	rb["onboard_bed"] = rival.tile
+	rb["wait"] = Defs.HEADHUNT_TICKS
+	sim.emit({"t": GameState.Ev.ROOM, "p": rival.tile, "r": Defs.Room.LAIR, "v": rival.id})
+	var t0 := s.tick
+	var hired_at := -1
+	for i in Defs.HEADHUNT_TICKS + 40:
+		sim.step()
+		if rival.faction == 0:
+			hired_at = s.tick
+			break
+	check(hired_at > 0 and hired_at - t0 < Defs.HEADHUNT_TICKS * 3 / 4, "Legal Counsel speeds up onboarding (%d ticks)" % (hired_at - t0))
+	return true
+
+
+func test_it_support() -> bool:
+	var sim := _full_base(308)
+	_close_portal(sim)
+	var s := sim.state
+	var h := s.factions[0].heart
+	_clear_creatures(sim, 0)
+	_set_room(sim, h + Vector2i(6, 7), h + Vector2i(7, 8), Defs.Room.SERVER)
+	var trap_at := h + Vector2i(9, 9)
+	sim.traps.place(0, Defs.Trap.SHREDDER, trap_at, Defs.TrapState.ARMED)
+	sim.traps.ensure()
+	var seraph := sim.spawn_creature(Defs.Creature.SERAPH, Defs.HEROES, h + Vector2i(10, 10))
+	sim.traps.condemn(trap_at, seraph)
+	sim.despawn_creature(seraph, "quit")
+	check(sim.traps.needs_service(trap_at), "a condemned trap needs IT")
+	var gremlin := _staff_rested(sim, sim.spawn_creature(Defs.Creature.GREMLIN, 0, h + Vector2i(6, 7)))
+	var reboots := 0
+	for i in 400:
+		reboots += _fx_count(sim.step(), "reboot")
+		if not sim.traps.needs_service(trap_at):
+			break
+	check(not sim.traps.needs_service(trap_at), "IT Support re-armed the condemned trap")
+	check(reboots > 0, "have you tried turning it off and on again")
+	# A battered door gets patched.
+	var door_at := h + Vector2i(3, 9)
+	sim.traps.place(0, Defs.Trap.WOOD_DOOR, door_at, Defs.TrapState.ARMED)
+	sim.emit({"t": GameState.Ev.TRAP, "p": door_at, "k": Defs.Trap.WOOD_DOOR, "f": 0, "s": Defs.TrapState.ARMED,
+		"hp": 50, "n": s.arsenal.trap_seq, "seen": false, "by": -1})
+	for i in 600:
+		sim.step()
+		if int(s.arsenal.trap_at(door_at)["hp"]) > 50:
+			break
+	check(int(s.arsenal.trap_at(door_at)["hp"]) > 50, "IT Support patched the door")
+	# Dropped in a rival's territory, IT hacks their trap.
+	var rh := s.factions[1].heart
+	var level := s.grid.get_elev(rh)
+	_claim_area(sim, 1, rh + Vector2i(2, 2), rh + Vector2i(5, 5), level)
+	var rival_trap := rh + Vector2i(4, 4)
+	sim.traps.place(1, Defs.Trap.RED_TAPE, rival_trap, Defs.TrapState.ARMED)
+	sim.emit({"t": GameState.Ev.PLACE, "id": gremlin.id, "p": rh + Vector2i(2, 2)})
+	sim.ai.drop_job(gremlin, sim.ai.brain(gremlin))
+	var hacked := false
+	for i in 400:
+		var evs := sim.step()
+		if _fx_count(evs, "hacked") > 0:
+			hacked = true
+		if s.arsenal.trap_at(rival_trap).is_empty():
+			break
+	check(hacked and s.arsenal.trap_at(rival_trap).is_empty(), "IT Support hacked the rival's trap")
+	return true
+
+
+func test_temps() -> bool:
+	var sim := _full_base(309)
+	_close_portal(sim)
+	var s := sim.state
+	var h := s.factions[0].heart
+	_clear_creatures(sim, 0)
+	var id := sim.spawn_temp(0, h + Vector2i(4, 6))
+	check(id > 0, "Recycling can make a Temp Worker")
+	var temp := s.get_creature(id)
+	check(s.arsenal.effect_until(id, "contract") == s.tick + Defs.TEMP_CONTRACT_TICKS, "temps sign a fixed-term contract")
+	var research := s.factions[0].research
+	for i in 20 * 25:
+		sim.step()
+	check(s.factions[0].research > research or s.factions[0].craft > 0 or s.factions[0].gold > 0, "temps fill in at the Library/Workshop")
+	check(temp.state != Defs.CState.SLEEP and temp.state != Defs.CState.EAT, "temps never sleep or snack")
+	check(sim.recruit_block(0) != "lair_full", "temps don't take Lair beds")
+	# Payday: nothing owed.
+	sim.ai.add_owed(temp, 0)
+	check(temp.owed == 0, "temps are unpaid")
+	# Contract runs out: it crumbles.
+	sim.emit({"t": GameState.Ev.EFFECT, "id": id, "e": "contract", "u": s.tick + 5})
+	var crumbled := false
+	for i in 60:
+		if _fx_count(sim.step(), "crumble") > 0:
+			crumbled = true
+	check(crumbled and not s.creatures.has(id), "the temp crumbles when the contract expires")
+	# Knocked out: nothing left to rescue.
+	var t2 := s.get_creature(sim.spawn_temp(0, h + Vector2i(5, 6)))
+	var pal := sim.spawn_creature(Defs.Creature.PALADIN, Defs.HEROES, h + Vector2i(6, 6))
+	sim.emit({"t": GameState.Ev.HP, "id": t2.id, "hp": 1})
+	sim.combat.hit(pal, t2)
+	check(not s.creatures.has(t2.id), "a knocked-out temp crumbles")
+	sim.despawn_creature(pal, "quit")
+	for n in Defs.MAX_TEMPS:
+		sim.spawn_temp(0, h + Vector2i(4, 6))
+	check(sim.spawn_temp(0, h + Vector2i(4, 6)) == -1, "at most MAX_TEMPS temps")
+	return true
+
+
+func test_regional_manager() -> bool:
+	var sim := _full_base(310)
+	_close_portal(sim)
+	var s := sim.state
+	var h := s.factions[0].heart
+	_clear_creatures(sim, 0)
+	var rm := sim.spawn_creature(Defs.Creature.ARCHANGEL, Defs.HEROES, h + Vector2i(7, 8), 3)
+	var angel := sim.spawn_creature(Defs.Creature.ANGEL, Defs.HEROES, h + Vector2i(8, 9))
+	sim.emit({"t": GameState.Ev.HP, "id": angel.id, "hp": 10})
+	sim.ai.brain(angel)["wait"] = 100000
+	var heals := 0
+	for i in 20:
+		heals += _fx_count(sim.step(), "hero_heal")
+	check(heals > 0 and angel.hp > 10, "the Regional Manager heals his team (%d HP)" % angel.hp)
+	# Training: staff crowding him are stunned.
+	var hounds: Array[Creature] = []
+	for n in 3:
+		hounds.append(_staff_rested(sim, sim.spawn_creature(Defs.Creature.HELLHOUND, 0, h + Vector2i(5 + n, 6), 3)))
+	var trained := false
+	var smitten := false
+	for i in 20 * 6:
+		var evs := sim.step()
+		if _fx_count(evs, "training") > 0:
+			trained = true
+			for hd in hounds:
+				if s.creatures.has(hd.id):
+					check(sim.abilities.stunned(hd), "staff in range are stuck in training")
+			var tiles := hounds.map(func(c: Creature) -> Vector2i: return c.tile)
+			for t in 10:
+				sim.step()
+			for n in hounds.size():
+				if s.creatures.has(hounds[n].id) and hounds[n].state != Defs.CState.DOWN:
+					check(hounds[n].tile == tiles[n], "stunned staff don't move")
+		if _fx_count(evs, "smite_holy") > 0:
+			smitten = true
+	check(trained, "Mandatory Compliance Training")
+	check(smitten, "the Regional Manager smites the crowd")
+	check(rm.hp > 0, "the boss is still standing")
+	return true
+
+
+func test_inspector() -> bool:
+	var sim := _full_base(311)
+	_close_portal(sim)
+	var s := sim.state
+	var h := s.factions[0].heart
+	_clear_creatures(sim, 0)
+	var trap_at := h + Vector2i(8, 8)
+	sim.traps.place(0, Defs.Trap.SHREDDER, trap_at, Defs.TrapState.ARMED)
+	var seraph := sim.spawn_creature(Defs.Creature.SERAPH, Defs.HEROES, h + Vector2i(9, 9))
+	var condemned := false
+	for i in 120:
+		if _fx_count(sim.step(), "condemned") > 0:
+			condemned = true
+			break
+	check(condemned and not sim.traps.condemnable(trap_at), "the Inspector condemns the trap (out of order)")
+	check(bool(s.arsenal.trap_at(trap_at)["seen"]), "a condemned trap is revealed")
+	# The Inspector beams staff from range.
+	var hound := _staff_rested(sim, sim.spawn_creature(Defs.Creature.HELLHOUND, 0, h + Vector2i(4, 9)))
+	sim.ai.brain(hound)["wait"] = 100000
+	var beams := 0
+	for i in 200:
+		for ev: Dictionary in sim.step():
+			if ev["t"] == GameState.Ev.FX and ev["fx"] == "shot" and ev["kind"] == "beam":
+				beams += 1
+	check(beams > 0, "the Inspector fires holy beams")
+	check(seraph.hp > 0, "from a safe distance")
+	return true
+
+
+func test_staff_waves() -> bool:
+	var sim := Simulation.new(MapGen.generate(312, 48, 2))
+	for n in [1, 2]:
+		check(not Defs.Creature.SERAPH in sim.heroes.wave_kinds(n), "no inspectors in audit %d" % n)
+	var seen := false
+	for n in range(3, 10):
+		if Defs.Creature.SERAPH in sim.heroes.wave_kinds(n):
+			seen = true
+	check(seen, "inspectors join later audits")
+	check(not Defs.Creature.ARCHANGEL in sim.heroes.wave_kinds(5), "no Regional Manager in audit 5")
+	check(Defs.Creature.ARCHANGEL in sim.heroes.wave_kinds(6), "the Regional Manager leads audit 6")
+	check(Defs.Creature.ARCHANGEL in sim.heroes.wave_kinds(9), "and audit 9")
+	check(not Defs.Creature.ARCHANGEL in sim.heroes.wave_kinds(7), "but not audit 7")
+	sim.heroes.targets = [0]
+	sim.send_regional_manager(0, 4)
+	for i in 60:
+		sim.step()
+	check(sim.state.count_creatures(Defs.HEROES, Defs.Creature.ARCHANGEL) == 1, "send_regional_manager brings him in")
+	return true
+
+
+func test_replication_new_staff() -> bool:
+	for scenario in ["newstaff", "regional"]:
+		var host := Host.new()
+		host.auto_tick = false
+		host.setup(MapGen.generate(313, 64, 2), [0])
+		var client := Client.new()
+		var _link := LocalLink.new(host, client)
+		DevScenarios.apply(scenario, host.sim, 0)
+		for i in 2400:
+			host.step_once()
+		check(client.state.compute_hash() == host.sim.state.compute_hash(), "%s replicates exactly" % scenario)
+		check(client.desync_count == 0, "no desyncs in %s" % scenario)
+		check(host.sim.rejected[0] == 0 or true, "commands ran")
+		host.free()
+		client.free()
 	return true

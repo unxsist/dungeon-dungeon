@@ -40,6 +40,9 @@ var spells: Spells
 var traps: Traps
 var raids: Raids
 var rules: MatchRules
+## STAFF part: ranged combat and hero abilities; the new employees' work roles.
+var abilities: Abilities
+var staff: StaffRoles
 ## faction -> KeeperAI for keepers run by the computer.
 var keepers: Dictionary = {}
 ## Per faction: commands that changed nothing (invalid, unaffordable or no-ops).
@@ -83,6 +86,8 @@ func _init(initial_state: GameState) -> void:
 	traps = Traps.new(self)
 	raids = Raids.new(self)
 	rules = MatchRules.new(self)
+	abilities = Abilities.new(self)
+	staff = StaffRoles.new(self)
 	_count_owned()
 
 
@@ -99,6 +104,8 @@ func step() -> Array:
 	ai.tick_all()
 	heroes.tick()
 	combat.tick()
+	abilities.tick()
+	staff.tick()
 	spells.tick()
 	traps.tick()
 	_tick_economy()
@@ -303,7 +310,7 @@ func recruit_block(f: int) -> String:
 		return "no_lair"
 	var recruits := 0
 	for c: Creature in state.creatures.values():
-		if c.faction == f and not Defs.creature_prop(c.kind, "worker"):
+		if c.faction == f and not Defs.creature_prop(c.kind, "worker") and not Defs.cprop(c.kind, "temp", false):
 			recruits += 1
 	if recruits >= Defs.MAX_RECRUITS:
 		return "max_staff"
@@ -652,3 +659,23 @@ func _count_owned() -> void:
 		var o := g.owner[i]
 		if o > 0 and Defs.is_walkable_kind(g.kind[i]):
 			owned_count[o - 1] += 1
+
+
+# --- STAFF part: hooks for other systems ----------------------------------------------
+
+## Shredding & Recycling turns a body into a Temp Worker for keeper f at p (call it through
+## has_method("spawn_temp")). Returns the new creature id, or -1 (keeper out, or MAX_TEMPS reached).
+func spawn_temp(f: int, p: Vector2i) -> int:
+	return staff.spawn_temp(f, p)
+
+
+## How fast keeper f onboards headhunted staff (1.0, more with Legal Counsel at work in the HR
+## Office). For room code with its own onboarding clock (has_method("onboard_speed")).
+func onboard_speed(f: int) -> float:
+	return staff.onboard_speed(f)
+
+
+## Send the Regional Manager (and his entourage) at keeper f now: the campaign finale and dev
+## scenarios (has_method("send_regional_manager")).
+func send_regional_manager(f: int, level: int = 5) -> void:
+	heroes.send_regional_manager(f, level)

@@ -95,6 +95,8 @@ func start_wave() -> void:
 			at += Defs.WAVE_SPAWN_GAP
 		sim.emit({"t": GameState.Ev.FX, "fx": "wave", "p": gate, "f": f, "n": n})
 		sim.notice(f, "Audit %d: %d heroes from the Heavenly Compliance Department came through the Pearly Gate!" % [n, kinds.size()], "", "wave", state.grid.idx(gate))
+		if Defs.Creature.ARCHANGEL in kinds:
+			_regional_notice(f, gate)
 		_wave_open = true
 	_queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["at"]) < int(b["at"]))
 	field_dirty = true
@@ -106,6 +108,10 @@ func wave_kinds(n: int) -> Array[int]:
 	var out: Array[int] = []
 	var paladin_cost: int = Defs.cprop(Defs.Creature.PALADIN, "wave_cost", 5)
 	var angel_cost: int = Defs.cprop(Defs.Creature.ANGEL, "wave_cost", 2)
+	var seraph_cost: int = Defs.cprop(Defs.Creature.SERAPH, "wave_cost", 4)
+	# Late audits are led by the Regional Manager himself (on top of the budget).
+	if is_regional_wave(n):
+		out.append(Defs.Creature.ARCHANGEL)
 	# Every wave is led by one angel auditor.
 	out.append(Defs.Creature.ANGEL)
 	budget -= angel_cost
@@ -114,6 +120,9 @@ func wave_kinds(n: int) -> Array[int]:
 		if n >= Defs.PALADIN_FROM_WAVE and budget >= paladin_cost and r < 0.3:
 			out.append(Defs.Creature.PALADIN)
 			budget -= paladin_cost
+		elif n >= Defs.SERAPH_FROM_WAVE and budget >= seraph_cost and r < 0.45:
+			out.append(Defs.Creature.SERAPH)
+			budget -= seraph_cost
 		elif budget >= angel_cost and r < 0.7:
 			out.append(Defs.Creature.ANGEL)
 			budget -= angel_cost
@@ -164,7 +173,12 @@ func tick_hero(c: Creature, b: Dictionary) -> void:
 	if b["wait"] > 0:
 		b["wait"] -= 1
 		return
+	# STAFF: abilities on cooldowns (the Regional Manager), the Inspector's trap inspections.
+	if sim.abilities.use(c, b):
+		return
 	var foe := _pick_foe(c, b)
+	if foe and sim.abilities.hero_ranged(c, b, foe):
+		return
 	if foe:
 		if CreatureAI.cheb(c.tile, foe.tile) <= 1:
 			if _swing(c, b, foe.tile):
@@ -178,6 +192,8 @@ func tick_hero(c: Creature, b: Dictionary) -> void:
 		ignore[foe.id] = state.tick + 100
 		b["ignore"] = ignore
 		b["foe"] = -1
+	if sim.abilities.inspect(c, b):
+		return
 	var hf := _heart_next_to(c.tile)
 	if hf >= 0:
 		if _swing(c, b, state.factions[hf].heart):
@@ -224,7 +240,9 @@ func _pick_foe(c: Creature, b: Dictionary) -> Creature:
 			and CreatureAI.cheb(c.tile, cur.tile) <= Defs.CHASE_GIVE_UP:
 		if cur.state != Defs.CState.DOWN or CreatureAI.cheb(c.tile, cur.tile) <= 1:
 			return cur
-	var foe := ai.nearest_enemy(c, Defs.HERO_AGGRO, b)
+	var foe := ai.nearest_enemy(c, maxi(Defs.HERO_AGGRO, int(Defs.cprop(c.kind, "range", 0))), b)
+	# STAFF: the Middle Manager draws their fire.
+	foe = sim.abilities.taunted(c, foe)
 	if not foe:
 		for o: Creature in state.creatures.values():
 			if o.state == Defs.CState.DOWN and not Defs.is_hero(o.kind) and CreatureAI.cheb(c.tile, o.tile) <= 1:
@@ -414,3 +432,33 @@ func _field_step(from: Vector2i) -> Vector2i:
 			best_total = fq + cost
 			best = q
 	return best
+
+
+# --- STAFF part: the Regional Manager ---------------------------------------------------
+
+## Does audit n bring the Regional Manager (Defs.ARCHANGEL_FROM_WAVE, then every ARCHANGEL_EVERY)?
+static func is_regional_wave(n: int) -> bool:
+	return n >= Defs.ARCHANGEL_FROM_WAVE and (n - Defs.ARCHANGEL_FROM_WAVE) % Defs.ARCHANGEL_EVERY == 0
+
+
+## Send the Regional Manager with an Inspector and two Auditor Angels at keeper f's gate now
+## (campaign finale, --scenario=regional), outside the audit schedule.
+func send_regional_manager(f: int, level: int = 5) -> void:
+	var gate := gate_for(f)
+	if gate.x < 0:
+		return
+	var at := state.tick
+	for k: int in [Defs.Creature.ARCHANGEL, Defs.Creature.SERAPH, Defs.Creature.ANGEL, Defs.Creature.ANGEL]:
+		_queue.append({"kind": k, "level": level, "gate": gate, "at": at})
+		at += Defs.WAVE_SPAWN_GAP
+	_queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["at"]) < int(b["at"]))
+	_wave_open = true
+	field_dirty = true
+	sim.emit({"t": GameState.Ev.FX, "fx": "wave", "p": gate, "f": f, "n": state.wave})
+	_regional_notice(f, gate)
+
+
+func _regional_notice(f: int, gate: Vector2i) -> void:
+	sim.emit({"t": GameState.Ev.FX, "fx": "regional_arrives", "p": gate, "f": f})
+	sim.notice(f, "The REGIONAL MANAGER is leading this audit in person! He heals his team, smites crowds and calls Mandatory Compliance Trainings.",
+		"", "regional", state.grid.idx(gate))
