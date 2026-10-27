@@ -3167,6 +3167,9 @@ func test_campaign_migration() -> bool:
 	check(Campaign.load_career()["completed"].is_empty() and Campaign.load_career()["note"] == "", "an empty old career stays empty, without a note")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Campaign.save_path))
 	Campaign.save_path = Campaign.SAVE_PATH
+	# Saves from the old ladder find their mission by id.
+	check(Campaign.number_of("compliance_week") == 5 and Campaign.number_of("regional_manager") == 12, "missions are found by id on their new floors")
+	check(Campaign.number_of("downsizing") == 0, "a mission that is gone isn't found")
 	return true
 
 

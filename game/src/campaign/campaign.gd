@@ -115,6 +115,15 @@ static func level(n: int) -> Dictionary:
 	return _levels[n]
 
 
+## The mission whose level has this id ("compliance_week"), or 0. Saves made before the ladder was
+## restructured carry the old number; the id finds the mission's new floor.
+static func number_of(id: String) -> int:
+	for n in range(1, count() + 1):
+		if String(level(n)["mission"].get("id", "")) == id:
+			return n
+	return 0
+
+
 static func title(n: int) -> String:
 	return String(level(n)["mission"].get("title", "Mission %d" % n))
 

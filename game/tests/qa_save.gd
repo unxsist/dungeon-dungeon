@@ -187,10 +187,11 @@ func _mission_host(n: int) -> Array:
 func _campaign() -> void:
 	print("--- campaign")
 	var one: Array[int] = [0]
-	# When to save: after the first audit (3, 8), mid-headhunt (4), after a payday (5), mid-race (6).
-	var at := {1: 3000, 2: 4000, 3: 6400, 4: 5000, 5: 7000, 6: 5000, 7: 5000, 8: 8000}
+	# When to save: after a payday (2), after the first audit (3, 4, 5, 10, 12), mid-headhunt (7, 11),
+	# mid-race (8), mid-merger (9).
+	var at := {1: 3000, 2: 5000, 3: 7000, 4: 6400, 5: 6400, 6: 4000, 7: 5000, 8: 5000, 9: 5000, 10: 6400, 11: 5000, 12: 6400}
 	for n: int in at:
-		if _quick and not n in [3, 5]:
+		if _quick and not n in [2, 5]:
 			continue
 		var m := _mission_host(n)
 		var host: Host = m[0]
@@ -198,18 +199,18 @@ func _campaign() -> void:
 		_compare("mission %d" % n, host, one, at[n], 900 if _quick else 2400, obj, m[2])
 		host.queue_free()
 	# The test has teeth: a loaded mission that starts its Objectives over (setup()) drifts apart.
-	var m3 := _mission_host(3)
+	var m3 := _mission_host(5)
 	var h3: Host = m3[0]
 	var o3: Objectives = m3[1]
 	for i in 6400:
 		h3.step_once()
-	check(h3.sim.state.wave >= 1, "mission 3: the first audit came (wave %d)" % h3.sim.state.wave)
+	check(h3.sim.state.wave >= 1, "mission 5: the first audit came (wave %d)" % h3.sim.state.wave)
 	var data := _save_of(h3, one, o3)
 	var fresh := Host.new()
 	fresh.auto_tick = false
 	root.add_child(fresh)
 	SaveGame.restore_host(fresh, data)
-	var o_fresh := Objectives.new(fresh.sim, m3[2], 0, 3)
+	var o_fresh := Objectives.new(fresh.sim, m3[2], 0, 5)
 	o_fresh.setup()
 	check(fresh.sim.state.wave != h3.sim.state.wave or o_fresh.audits_done != o3.audits_done,
 		"starting the objectives over loses the audits (so the test can tell)")
@@ -236,14 +237,14 @@ func _mission_ui() -> void:
 	print("--- mission save in the game")
 	SaveSlots.wipe()
 	var session: Node = root.get_node("Session")
-	session.set_meta("boot", Campaign.boot(3))
+	session.set_meta("boot", Campaign.boot(5))
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	current_scene = main
 	await _wait(0.8)
 	var host: Host = session.host
 	var rt: Node = main.get_node_or_null("CampaignRuntime")
-	check(rt != null and rt.objectives != null, "mission 3 runs with its objectives")
+	check(rt != null and rt.objectives != null, "mission 5 runs with its objectives")
 	if rt == null:
 		return
 	# Play past the first audit (the AI plays our keeper), then save into drawer 4.

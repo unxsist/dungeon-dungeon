@@ -163,7 +163,7 @@ func play(n: int, lvl: String, k: int, cap_min: int, quiet: bool) -> Dictionary:
 # --- A human's habits -------------------------------------------------------------
 
 ## What a player does for an open objective that the keeper AI never does by itself.
-func habits(sim: Simulation, obj: Objectives) -> void:
+static func habits(sim: Simulation, obj: Objectives) -> void:
 	var s := sim.state
 	var me := s.factions[0]
 	if not me.alive or not me.hand.is_empty():
@@ -204,13 +204,16 @@ func habits(sim: Simulation, obj: Objectives) -> void:
 				if spec.has("of"):
 					var kind := LevelLoader.creature_id(String(spec["of"]))
 					var attract: Dictionary = Defs.creature_prop(kind, "attract")
+					if sim.recruit_block(0) == "lair_full":
+						_build(sim, Defs.Room.LAIR)
+						continue
 					for room: int in attract:
 						if sim.rooms_of(0, room) < int(attract[room]) + (1 if room == Defs.Room.LAIR else 0):
 							_build(sim, room)
 							break
 
 
-func _staff_member(s: GameState, ok: Callable) -> Creature:
+static func _staff_member(s: GameState, ok: Callable) -> Creature:
 	var options: Array[Creature] = []
 	for c: Creature in s.creatures.values():
 		if c.faction == 0 and c.kind != Defs.Creature.IMP and Defs.creature_prop(c.kind, "needs") \
@@ -219,7 +222,7 @@ func _staff_member(s: GameState, ok: Callable) -> Creature:
 	return options[(s.tick / 60) % options.size()] if not options.is_empty() else null
 
 
-func _room_tile(sim: Simulation, room: int) -> Vector2i:
+static func _room_tile(sim: Simulation, room: int) -> Vector2i:
 	var g := sim.state.grid
 	for i in g.room.size():
 		if g.room[i] == room and g.owner[i] == 1:
@@ -228,7 +231,7 @@ func _room_tile(sim: Simulation, room: int) -> Vector2i:
 
 
 ## Build one more tile of a room: next to the room if it has one, else near the Boss.
-func _build(sim: Simulation, room: int) -> void:
+static func _build(sim: Simulation, room: int) -> void:
 	var s := sim.state
 	if not Objectives.allows(s, "rooms", room) or s.factions[0].gold < int(Defs.room_prop(room, "cost")) + 300:
 		return
@@ -250,7 +253,7 @@ func _build(sim: Simulation, room: int) -> void:
 		sim.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": best, "b": best, "r": room})
 
 
-func _cast(sim: Simulation, spell: int) -> void:
+static func _cast(sim: Simulation, spell: int) -> void:
 	var s := sim.state
 	if spell < 0 or not Objectives.allows(s, "spells", spell) or not s.arsenal.is_unlocked(0, spell) \
 			or s.tick < s.arsenal.ready_at(0, spell) or s.factions[0].souls < int(Defs.spell_prop(spell, "souls", 0)) + 20:
@@ -274,7 +277,7 @@ func _cast(sim: Simulation, spell: int) -> void:
 
 
 ## A tile of our floor a trap (or door) can go on, nearest the Boss's way in (the gate, else a rival).
-func _trap_spot(sim: Simulation, kind: int) -> Vector2i:
+static func _trap_spot(sim: Simulation, kind: int) -> Vector2i:
 	var s := sim.state
 	var g := s.grid
 	var toward := sim.heroes.gate_for(0)

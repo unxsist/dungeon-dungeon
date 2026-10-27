@@ -186,6 +186,15 @@ func start_mission(c: Client, h: Node, w: Node, n: Node) -> void:
 	# Keep the checklist current under the briefing memo (which pauses the match).
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	number = int(client.state.mission.get("n", 0))
+	var saved_number := number
+	var id := String(client.state.mission.get("id", ""))
+	if id != "" and (number < 1 or number > Campaign.count() or String(Campaign.level(number)["mission"].get("id", "")) != id):
+		# A save from before the ladder was restructured: the mission moved floors (or is gone).
+		number = Campaign.number_of(id)
+		if number <= 0:
+			push_warning("CampaignRuntime: mission %s is no longer in the campaign; playing on without objectives" % id)
+			queue_free()
+			return
 	var lv := Campaign.level(number)
 	var args := cmd_args()
 	var host: Host = session().get("host")
@@ -194,8 +203,9 @@ func start_mission(c: Client, h: Node, w: Node, n: Node) -> void:
 		objectives = Objectives.new(host.sim, lv, client.faction, number)
 		# A loaded mission carries on where it was saved (see Objectives.save_data).
 		var saved: Variant = SaveGame.loaded_extra.get(SAVE_KEY, null)
-		if saved is Dictionary and int((saved as Dictionary).get("number", 0)) == number:
+		if saved is Dictionary and int((saved as Dictionary).get("number", 0)) == saved_number:
 			objectives.load_data(saved)
+			objectives.number = number
 		else:
 			objectives.setup()
 		host.ticked.connect(objectives.on_ticked)
