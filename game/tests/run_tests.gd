@@ -26,7 +26,7 @@ func _initialize() -> void:
 		"test_recruit_status", "test_boss_wake",
 		# Rooms: HR Office, Shredding & Recycling, Conference Room, Server Room.
 		"test_new_rooms_build", "test_hr_rival_signs", "test_hr_hero_interview", "test_hero_down_without_hr",
-		"test_remains_and_recycling", "test_conference_meetings", "test_server_room", "test_replication_office", "test_ai_office_rooms",
+		"test_remains_and_recycling", "test_conference_meetings", "test_server_room", "test_replication_office", "test_ai_office_rooms", "test_hr_beds_and_locks",
 	]
 	# -- --only=test_a,test_b runs a subset.
 	for a in OS.get_cmdline_user_args():
@@ -2564,4 +2564,44 @@ func test_ai_office_rooms() -> bool:
 		check(sim.rooms_of(f, Defs.Room.SERVER) <= Defs.SERVER_COOLED, "AI server rooms stay cool")
 		check(sim.rejected[f] == 0, "the AI never issued an invalid command (%d rejected)" % sim.rejected[f])
 	check(built > 0, "AI keepers build the newer rooms (%d tiles)" % built)
+	return true
+
+
+func test_hr_beds_and_locks() -> bool:
+	# Booths are locked: the rival's imps can't fetch their colleague back.
+	var sim := _office_base(216)
+	var s := sim.state
+	var hound := DevScenarios._fresh(sim, Defs.Creature.HELLHOUND, 1, _office_at(sim, 15, 6), 3)
+	sim.ai.knock_down(hound)
+	for i in 1500:
+		sim.step()
+		if sim.ai.brain(hound).has("hr_f"):
+			break
+	check(sim.ai.brain(hound).get("hr_f", -1) == 0, "the rival is in your HR")
+	for n in 3:
+		sim.spawn_creature(Defs.Creature.IMP, 1, _office_at(sim, 13 + n, -4 + 0))
+	for i in Defs.HR_ONBOARD_TICKS + 40:
+		sim.step()
+		if hound.faction == 0:
+			break
+	check(hound.faction == 0, "rival imps couldn't snatch it from the locked booth; it signed")
+	var g := s.grid
+	var bed := -1
+	for i in sim.tiles_of_room(Defs.Room.LAIR):
+		if g.room_val[i] == hound.id and g.owner[i] == 1:
+			bed = i
+	check(bed >= 0, "it got a Lair bed with its new employer")
+	# No free Lair bed: HR won't take rival staff (heroes still go).
+	var sim2 := _office_base(217)
+	var g2 := sim2.state.grid
+	for i in sim2.tiles_of_room(Defs.Room.LAIR):
+		sim2.emit({"t": GameState.Ev.ROOM, "p": g2.pos(i), "r": Defs.Room.LAIR, "v": 999999})
+	var hound2 := DevScenarios._fresh(sim2, Defs.Creature.HELLHOUND, 1, _office_at(sim2, 15, 6), 3)
+	sim2.ai.knock_down(hound2)
+	_run(sim2, 30 * Defs.TICK_RATE)
+	check(not sim2.ai.brain(hound2).has("hr_f") and hound2.faction == 1, "no free bed: HR leaves the rival be")
+	check(sim2.room_rules.has_headcount(0), "room for more staff")
+	for n in Defs.MAX_RECRUITS:
+		sim2.spawn_creature(Defs.Creature.HELLHOUND, 0, _office_at(sim2, 6, 9))
+	check(not sim2.room_rules.has_headcount(0), "at MAX_RECRUITS staff HR signs nobody")
 	return true
