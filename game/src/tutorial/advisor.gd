@@ -118,10 +118,12 @@ static func suggest(st: GameState, f: int) -> Array:
 		add.call("Claim a portal", "Dig a tunnel to it; recruits arrive there", portal)
 	if imps > 0 and not _has_marks(g, f):
 		add.call("Your imps need work", "Drag over gold or earth to mark it for digging")
-	if recruits >= 2 and not rooms.has(Defs.Room.LIBRARY):
+	# Campaign hook: only rooms the mission offers.
+	if recruits >= 2 and not rooms.has(Defs.Room.LIBRARY) and Objectives.allows(st, "rooms", Defs.Room.LIBRARY):
 		add.call("Build a Library", "Research unlocks spells")
 	# Growth: a content, idle strike force could go to work on a rival.
-	if fighters >= 4 and owed == 0 and unhappy == 0 and boss_threat == null and intruder == null and st.arsenal.rally_of(f).x < 0:
+	if fighters >= 4 and owed == 0 and unhappy == 0 and boss_threat == null and intruder == null and st.arsenal.rally_of(f).x < 0 \
+			and Objectives.allows(st, "spells", Defs.Spell.MEETING):
 		for fac in st.factions:
 			if fac.id != f and fac.alive:
 				add.call("Your fighters are idle", "Plant the Rally Flag on a rival's ground, or drop them near it")

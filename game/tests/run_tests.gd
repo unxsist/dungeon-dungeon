@@ -2881,11 +2881,12 @@ func test_campaign_fail_and_triggers() -> bool:
 		h5.step_once()
 	check(h5.sim.state.grid.get_kind(ford) == Defs.Tile.FLOOR, "the ford cools at 5:00")
 	h5.free()
-	# Mission 2: Branch 13 naps until 6:00, then plays Easy.
+	# Mission 2: Branch 13 naps until 8:00, then plays Easy.
 	var m2 := _mission(2)
 	var h2: Host = m2[0]
 	check(not h2.sim.keepers.has(1), "the rival naps (no AI)")
-	for i in 360 * Defs.TICK_RATE + 20:
+	check(h2.sim.state.factions[1].heart_hp == int(Defs.HEART_HP * 0.6), "three centuries without maintenance: its Boss starts at 60%")
+	for i in 480 * Defs.TICK_RATE + 20:
 		h2.step_once()
 	check(h2.sim.keepers.has(1) and h2.sim.keepers[1].level == KeeperAI.Level.EASY, "the rival wakes up on Easy")
 	h2.free()

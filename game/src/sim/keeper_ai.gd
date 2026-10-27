@@ -366,7 +366,7 @@ func _summon() -> bool:
 	var imps := state.count_creatures(f, Defs.Creature.IMP)
 	var want := mini(int(tune["imps"]) + sim.owned_count[f] / IMP_TILES, int(tune["max_imps"]))
 	# Content: at war, keep the souls for a Rally Flag.
-	var keep := int(Defs.spell_prop(Defs.Spell.MEETING, "souls", 0)) if war_target >= 0 and int(tune["rally"]) > 0 else 0
+	var keep := int(Defs.spell_prop(Defs.Spell.MEETING, "souls", 0)) if war_target >= 0 and int(_ct("rally")) > 0 else 0
 	if imps >= want or me.souls < Defs.summon_imp_cost(imps) + keep:
 		return false
 	var h := me.heart
@@ -923,13 +923,13 @@ func _add_office_plots(sides: Array[Vector2i]) -> void:
 ## Plant the Rally Flag next to the target's Boss (on a tile its fighters can walk to): every fit
 ## fighter marches there and raids him. Normal and Hard only, when the mission offers the flag.
 func _plant_flag(target: int) -> void:
-	if int(tune["rally"]) <= 0 or not _can_cast(Defs.Spell.MEETING):
+	if int(_ct("rally")) <= 0 or not _can_cast(Defs.Spell.MEETING):
 		return
 	var p := flag_tile(target)
 	if p.x < 0:
 		return
 	_cmd({"c": Simulation.Cmd.CAST, "s": Defs.Spell.MEETING, "p": p})
-	_flag_until = state.tick + int(tune["rally"])
+	_flag_until = state.tick + int(_ct("rally"))
 
 
 ## Take our flag down when its time is up, the target has fallen, or the branch is under attack
@@ -992,7 +992,7 @@ func flag_tile(target: int) -> Vector2i:
 ## there a while) off enemy ground: out of a rival's HR booth or Lair, or off a rival imp's shoulder.
 ## _drop_all puts them down at home.
 func _fetch_captives() -> void:
-	if not tune["fetch"]:
+	if not _ct("fetch"):
 		return
 	var me := state.factions[f]
 	var room := Defs.HAND_CAPACITY - me.hand.size()
@@ -1017,7 +1017,7 @@ func _fetch_captives() -> void:
 			seen[id] = true
 			if not _down_since.has(id):
 				_down_since[id] = state.tick
-			var after := int(tune["fetch_enemy"])
+			var after := int(_ct("fetch_enemy"))
 			if after < 0 or state.tick - int(_down_since[id]) < after:
 				continue
 		_pick(c, safe)
@@ -1047,7 +1047,7 @@ func _gems() -> void:
 				_cmd({"c": Simulation.Cmd.MARK_DIG, "a": q, "b": q, "on": false})
 		projects = projects.filter(func(p: Dictionary) -> bool: return p["kind"] != "gem")
 		return
-	var want := int(tune["gems"])
+	var want := int(_ct("gems"))
 	if marked.size() >= want or (_has_project("gold") and not _racing()):
 		return
 	var path := _dig_search(func(i: int) -> bool:
@@ -1083,7 +1083,7 @@ func _portal_end(tiles: Array) -> Vector2i:
 ## Coffee Break on the biggest cluster of worn-out fighters at home (in the Lair, usually), when the
 ## souls can be spared (a Rally Flag's worth stays in reserve): they are fit for the next strike sooner.
 func _coffee() -> void:
-	var need := int(tune["coffee"])
+	var need := int(_ct("coffee"))
 	var cost := int(Defs.spell_prop(Defs.Spell.COFFEE, "souls", 0))
 	if need <= 0 or not _can_cast(Defs.Spell.COFFEE) \
 			or state.factions[f].souls < cost + int(Defs.spell_prop(Defs.Spell.MEETING, "souls", 0)):
@@ -1112,6 +1112,11 @@ func _coffee() -> void:
 			best = c.tile
 	if best.x >= 0:
 		_cmd({"c": Simulation.Cmd.CAST, "s": Defs.Spell.COFFEE, "p": best})
+
+
+## A CONTENT_TUNING value (from tune, which a save from before these keys existed lacks).
+func _ct(key: String) -> Variant:
+	return tune.get(key, CONTENT_TUNING[level][key])
 
 
 ## Is any of our open territory within r tiles (Chebyshev) of p?
