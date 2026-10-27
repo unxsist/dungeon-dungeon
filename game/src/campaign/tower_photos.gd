@@ -1,8 +1,8 @@
 class_name TowerPhotos
 extends Node
-## Dev tool: photographs every floor theme of the HQ tower, lit and up close, into
+## Dev tool: photographs every level theme of HQ, lit and up close (under a stand-in ceiling), into
 ## res://assets/ui/campaign/floor_<theme>.jpg. CampaignArt.vignette() falls back to these for
-## missions without a painted vignette (m<n>), so a new mission's briefing shows its floor.
+## missions without a painted vignette (m<n>), so a new mission's briefing shows its level.
 ##   godot --path . -- --campaign --campaign-photos
 ## (Needs a renderer: run it windowed, not --headless. Re-import afterwards.)
 

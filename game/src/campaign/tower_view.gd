@@ -39,7 +39,7 @@ const MID_X := (LEFT + RIGHT) / 2.0
 const CAR_H := 3.7
 ## The highest the camera looks (the street building fills the top of the view), and the top of
 ## everything (the aerial on the roof) for the overview.
-const SURFACE_LOOK := 4.0
+const SURFACE_LOOK := 6.0
 const SURFACE_TOP := 19.0
 ## Floor themes in campaign order: the fallback for missions without a `theme` key.
 const THEMES: Array[String] = ["limbo", "sloth", "gluttony", "lust", "heresy", "envy", "wrath", "lava",
@@ -210,6 +210,16 @@ func setup_photo(theme: String) -> void:
 	add_child(node)
 	_set_layers(node, floor_layer(1))
 	_add_lights(node, 1, true, floor_layer(1))
+	# The level above's slab (in the map, the next model up) as the ceiling.
+	var ceiling := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(ROOM_W * 2.0 + 2.0, SLAB, ROOM_D + 2.0)
+	ceiling.mesh = bm
+	var cm := StandardMaterial3D.new()
+	cm.albedo_color = Color(0.2, 0.19, 0.2)
+	ceiling.material_override = cm
+	ceiling.position = Vector3(0.0, ROOM_H + SLAB / 2.0, -ROOM_D / 2.0)
+	add_child(ceiling)
 	camera.fov = 46.0
 	camera.position = Vector3(0.4, ROOM_H * 0.62, 3.6)
 	camera.look_at(Vector3(0.4, ROOM_H * 0.42, -ROOM_D * 0.55))
@@ -259,6 +269,7 @@ func _build_environment() -> void:
 	key.shadow_enabled = true
 	key.shadow_opacity = 0.6
 	key.directional_shadow_max_distance = 120.0
+	key.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(key)
 	var under := DirectionalLight3D.new()
 	under.light_color = Color(1.0, 0.42, 0.18)
