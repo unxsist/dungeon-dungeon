@@ -6,7 +6,7 @@ extends Button
 ## (cooldown), and a padlock marks one still locked (show_lock).
 
 ## Tile size in the console grid (two rows fit the console).
-const SIZE := Vector2(102, 82)
+const SIZE := Vector2(102, 80)
 
 var icon_rect: TextureRect
 var name_label: Label
@@ -48,7 +48,7 @@ func _init(title: String, tex: Texture2D, hotkey: String = "", cost_icon_name: S
 	add_child(vb)
 	icon_rect = TextureRect.new()
 	icon_rect.texture = tex
-	icon_rect.custom_minimum_size = Vector2(0, 38)
+	icon_rect.custom_minimum_size = Vector2(0, 32)
 	icon_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

@@ -86,8 +86,9 @@ func _ready() -> void:
 		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		for side in ["left", "right"]:
 			page.add_theme_constant_override("margin_" + side, int(TRAY_PAD))
-		page.add_theme_constant_override("margin_top", 13)
-		page.add_theme_constant_override("margin_bottom", 6)
+		# Grid tiles may reach onto the tray's rim with their lip; scrolling pages stay inside it.
+		page.add_theme_constant_override("margin_top", 15 if i <= Tab.TRAPS else 14)
+		page.add_theme_constant_override("margin_bottom", 9 if i <= Tab.TRAPS else 16)
 		page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_pages.append(page)
 		body.add_child(page)

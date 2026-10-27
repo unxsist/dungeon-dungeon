@@ -1000,8 +1000,11 @@ func _process(delta: float) -> void:
 ## on a local copy of the state with that outcome; the match itself carries on underneath),
 ## --ui-roomcard=ROOM|portal|boss (pins the card of your first such room), --ui-alerts (fake
 ## alerts: a fight off-screen, a pinned memo, minimap pings), --ui-grab=KIND|fighters (grabs
-## from the Staff tab), --ui-expand=KIND (the Staff tab, with the first of that type picked).
+## from the Staff tab), --ui-expand=KIND (the Staff tab, with the first of that type picked),
+## --ui-scale=X (Settings > UI scale for this run, 0.75-1.25; not saved).
 func dev(args: Dictionary) -> void:
+	if args.has("ui-scale"):
+		GameSettings.ui_scale = clampf(float(args["ui-scale"]), 0.75, 1.25)
 	# Scenario creatures arrive with the next ticks.
 	await get_tree().create_timer(0.5).timeout
 	if args.has("ui-banner"):

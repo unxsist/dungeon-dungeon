@@ -280,7 +280,7 @@ func _tile() -> Array:
 	vb.add_theme_constant_override("separation", 0)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(vb)
-	var pic := _pic(null, 30)
+	var pic := _pic(null, 28)
 	pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pic.size_flags_horizontal = Control.SIZE_FILL
 	vb.add_child(pic)

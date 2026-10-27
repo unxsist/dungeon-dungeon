@@ -245,11 +245,12 @@ func _run() -> void:
 			break
 	var puppet := world.creatures.get_puppet(imp_id)
 	# Hovering it: the HUD's info line and file box describe it.
-	hand.pointer_override = cam.unproject_position(puppet.global_position + Vector3(0, 0.8, 0))
-	await process_frame
-	await process_frame
-	await process_frame
 	var hud: Node = main.find_child("Hud", true, false)
+	for i in 30:  # (it may be walking: aim again every frame)
+		hand.pointer_override = cam.unproject_position(puppet.global_position + Vector3(0, 0.8, 0))
+		await process_frame
+		if hand.hover_creature == imp_id and hud.get("_banner").visible and hud.get("card").visible:
+			break
 	var kind := client.state.get_creature(imp_id).kind
 	check(hand.hover_creature == imp_id and hud.get("_banner").visible
 		and (hud.get("_banner_title") as Label).text == Defs.creature_title(kind), "hovering a creature fills the info line")
