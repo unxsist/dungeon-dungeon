@@ -486,12 +486,17 @@ static func is_solid(kind: int) -> bool:
 
 static func is_walkable_kind(kind: int) -> bool:
 	# QA (perf): a flat table; pathfinding asks this several times per tile searched.
+	return walkable_table()[kind] == 1
+
+
+## QA (perf): TILE_PROPS "walkable" per Tile kind as 0/1 bytes (CreatureAI._expand reads it directly).
+static func walkable_table() -> PackedByteArray:
 	if _walkable.is_empty():
 		for k: int in TILE_PROPS:
 			if k >= _walkable.size():
 				_walkable.resize(k + 1)
 			_walkable[k] = 1 if TILE_PROPS[k]["walkable"] else 0
-	return _walkable[kind] == 1
+	return _walkable
 
 
 static var _walkable := PackedByteArray()

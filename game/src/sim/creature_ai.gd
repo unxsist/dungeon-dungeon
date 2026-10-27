@@ -1507,9 +1507,7 @@ func _expand(g: Grid, i: int, parent: PackedInt32Array, queue: PackedInt32Array,
 	var h := g.height
 	var kind := g.kind
 	var elev := g.elev
-	if Defs._walkable.is_empty():
-		Defs.is_walkable_kind(0)
-	var walk := Defs._walkable
+	var walk := Defs.walkable_table()
 	var px := i % w
 	var py := i / w
 	var pe := int(elev[i])
