@@ -1,15 +1,25 @@
 class_name Hud
 extends UiRoot
-## In-game HUD: resource bar, Boss and audit status, warnings strip, the tutorial's objectives
-## slot, tabbed command panel, mode banner, event banners, minimap with pings, edge arrows to
-## trouble (AlertLayer), staff panel (click to grab), creature and room cards, memo log,
-## tooltips, help (F1), debug overlay (F3), the pause menu (Esc) and the results screen when the
-## match is decided for you. Reads the client mirror only; tools go through the HandController.
+## In-game HUD, laid out like Dungeon Keeper 2's: a slim top bar and one bottom console, and an
+## otherwise clean view of the dungeon. Reads the client mirror only; tools go through the
+## HandController.
 ##
-## Layout (1920x1080 design units): top left the branch badge, BranchStatus, WarningsStrip and
-## objectives_slot; top centre resources and the mode banner; top right menu buttons and the
-## staff panel; bottom left memos over the site plan; bottom centre commands; bottom right the
-## creature / room card.
+##   top bar ........ logo and branch plate, resources (ResourceBar), the Boss's HP and the audit
+##                    countdown (BranchStatus), game speed, handbook and coffee break buttons
+##   info line ...... a paper slip under the top bar's middle: the tool in hand and its hint, or
+##                    what the pointer is on (a creature, a room) in one line
+##   console ........ left the site plan (Minimap) in a brass-rimmed well; centre tab plates
+##                    (CommandPanel: Rooms, Spells, Traps, Staff = RosterPanel, Goals =
+##                    objectives_slot) over a tray of tiles; right the warning badges
+##                    (WarningsStrip) and the memo ticker (NoticeLog) over the file box: the creature or
+##                    room under the pointer or picked (CreatureCard / RoomCard), else a digest
+##                    of the goals (GoalsDigest)
+##   in the world ... edge arrows and rings (AlertLayer), event banners (EventBanner) under the
+##                    info line, Head Office's subtitles over the console, the tutorial's pointer
+##   modal .......... help (F1), the pause menu (Esc), the results screen; debug overlay (F3)
+##
+## For pointers at the HUD (tutorial, campaign unlocks): command_button(kind, id) and
+## console_tab(name).
 
 signal quit_to_menu
 signal play_again
@@ -20,11 +30,18 @@ const RESULTS_DELAY := 2.5
 const ROOM_HOVER_SEC := 0.45
 ## The fog is everywhere: its Uncharted card waits for a longer rest of the pointer.
 const FOG_HOVER_SEC := 1.4
+## Layout, in 1920x1080 design units: the top bar's height, the console's leather (under the
+## tab row), the site plan, the file box's width.
+const TOP_H := 58.0
+const CONSOLE_H := 200.0
+const MAP_PX := 204.0
+const MAP_PAD := 15.0
+const DETAIL_W := 450.0
+const EDGE := 6.0
 
 var client: Client
 var hand: HandController
-## Creature picked in the staff directory (or the Staff tab); the card shows it when nothing
-## is hovered.
+## Creature picked on the Staff tab; the file box shows it when nothing is hovered.
 var selected_id := -1
 
 var tooltip: UiTooltip
@@ -41,18 +58,36 @@ var results: ResultsScreen
 var warnings: WarningsStrip
 var alerts: AlertLayer
 var room_card: RoomCard
-## Empty column under the warnings for the tutorial's objectives panel (TUTORIAL fills it).
-var objectives_slot: VBoxContainer
-var _left_col: Control
+var digest: GoalsDigest
+## The Goals tab's row of objectives panels (the mission checklist, Orientation Day, "What now?").
+var objectives_slot: HBoxContainer
 ## Room card pinned by clicking a room ((-1, -1): none).
 var pinned_room := Vector2i(-1, -1)
 var _room_hover := Vector2i(-1, -1)
 var _room_hover_time := 0.0
 
+var _top: PanelContainer
+var _console_bg: Panel
+var _console: HBoxContainer
+var _map_frame: PanelContainer
+## The creatures in your hand, in the leather between the site plan and the tray (when there's room).
+var _hand_box: VBoxContainer
+var _hand_grid: GridContainer
+var _hand_caption: Label
+var _hand_sig := ""
+var _speed: GameSpeedWidget
+var _speed_slot: Control
+var _plate: PanelContainer
+## The info line (it was the hand's mode banner).
 var _banner: PanelContainer
 var _banner_icon: TextureRect
 var _banner_title: Label
 var _banner_hint: Label
+var _info_tile := Vector2i(-1, -1)
+var _info_room: Dictionary = {}
+var _info_timer := 0.0
+## Dev: show this creature in the info line as if hovered (--ui-info).
+var _info_override := -1
 var _branch: Label
 var _help: Control
 var _debug: Label
@@ -79,120 +114,31 @@ func setup(c: Client, hand_controller: HandController) -> void:
 	banners.watch(client)  # corporate events and discoveries (Explore)
 	status.setup(client, tooltip)
 	warnings.setup(client, tooltip)
+	notices.tooltip = tooltip
+	_speed.use_tooltip(tooltip)
+	tooltip.attach(_plate, func() -> Dictionary:
+		var me := client.my_faction()
+		return {"title": me.display_name if me else "Your branch", "icon": UiTheme.texture("res://assets/ui/logo_small.png"),
+			"body": "Your franchise of Hell, Inc. Head Office expects growth."})
 
 
 func _ready() -> void:
-	# Top left: franchise badge.
-	var badge := HBoxContainer.new()
-	badge.position = Vector2(14, 8)
-	badge.add_theme_constant_override("separation", -14)
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(badge)
-	var logo := TextureRect.new()
-	logo.texture = UiTheme.texture("res://assets/ui/logo_small.png")
-	logo.custom_minimum_size = Vector2(74, 78)
-	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	logo.z_index = 1
-	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	badge.add_child(logo)
-	var ribbon := PanelContainer.new()
-	ribbon.theme_type_variation = "Ribbon"
-	ribbon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	badge.add_child(ribbon)
-	_branch = Label.new()
-	_branch.theme_type_variation = "TitleLight"
-	_branch.add_theme_font_size_override("font_size", 24)
-	_branch.add_theme_constant_override("outline_size", 6)
-	_branch.text = "Branch"
-	ribbon.add_child(_branch)
-
-	resources = ResourceBar.new()
-	_place(resources, Control.PRESET_CENTER_TOP, Vector2(0, 6), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
-	add_child(resources)
-
+	_build_top()
 	_build_banner()
-
-	status = BranchStatus.new()
-	status.position = Vector2(16, 90)
-	add_child(status)
-
-	# Left column under the status: what's wrong right now, then the tutorial's objectives.
-	var left := VBoxContainer.new()
-	_left_col = left
-	left.position = Vector2(16, 166)
-	left.add_theme_constant_override("separation", 10)
-	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(left)
-	warnings = WarningsStrip.new()
-	warnings.jump.connect(jump_to)
-	left.add_child(warnings)
-	objectives_slot = VBoxContainer.new()
-	objectives_slot.name = "Objectives"
-	objectives_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left.add_child(objectives_slot)
 
 	banners = EventBanner.new()
 	_place(banners, Control.PRESET_CENTER_TOP, Vector2(0, 150), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
 	banners.jump.connect(jump_to)
 	add_child(banners)
 
-	# Bottom left: the map, memos stacked above it.
-	var map_panel := PanelContainer.new()
-	map_panel.add_theme_stylebox_override("panel", UiTheme.paper_panel(10))
-	_place(map_panel, Control.PRESET_BOTTOM_LEFT, Vector2(14, -14), Control.GROW_DIRECTION_END, Control.GROW_DIRECTION_BEGIN)
-	add_child(map_panel)
-	minimap = Minimap.new()
-	minimap.custom_minimum_size = Vector2(210, 210)
-	map_panel.add_child(minimap)
-
-	notices = NoticeLog.new()
-	_place(notices, Control.PRESET_BOTTOM_LEFT, Vector2(16, -262), Control.GROW_DIRECTION_END, Control.GROW_DIRECTION_BEGIN)
-	notices.jump.connect(jump_to)
-	add_child(notices)
-
-	commands = CommandPanel.new()
-	# A little left of centre: ten rooms and Sell fit between the site plan and the bottom-right card.
-	_place(commands, Control.PRESET_CENTER_BOTTOM, Vector2(-72, -8), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BEGIN)
-	add_child(commands)
-
-	# Right column: menu buttons, staff panel, creature / room card.
-	var corner := HBoxContainer.new()
-	corner.add_theme_constant_override("separation", 8)
-	_place(corner, Control.PRESET_TOP_RIGHT, Vector2(-14, 10), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_END)
-	add_child(corner)
-	corner.add_child(_corner_button("?", "Employee handbook (F1)", toggle_help))
-	corner.add_child(_corner_button("II", "Coffee break (Esc)", open_pause))
-	# Game speed, left of the menu buttons (single player; MENUS).
-	var speed := GameSpeedWidget.new()
-	speed.name = "GameSpeed"
-	_place(speed, Control.PRESET_TOP_RIGHT, Vector2(-146, 6), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_END)
-	add_child(speed)
-
-	roster = RosterPanel.new()
-	_place(roster, Control.PRESET_TOP_RIGHT, Vector2(-14, 80), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_END)
-	roster.creature_clicked.connect(select_creature)
-	add_child(roster)
-
-	card = CreatureCard.new()
-	_place(card, Control.PRESET_BOTTOM_RIGHT, Vector2(-14, -14), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_BEGIN)
-	card.visible = false
-	card.closed.connect(func() -> void: selected_id = -1)
-	add_child(card)
-
-	room_card = RoomCard.new()
-	_place(room_card, Control.PRESET_BOTTOM_RIGHT, Vector2(-14, -14), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_BEGIN)
-	room_card.visible = false
-	room_card.closed.connect(func() -> void: pinned_room = Vector2i(-1, -1))
-	add_child(room_card)
+	_build_console()
 
 	_help = _build_help()
 	_help.visible = false
 	add_child(_help)
 
 	_debug = Label.new()
-	_debug.position = Vector2(20, 640)
+	_debug.position = Vector2(20, 120)
 	_debug.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
 	_debug.add_theme_color_override("font_outline_color", Color.BLACK)
 	_debug.add_theme_constant_override("outline_size", 6)
@@ -216,7 +162,7 @@ func _ready() -> void:
 	_connecting.visible = false
 	add_child(_connecting)
 
-	# Over the panels (its arrows are clickable), under the tooltip and the menus.
+	# Over the bars (its arrows are clickable), under the tooltip and the menus.
 	alerts = AlertLayer.new()
 	alerts.jump.connect(jump_to)
 	add_child(alerts)
@@ -239,6 +185,224 @@ func _ready() -> void:
 	add_child(results)
 
 
+## The slim top bar: logo and branch plate, resources, the Boss and audits, speed and menus.
+func _build_top() -> void:
+	_top = PanelContainer.new()
+	_top.name = "TopBar"
+	_top.add_theme_stylebox_override("panel", UiTheme.topbar_panel())
+	_top.mouse_filter = Control.MOUSE_FILTER_STOP
+	_top.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_top.offset_left = EDGE
+	_top.offset_right = -EDGE
+	_top.offset_top = 3
+	_top.offset_bottom = 3 + TOP_H
+	add_child(_top)
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 10)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top.add_child(bar)
+	var logo := TextureRect.new()
+	logo.texture = UiTheme.texture("res://assets/ui/logo_small.png")
+	logo.custom_minimum_size = Vector2(46, 48)
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(logo)
+	_plate = PanelContainer.new()
+	_plate.add_theme_stylebox_override("panel", UiTheme.plate_panel())
+	_plate.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_plate.mouse_filter = Control.MOUSE_FILTER_STOP
+	bar.add_child(_plate)
+	_branch = Label.new()
+	_branch.theme_type_variation = "Title"
+	_branch.add_theme_font_size_override("font_size", 18)
+	_branch.add_theme_color_override("font_color", UiTheme.INK)
+	_branch.text = "Branch"
+	_plate.add_child(_branch)
+
+	resources = ResourceBar.new()
+	resources.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(resources)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(spacer)
+	status = BranchStatus.new()
+	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(status)
+	# Game speed (single player; MENUS): a child of the HUD itself, kept over this placeholder.
+	_speed_slot = Control.new()
+	_speed_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_speed_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(_speed_slot)
+	bar.add_child(_corner_button("?", "Employee handbook (F1)", toggle_help))
+	bar.add_child(_corner_button("II", "Coffee break (Esc)", open_pause))
+	_speed = GameSpeedWidget.new()
+	_speed.name = "GameSpeed"
+	add_child(_speed)
+
+
+## The bottom console: the site plan, the tabbed centre, the memo ticker and the file box.
+func _build_console() -> void:
+	_console_bg = Panel.new()
+	_console_bg.name = "Console"
+	_console_bg.add_theme_stylebox_override("panel", UiTheme.console_panel())
+	_console_bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	_console_bg.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_console_bg.offset_left = EDGE
+	_console_bg.offset_right = -EDGE
+	_console_bg.offset_top = -CONSOLE_H - 4
+	_console_bg.offset_bottom = -4
+	add_child(_console_bg)
+
+	var map_frame_px := MAP_PX + MAP_PAD * 2.0
+	_map_frame = PanelContainer.new()
+	_map_frame.name = "SitePlan"
+	_map_frame.add_theme_stylebox_override("panel", UiTheme.well_panel(MAP_PAD))
+	_map_frame.mouse_filter = Control.MOUSE_FILTER_STOP
+	_map_frame.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_map_frame.offset_left = EDGE + 6
+	_map_frame.offset_right = EDGE + 6 + map_frame_px
+	_map_frame.offset_bottom = -10
+	_map_frame.offset_top = -10 - map_frame_px
+	add_child(_map_frame)
+	minimap = Minimap.new()
+	minimap.custom_minimum_size = Vector2(MAP_PX, MAP_PX)
+	_map_frame.add_child(minimap)
+
+	_console = HBoxContainer.new()
+	_console.add_theme_constant_override("separation", 14)
+	_console.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_console.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_console.offset_left = EDGE + 6 + map_frame_px + 12
+	_console.offset_right = -EDGE - 14
+	_console.offset_top = -CONSOLE_H - 4 - CommandPanel.TAB_H
+	_console.offset_bottom = -16
+	add_child(_console)
+
+	commands = CommandPanel.new()
+	commands.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
+	_console.add_child(commands)
+
+	roster = RosterPanel.new()
+	roster.creature_clicked.connect(select_creature)
+	var staff_scroll := _page_scroll()
+	staff_scroll.add_child(roster)
+	commands.set_page(CommandPanel.Tab.STAFF, staff_scroll)
+	roster.size_flags_horizontal = Control.SIZE_SHRINK_CENTER | Control.SIZE_EXPAND
+
+	var goals_scroll := _page_scroll()
+	goals_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	objectives_slot = HBoxContainer.new()
+	objectives_slot.name = "Objectives"
+	objectives_slot.add_theme_constant_override("separation", 12)
+	objectives_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	objectives_slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER | Control.SIZE_EXPAND
+	goals_scroll.add_child(objectives_slot)
+	commands.set_page(CommandPanel.Tab.GOALS, goals_scroll)
+
+	_hand_box = VBoxContainer.new()
+	_hand_box.name = "InHand"
+	_hand_box.add_theme_constant_override("separation", 4)
+	_hand_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hand_box.visible = false
+	add_child(_hand_box)
+	_hand_caption = Label.new()
+	_hand_caption.theme_type_variation = "Caption"
+	_hand_caption.add_theme_font_size_override("font_size", 13)
+	_hand_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hand_box.add_child(_hand_caption)
+	_hand_grid = GridContainer.new()
+	_hand_grid.add_theme_constant_override("h_separation", 2)
+	_hand_grid.add_theme_constant_override("v_separation", 2)
+	_hand_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_hand_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hand_box.add_child(_hand_grid)
+
+	var right := VBoxContainer.new()
+	right.custom_minimum_size = Vector2(DETAIL_W, 0)
+	right.add_theme_constant_override("separation", 8)
+	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_console.add_child(right)
+	notices = NoticeLog.new()
+	notices.custom_minimum_size = Vector2(0, CommandPanel.TAB_H)
+	notices.jump.connect(jump_to)
+	right.add_child(notices)
+	warnings = WarningsStrip.new()
+	warnings.jump.connect(jump_to)
+	notices.add_child(warnings)
+	notices.move_child(warnings, 0)
+	var box := Control.new()
+	box.name = "File"
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right.add_child(box)
+
+	digest = GoalsDigest.new()
+	digest.add_theme_stylebox_override("panel", UiTheme.paper_panel(13))
+	digest.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	digest.watch(objectives_slot)
+	digest.open_goals.connect(func() -> void: commands.show_tab(CommandPanel.Tab.GOALS))
+	box.add_child(digest)
+	card = CreatureCard.new()
+	card.add_theme_stylebox_override("panel", UiTheme.paper_panel(13))
+	card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	card.visible = false
+	card.closed.connect(func() -> void:
+		selected_id = -1
+		roster.selected_id = -1)
+	box.add_child(card)
+	room_card = RoomCard.new()
+	room_card.add_theme_stylebox_override("panel", UiTheme.paper_panel(13))
+	room_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	room_card.visible = false
+	room_card.closed.connect(func() -> void: pinned_room = Vector2i(-1, -1))
+	box.add_child(room_card)
+
+
+## The creatures in your hand as portraits, like the hand panel of Dungeon Keeper 2: in the
+## console's leather left of the tray, when the screen is wide enough.
+func _update_hand(me: Faction) -> void:
+	var held: Array = me.hand if me else []
+	var inv := get_global_transform().affine_inverse()
+	var left := _map_frame.position.x + _map_frame.size.x + 10.0
+	var right := (inv * commands.get_global_rect().position).x - 10.0
+	var cols := clampi(int((right - left) / 46.0), 0, 4)
+	_hand_box.visible = not held.is_empty() and cols >= 2
+	if not _hand_box.visible:
+		return
+	var sig := "%d:%s" % [cols, str(held)]
+	if sig != _hand_sig:
+		_hand_sig = sig
+		_hand_grid.columns = cols
+		for ch in _hand_grid.get_children():
+			ch.queue_free()
+		for id: int in held:
+			var c := client.state.get_creature(id)
+			if not c:
+				continue
+			var pic := TextureRect.new()
+			pic.texture = UiTheme.portrait(c.kind)
+			pic.custom_minimum_size = Vector2(44, 44)
+			pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_hand_grid.add_child(pic)
+		_hand_caption.text = "IN HAND  %d / %d" % [held.size(), Defs.HAND_CAPACITY]
+	var sz := _hand_box.get_combined_minimum_size()
+	_hand_box.size = sz
+	_hand_box.position = Vector2((left + right - sz.x) / 2.0, size.y - CONSOLE_H - 4 + (CONSOLE_H - sz.y) / 2.0)
+
+
+func _page_scroll() -> ScrollContainer:
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	sc.mouse_filter = Control.MOUSE_FILTER_PASS
+	return sc
+
+
 ## Anchor a control at a preset with an offset, growing in the given directions.
 func _place(c: Control, preset: Control.LayoutPreset, at: Vector2, grow_h: int, grow_v: int) -> void:
 	c.set_anchors_preset(preset)
@@ -255,8 +419,12 @@ func _corner_button(text: String, tip: String, action: Callable) -> Button:
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
 	b.theme_type_variation = "BigButton"
-	b.add_theme_font_size_override("font_size", 22)
-	b.custom_minimum_size = Vector2(56, 54)
+	b.add_theme_font_size_override("font_size", 19)
+	b.add_theme_stylebox_override("normal", UiTheme.frame("button", Vector4(24, 20, 24, 26), Vector4(8, 2, 8, 8)))
+	b.add_theme_stylebox_override("hover", UiTheme.frame("button", Vector4(24, 20, 24, 26), Vector4(8, 2, 8, 8), Color(1.0, 0.94, 0.84)))
+	b.add_theme_stylebox_override("pressed", UiTheme.frame("button", Vector4(24, 20, 24, 26), Vector4(8, 4, 8, 6), Color(1.0, 0.8, 0.55)))
+	b.custom_minimum_size = Vector2(44, 42)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.pressed.connect(action)
 	tooltip_later(b, tip)
 	return b
@@ -267,83 +435,183 @@ func tooltip_later(b: Control, text: String) -> void:
 	(func() -> void: tooltip.attach(b, func() -> Dictionary: return {"title": text})).call_deferred()
 
 
+# --- Pointing at the HUD (tutorial, campaign unlocks) ------------------------------------------
+
+## The console button for a room, spell, trap or staff type (kind "room" | "spell" | "trap" |
+## "staff", id = the Defs enum value; room -1 = Sell, trap -1 = Dismantle), or null. It may sit
+## on a tab that isn't open: check is_visible_in_tree() and point at console_tab() instead.
+func command_button(kind: String, id: int) -> Control:
+	match kind:
+		"room":
+			return commands._room_btns.get(id)
+		"spell":
+			for b in commands._spell_btns:
+				if int(b.get_meta("spell")) == id:
+					return b
+		"trap":
+			return commands._trap_btns.get(id)
+		"staff":
+			return roster._rows.get(id, {}).get("button")
+	return null
+
+
+## A console tab plate by name: "rooms", "spells", "traps", "staff", "goals" ("map": the site
+## plan), or null.
+func console_tab(tab_name: String) -> Control:
+	if tab_name == "map":
+		return _map_frame
+	return commands.tab_button(tab_name)
+
+
+## Open a console tab by name (or index).
+func show_console_tab(tab: Variant) -> void:
+	if tab is int or (tab is String and String(tab).is_valid_int()):
+		commands.show_tab(clampi(int(tab), 0, CommandPanel.Tab.size() - 1))
+		return
+	for i in CommandPanel.TABS.size():
+		if String(CommandPanel.TABS[i][2]) == String(tab):
+			commands.show_tab(i)
+
+
+# --- The info line -----------------------------------------------------------------------------
+
 func _build_banner() -> void:
 	_banner = PanelContainer.new()
-	_banner.theme_type_variation = "Ribbon"
+	_banner.name = "InfoLine"
+	var sb := UiTheme.flat(UiTheme.PAPER, UiTheme.INK, 2, 10, Vector4(10, 3, 16, 4))
+	sb.corner_radius_top_left = 0
+	sb.corner_radius_top_right = 0
+	sb.shadow_color = Color(0, 0, 0, 0.3)
+	sb.shadow_size = 4
+	sb.shadow_offset = Vector2(0, 3)
+	_banner.add_theme_stylebox_override("panel", sb)
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(_banner, Control.PRESET_CENTER_TOP, Vector2(0, 76), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
+	_place(_banner, Control.PRESET_CENTER_TOP, Vector2(0, TOP_H + 1), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
 	add_child(_banner)
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 12)
+	hb.add_theme_constant_override("separation", 10)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_banner.add_child(hb)
 	_banner_icon = TextureRect.new()
-	_banner_icon.custom_minimum_size = Vector2(54, 54)
+	_banner_icon.custom_minimum_size = Vector2(34, 34)
 	_banner_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_banner_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_banner_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(_banner_icon)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", -4)
-	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(vb)
 	_banner_title = Label.new()
-	_banner_title.theme_type_variation = "TitleLight"
-	_banner_title.add_theme_font_size_override("font_size", 28)
-	_banner_title.add_theme_constant_override("outline_size", 7)
-	vb.add_child(_banner_title)
+	_banner_title.theme_type_variation = "Title"
+	_banner_title.add_theme_font_size_override("font_size", 21)
+	_banner_title.add_theme_color_override("font_color", UiTheme.DEEP_RED)
+	_banner_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hb.add_child(_banner_title)
 	_banner_hint = Label.new()
-	_banner_hint.add_theme_color_override("font_color", UiTheme.CREAM)
-	_banner_hint.add_theme_font_override("font", UiTheme.font(600))
+	_banner_hint.theme_type_variation = "Bold"
 	_banner_hint.add_theme_font_size_override("font_size", 16)
-	vb.add_child(_banner_hint)
+	_banner_hint.add_theme_color_override("font_color", UiTheme.INK.lightened(0.15))
+	_banner_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hb.add_child(_banner_hint)
 	_banner.visible = false
 
 
 func _update_banner() -> void:
 	if not hand or not client or not client.is_ready():
 		return
+	var info := _info()
+	_banner.visible = not info.is_empty()
+	if info.is_empty():
+		return
+	_banner_icon.texture = info[0]
+	if _banner_title.text != info[1] or _banner_hint.text != info[2]:
+		_banner_title.text = info[1]
+		_banner_hint.text = info[2]
+		_banner.reset_size()
+		_banner.offset_left = -_banner.size.x / 2.0
+		_banner.offset_right = _banner.size.x / 2.0
+
+
+## What the info line says: [icon, title, rest] or [] for nothing. The tool in hand first, then
+## what the pointer is on, then the creatures in the hand.
+func _info() -> Array:
 	var me := client.my_faction()
 	var held := me.hand.size() if me else 0
-	var show := true
 	match hand.mode:
 		HandController.Mode.BUILD:
-			_banner_icon.texture = UiCatalog.room_icon(hand.build_room)
-			_banner_title.text = "Build " + UiCatalog.room_name(hand.build_room)
-			_banner_hint.text = "Drag on your claimed floor  ·  %d gold per tile  ·  Right-click to stop" % int(Defs.room_prop(hand.build_room, "cost"))
+			return [UiCatalog.room_icon(hand.build_room), "Build " + UiCatalog.room_name(hand.build_room),
+				"Drag on your claimed floor  ·  %d gold per tile  ·  Right-click to stop" % int(Defs.room_prop(hand.build_room, "cost"))]
 		HandController.Mode.SELL:
-			_banner_icon.texture = UiTheme.icon("sell")
-			_banner_title.text = "Sell Rooms"
-			_banner_hint.text = "Drag over your rooms  ·  %d%% refund  ·  Right-click to stop" % int(Defs.SELL_REFUND * 100)
+			return [UiTheme.icon("sell"), "Sell Rooms", "Drag over your rooms  ·  %d%% refund  ·  Right-click to stop" % int(Defs.SELL_REFUND * 100)]
 		HandController.Mode.SUMMON:
 			var cost := Defs.summon_imp_cost(client.state.count_creatures(client.faction, Defs.Creature.IMP))
-			_banner_icon.texture = UiTheme.icon("spell_summon_imp")
-			_banner_title.text = "Summon Imp"
-			_banner_hint.text = "Click on your territory  ·  %d souls  ·  Right-click to stop" % cost
+			return [UiTheme.icon("spell_summon_imp"), "Summon Imp", "Click on your territory  ·  %d souls  ·  Right-click to stop" % cost]
 		HandController.Mode.SPELL:
 			var s := hand.spell
-			_banner_icon.texture = UiCatalog.spell_icon(s)
-			_banner_title.text = UiCatalog.spell_name(s)
-			_banner_hint.text = "%s  ·  %d souls  ·  Right-click to stop" % [UiCatalog.spell_how(s).trim_suffix("."), UiCatalog.spell_cost(s, client)]
+			return [UiCatalog.spell_icon(s), UiCatalog.spell_name(s),
+				"%s  ·  %d souls  ·  Right-click to stop" % [UiCatalog.spell_how(s).trim_suffix("."), UiCatalog.spell_cost(s, client)]]
 		HandController.Mode.TRAP:
-			_banner_icon.texture = UiCatalog.trap_icon(hand.trap_kind)
-			_banner_title.text = "Order: " + UiCatalog.trap_name(hand.trap_kind)
-			_banner_hint.text = "Click on your claimed floor%s  ·  %d crafting points  ·  Right-click to stop" % [
-				" (a 1-wide corridor)" if Defs.is_door(hand.trap_kind) else "", int(Defs.trap_prop(hand.trap_kind, "craft"))]
+			return [UiCatalog.trap_icon(hand.trap_kind), "Order: " + UiCatalog.trap_name(hand.trap_kind),
+				"Click on your claimed floor%s  ·  %d crafting points  ·  Right-click to stop" % [
+				" (a 1-wide corridor)" if Defs.is_door(hand.trap_kind) else "", int(Defs.trap_prop(hand.trap_kind, "craft"))]]
 		HandController.Mode.DISMANTLE:
-			_banner_icon.texture = UiTheme.icon("sell")
-			_banner_title.text = "Dismantle"
-			_banner_hint.text = "Click on your trap or door  ·  %d%% of its crafting points back  ·  Right-click to stop" % int(Defs.TRAP_REFUND * 100)
-		_:
-			show = held > 0
-			_banner_icon.texture = UiTheme.icon("hand")
-			_banner_title.text = "Holding %d / %d" % [held, Defs.HAND_CAPACITY]
-			_banner_hint.text = "Right-click on your territory to drop one  ·  Grab more from the Staff panel"
-	_banner.visible = show
-	_banner.reset_size()
-	_banner.offset_left = 0
-	_banner.offset_right = 0
+			return [UiTheme.icon("sell"), "Dismantle",
+				"Click on your trap or door  ·  %d%% of its crafting points back  ·  Right-click to stop" % int(Defs.TRAP_REFUND * 100)]
+	var hovered := _info_override if _info_override >= 0 else hand.hover_creature
+	var c := client.state.get_creature(hovered) if hovered >= 0 else null
+	if c:
+		return [UiTheme.portrait(c.kind), Defs.creature_title(c.kind), creature_line(client, c)]
+	var room := _hover_room()
+	if not room.is_empty():
+		var parts: Array[String] = []
+		if String(room.get("sub", "")) != "":
+			parts.append(String(room["sub"]))
+		var bar: Array = room.get("bar", [])
+		if not bar.is_empty():
+			parts.append(String(bar[2]))
+		var lines: Array = room.get("lines", [])
+		if parts.size() < 2 and not lines.is_empty():
+			parts.append(String(lines[0][1]))
+		return [room.get("icon"), String(room.get("title", "")), "  ·  ".join(parts)]
+	if held > 0:
+		return [UiTheme.icon("hand"), "Holding %d / %d" % [held, Defs.HAND_CAPACITY],
+			"Right-click on your territory to drop one  ·  Grab more on the Staff tab"]
+	return []
+
+
+## One line about a creature: "Lv 3  ·  Working in the Workshop  ·  Grumpy  ·  Owed 40 gold".
+static func creature_line(c_client: Client, c: Creature) -> String:
+	var parts: Array[String] = ["Lv %d" % c.level, UiCatalog.activity(c)]
+	var st := c_client.state
+	if c.faction == Defs.NEUTRAL:
+		parts.append("Heavenly field office" if Defs.is_hero(c.kind) else "Unaffiliated")
+	elif Defs.is_hero(c.kind):
+		parts.append("Heaven")
+	elif c.faction != c_client.faction and c.faction >= 0 and c.faction < st.factions.size():
+		parts.append(st.factions[c.faction].display_name)
+	var max_hp := Defs.max_hp(c.kind, c.level)
+	if c.hp < max_hp:
+		parts.append("HP %d / %d" % [c.hp, max_hp] if c.hp > 0 else "Knocked out")
+	if c.faction == c_client.faction and Defs.creature_prop(c.kind, "needs"):
+		parts.append("Mood: " + UiCatalog.mood_word(c.mood).to_lower())
+	if c.owed > 0:
+		parts.append("Owed %d gold" % c.owed)
+	return "  ·  ".join(parts)
+
+
+## The room, portal or point of interest under the pointer (cached; rooms can be big).
+func _hover_room() -> Dictionary:
+	if hand.mode != HandController.Mode.HAND or hand.hover_creature >= 0:
+		return {}
+	var t := hand.hover_tile
+	var g := client.state.grid
+	if not g.in_bounds(t) or not Explore.known(client.state, client.faction, g.idx(t)):
+		return {}
+	if g.get_room(t) == Defs.Room.NONE and g.get_kind(t) != Defs.Tile.PORTAL and not RoomInfo.has_poi_card(client, t):
+		return {}
+	_info_timer -= get_process_delta_time()
+	if t != _info_tile or _info_timer <= 0.0:
+		_info_tile = t
+		_info_timer = 0.3
+		_info_room = RoomInfo.describe(client, t)
+	return _info_room
 
 
 func _build_help() -> Control:
@@ -377,14 +645,14 @@ func _build_help() -> Control:
 		["Left drag", "mark earth or gold to dig"],
 		["Left click", "pick up your creature / room info"],
 		["Right click", "drop / slap a creature"],
-		["Staff panel", "click: grab one, shift: grab many"],
+		["Staff tab", "click: grab one, shift: grab many"],
 		[Keybinds.label(&"tool_summon"), "Summon Imp"],
 		[_room_keys_text(), "build rooms (drag on floor)"],
 		[_room_keys_text(true), "the office floor: HR to Servers"],
 		[Keybinds.label(&"tool_sell"), "sell rooms"],
 		["Spells / Traps tabs", "cast, order traps and doors"],
 		[_first_key(&"next_tab"), "switch command tab"],
-		["Memos, warnings", "click to go there"],
+		["Memos, badges", "click to go there"],
 		["%s / middle drag" % _keys_of([&"cam_forward", &"cam_left", &"cam_back", &"cam_right"], ""), "move the camera"],
 		["Wheel / %s" % _keys_of([&"cam_rotate_left", &"cam_rotate_right"], " "), "zoom / rotate"],
 		[_first_key(&"cam_home"), "back to the Boss"],
@@ -689,9 +957,15 @@ func _process(delta: float) -> void:
 	var me := client.my_faction()
 	if me:
 		_branch.text = me.display_name
+	# Narrow (a big UI scale): the branch plate gives way to the numbers.
+	_plate.visible = size.x >= 1660.0
+	_speed_slot.custom_minimum_size = _speed.get_combined_minimum_size() if _speed.visible else Vector2.ZERO
+	_speed.size = _speed.get_combined_minimum_size()
+	_speed.position = get_global_transform().affine_inverse() * _speed_slot.get_global_rect().position
 	_update_banner()
-	# Bottom-right card: a hovered creature, else a room the pointer rests on, else the
-	# selected creature or the pinned room (picking one drops the other).
+	_update_hand(me)
+	# The file box: a hovered creature, else a room the pointer rests on, else the selected
+	# creature or the pinned room (picking one drops the other), else the goals.
 	var shown: Creature = null
 	var pinned := false
 	if hand.hover_creature >= 0:
@@ -707,16 +981,12 @@ func _process(delta: float) -> void:
 			pinned = true
 			room = {}
 	card.visible = shown != null
-	room_card.visible = not room.is_empty()
+	room_card.visible = not shown and not room.is_empty()
+	digest.visible = not card.visible and not room_card.visible
 	if shown:
 		card.show_creature(shown, pinned)
-		_hug_corner(card)
 	elif room_card.visible:
 		room_card.show_info(room, room["pinned"])
-		_hug_corner(room_card)
-	_hug_corner(notices)
-	notices.top_limit = _left_col.get_global_rect().end.y + 8.0 if _left_col else -INF
-	_hug_corner(roster)
 	if _debug.visible:
 		_debug.text = "FPS %d\ntick %d (render %.1f)\nfaction %d  creatures %d\ndesyncs %d" % [
 			Engine.get_frames_per_second(), client.state.tick, client.render_tick(),
@@ -724,13 +994,17 @@ func _process(delta: float) -> void:
 
 
 ## Dev flags for screenshots: --ui-tip=room:N|spell:N|trap:N|sell|staff:N|grab|gold|payday|boss,
-## --ui-select=KIND, --ui-pause, --ui-settings, --ui-help, --ui-memos, --ui-tab=N,
+## --ui-select=KIND, --ui-pause, --ui-settings, --ui-help, --ui-memos (the memo history),
+## --ui-tab=N|rooms|spells|traps|staff|goals, --ui-info=KIND (the info line on one of yours),
 ## --ui-banner=wave|warning|cleared|raid|closed, --ui-results=victory|defeat (shows the review
 ## on a local copy of the state with that outcome; the match itself carries on underneath),
 ## --ui-roomcard=ROOM|portal|boss (pins the card of your first such room), --ui-alerts (fake
 ## alerts: a fight off-screen, a pinned memo, minimap pings), --ui-grab=KIND|fighters (grabs
-## from the staff panel), --ui-expand=KIND (lists that type one by one in the staff panel).
+## from the Staff tab), --ui-expand=KIND (the Staff tab, with the first of that type picked),
+## --ui-scale=X (Settings > UI scale for this run, 0.75-1.25; not saved).
 func dev(args: Dictionary) -> void:
+	if args.has("ui-scale"):
+		GameSettings.ui_scale = clampf(float(args["ui-scale"]), 0.75, 1.25)
 	# Scenario creatures arrive with the next ticks.
 	await get_tree().create_timer(0.5).timeout
 	if args.has("ui-banner"):
@@ -753,7 +1027,12 @@ func dev(args: Dictionary) -> void:
 		_results_shown = true
 		show_results(st)
 	if args.has("ui-tab"):
-		commands.show_tab(int(args["ui-tab"]))
+		show_console_tab(String(args["ui-tab"]))
+	if args.has("ui-info"):
+		for c: Creature in client.state.creatures.values():
+			if c.faction == client.faction and c.kind == int(args["ui-info"]):
+				_info_override = c.id
+				break
 	if args.has("ui-select"):
 		for c: Creature in client.state.creatures.values():
 			if c.faction == client.faction and c.kind == int(args["ui-select"]):
@@ -789,8 +1068,8 @@ func dev(args: Dictionary) -> void:
 		var what := String(args["ui-grab"])
 		roster.grab(-1 if what == "fighters" else int(what), Defs.HAND_CAPACITY)
 	if args.has("ui-expand"):
-		roster._expanded[int(args["ui-expand"])] = true
-		roster._refresh()
+		commands.show_tab(CommandPanel.Tab.STAFF)
+		roster.cycle_kind(int(args["ui-expand"]))
 	if args.has("ui-help"):
 		_help.visible = true
 	if args.has("ui-memos"):

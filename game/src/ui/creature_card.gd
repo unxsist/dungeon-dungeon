@@ -1,7 +1,8 @@
 class_name CreatureCard
 extends PanelContainer
-## Personnel file for one creature: portrait, title, level, activity, HP (level-scaled) and
-## experience bars, mood / energy / food bars, wage and wages owed. Works for heroes and
+## Personnel file for one creature in the console's detail box: portrait, title, level,
+## activity, HP (level-scaled) and experience bars, mood / energy / food bars, wage and wages
+## owed, in two columns. Works for heroes and
 ## rival keepers' creatures too (no needs, no wage; the side shows in the subtitle).
 
 signal closed
@@ -21,68 +22,73 @@ var _pinned := false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	custom_minimum_size = Vector2(380, 0)
+	clip_contents = true
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
+	vb.add_theme_constant_override("separation", 4)
 	add_child(vb)
 
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 12)
+	head.add_theme_constant_override("separation", 10)
 	vb.add_child(head)
 	_portrait = TextureRect.new()
-	_portrait.custom_minimum_size = Vector2(96, 96)
+	_portrait.custom_minimum_size = Vector2(66, 66)
 	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	head.add_child(_portrait)
 	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 0)
+	info.add_theme_constant_override("separation", -3)
 	info.alignment = BoxContainer.ALIGNMENT_CENTER
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(info)
 	_title = Label.new()
 	_title.theme_type_variation = "Title"
-	_title.add_theme_font_size_override("font_size", 25)
-	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_title.add_theme_font_size_override("font_size", 21)
+	_title.clip_text = true
+	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	info.add_child(_title)
 	_sub = Label.new()
 	_sub.theme_type_variation = "Small"
+	_sub.add_theme_font_size_override("font_size", 14)
+	_sub.clip_text = true
+	_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	info.add_child(_sub)
 	_activity = Label.new()
 	_activity.theme_type_variation = "Bold"
-	_activity.add_theme_font_size_override("font_size", 17)
+	_activity.add_theme_font_size_override("font_size", 16)
+	_activity.clip_text = true
+	_activity.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	info.add_child(_activity)
 	_close = Button.new()
 	_close.text = "×"
 	_close.theme_type_variation = "RowButton"
-	_close.add_theme_font_size_override("font_size", 30)
+	_close.add_theme_font_size_override("font_size", 26)
 	_close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_close.focus_mode = Control.FOCUS_NONE
 	_close.pressed.connect(func() -> void: closed.emit())
 	head.add_child(_close)
 
+	# (The blurb is in the Staff tab's tooltip; the file has no room for it.)
 	_blurb = Label.new()
-	_blurb.theme_type_variation = "Small"
-	_blurb.add_theme_font_size_override("font_size", 15)
-	_blurb.add_theme_color_override("font_color", UiTheme.MUTED)
-	_blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	vb.add_child(_blurb)
+	_blurb.visible = false
 
-	var line := ColorRect.new()
-	line.color = Color(UiTheme.INK, 0.18)
-	line.custom_minimum_size = Vector2(0, 2)
-	vb.add_child(line)
-
+	# Bars in two columns, the value written on the bar.
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 3)
+	vb.add_child(grid)
 	for bar_name in ["HP", "XP", "Mood", "Energy", "Food"]:
 		var hb := HBoxContainer.new()
-		hb.add_theme_constant_override("separation", 8)
+		hb.add_theme_constant_override("separation", 6)
+		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var l := Label.new()
 		l.text = bar_name
 		l.theme_type_variation = "Bold"
-		l.add_theme_font_size_override("font_size", 16)
-		l.custom_minimum_size = Vector2(64, 0)
+		l.add_theme_font_size_override("font_size", 14)
+		l.custom_minimum_size = Vector2(52, 0)
 		hb.add_child(l)
 		var pb := ProgressBar.new()
-		pb.custom_minimum_size = Vector2(0, 20)
+		pb.custom_minimum_size = Vector2(0, 19)
 		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		pb.show_percentage = false
@@ -91,32 +97,39 @@ func _ready() -> void:
 		pb.set_meta("fill", fill)
 		hb.add_child(pb)
 		var v := Label.new()
-		v.theme_type_variation = "Small"
-		v.add_theme_font_override("font", UiTheme.font(600))
-		v.custom_minimum_size = Vector2(78, 0)
-		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		hb.add_child(v)
-		vb.add_child(hb)
+		v.theme_type_variation = "Bold"
+		v.add_theme_font_size_override("font_size", 13)
+		v.add_theme_color_override("font_color", UiTheme.CREAM)
+		v.add_theme_color_override("font_outline_color", UiTheme.INK)
+		v.add_theme_constant_override("outline_size", 4)
+		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		v.offset_top = -2
+		pb.add_child(v)
+		grid.add_child(hb)
 		_bars[bar_name] = [hb, pb, v]
 
 	_money_row = HBoxContainer.new()
-	_money_row.add_theme_constant_override("separation", 8)
-	vb.add_child(_money_row)
+	_money_row.add_theme_constant_override("separation", 6)
+	_money_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_child(_money_row)
 	var coin := TextureRect.new()
 	coin.texture = UiTheme.icon("gold")
-	coin.custom_minimum_size = Vector2(28, 28)
+	coin.custom_minimum_size = Vector2(22, 22)
 	coin.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	coin.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_money_row.add_child(coin)
 	_wage = Label.new()
 	_wage.theme_type_variation = "Bold"
+	_wage.add_theme_font_size_override("font_size", 14)
 	_wage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_money_row.add_child(_wage)
 	_owed = Label.new()
 	_owed.add_theme_font_override("font", UiTheme.font("title"))
-	_owed.add_theme_font_size_override("font_size", 18)
+	_owed.add_theme_font_size_override("font_size", 14)
 	_owed.add_theme_color_override("font_color", UiTheme.CREAM)
-	_owed.add_theme_stylebox_override("normal", UiTheme.flat(UiTheme.BAD, UiTheme.INK, 2, 6, Vector4(10, 2, 10, 3)))
+	_owed.add_theme_stylebox_override("normal", UiTheme.flat(UiTheme.BAD, UiTheme.INK, 2, 6, Vector4(7, 0, 7, 1)))
 	_owed.rotation = -0.06
 	_money_row.add_child(_owed)
 
@@ -159,7 +172,7 @@ func show_creature(c: Creature, pinned: bool) -> void:
 		_set_bar("Food", c.food / 100.0, Color("f39a2c"), "%d%%" % int(c.food))
 	var wage: int = Defs.cprop(c.kind, "wage", 0)
 	_money_row.visible = wage > 0
-	_wage.text = "Wage %d gold per payday" % wage
+	_wage.text = "%d / payday" % wage
 	_owed.visible = c.owed > 0
 	_owed.text = "OWED %d" % c.owed
 

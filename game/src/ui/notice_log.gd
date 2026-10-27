@@ -1,24 +1,24 @@
 class_name NoticeLog
-extends VBoxContainer
-## Memo log above the site plan: notices from head office slide in as paper slips with an icon,
-## newest at the bottom. A few recent ones stay for a moment and then fade, so the log is empty
-## when nothing happens; the "Memos" tab opens the history. A memo that happened somewhere
+extends HBoxContainer
+## Memo ticker on the console's top edge: the newest notice from head office as a paper slip
+## (two lines at most, the full text in its tooltip) that fades after a while, and a "Memos"
+## button that opens the history above the console. A memo that happened somewhere
 ## (Client.alert) has a pin: click it to go there.
 
 signal jump(tile: Vector2i)
 
 const SHOW_SEC := 9.0
 const FADE_SEC := 1.2
-const MAX_VISIBLE := 3
 const MAX_HISTORY := 40
-const SLIP_WIDTH := 380.0
+const HISTORY_SIZE := Vector2(470, 380)
 
-## Global y the memo stack may not grow above (the HUD sets it under its left column, so memos
-## never cover the mission checklist or the advisor); older memos make room first.
-var top_limit := -INF
+## The HUD's tooltip (full text of a slip).
+var tooltip: UiTooltip
 
 var _header: Button
-var _recent: VBoxContainer
+## Holds the newest slip (at most one).
+var _recent: Control
+var _history_anchor: Control
 var _history_panel: PanelContainer
 var _history: VBoxContainer
 var _entries: Array = []  # {text, icon, bad, time, count, at: Vector2i}
@@ -27,33 +27,50 @@ var _expanded := false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	alignment = BoxContainer.ALIGNMENT_END
-	add_theme_constant_override("separation", 5)
+	add_theme_constant_override("separation", 6)
+	_recent = MarginContainer.new()
+	_recent.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_recent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_recent)
+	_header = Button.new()
+	_header.theme_type_variation = "ConsoleTab"
+	_header.focus_mode = Control.FOCUS_NONE
+	_header.icon = UiTheme.icon("warning")
+	_header.expand_icon = true
+	_header.add_theme_constant_override("icon_max_width", 24)
+	_header.add_theme_constant_override("h_separation", 5)
+	_header.add_theme_font_size_override("font_size", 17)
+	_header.size_flags_vertical = Control.SIZE_SHRINK_END
+	_header.custom_minimum_size = Vector2(0, CommandPanel.TAB_H)
+	_header.toggle_mode = true
+	_header.toggled.connect(func(on: bool) -> void: set_expanded(on))
+	add_child(_header)
+	# The history opens upwards from the button, over the dungeon.
+	_history_anchor = Control.new()
+	_history_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_history_anchor)
 	_history_panel = PanelContainer.new()
 	_history_panel.visible = false
-	add_child(_history_panel)
+	_history_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_history_panel.size = HISTORY_SIZE
+	_history_panel.position = Vector2(-HISTORY_SIZE.x, -HISTORY_SIZE.y - 8)
+	_history_anchor.add_child(_history_panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	_history_panel.add_child(vb)
+	var title := Label.new()
+	title.theme_type_variation = "Title"
+	title.text = "Memos from Head Office"
+	title.add_theme_font_size_override("font_size", 22)
+	vb.add_child(title)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2(SLIP_WIDTH + 10, 360)
-	_history_panel.add_child(scroll)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(scroll)
 	_history = VBoxContainer.new()
 	_history.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_history.add_theme_constant_override("separation", 5)
 	scroll.add_child(_history)
-	_recent = VBoxContainer.new()
-	_recent.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_recent.add_theme_constant_override("separation", 5)
-	add_child(_recent)
-	_header = Button.new()
-	_header.theme_type_variation = "TabButton"
-	_header.focus_mode = Control.FOCUS_NONE
-	_header.icon = UiTheme.icon("warning")
-	_header.add_theme_constant_override("icon_max_width", 22)
-	_header.add_theme_font_size_override("font_size", 15)
-	_header.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_header.toggle_mode = true
-	_header.toggled.connect(func(on: bool) -> void: set_expanded(on))
-	add_child(_header)
 	_update_header()
 
 
@@ -61,12 +78,19 @@ func set_expanded(on: bool) -> void:
 	_expanded = on
 	_header.set_pressed_no_signal(on)
 	_history_panel.visible = on
-	_recent.visible = not on
 	if on:
 		for ch in _history.get_children():
 			ch.queue_free()
 		for e: Dictionary in _entries:
 			_history.add_child(_slip(e, false))
+		_fit_history.call_deferred()
+
+
+## The history is as tall as its memos, up to HISTORY_SIZE.
+func _fit_history() -> void:
+	var h := minf(HISTORY_SIZE.y, 64.0 + _history.get_combined_minimum_size().y)
+	_history_panel.size = Vector2(HISTORY_SIZE.x, h)
+	_history_panel.position = Vector2(-HISTORY_SIZE.x, -h - 8)
 
 
 func push(text: String) -> void:
@@ -82,21 +106,22 @@ func push(text: String) -> void:
 	_entries.push_front(e)
 	if _entries.size() > MAX_HISTORY:
 		_entries.pop_back()
-	var slip := _slip(e, true)
-	_recent.add_child(slip)
-	while _recent.get_child_count() > MAX_VISIBLE:
-		var first := _recent.get_child(0)
-		_recent.remove_child(first)
-		first.queue_free()
+	var slip := _show(e)
 	# Slide in.
 	slip.modulate.a = 0.0
-	var tw := slip.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	slip.position.y = 10.0
+	var tw := slip.create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(slip, "modulate:a", 1.0, 0.18)
+	tw.tween_property(slip, "position:y", 0.0, 0.25)
 	_update_header()
+	_header.pivot_offset = _header.size / 2.0
+	_header.scale = Vector2(1.12, 1.12)
+	_header.create_tween().tween_property(_header, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK)
 	if _expanded:
 		var h := _slip(e, false)
 		_history.add_child(h)
 		_history.move_child(h, 0)
+		_fit_history.call_deferred()
 
 
 ## The newest memo happened at this tile (Client.alert follows its notice).
@@ -108,59 +133,73 @@ func tag_newest(tile: Vector2i) -> void:
 
 
 func _replace_newest() -> void:
-	var n := _recent.get_child_count()
-	if n > 0:
-		var last := _recent.get_child(n - 1)
-		_recent.remove_child(last)
-		last.queue_free()
-	_recent.add_child(_slip(_entries[0], true))
+	_show(_entries[0])
 	_update_header()
 
 
+## Put a slip for this memo in the ticker, replacing the one there.
+func _show(e: Dictionary) -> Control:
+	for ch in _recent.get_children():
+		_recent.remove_child(ch)
+		ch.queue_free()
+	var slip := _slip(e, true)
+	_recent.add_child(slip)
+	return slip
+
+
 func _update_header() -> void:
-	_header.text = "Memos (%d)" % _entries.size()
-	_header.visible = not _entries.is_empty()
+	_header.text = "Memos %d" % _entries.size() if not _entries.is_empty() else "Memos"
 
 
 func _slip(e: Dictionary, timed: bool) -> PanelContainer:
 	var at: Vector2i = e["at"]
 	var p := PanelContainer.new()
-	var sb := UiTheme.flat(UiTheme.PAPER, UiTheme.INK, 2, 9, Vector4(8, 4, 10, 5))
-	sb.border_width_left = 7
+	var sb := UiTheme.flat(UiTheme.PAPER, UiTheme.INK, 2, 8, Vector4(6, 2, 8, 3))
+	sb.border_width_left = 6
 	sb.border_color = UiTheme.BAD if e["bad"] else UiTheme.INK
 	sb.shadow_color = Color(0, 0, 0, 0.3)
 	sb.shadow_size = 3
-	sb.shadow_offset = Vector2(2, 3)
+	sb.shadow_offset = Vector2(1, 2)
 	p.add_theme_stylebox_override("panel", sb)
-	p.custom_minimum_size = Vector2(SLIP_WIDTH, 0)
-	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.size_flags_vertical = Control.SIZE_SHRINK_END if timed else Control.SIZE_FILL
+	p.mouse_filter = Control.MOUSE_FILTER_PASS if timed else Control.MOUSE_FILTER_IGNORE
 	if at.x >= 0:
 		p.mouse_filter = Control.MOUSE_FILTER_STOP
 		p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		p.tooltip_text = ""
 		p.gui_input.connect(func(ev: InputEvent) -> void:
 			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 				jump.emit(at)
 				p.accept_event())
+	var text: String = e["text"] + ("  ×%d" % e["count"] if int(e["count"]) > 1 else "")
 	if timed:
 		p.set_meta("born", float(e["time"]))
+		if tooltip:
+			tooltip.attach(p, func() -> Dictionary: return {"title": "Memo", "icon": UiTheme.icon(e["icon"]), "body": text,
+				"hint": "Click to go there." if at.x >= 0 else ""})
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 8)
+	hb.add_theme_constant_override("separation", 6)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(hb)
-	hb.add_child(_icon(UiTheme.icon(e["icon"]), 32))
+	hb.add_child(_icon(UiTheme.icon(e["icon"]), 26 if timed else 30))
 	var l := Label.new()
 	l.theme_type_variation = "Body"
-	l.add_theme_font_size_override("font_size", 15)
-	l.text = e["text"] + ("  ×%d" % e["count"] if int(e["count"]) > 1 else "")
+	l.add_theme_font_size_override("font_size", 14 if timed else 15)
+	l.add_theme_constant_override("line_spacing", -3)
+	l.text = text
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(SLIP_WIDTH - (96 if at.x >= 0 else 60), 0)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	l.custom_minimum_size = Vector2(60, 0)
+	if timed:
+		l.custom_minimum_size.y = 34
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.max_lines_visible = 2
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(l)
 	if at.x >= 0:
-		hb.add_child(_icon(UiTheme.icon("ping"), 26))
+		hb.add_child(_icon(UiTheme.icon("ping"), 22))
 	return p
 
 
@@ -177,10 +216,6 @@ func _icon(tex: Texture2D, px: float) -> TextureRect:
 
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
-	if not _expanded and _recent.get_child_count() > 1 and get_global_rect().position.y < top_limit:
-		var oldest := _recent.get_child(0)
-		_recent.remove_child(oldest)
-		oldest.queue_free()
 	for ch in _recent.get_children():
 		if not ch.has_meta("born"):
 			continue

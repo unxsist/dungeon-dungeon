@@ -1,8 +1,9 @@
 class_name WarningsStrip
-extends VBoxContainer
-## Small paper chips for the problems going on right now (the Boss under attack, intruders,
-## a full Lair, no snacks, not enough gold for payday, strikes, knocked-out staff, a full
-## treasury). Each chip says where: click it to jump there. compute() is static for tests.
+extends HBoxContainer
+## Round badges on the console's top edge for the problems going on right now (the Boss under
+## attack, intruders, a full Lair, no snacks, not enough gold for payday, strikes, knocked-out
+## staff, a full treasury): a sticker icon with a count, red-rimmed when urgent; the tooltip
+## says what's wrong, a click jumps there. compute() is static for tests.
 
 signal jump(tile: Vector2i)
 
@@ -25,9 +26,15 @@ func setup(c: Client, tip: UiTooltip) -> void:
 	tooltip = tip
 
 
+const BADGE := 40.0
+## Badges shown at most (the most urgent; the console has room for these).
+const MAX_BADGES := 4
+
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_constant_override("separation", 4)
+	alignment = BoxContainer.ALIGNMENT_END
 
 
 func _process(delta: float) -> void:
@@ -43,7 +50,7 @@ func _process(delta: float) -> void:
 	if _timer > 0.0:
 		return
 	_timer = REFRESH_SEC
-	var list := compute(client, now - _hit_at < BOSS_HIT_SEC)
+	var list := compute(client, now - _hit_at < BOSS_HIT_SEC).slice(0, MAX_BADGES)
 	var seen := {}
 	for i in list.size():
 		var w: Dictionary = list[i]
@@ -51,8 +58,10 @@ func _process(delta: float) -> void:
 		var b: Button = _chips.get(w["key"])
 		if not b:
 			b = _make_chip(w["key"])
-		b.text = w["text"]
-		b.icon = UiTheme.icon(w["icon"])
+		var n := int(w.get("n", 0))
+		(b.get_meta("count") as Label).text = str(n)
+		(b.get_meta("count") as Label).visible = n > 1
+		(b.get_meta("pic") as TextureRect).texture = UiTheme.icon(w["icon"])
 		b.set_meta("info", w)
 		move_child(b, i)
 	for key: String in _chips.keys():
@@ -63,24 +72,38 @@ func _process(delta: float) -> void:
 
 func _make_chip(key: String) -> Button:
 	var b := Button.new()
+	b.name = "Warn_" + key
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_constant_override("icon_max_width", 30)
-	b.add_theme_constant_override("h_separation", 8)
-	b.add_theme_font_override("font", UiTheme.font(600))
-	b.add_theme_font_size_override("font_size", 17)
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	b.custom_minimum_size = Vector2(BADGE, BADGE)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var bad := key in ["boss", "intruders"]
+	var rim := UiTheme.BAD if bad else Color("e08a1e")
 	for state in ["normal", "hover", "pressed"]:
-		var sb := UiTheme.flat(UiTheme.PAPER if state != "hover" else UiTheme.CREAM, UiTheme.INK, 2, 8, Vector4(8, 3, 14, 3))
-		sb.shadow_color = Color(0, 0, 0, 0.3)
+		var sb := UiTheme.flat(UiTheme.CREAM if state == "hover" else UiTheme.PAPER, rim, 3, int(BADGE / 2.0), Vector4.ZERO)
+		sb.shadow_color = Color(0, 0, 0, 0.35)
 		sb.shadow_size = 3
 		sb.shadow_offset = Vector2(1, 2)
-		sb.border_width_left = 6
-		sb.border_color = UiTheme.BAD if bad else Color("e08a1e")
 		b.add_theme_stylebox_override(state, sb)
-	for col in ["font_color", "font_hover_color", "font_pressed_color"]:
-		b.add_theme_color_override(col, UiTheme.BAD if bad else UiTheme.INK)
+	var pic := TextureRect.new()
+	pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pic.offset_left = 5
+	pic.offset_top = 5
+	pic.offset_right = -5
+	pic.offset_bottom = -5
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(pic)
+	var count := Label.new()
+	count.add_theme_font_override("font", UiTheme.font("title"))
+	count.add_theme_font_size_override("font_size", 13)
+	count.add_theme_color_override("font_color", UiTheme.CREAM)
+	count.add_theme_stylebox_override("normal", UiTheme.flat(rim, UiTheme.INK, 2, 8, Vector4(5, -1, 5, 0)))
+	count.position = Vector2(BADGE - 16, -6)
+	count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(count)
+	b.set_meta("pic", pic)
+	b.set_meta("count", count)
 	b.pressed.connect(func() -> void:
 		var w: Dictionary = b.get_meta("info", {})
 		if w.has("at") and (w["at"] as Vector2i).x >= 0:
@@ -89,8 +112,12 @@ func _make_chip(key: String) -> Button:
 		tooltip.attach(b, func() -> Dictionary:
 			var w: Dictionary = b.get_meta("info", {})
 			return {"title": w.get("text", ""), "icon": UiTheme.icon(w.get("icon", "warning")), "body": w.get("tip", ""),
-				"hint": "Click to go there."})
+				"hint": "Click to go there."}, get_parent())
 	add_child(b)
+	# Pop in.
+	b.pivot_offset = Vector2(BADGE, BADGE) / 2.0
+	b.scale = Vector2(0.3, 0.3)
+	b.create_tween().tween_property(b, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_chips[key] = b
 	return b
 
@@ -121,11 +148,11 @@ static func compute(client: Client, boss_hit: bool = false) -> Array:
 		elif c.state == Defs.CState.STRIKE:
 			strikers.append(c)
 	if not intruders.is_empty():
-		out.append({"key": "intruders", "icon": "fight", "text": "%d intruder%s" % [intruders.size(), "" if intruders.size() == 1 else "s"],
+		out.append({"key": "intruders", "icon": "fight", "text": "%d intruder%s" % [intruders.size(), "" if intruders.size() == 1 else "s"], "n": intruders.size(),
 			"tip": "Enemies are inside your territory. Drop fighters on them, or set traps in their way.",
 			"at": intruders[0].tile})
 	if not down.is_empty():
-		out.append({"key": "down", "icon": "foe", "text": "%d knocked out" % down.size(),
+		out.append({"key": "down", "icon": "foe", "text": "%d knocked out" % down.size(), "n": down.size(),
 			"tip": "Knocked-out staff lie where they fell until they get up. Enemies can finish them off: pick them up and drop them somewhere safe, or cast a Sick Day.",
 			"at": down[0].tile})
 	var staff := RoomInfo.recruits(st, f)
@@ -133,7 +160,7 @@ static func compute(client: Client, boss_hit: bool = false) -> Array:
 	var homeless := RoomInfo.bedless(st, f)
 	if not staff.is_empty() and (homeless > 0 or staff.size() >= mini(lair.size(), Defs.MAX_RECRUITS)):
 		out.append({"key": "lair", "icon": "bed_full",
-			"text": "Lair full" if homeless == 0 else "%d without a bed" % homeless,
+			"text": "Lair full" if homeless == 0 else "%d without a bed" % homeless, "n": homeless,
 			"tip": "Every Lair tile is one bed and one recruit. Staff without a bed sleep on the floor and get grumpy, and the portal lets nobody new in. Build more Lair tiles.",
 			"at": g.pos(lair[0]) if not lair.is_empty() else me.heart})
 	if not staff.is_empty():
@@ -158,7 +185,7 @@ static func compute(client: Client, boss_hit: bool = false) -> Array:
 			"tip": "The wage bill is %s gold and you have %s. Unpaid staff sulk, strike and quit. Dig gold!" % [UiTheme.num(bill), UiTheme.num(me.gold)],
 			"at": me.heart})
 	if not strikers.is_empty():
-		out.append({"key": "strike", "icon": "strike", "text": "%d on strike" % strikers.size(),
+		out.append({"key": "strike", "icon": "strike", "text": "%d on strike" % strikers.size(), "n": strikers.size(),
 			"tip": "Unpaid staff stop working until they get their wages.", "at": strikers[0].tile})
 	var cap := Defs.HEART_GOLD_CAPACITY + RoomInfo.tiles_of(g, f, Defs.Room.TREASURY).size() * Defs.TREASURY_TILE_CAPACITY
 	if me.gold >= cap:

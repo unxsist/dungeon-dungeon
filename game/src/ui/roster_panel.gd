@@ -1,16 +1,18 @@
 class_name RosterPanel
-extends PanelContainer
-## Staff directory, one compact row per creature type (portrait, head count, what they are up
-## to, average mood, wages owed), recruits first, then imps.
+extends GridContainer
+## The console's Staff tab: one tile per creature type you employ (portrait, head count, what
+## they are up to, average mood, a warning when wages are owed), recruits first, then imps, and
+## a "Fighters" tile first.
 ##   click ........... pick one of that type up (idle ones first, then the nearest to the camera)
 ##   shift-click ..... pick up as many as the hand holds
-##   right-click ..... find the next one (the camera jumps there and the card shows it)
-##   ▸ ............... list them one by one (click one to select it, shift-click to pick it up)
+##   right-click ..... find the next one (the camera jumps there and the console's file shows it)
 ## "Fighters" grabs every fighter it can hold, for dropping them where an audit or a raid lands.
 
 signal creature_clicked(id: int)
 
 const REFRESH_SEC := 0.3
+## Tiles per row (two rows fit the console; a third scrolls).
+const COLUMNS := CommandPanel.COLUMNS
 ## States worth interrupting first when grabbing: lower is better.
 const GRAB_ORDER := {
 	Defs.CState.IDLE: 0, Defs.CState.WALK: 1, Defs.CState.TRAIN: 2, Defs.CState.STRIKE: 2,
@@ -25,17 +27,13 @@ var hand: HandController
 var tooltip: UiTooltip
 var selected_id := -1
 
-var _list: VBoxContainer
-var _count: Label
-var _toggle: Button
 var _grab_all: Button
-var _rows: Dictionary = {}  # creature kind -> {button, name, act, mood, owed, expand, sub}
-var _person_rows: Dictionary = {}  # creature id -> {button, title, act}
-var _expanded: Dictionary = {}  # creature kind -> true
+var _grab_count: Label
+var _rows: Dictionary = {}  # creature kind -> {button, name, count, act, mood, owed}
 var _cycle: Dictionary = {}
 var _pending: Dictionary = {}  # creature id -> msec it was asked for
 var _timer := 0.0
-var _collapsed := false
+var _staff_count := 0
 
 
 func setup(c: Client, h: HandController, tip: UiTooltip) -> void:
@@ -45,60 +43,26 @@ func setup(c: Client, h: HandController, tip: UiTooltip) -> void:
 	tooltip.attach(_grab_all, func() -> Dictionary: return {
 		"title": "Grab all fighters", "icon": UiTheme.icon("grab_fighters"),
 		"body": "Picks up every fighter your hand can hold (%d), idle ones first. Right-click on your territory to drop them one by one, where the trouble is." % Defs.HAND_CAPACITY,
-		"lines": [["staff", "Fighters ready: %d" % grab_candidates(-1).size()]],
-		"hint": "Imps and Accountant Goblins don't fight."}, self)
+		"lines": [["staff", "Fighters ready: %d" % grab_candidates(-1).size()], ["staff", "%d on payroll" % _staff_count]],
+		"hint": "Imps and Accountant Goblins don't fight."}, get_parent())
 
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	custom_minimum_size = Vector2(300, 0)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 4)
-	add_child(vb)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 6)
-	vb.add_child(head)
-	var ic := TextureRect.new()
-	ic.texture = UiTheme.icon("staff")
-	ic.custom_minimum_size = Vector2(28, 28)
-	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	head.add_child(ic)
-	var t := Label.new()
-	t.text = "Staff"
-	t.theme_type_variation = "Title"
-	t.add_theme_font_size_override("font_size", 21)
-	head.add_child(t)
-	_count = Label.new()
-	_count.theme_type_variation = "Small"
-	_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	head.add_child(_count)
-	_grab_all = Button.new()
-	_grab_all.theme_type_variation = "RowButton"
-	_grab_all.text = "Fighters"
-	_grab_all.icon = UiTheme.icon("grab_fighters")
-	_grab_all.add_theme_constant_override("icon_max_width", 30)
-	_grab_all.add_theme_font_size_override("font_size", 15)
-	_grab_all.focus_mode = Control.FOCUS_NONE
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	columns = COLUMNS
+	add_theme_constant_override("h_separation", 6)
+	add_theme_constant_override("v_separation", 4)
+	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var parts := _tile()
+	_grab_all = parts[0]
+	_grab_all.name = "Fighters"
+	(parts[1] as TextureRect).texture = UiTheme.icon("grab_fighters")
+	(parts[2] as Label).text = "Fighters"
+	_grab_count = parts[3]
+	(parts[4] as Control).visible = false
 	_grab_all.pressed.connect(grab_fighters)
-	head.add_child(_grab_all)
-	_toggle = Button.new()
-	_toggle.theme_type_variation = "RowButton"
-	_toggle.text = "–"
-	_toggle.focus_mode = Control.FOCUS_NONE
-	_toggle.add_theme_font_size_override("font_size", 22)
-	_toggle.pressed.connect(func() -> void: set_collapsed(not _collapsed))
-	head.add_child(_toggle)
-	_list = VBoxContainer.new()
-	_list.add_theme_constant_override("separation", 2)
-	vb.add_child(_list)
-
-
-func set_collapsed(on: bool) -> void:
-	_collapsed = on
-	_list.visible = not on
-	_toggle.text = "+" if on else "–"
+	add_child(_grab_all)
 
 
 func _process(delta: float) -> void:
@@ -201,7 +165,7 @@ func cycle_kind(kind: int) -> void:
 	creature_clicked.emit(ids[i])
 
 
-# --- Rows -----------------------------------------------------------------------------------
+# --- Tiles ----------------------------------------------------------------------------------
 
 
 func _refresh() -> void:
@@ -215,65 +179,55 @@ func _refresh() -> void:
 		(by_kind[c.kind] as Array).append(c)
 		if not Defs.creature_prop(c.kind, "worker"):
 			staff += 1
-	_count.text = "%d on payroll" % staff
+	_staff_count = staff
 	var kinds: Array = by_kind.keys()
 	# Recruits first, imps last.
 	kinds.sort_custom(func(a: int, b: int) -> bool:
 		var wa: bool = Defs.creature_prop(a, "worker")
 		var wb: bool = Defs.creature_prop(b, "worker")
 		return wb if wa != wb else a < b)
-	var order: Array[Control] = []
-	var seen_people := {}
+	var order: Array[Control] = [_grab_all]
 	for kind: int in kinds:
 		var list: Array = by_kind[kind]
-		list.sort_custom(func(a: Creature, b: Creature) -> bool: return a.id < b.id)
 		var row: Dictionary = _rows.get(kind, {})
 		if row.is_empty():
 			row = _make_row(kind)
 		_fill_row(row, kind, list)
 		order.append(row["button"])
-		var open := _expanded.has(kind)
-		(row["expand"] as Button).text = "▾" if open else "▸"
-		if open:
-			for c: Creature in list:
-				seen_people[c.id] = true
-				var pr: Dictionary = _person_rows.get(c.id, {})
-				if pr.is_empty():
-					pr = _make_person(c.id)
-				_fill_person(pr, c)
-				order.append(pr["button"])
 	for kind: int in _rows.keys():
 		if not by_kind.has(kind):
 			(_rows[kind]["button"] as Node).queue_free()
 			_rows.erase(kind)
-	for id: int in _person_rows.keys():
-		if not seen_people.has(id):
-			(_person_rows[id]["button"] as Node).queue_free()
-			_person_rows.erase(id)
 	for i in order.size():
-		_list.move_child(order[i], i)
+		move_child(order[i], i)
+	var ready := grab_candidates(-1).size()
+	_grab_count.text = "%d ready" % ready
 	# Dimmed (not disabled: the theme has no paper look for that) when nobody can be grabbed.
-	_grab_all.modulate.a = 0.45 if grab_candidates(-1).is_empty() else 1.0
+	_grab_all.modulate.a = 0.5 if ready == 0 else 1.0
 
 
 func _fill_row(row: Dictionary, kind: int, list: Array) -> void:
 	var worker: bool = Defs.creature_prop(kind, "worker")
-	(row["name"] as Label).text = ("Imps" if worker else String(Defs.creature_prop(kind, "name"))) + "  ×%d" % list.size()
+	(row["count"] as Label).text = "%d" % list.size()
 	var counts := {}
 	var mood := 0.0
 	var owed := false
 	var trouble := false
+	var selected := false
 	for c: Creature in list:
 		var verb := _short_activity(c)
 		counts[verb] = int(counts.get(verb, 0)) + 1
 		mood += c.mood
 		owed = owed or c.owed > 0
 		trouble = trouble or c.state in [Defs.CState.FIGHT, Defs.CState.STRIKE, Defs.CState.DOWN]
-	var parts: Array[String] = []
+		selected = selected or c.id == selected_id
+	# The commonest activity, and whatever is alarming.
+	var top := ""
 	for verb: String in counts:
-		parts.append("%d %s" % [counts[verb], verb])
+		if top == "" or int(counts[verb]) > int(counts[top]):
+			top = verb
 	var act: Label = row["act"]
-	act.text = " · ".join(parts)
+	act.text = "%d %s" % [counts[top], top] if counts.size() == 1 else "%d %s +" % [counts[top], top]
 	act.add_theme_color_override("font_color", UiTheme.BAD if trouble else UiTheme.INK.lightened(0.3))
 	var bar: ProgressBar = row["mood"]
 	bar.visible = not worker
@@ -282,6 +236,8 @@ func _fill_row(row: Dictionary, kind: int, list: Array) -> void:
 		bar.value = mood
 		(bar.get_meta("fill") as StyleBoxFlat).bg_color = UiCatalog.mood_color(mood)
 	(row["owed"] as Control).visible = owed
+	row["summary"] = counts
+	(row["button"] as Button).set_pressed_no_signal(selected)
 
 
 ## One or two words per state, for the per-type summary.
@@ -308,44 +264,46 @@ static func _short_activity(c: Creature) -> String:
 	return "busy"
 
 
-func _make_row(kind: int) -> Dictionary:
+## A blank tile: [button, picture, name, small line, mood bar].
+func _tile() -> Array:
 	var b := Button.new()
-	b.theme_type_variation = "RowButton"
+	b.toggle_mode = true
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 50)
+	b.custom_minimum_size = CommandButton.SIZE
 	b.button_mask = MOUSE_BUTTON_MASK_LEFT | MOUSE_BUTTON_MASK_RIGHT
-	b.gui_input.connect(_on_row_input.bind(kind))
-	_list.add_child(b)
-	var hb := HBoxContainer.new()
-	hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hb.offset_left = 2
-	hb.offset_right = -2
-	hb.add_theme_constant_override("separation", 6)
-	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(hb)
-	hb.add_child(_pic(UiTheme.portrait(kind), 44))
 	var vb := VBoxContainer.new()
-	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", -2)
+	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vb.offset_top = 3
+	vb.offset_bottom = -8
+	vb.offset_left = 6
+	vb.offset_right = -6
+	vb.add_theme_constant_override("separation", 0)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(vb)
+	b.add_child(vb)
+	var pic := _pic(null, 28)
+	pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pic.size_flags_horizontal = Control.SIZE_FILL
+	vb.add_child(pic)
 	var title := Label.new()
 	title.theme_type_variation = "Bold"
-	title.add_theme_font_size_override("font_size", 16)
+	title.add_theme_font_size_override("font_size", 13)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.clip_text = true
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(title)
 	var act := Label.new()
 	act.theme_type_variation = "Small"
-	act.add_theme_font_size_override("font_size", 13)
+	act.add_theme_font_size_override("font_size", 12)
+	act.add_theme_constant_override("line_spacing", -4)
+	act.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	act.clip_text = true
 	act.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	act.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(act)
 	var mood := ProgressBar.new()
 	mood.show_percentage = false
-	mood.custom_minimum_size = Vector2(0, 6)
+	mood.custom_minimum_size = Vector2(0, 5)
 	mood.max_value = 100
 	var fill := UiTheme.flat(UiTheme.GOOD, UiTheme.INK, 1, 3, Vector4.ZERO)
 	mood.add_theme_stylebox_override("fill", fill)
@@ -353,36 +311,57 @@ func _make_row(kind: int) -> Dictionary:
 	mood.set_meta("fill", fill)
 	mood.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(mood)
-	var owed := _pic(UiTheme.icon("warning"), 24)
-	hb.add_child(owed)
-	var expand := Button.new()
-	expand.theme_type_variation = "RowButton"
-	expand.text = "▸"
-	expand.focus_mode = Control.FOCUS_NONE
-	expand.add_theme_font_size_override("font_size", 18)
-	expand.add_theme_color_override("font_color", UiTheme.INK)
-	expand.custom_minimum_size = Vector2(28, 0)
-	expand.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	expand.pressed.connect(func() -> void:
-		if _expanded.has(kind):
-			_expanded.erase(kind)
-		else:
-			_expanded[kind] = true
-		_refresh())
-	hb.add_child(expand)
-	var row := {"button": b, "name": title, "act": act, "mood": mood, "owed": owed, "expand": expand}
+	return [b, pic, title, act, mood]
+
+
+func _make_row(kind: int) -> Dictionary:
+	var parts := _tile()
+	var b: Button = parts[0]
+	b.name = "Staff_%d" % kind
+	(parts[1] as TextureRect).texture = UiTheme.portrait(kind)
+	var worker: bool = Defs.creature_prop(kind, "worker")
+	(parts[2] as Label).text = "Imps" if worker else String(Defs.creature_prop(kind, "name"))
+	b.gui_input.connect(_on_row_input.bind(kind))
+	add_child(b)
+	# Head count: an ink badge on the portrait's corner.
+	var count := Label.new()
+	count.add_theme_font_override("font", UiTheme.font("title"))
+	count.add_theme_font_size_override("font_size", 15)
+	count.add_theme_color_override("font_color", UiTheme.CREAM)
+	count.add_theme_stylebox_override("normal", UiTheme.flat(UiTheme.INK, UiTheme.CREAM, 2, 9, Vector4(7, 0, 7, 1)))
+	count.position = Vector2(CommandButton.SIZE.x - 34, 4)
+	count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(count)
+	var owed := _pic(UiTheme.icon("broke"), 24)
+	owed.position = Vector2(4, 4)
+	owed.size = Vector2(24, 24)
+	b.add_child(owed)
+	var row := {"button": b, "name": parts[2], "count": count, "act": parts[3], "mood": parts[4], "owed": owed}
 	_rows[kind] = row
 	if tooltip:
-		tooltip.attach(b, _row_tip.bind(kind), self)
+		tooltip.attach(b, _row_tip.bind(kind), get_parent())
 	return row
 
 
 func _row_tip(kind: int) -> Dictionary:
 	var n := grab_candidates(kind).size()
 	var lines: Array = [["hand", "%d ready to pick up" % n]]
+	var row: Dictionary = _rows.get(kind, {})
+	var counts: Dictionary = row.get("summary", {})
+	if not counts.is_empty():
+		var parts: Array[String] = []
+		for verb: String in counts:
+			parts.append("%d %s" % [counts[verb], verb])
+		lines.append(["staff", ", ".join(parts)])
 	var wage: int = Defs.cprop(kind, "wage", 0)
 	if wage > 0:
 		lines.append(["gold", "Wage: %d gold per payday" % wage])
+	var owed := 0
+	for c: Creature in client.state.creatures.values():
+		if c.faction == client.faction and c.kind == kind:
+			owed += c.owed
+	if owed > 0:
+		lines.append(["broke", "Owed: %d gold" % owed, UiTheme.BAD])
 	var title := "Imps" if Defs.creature_prop(kind, "worker") else Defs.creature_title(kind)
 	return {"title": title, "icon": UiTheme.portrait(kind), "body": UiCatalog.CREATURE_BLURBS.get(kind, ""), "lines": lines,
 		"hint": "Click: pick one up  ·  Shift-click: as many as you can hold  ·  Right-click: find the next one"}
@@ -398,55 +377,6 @@ func _on_row_input(event: InputEvent, kind: int) -> void:
 	elif mb.button_index == MOUSE_BUTTON_RIGHT:
 		cycle_kind(kind)
 		accept_event()
-
-
-func _make_person(id: int) -> Dictionary:
-	var b := Button.new()
-	b.theme_type_variation = "RowButton"
-	b.toggle_mode = true
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 34)
-	b.gui_input.connect(func(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			if e.shift_pressed:
-				grab_one(id)
-			else:
-				creature_clicked.emit(id)
-			accept_event())
-	_list.add_child(b)
-	var hb := HBoxContainer.new()
-	hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hb.offset_left = 30
-	hb.offset_right = -6
-	hb.add_theme_constant_override("separation", 8)
-	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(hb)
-	var title := Label.new()
-	title.theme_type_variation = "Bold"
-	title.add_theme_font_size_override("font_size", 14)
-	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(title)
-	var act := Label.new()
-	act.theme_type_variation = "Small"
-	act.add_theme_font_size_override("font_size", 13)
-	act.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	act.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	act.clip_text = true
-	act.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	act.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(act)
-	var row := {"button": b, "title": title, "act": act}
-	_person_rows[id] = row
-	return row
-
-
-func _fill_person(row: Dictionary, c: Creature) -> void:
-	(row["title"] as Label).text = "Lv %d" % c.level + ("  OWED" if c.owed > 0 else "")
-	var act: Label = row["act"]
-	act.text = UiCatalog.activity(c)
-	var bad := c.state in [Defs.CState.FIGHT, Defs.CState.STRIKE, Defs.CState.DOWN] or c.mood < Defs.MOOD_FIGHT
-	act.add_theme_color_override("font_color", UiTheme.BAD if bad else UiTheme.INK.lightened(0.3))
-	(row["button"] as Button).set_pressed_no_signal(c.id == selected_id)
 
 
 func _pic(tex: Texture2D, px: float) -> TextureRect:
