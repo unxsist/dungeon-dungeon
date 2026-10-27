@@ -49,6 +49,9 @@ static func apply(scenario: String, sim: Simulation, f: int) -> void:
 			_regional(sim, f)
 		"staffgallery":
 			_staff_gallery(sim, f)
+		# Rooms part: HR Office, Shredding & Recycling, Conference Room, Server Room.
+		"office":
+			_office(sim, f)
 		_:
 			push_warning("Unknown scenario: " + scenario)
 
@@ -304,16 +307,41 @@ static func _showrooms(sim: Simulation, f: int) -> void:
 		[training if training >= 0 else Defs.Room.LAIR, Vector2i(25, 14), Vector2i(27, 16)],
 		[Defs.Room.LAIR, Vector2i(3, 18), Vector2i(12, 27)],
 		[Defs.Room.WORKSHOP, Vector2i(14, 18), Vector2i(23, 27)],
+		# Rooms part: HR Office, Shredding & Recycling, Conference Room, Server Room at 6x6, 3x3, 10x10.
+		[Defs.Room.HR_OFFICE, Vector2i(32, 4), Vector2i(37, 9)],
+		[Defs.Room.RECYCLING, Vector2i(39, 4), Vector2i(44, 9)],
+		[Defs.Room.CONFERENCE, Vector2i(32, 11), Vector2i(37, 16)],
+		[Defs.Room.SERVER, Vector2i(39, 11), Vector2i(44, 16)],
+		[Defs.Room.HR_OFFICE, Vector2i(46, 4), Vector2i(48, 6)],
+		[Defs.Room.RECYCLING, Vector2i(50, 4), Vector2i(52, 6)],
+		[Defs.Room.CONFERENCE, Vector2i(46, 11), Vector2i(48, 13)],
+		[Defs.Room.SERVER, Vector2i(50, 11), Vector2i(52, 13)],
+		[Defs.Room.HR_OFFICE, Vector2i(3, 30), Vector2i(12, 39)],
+		[Defs.Room.RECYCLING, Vector2i(14, 30), Vector2i(23, 39)],
+		[Defs.Room.CONFERENCE, Vector2i(25, 30), Vector2i(34, 39)],
+		[Defs.Room.SERVER, Vector2i(36, 30), Vector2i(45, 39)],
 	]
 	# Corridors run south of each row, so every room has a solid north wall for posters.
 	carve.call(Vector2i(2, 3), Vector2i(2, 28))
 	carve.call(Vector2i(2, 10), Vector2i(30, 10))
 	carve.call(Vector2i(2, 17), Vector2i(30, 17))
 	carve.call(Vector2i(2, 28), Vector2i(30, 28))
+	# Rooms part: corridors for the newer rooms (east of the others and a row further south).
+	carve.call(Vector2i(31, 10), Vector2i(53, 10))
+	carve.call(Vector2i(31, 17), Vector2i(53, 17))
+	carve.call(Vector2i(45, 3), Vector2i(45, 17))
+	carve.call(Vector2i(46, 7), Vector2i(53, 7))
+	carve.call(Vector2i(46, 14), Vector2i(53, 14))
+	carve.call(Vector2i(2, 29), Vector2i(2, 40))
+	carve.call(Vector2i(2, 40), Vector2i(46, 40))
 	for r in plan:
 		carve.call(r[1], r[2])
 		sim.queue_command(f, {"c": Simulation.Cmd.BUILD_ROOM, "a": o.call(r[1].x, r[1].y), "b": o.call(r[2].x, r[2].y), "r": r[0]})
 	sim.set_resources(f, 200000, s.factions[f].souls + 300)
+	_say_focus("showrooms: new rooms 6x6", o.call(38, 11))
+	_say_focus("showrooms: new rooms 3x3", o.call(49, 10))
+	_say_focus("showrooms: HR + Recycling 10x10", o.call(13, 36))
+	_say_focus("showrooms: Conference + Server 10x10", o.call(35, 36))
 	var cast := [
 		[Defs.Creature.GOBLIN, Vector2i(5, 6)], [Defs.Creature.SUCCUBUS, Vector2i(26, 6)],
 		[Defs.Creature.TROLL, Vector2i(5, 13)], [Defs.Creature.TROLL, Vector2i(18, 22)],
@@ -866,3 +894,73 @@ static func _poi_pocket(sim: Simulation, p: Vector2i, r: int, level: int) -> voi
 			var q := p + Vector2i(dx, dy)
 			if g.in_bounds(q) and g.owner[g.idx(q)] == 0 and g.get_kind(q) != Defs.Tile.PORTAL:
 				sim.emit({"t": GameState.Ev.TILE, "p": q, "k": Defs.Tile.FLOOR, "o": -1, "h": 0, "e": level})
+
+
+
+# --- Rooms: HR Office, Shredding & Recycling, Conference Room, Server Room -----------------
+
+## The four newer rooms beside the furnished base (call _furnish first), east of it, walled in
+## earth with corridors (x 11 and 21) and a lobby (y 5-10) on claimed floor: HR Office 3x3,
+## Shredding & Recycling 5x3, Conference Room 4x4 and a Server Room of server x server tiles
+## (4x4 overheats without IT Support). Built at once.
+static func _office_rooms(sim: Simulation, f: int, server: int = 4) -> void:
+	var s := sim.state
+	var g := s.grid
+	var h := s.factions[f].heart
+	var level := g.get_elev(h)
+	var plan := [
+		[Defs.Room.HR_OFFICE, Vector2i(12, -3), Vector2i(14, -1)],
+		[Defs.Room.RECYCLING, Vector2i(16, -3), Vector2i(20, -1)],
+		[Defs.Room.CONFERENCE, Vector2i(12, 1), Vector2i(15, 4)],
+		[Defs.Room.SERVER, Vector2i(17, 1), Vector2i(16 + server, server)],
+	]
+	var open := [[Vector2i(11, -3), Vector2i(11, 4)], [Vector2i(21, -3), Vector2i(21, 4)], [Vector2i(11, 5), Vector2i(21, 10)]]
+	for r in plan:
+		open.append([r[1], r[2]])
+	var is_open := func(q: Vector2i) -> bool:
+		for o: Array in open:
+			if q.x >= o[0].x and q.x <= o[1].x and q.y >= o[0].y and q.y <= o[1].y:
+				return true
+		return false
+	for y in range(-4, 11):
+		for x in range(11, 22):
+			var p := _off(g, h, x, y)
+			if not g.in_bounds(p) or g.kind[g.idx(p)] == Defs.Tile.HEART or g.kind[g.idx(p)] == Defs.Tile.PORTAL:
+				continue
+			if is_open.call(Vector2i(x, y)):
+				sim.emit({"t": GameState.Ev.TILE, "p": p, "k": Defs.Tile.FLOOR, "o": f, "h": 0, "e": level})
+			else:
+				sim.emit({"t": GameState.Ev.TILE, "p": p, "k": Defs.Tile.EARTH, "o": Defs.NO_FACTION,
+					"h": int(Defs.tile_prop(Defs.Tile.EARTH, "dig_hp")), "e": level})
+	sim.set_resources(f, s.factions[f].gold + 12000, s.factions[f].souls)
+	for r in plan:
+		sim._run_command(f, {"c": Simulation.Cmd.BUILD_ROOM, "a": _off(g, h, r[1].x, r[1].y), "b": _off(g, h, r[2].x, r[2].y), "r": r[0]})
+
+
+## Every new room at work: a knocked-out auditor and a rival's knocked-out Hellhound for HR, remains
+## for the shredder, grumpy staff waiting for the next meeting, and a Server Room about to overheat.
+static func _office(sim: Simulation, f: int) -> void:
+	_furnish(sim, f)
+	_office_rooms(sim, f)
+	var s := sim.state
+	var g := s.grid
+	var h := s.factions[f].heart
+	for n in 4:
+		sim.spawn_creature(Defs.Creature.IMP, f, _off(g, h, 11, 2 * n - 2))
+	var angel := sim.spawn_creature(Defs.Creature.ANGEL, Defs.HEROES, _off(g, h, 13, 6), 2)
+	sim.room_rules.knock_out_hero(angel, f)
+	var rival := (f + 1) % s.factions.size()
+	if rival != f:
+		var hound := _fresh(sim, Defs.Creature.HELLHOUND, rival, _off(g, h, 15, 6), 2)
+		sim.ai.knock_down(hound)
+		sim.emit({"t": GameState.Ev.FX, "fx": "down", "id": hound.id, "p": hound.tile})
+	for d in [[Defs.Creature.PALADIN, Vector2i(20, 6), "defeated"], [Defs.Creature.HELLHOUND, Vector2i(18, 7), "death"]]:
+		var dead := sim.spawn_creature(d[0], Defs.HEROES if Defs.is_hero(d[0]) else f, _off(g, h, d[1].x, d[1].y), 2)
+		sim.despawn_creature(dead, d[2])
+	for n in 3:
+		var kind: int = [Defs.Creature.TROLL, Defs.Creature.GOBLIN, Defs.Creature.HELLHOUND][n]
+		var c := _fresh(sim, kind, f, _off(g, h, 12 + n, 8), 2)
+		sim.ai.brain(c)["mood"] = 21.0
+	sim.room_rules._heat[f] = Defs.SERVER_HEAT_MAX * 0.5
+	sim.room_rules._ignite(g.idx(_off(g, h, 19, 3)), true)
+	_say_focus("office", _off(g, h, 16, 1))

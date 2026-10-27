@@ -208,6 +208,8 @@ static func describe(client: Client, p: Vector2i) -> Dictionary:
 			else:
 				lines.append(["staff", "Training: " + ", ".join(names.slice(0, 4)) + (" +%d" % (names.size() - 4) if names.size() > 4 else "")])
 			d["body"] = "Staff with free time punch dummies here for experience. Higher levels hit harder and last longer."
+		Defs.Room.HR_OFFICE, Defs.Room.RECYCLING, Defs.Room.CONFERENCE, Defs.Room.SERVER:
+			_office_room(client, d, room, tiles, here)
 	return d
 
 
@@ -344,3 +346,84 @@ static func missing_rooms(client: Client) -> Array[String]:
 		if not need.is_empty():
 			out.append("%s needs a %s" % [Defs.creature_prop(kind, "name"), " and a ".join(need)])
 	return out
+
+
+# --- Rooms part: HR Office, Shredding & Recycling, Conference Room, Server Room ------------
+
+static func _office_room(client: Client, d: Dictionary, room: int, tiles: Array[int], here: Array[Creature]) -> void:
+	var st := client.state
+	var g := st.grid
+	var f := client.faction
+	var lines: Array = d["lines"]
+	match room:
+		Defs.Room.HR_OFFICE:
+			var used := 0
+			for t in tiles:
+				if g.room_val[t] != 0:
+					used += 1
+			d["bar"] = [float(used) / tiles.size(), Color("ee72b2"), "%d / %d booths occupied" % [used, tiles.size()]]
+			var shown := 0
+			for t in tiles:
+				var v := st.get_creature(g.room_val[t])
+				if not v or v.state != Defs.CState.DOWN or g.idx(v.tile) != t or shown >= 4:
+					continue
+				shown += 1
+				if Defs.is_hero(v.kind):
+					lines.append(["soul", "%s: exit interview, +%d souls/s" % [Defs.creature_title(v.kind), Defs.hr_interview_souls(v.kind)]])
+				else:
+					var who := st.factions[v.faction].display_name if v.faction >= 0 and v.faction < st.factions.size() else "?"
+					lines.append(["staff", "%s from %s: onboarding" % [Defs.creature_title(v.kind), who]])
+			if used == 0:
+				lines.append(["imp", "Imps bring knocked-out rivals and auditors here"])
+			lines.append(["clock", "Rivals sign in %d s here (Lair: %d s); auditors pay souls for %d s" % [
+				Defs.HR_ONBOARD_TICKS / Defs.TICK_RATE, Defs.HEADHUNT_TICKS / Defs.TICK_RATE, Defs.HR_INTERVIEW_TICKS / Defs.TICK_RATE]])
+			d["body"] = "One booth per tile. With a free booth, beaten auditors go down instead of vanishing."
+		Defs.Room.RECYCLING:
+			var waiting := 0
+			for id: int in st.remains:
+				if int(st.remains[id]["by"]) < 0:
+					waiting += 1
+			lines.append(["soul", "+%d souls a body (auditors +%d)" % [Defs.RECYCLE_SOULS, Defs.RECYCLE_HERO_SOULS]])
+			lines.append(["staff", "Temp Worker chance: %d%% a body (bigger plants: more)" % roundi(100.0 * Defs.recycle_temp_chance(
+				tiles_of(g, f, Defs.Room.RECYCLING).size()))])
+			lines.append(["imp", "%d remains waiting to be collected" % waiting if waiting != 1 else "1 body waiting to be collected"])
+			d["body"] = "Imps haul the remains of the fallen here, friend or foe. Remains crumble after %d s." % [
+				Defs.REMAINS_TICKS / Defs.TICK_RATE]
+		Defs.Room.CONFERENCE:
+			var t := st.tick
+			if RoomRules.meeting_on(t):
+				var left := Defs.MEETING_EVERY_TICKS - posmod(t, Defs.MEETING_EVERY_TICKS)
+				d["bar"] = [float(left) / Defs.CONF_MEETING_TICKS, Color("d9a566"), "Meeting in progress: %d s left" % ceili(left / float(Defs.TICK_RATE))]
+			else:
+				var wait := RoomRules.ticks_to_meeting(t)
+				var gap := Defs.MEETING_EVERY_TICKS - Defs.CONF_MEETING_TICKS
+				d["bar"] = [1.0 - float(wait) / gap, Color("8a7a66"), "Next meeting in %d s" % ceili(wait / float(Defs.TICK_RATE))]
+			var sitting := 0
+			for c in here:
+				if c.state == Defs.CState.IDLE and c.target.x >= 0:
+					sitting += 1
+			lines.append(["staff", "In the meeting: %d (one seat per tile)" % sitting])
+			lines.append(["heart", "Staff below %d mood attend: +%.1f mood/s, no work" % [Defs.MEETING_MOOD, Defs.MEETING_MOOD_PER_SEC]])
+			lines.append(["spell_rally", "A Rally Flag counts as a meeting: +%d mood for fighters" % int(Defs.RALLY_MEETING_MOOD)])
+			d["body"] = "Meetings lift morale. Productivity is not on the agenda."
+		Defs.Room.SERVER:
+			var racks := tiles_of(g, f, Defs.Room.SERVER)
+			var burning := 0
+			for t in racks:
+				if g.room_val[t] == 1:
+					burning += 1
+			var cooled := RoomRules.server_cooled(st, f)
+			var hot := racks.size() > cooled
+			d["bar"] = [minf(1.0, float(racks.size()) / cooled), UiTheme.BAD if hot else Color("4ce6ff"),
+				"%d / %d racks cooled" % [racks.size(), cooled]]
+			var per_min := roundi((racks.size() - burning) * Defs.SERVER_OUTPUT * 60.0)
+			lines.append(["research", "+%d research and +%d crafting a minute" % [per_min, per_min]])
+			if burning > 0:
+				lines.append(["warning", "%d rack%s on fire! Imps are on it" % [burning, "s" if burning > 1 else ""], UiTheme.BAD])
+			if hot:
+				lines.append(["warning", "Overheating: fires break out. Hire IT Support (+%d racks each) or sell racks" % \
+					Defs.SERVER_COOLED_PER_IT, UiTheme.BAD])
+			d["body"] = "Every rack makes research and crafting points. %d run cool without IT Support." % Defs.SERVER_COOLED
+	var kind := Defs.room_recruit(room)
+	if kind >= 0:
+		lines.append(["portal", "Attracts: " + Defs.creature_title(kind)])

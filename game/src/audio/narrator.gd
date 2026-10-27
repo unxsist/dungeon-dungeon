@@ -67,6 +67,9 @@ const LINES := {
 	"corp_fire_drill": [10.0, 3, true], "corp_office_party": [10.0, 3, true], "corp_black_friday": [10.0, 3, true],
 	"corp_casual_friday": [10.0, 3, true], "corp_power_cut": [10.0, 3, true], "corp_team_retreat": [10.0, 3, true],
 	"corp_hellhound_day": [10.0, 3, true], "corp_inspection": [10.0, 3, true], "corp_quarter_end": [10.0, 3, true],
+	# Rooms part.
+	"hr_hero": [60.0, 1], "hr_processed": [60.0, 1], "temp_hired": [45.0, 1],
+	"server_fire": [45.0, 2], "server_meltdown": [45.0, 2],
 }
 const STALE := 6.0  # seconds a queued line may wait
 const GAP := 0.6  # silence between two lines

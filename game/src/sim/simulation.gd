@@ -46,6 +46,8 @@ var staff: StaffRoles
 # --- Explore: fog of war and points of interest; corporate events ---
 var explore: Explore
 var corp: CorpEvents
+## HR Office, Shredding & Recycling, Conference Room and Server Room (remains, captives, meetings, fires).
+var room_rules: RoomRules
 ## faction -> KeeperAI for keepers run by the computer.
 var keepers: Dictionary = {}
 ## Per faction: commands that changed nothing (invalid, unaffordable or no-ops).
@@ -93,6 +95,7 @@ func _init(initial_state: GameState) -> void:
 	staff = StaffRoles.new(self)
 	explore = Explore.new(self)
 	corp = CorpEvents.new(self)
+	room_rules = RoomRules.new(self)
 	_count_owned()
 
 
@@ -115,6 +118,7 @@ func step() -> Array:
 	traps.tick()
 	_tick_economy()
 	_tick_rooms()
+	room_rules.tick()
 	_tick_portals()
 	_tick_payday()
 	_tick_intruders()
@@ -225,6 +229,8 @@ func despawn_creature(c: Creature, reason: String) -> void:
 	if reason == "quit" and c.faction >= 0 and c.faction < state.factions.size():
 		notice(c.faction, "Your %s quit and walked out!" % Defs.creature_title(c.kind), "", "quit", g.idx(c.tile))
 	emit({"t": GameState.Ev.FX, "fx": reason, "p": c.tile, "kind": c.kind})
+	if room_rules:
+		room_rules.on_despawn(c, reason)
 	ai.forget(c)
 	emit({"t": GameState.Ev.DESPAWN, "id": c.id})
 

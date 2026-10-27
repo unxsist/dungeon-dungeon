@@ -157,7 +157,8 @@ func on_hero_gone() -> void:
 	if not _wave_open or not _queue.is_empty():
 		return
 	for c: Creature in state.creatures.values():
-		if Defs.is_hero(c.kind) and c.faction == Defs.HEROES:  # (outpost guards are Defs.NEUTRAL)
+		# Knocked-out and captive heroes (RoomRules) and outpost guards (Defs.NEUTRAL) don't count.
+		if Defs.is_hero(c.kind) and c.faction == Defs.HEROES and c.state != Defs.CState.DOWN and c.state != Defs.CState.CARRIED:
 			return
 	_wave_open = false
 	for f in invaded_alive():
@@ -168,7 +169,8 @@ func on_hero_gone() -> void:
 # --- Hero behaviour -------------------------------------------------------------
 
 func tick_hero(c: Creature, b: Dictionary) -> void:
-	if c.is_moving(state.tick):
+	# Knocked out (or carried off to an HR booth, see RoomRules): out of the audit.
+	if c.is_moving(state.tick) or c.state == Defs.CState.DOWN or c.state == Defs.CState.CARRIED:
 		return
 	if b["wait"] > 0:
 		b["wait"] -= 1

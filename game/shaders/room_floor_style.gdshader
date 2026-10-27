@@ -9,6 +9,10 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 //   3 Library    herringbone parquet
 //   4 Workshop   riveted steel tread plates with oil stains
 //   5 Training   interlocking foam gym mats with painted lane lines
+//   6 HR Office  office carpet tiles, each laid at right angles to its neighbours
+//   7 Recycling  speckled green epoxy with seams, floor drains and painted walkway lines
+//   8 Conference conference-centre carpet: diamonds and dots, nobody knows why
+//   9 Server     raised access floor: perforated grey tiles, vent grilles, glowing seams
 // UV2.y carries the distance to the room outline (world units): a trim band is drawn there.
 // COLOR carries baked ambient occlusion.
 
@@ -50,6 +54,7 @@ void fragment() {
 	float metal = 0.0;
 	float groove = 0.0;  // darkened seams
 	float lift = 0.0;    // raised highlights
+	float glow_line = 0.0;  // Server Room: glowing floor seams
 	if (style == 0) {
 		// Gold tiles, 2x2, bevelled, each with an embossed coin; dark red grout.
 		vec2 q = p * 0.5;
@@ -134,6 +139,72 @@ void fragment() {
 		rough = 0.45 + oil * 0.3;
 		metal = 0.55 * (1.0 - oil);
 		groove = seam;
+	} else if (style == 6) {
+		// Carpet tiles (1x1), pile direction alternating like a checkerboard.
+		vec2 id = floor(p);
+		vec2 f = fract(p);
+		float alt = mod(id.x + id.y, 2.0);
+		float pile = alt > 0.5 ? f.x : f.y;
+		float stripes = 0.5 + 0.5 * sin(pile * 6.2832 * 9.0 + hash(id) * 6.0);
+		col = mix(color_a, color_b, 0.25 + 0.3 * alt);
+		col *= 0.9 + 0.1 * stripes + 0.06 * noise(p * 14.0);
+		float seam = smoothstep(0.47, 0.5, max(abs(f.x - 0.5), abs(f.y - 0.5)));
+		groove = seam * 0.6;
+		rough = 1.0;
+	} else if (style == 7) {
+		// Green epoxy (2x2 seams), speckled, with round drains and yellow walkway lines.
+		vec2 q = p * 0.5;
+		vec2 id = floor(q);
+		vec2 c = fract(q) - 0.5;
+		float seam = smoothstep(0.475, 0.49, max(abs(c.x), abs(c.y)));
+		col = color_a * (0.92 + 0.12 * fbm(p * 0.8));
+		float speck = step(0.93, hash(floor(p * 18.0)));
+		col = mix(col, color_b, speck * 0.6);
+		float drain_on = step(0.75, hash(id + 3.1));
+		float r = length(c);
+		float drain = drain_on * (1.0 - smoothstep(0.13, 0.15, r));
+		float slots = drain * step(0.5, fract(c.x * 20.0));
+		col = mix(col, vec3(0.25, 0.27, 0.28), drain);
+		col = mix(col, vec3(0.06, 0.06, 0.07), slots);
+		float lane = smoothstep(0.455, 0.47, abs(fract(p.y * 0.125 + 0.25) - 0.5));
+		col = mix(col, vec3(0.95, 0.8, 0.15), lane * 0.85);
+		groove = seam * 0.7;
+		rough = 0.35 + 0.2 * fbm(p * 2.0);
+		lift = drain * 0.1;
+	} else if (style == 8) {
+		// Hotel conference carpet: a diamond lattice with dots and little crosses.
+		vec2 q = vec2(p.x + p.y, p.x - p.y) * 0.6;
+		vec2 f = fract(q) - 0.5;
+		vec2 id = floor(q);
+		float lattice = 1.0 - smoothstep(0.035, 0.07, min(abs(f.x), abs(f.y)));
+		float dot_ = 1.0 - smoothstep(0.08, 0.11, length(f));
+		vec2 g2 = fract(p * 1.2) - 0.5;
+		float cross_ = (1.0 - smoothstep(0.02, 0.04, abs(g2.x))) * (1.0 - smoothstep(0.1, 0.12, abs(g2.y)))
+			+ (1.0 - smoothstep(0.02, 0.04, abs(g2.y))) * (1.0 - smoothstep(0.1, 0.12, abs(g2.x)));
+		col = mix(color_a, color_a * 0.85, mod(id.x + id.y, 2.0));
+		col = mix(col, color_b, lattice * 0.9);
+		col = mix(col, glow_color, dot_ * 0.8);
+		col = mix(col, color_b * 1.2, clamp(cross_, 0.0, 1.0) * 0.35);
+		col *= 0.92 + 0.08 * noise(p * 20.0);
+		rough = 1.0;
+	} else if (style == 9) {
+		// Raised access floor: 2x2 grey tiles, perforated, some with vent grilles; seams glow.
+		vec2 q = p * 0.5;
+		vec2 id = floor(q);
+		vec2 c = fract(q) - 0.5;
+		float seam = smoothstep(0.475, 0.495, max(abs(c.x), abs(c.y)));
+		col = mix(color_a, color_b, 0.3 * hash(id));
+		float vent = step(0.82, hash(id + 7.7));
+		vec2 h = fract(p * 5.0) - 0.5;
+		float hole = (1.0 - vent) * (1.0 - smoothstep(0.12, 0.16, length(h))) * step(max(abs(c.x), abs(c.y)), 0.42);
+		float slat = vent * step(0.5, fract(c.y * 14.0)) * step(max(abs(c.x), abs(c.y)), 0.4);
+		col = mix(col, col * 0.45, hole * 0.8);
+		col = mix(col, col * 0.4, slat);
+		groove = seam;
+		rough = 0.4;
+		metal = 0.3;
+		lift = (1.0 - seam) * 0.05;
+		glow_line = seam;
 	} else {
 		// Interlocking foam mats (2x2) with puzzle-tooth seams and painted lane lines.
 		vec2 q = p * 0.5;
@@ -155,8 +226,8 @@ void fragment() {
 	float band = 1.0 - smoothstep(trim_width - 0.06, trim_width, border);
 	float line = (1.0 - smoothstep(0.0, 0.06, abs(border - trim_width - 0.06))) * step(border, 8.0);
 	vec3 trim = trim_color;
-	if (style == 4) {
-		// Workshop: diagonal hazard stripes.
+	if (style == 4 || style == 7) {
+		// Workshop and Recycling: diagonal hazard stripes.
 		trim = mix(trim_color, vec3(0.08, 0.07, 0.07), step(0.5, fract((p.x + p.y) * 0.9)));
 	} else if (style == 0 || style == 3) {
 		// Treasury and Library: a brass inlay inside the trim.
@@ -168,5 +239,5 @@ void fragment() {
 	ALBEDO = col * COLOR.rgb * (1.0 - groove * 0.35) * (1.0 + lift);
 	ROUGHNESS = rough;
 	METALLIC = metal;
-	EMISSION = glow_color * (line * 1.2 + glow * 0.15) * COLOR.r;
+	EMISSION = glow_color * (line * 1.2 + glow * 0.15 + glow_line * 0.6 * (1.0 - band)) * COLOR.r;
 }

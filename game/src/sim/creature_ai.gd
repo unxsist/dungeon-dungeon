@@ -174,6 +174,9 @@ func _tick_creature(c: Creature) -> void:
 		if b.has("onboard_f"):
 			_finish_onboarding(c, b)
 			return
+		# Rooms: a captive in an HR booth signs with its captor (RoomRules).
+		if b.has("hr_f") and sim.room_rules.finish_captive(c, b):
+			return
 		_get_up(c, b)
 
 	var jt: int = b["job"].get("type", -1)
@@ -207,6 +210,10 @@ func _tick_creature(c: Creature) -> void:
 			_decide_worker(c, b)
 		else:
 			_decide_needs(c, b)
+		return
+	# Rooms: captures, hauling remains, fires and meetings are RoomRules jobs.
+	if RoomRules.is_job(job["type"]):
+		sim.room_rules.work(c, b, job)
 		return
 	match job["type"]:
 		Job.DIG:
@@ -271,6 +278,11 @@ func _decide_worker(c: Creature, b: Dictionary) -> void:
 		rescue_reserved[rescue["victim"]] = c.id
 		_assign(b, rescue)
 		return
+	# Rooms: burning server racks, then captives for the HR Office (RoomRules).
+	var urgent := sim.room_rules.urgent_job(c)
+	if not urgent.is_empty():
+		_assign(b, urgent)
+		return
 	var cap: int = Defs.creature_prop(c.kind, "carry_capacity")
 	var f := c.faction
 	var want_dig := sim.mark_count[f] > 0
@@ -283,6 +295,11 @@ func _decide_worker(c: Creature, b: Dictionary) -> void:
 		var delivery := sim.traps.find_job(c)
 		if not delivery.is_empty():
 			job = delivery
+	# Rooms: remains for Shredding & Recycling come before claiming and reinforcing (RoomRules).
+	if job.is_empty() or job["type"] == Job.CLAIM or job["type"] == Job.REINFORCE:
+		var haul := sim.room_rules.haul_job(c)
+		if not haul.is_empty():
+			job = haul
 	if job.is_empty():
 		_start_wander(c, b, 4)
 		return
@@ -636,6 +653,9 @@ func _decide_needs(c: Creature, b: Dictionary) -> void:
 		return
 	# STAFF: temps skip sleep and food entirely.
 	if sim.staff.decide_first(c, b):
+		return
+	# Rooms: unhappy staff sit in on a meeting in the Conference Room (RoomRules).
+	if assigned < 0 and sim.room_rules.meeting_job(c, b):
 		return
 	var hurt := c.hp < Defs.max_hp(c.kind, c.level) * Defs.HEAL_BELOW
 	if b["energy"] < Defs.ENERGY_LOW or hurt:
@@ -1223,6 +1243,11 @@ func _rescuable(v: Creature, f: int) -> bool:
 	if v.state != Defs.CState.DOWN or Defs.is_hero(v.kind) or not Defs.creature_prop(v.kind, "needs") \
 			or v.faction < 0 or v.faction >= state.factions.size():
 		return false
+	# Rooms: with a free HR booth, rivals go to the HR Office instead (RoomRules), and nobody
+	# re-fetches its own HR captive.
+	var hr_f := int(brain(v).get("hr_f", -1))
+	if (v.faction != f and (sim.room_rules.prefers_hr(f) or hr_f == f)) or (hr_f >= 0 and hr_f != f):
+		return false
 	return int(brain(v).get("onboard_f", -1)) != f
 
 
@@ -1525,6 +1550,8 @@ func drop_job(c: Creature, b: Dictionary) -> void:
 				_release(rescue_reserved, int(job["victim"]), c.id)
 			Job.STAFF:
 				sim.staff.release(c, job)
+			_ when RoomRules.is_job(job["type"]):
+				sim.room_rules.drop(c, b, job)
 	b["job"] = {}
 	b["path"] = []
 	b["pi"] = 0

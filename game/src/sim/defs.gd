@@ -82,13 +82,14 @@ const ROOM_PROPS := {
 	Room.LIBRARY:    {"name": "Library",    "cost": 120, "color": Color(0.35, 0.55, 1.0)},
 	Room.WORKSHOP:   {"name": "Workshop",   "cost": 100, "color": Color(1.0, 0.5, 0.2)},
 	Room.TRAINING:   {"name": "Training Room", "cost": 150, "color": Color(0.92, 0.22, 0.32)},
-	# Not buildable yet: placeholders so parallel branches agree on the ids (see BUILDABLE_ROOMS).
+	# The rooms part's rooms (rules in RoomRules; numbers in the block at the end of this file).
 	Room.HR_OFFICE:  {"name": "HR Office",  "cost": 130, "color": Color(0.95, 0.45, 0.7)},
 	Room.RECYCLING:  {"name": "Shredding & Recycling", "cost": 110, "color": Color(0.55, 0.75, 0.3)},
 	Room.CONFERENCE: {"name": "Conference Room", "cost": 140, "color": Color(0.85, 0.65, 0.4)},
 	Room.SERVER:     {"name": "Server Room", "cost": 160, "color": Color(0.3, 0.9, 1.0)},
 }
-const BUILDABLE_ROOMS: Array[int] = [Room.TREASURY, Room.LAIR, Room.BREAK_ROOM, Room.LIBRARY, Room.WORKSHOP, Room.TRAINING]
+const BUILDABLE_ROOMS: Array[int] = [Room.TREASURY, Room.LAIR, Room.BREAK_ROOM, Room.LIBRARY, Room.WORKSHOP, Room.TRAINING,
+	Room.HR_OFFICE, Room.RECYCLING, Room.CONFERENCE, Room.SERVER]
 const SELL_REFUND := 0.5
 const MAX_BUILD_AREA := 400
 
@@ -658,3 +659,73 @@ const CORP_EVENT_PROPS := {
 	"inspection": {"secs": 60, "weight": 2, "heroes": true},
 	"quarter_end": {"secs": 45, "weight": 2, "match": 0.5, "bonus": 150},
 }
+
+
+
+# --- Rooms: HR Office, Shredding & Recycling, Conference Room, Server Room ------------------
+# Rules in RoomRules (src/sim/room_rules.gd).
+
+## HR Office ("cubicles of reflection"): every tile is one interview booth (room_val: the id of
+## the captive in it, 0 = free). Imps carry knocked-out rival staff (when a Lair bed is free for
+## them) and heroes there instead of to the Lair. Booths are locked: rival imps can't fetch their
+## colleagues back. Rival staff sign after HR_ONBOARD_TICKS (half the Lair's time) and arrive at
+## HR_SIGNING_MOOD. Heroes can't join: they sit an exit
+## interview (hr_interview_souls() souls a second for their captor) until HR_INTERVIEW_TICKS run
+## out (then they are "processed" and leave remains) or their booth is sold (they walk out).
+const HR_ONBOARD_TICKS := 15 * TICK_RATE
+const HR_SIGNING_MOOD := 95
+const HR_INTERVIEW_TICKS := 90 * TICK_RATE
+## A hero beaten by a keeper with a free HR booth goes down instead of vanishing (the bounty is
+## still paid). If no imp carries it off within this long, it is gone.
+const HERO_DOWN_TICKS := 30 * TICK_RATE
+
+## Remains (GameState.remains): the dead (staff, imps and heroes) leave a body bag for
+## REMAINS_TICKS. Imps of a keeper with Shredding & Recycling carry them there: RECYCLE_SOULS souls
+## each (heroes RECYCLE_HERO_SOULS), and recycle_temp_chance() of a Temp Worker
+## (Simulation.spawn_temp, when the staff rules provide it).
+const REMAINS_TICKS := 150 * TICK_RATE
+const MAX_REMAINS := 60
+const RECYCLE_SOULS := 30
+const RECYCLE_HERO_SOULS := 60
+
+## Conference Room: a meeting every MEETING_EVERY_TICKS, lasting CONF_MEETING_TICKS ("meeting in
+## progress", the same time in every branch). Staff below MEETING_MOOD attend (one seat per tile)
+## instead of working: +MEETING_MOOD_PER_SEC mood, nothing gets done. With a Conference Room,
+## planting the Rally Flag counts as a meeting too: every fighter gets RALLY_MEETING_MOOD.
+const MEETING_EVERY_TICKS := 75 * TICK_RATE
+const CONF_MEETING_TICKS := 25 * TICK_RATE
+const MEETING_MOOD := 55
+const RALLY_MEETING_MOOD := 8.0
+
+## Server Room: every rack (tile) adds SERVER_OUTPUT research and crafting points per second.
+## SERVER_COOLED racks (+ SERVER_COOLED_PER_IT per IT Support on staff) run cool; each one beyond
+## adds SERVER_HEAT_PER_TILE heat a second, and at SERVER_HEAT_MAX a rack catches fire (room_val 1).
+## Imps put fires out (EXTINGUISH_TICKS); a fire left alone spreads to a neighbouring rack after
+## SERVER_SPREAD_TICKS and melts its rack down (the tile loses its room) after SERVER_MELTDOWN_TICKS.
+const SERVER_OUTPUT := 0.05
+const SERVER_COOLED := 9
+const SERVER_COOLED_PER_IT := 12
+const SERVER_HEAT_PER_TILE := 0.5
+const SERVER_HEAT_MAX := 100.0
+const EXTINGUISH_TICKS := 40
+const SERVER_SPREAD_TICKS := 15 * TICK_RATE
+const SERVER_MELTDOWN_TICKS := 40 * TICK_RATE
+
+## The recruit each new room is known for (the staff rules give the creature its "attract"
+## entry). Names, not ids: the creatures come from another part.
+const ROOM_RECRUITS := {Room.HR_OFFICE: "VAMPIRE", Room.CONFERENCE: "MINOTAUR", Room.SERVER: "GREMLIN"}
+
+
+## The creature kind a room is known to attract, or -1 (not in this build).
+static func room_recruit(room: int) -> int:
+	return int(Creature.get(String(ROOM_RECRUITS.get(room, "")), -1))
+
+
+## Souls a captive hero's exit interview yields per second.
+static func hr_interview_souls(kind: int) -> int:
+	return 1 + int(CREATURE_PROPS[kind].get("bounty", 0)) / 40
+
+
+## Chance that a recycled body comes back as a Temp Worker: bigger plants recycle better.
+static func recycle_temp_chance(tiles: int) -> float:
+	return minf(0.6, 0.1 + 0.02 * tiles)

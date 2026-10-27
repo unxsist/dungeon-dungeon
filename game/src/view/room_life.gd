@@ -174,6 +174,11 @@ func _update_activity() -> void:
 			Defs.CState.WORK, Defs.CState.EAT, Defs.CState.SLEEP:
 				if g.in_bounds(c.tile):
 					_busy[g.idx(c.tile)] = true
+			Defs.CState.IDLE, Defs.CState.DOWN, Defs.CState.REINFORCE:
+				# Rooms part: meetings, HR captives and fire fighting count as use too.
+				if g.in_bounds(c.tile) and g.get_room(c.tile) in [Defs.Room.CONFERENCE, Defs.Room.HR_OFFICE, Defs.Room.SERVER] \
+						and (c.state != Defs.CState.IDLE or RoomRules.meeting_on(client.state.tick)):
+					_busy[g.idx(c.tile)] = true
 
 
 ## The ground point the camera looks at (where effects matter most).
@@ -315,6 +320,25 @@ func _make_particles(kind: String) -> CPUParticles3D:
 			p.orbit_velocity_max = 0.15
 			p.scale_amount_curve = _curve([0.0, 1.0, 0.0])
 			ramp.colors = PackedColorArray([Color(0.6, 0.9, 1.6, 1.0), Color(1.0, 0.7, 1.6, 1.0)])
+		"confetti":
+			# Shredded paper spilling out of the Recycling shredder (rooms part).
+			quad.size = Vector2(0.14, 0.05)
+			mat.albedo_texture = null
+			p.amount = 16
+			p.lifetime = 1.6
+			p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+			p.emission_box_extents = Vector3(0.45, 0.05, 0.1)
+			p.direction = Vector3(0, -0.3, 1)
+			p.spread = 35.0
+			p.initial_velocity_min = 0.4
+			p.initial_velocity_max = 1.0
+			p.gravity = Vector3(0, -2.5, 0)
+			p.angular_velocity_min = -300.0
+			p.angular_velocity_max = 300.0
+			mat.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			ramp.colors = PackedColorArray([Color(1, 0.98, 0.9, 1.0), Color(0.95, 0.92, 0.85, 1.0), Color(0.9, 0.88, 0.8, 0.0)])
+			ramp.offsets = PackedFloat32Array([0.0, 0.8, 1.0])
 		"bubbles":
 			quad.size = Vector2(0.08, 0.08)
 			p.amount = 5

@@ -43,6 +43,7 @@ enum Ev {
 	# --- Explore ---
 	REVEAL,    ## {f, i: PackedInt32Array} keeper f explored these tiles (f < 0: fog lifted for everyone)
 	CORP,      ## {e, s, u, n} corporate event e ("" none) from tick s until u; the next one is due at n (-1: off)
+	REMAINS,   ## {id, k, f, p, u, by} a body bag (id: the dead creature's); k < 0 removes it (see remains)
 }
 
 var tick := 0
@@ -70,6 +71,9 @@ var corp_event := ""
 var corp_start := 0
 var corp_until := 0
 var corp_next := -1
+## Remains of the dead, by the dead creature's id: {k: kind, f: its side, p: tile, u: tick it
+## crumbles to dust, by: id of the imp carrying it (-1: lying on p)}. See RoomRules.
+var remains: Dictionary = {}
 
 
 func apply(ev: Dictionary) -> void:
@@ -175,6 +179,11 @@ func apply(ev: Dictionary) -> void:
 			mission = (ev["m"] as Dictionary).duplicate(true)
 		Ev.REVEAL, Ev.CORP:
 			_apply_explore(ev)
+		Ev.REMAINS:
+			if int(ev["k"]) < 0:
+				remains.erase(ev["id"])
+			else:
+				remains[ev["id"]] = {"k": ev["k"], "f": ev["f"], "p": ev["p"], "u": ev["u"], "by": ev["by"]}
 		Ev.FX:
 			pass
 
@@ -228,7 +237,19 @@ func to_dict() -> Dictionary:
 		"corp": [corp_event, corp_start, corp_until, corp_next],
 		"grid": grid.to_dict(), "factions": fs, "creatures": cs, "arsenal": arsenal.to_dict(),
 		"mission": mission,  # Campaign
+		"remains": _remains_list(),
 	}
+
+
+## Remains sorted by id (so the hash doesn't depend on the order they arrived in).
+func _remains_list() -> Array:
+	var ids := remains.keys()
+	ids.sort()
+	var out := []
+	for id: int in ids:
+		var r: Dictionary = remains[id]
+		out.append([id, r["k"], r["f"], r["p"], r["u"], r["by"]])
+	return out
 
 
 static func from_dict(d: Dictionary) -> GameState:
@@ -253,6 +274,8 @@ static func from_dict(d: Dictionary) -> GameState:
 	s.corp_start = corp[1]
 	s.corp_until = corp[2]
 	s.corp_next = corp[3]
+	for r: Array in d.get("remains", []):
+		s.remains[r[0]] = {"k": r[1], "f": r[2], "p": r[3], "u": r[4], "by": r[5]}
 	return s
 
 

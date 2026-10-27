@@ -112,7 +112,9 @@ func _defeat_hero(h: Creature, f: int, by_name: String) -> void:
 		sim.emit({"t": GameState.Ev.FX, "fx": "bounty", "p": h.tile, "f": f, "amount": bounty})
 		sim.notice(f, "Your %s defeated %s! +%d souls bounty." % [by_name,
 			Defs.with_article(Defs.creature_title(h.kind)), bounty], "bounty", "hero_defeated", state.grid.idx(h.tile))
-	sim.despawn_creature(h, "defeated")
+	# Rooms: with a free HR booth the hero goes down instead, for the imps to carry off (RoomRules).
+	if not sim.room_rules.knock_out_hero(h, f):
+		sim.despawn_creature(h, "defeated")
 	sim.heroes.on_hero_gone()
 
 
@@ -126,6 +128,11 @@ func harm(victim: Creature, dmg: int, f: int, cause: String) -> void:
 	var at := state.grid.idx(victim.tile)
 	sim.emit({"t": GameState.Ev.FX, "fx": "strike", "id": -1, "victim": victim.id, "p": victim.tile, "dmg": dmg})
 	if victim.state == Defs.CState.DOWN:
+		if Defs.is_hero(victim.kind):
+			# Rooms: a hero lying knocked out (RoomRules.knock_out_hero) is simply defeated.
+			sim.despawn_creature(victim, "defeated")
+			sim.heroes.on_hero_gone()
+			return
 		sim.notice(victim.faction, "Your %s was finished off by %s." % [Defs.creature_title(victim.kind), Defs.with_article(cause)], "", "killed", at)
 		sim.despawn_creature(victim, "death")
 		return

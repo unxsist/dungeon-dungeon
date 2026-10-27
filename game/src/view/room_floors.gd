@@ -14,6 +14,15 @@ const SPECS := {
 ## The Training Room (another part adds it to Defs.Room): blue and grey foam mats.
 const TRAINING_SPEC := [5, Color(0.2, 0.38, 0.75), Color(0.32, 0.34, 0.42), Color(0.75, 0.12, 0.1), Color(1.0, 0.4, 0.3)]
 
+## The rooms part's rooms: pink office carpet tiles (HR), green epoxy (Recycling), hotel
+## conference carpet (Conference) and a raised access floor with glowing seams (Server).
+const OFFICE_SPECS := {
+	Defs.Room.HR_OFFICE: [6, Color(0.9, 0.55, 0.68), Color(0.55, 0.25, 0.42), Color(0.3, 0.1, 0.24), Color(1.0, 0.55, 0.8)],
+	Defs.Room.RECYCLING: [7, Color(0.36, 0.55, 0.3), Color(0.85, 0.9, 0.75), Color(0.95, 0.75, 0.1), Color(0.6, 1.0, 0.3)],
+	Defs.Room.CONFERENCE: [8, Color(0.55, 0.22, 0.2), Color(0.18, 0.32, 0.36), Color(0.25, 0.14, 0.08), Color(0.95, 0.75, 0.4)],
+	Defs.Room.SERVER: [9, Color(0.5, 0.53, 0.58), Color(0.38, 0.4, 0.45), Color(0.08, 0.12, 0.16), Color(0.3, 0.9, 1.0)],
+}
+
 static var _cache: Dictionary = {}
 
 
@@ -22,6 +31,8 @@ static func spec(room: int) -> Array:
 		return SPECS[room]
 	if room == Defs.Room.get("TRAINING", -1):
 		return TRAINING_SPEC
+	if OFFICE_SPECS.has(room):
+		return OFFICE_SPECS[room]
 	return SPECS[Defs.Room.TREASURY]
 
 
