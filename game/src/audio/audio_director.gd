@@ -475,6 +475,13 @@ const MAPPED_FX := {
 	"rescue_pickup": [["rescue_pickup", 0.0, 1.0]], "rescue_drop": [["rescue_drop", 0.0, 1.0]],
 	"headhunt_start": [["headhunt_start", 0.0, 1.0]], "headhunted": [["headhunted", 0.0, 1.0]],
 	"rally": [["rally", 0.0, 1.0]],
+	# STAFF part: new employees and heroes
+	"drain": [["drain", 0.0, 1.0]], "smite_mark": [["smite_mark", 0.0, 1.0]], "smite_holy": [["smite", 0.0, 0.85]],
+	"hero_heal": [["hero_heal", 0.0, 1.0]], "training": [["training", 0.0, 1.0]], "micromanage": [["micromanage", 0.0, 1.0]],
+	"meeting_call": [["meeting", -3.0, 1.1]], "reboot": [["reboot", 0.0, 1.0]], "hacked": [["hacked", 0.0, 1.0]],
+	"condemned": [["condemned", 0.0, 1.0]], "crumble": [["crumble", 0.0, 1.0]], "lawsuit": [["lawsuit", 0.0, 1.0]],
+	"temp_hired": [["summon", -3.0, 0.9]], "regional_arrives": [["hero_arrive", 2.0, 0.75]],
+	"it_zap": [["shot_zap", -8.0, 1.3]],
 }
 ## The sound a firing trap makes, per Defs.Trap.
 const TRAP_FIRE := {
@@ -510,6 +517,10 @@ func _on_fx(ev: Dictionary) -> void:
 		return
 	if fx_name == "trap_fire":
 		play_at(String(TRAP_FIRE.get(int(ev.get("k", -1)), "trap_shredder")), _tile_pos(p))
+		return
+	# STAFF: a projectile's sound depends on what flies (shot_letter / shot_zap / shot_beam).
+	if fx_name == "shot":
+		play_at("shot_" + String(ev.get("kind", "letter")), _creature_pos(ev.get("id", -1), _tile_pos(ev.get("from", p))))
 		return
 	if MAPPED_FX.has(fx_name):
 		var at0 := _creature_pos(ev.get("id", -1), _tile_pos(p))
@@ -628,7 +639,7 @@ func _on_move(ev: Dictionary) -> void:
 	if not cr:
 		return
 	var pos := _creature_pos(cr.id, _tile_pos(ev["to"])) + Vector3(0, -0.9, 0)
-	if cr.kind == Defs.Creature.TROLL:
+	if cr.kind == Defs.Creature.TROLL or cr.kind == Defs.Creature.MINOTAUR or cr.kind == Defs.Creature.ARCHANGEL:
 		play_at("step_heavy", pos)
 	elif cr.kind == Defs.Creature.PALADIN:
 		play_at("step_armor", pos)

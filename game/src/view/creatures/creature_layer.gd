@@ -312,7 +312,9 @@ func _process(_delta: float) -> void:
 			p.lying_on_furniture = false
 		p.position = pos
 		p.hop = hop
+		_coffin(id, cr, p, cam)
 		_update_tag(id, cr, p, tag_basis, lean)
+	_drop_coffins()
 
 
 ## Back view while heading clearly away from the camera, front view when clearly towards it;
@@ -430,3 +432,45 @@ func _drop_tag(id: int) -> void:
 		_spare_tags.append(tag)
 	_tags.erase(id)
 	_fought_at.erase(id)
+
+
+# --- STAFF part: Legal Counsel sleeps in a coffin ----------------------------------------
+
+## Vampire id -> coffin model (art/blender/staff_props.py), shown while it sleeps.
+var _coffins: Dictionary = {}
+
+
+func _coffin(id: int, cr: Creature, p: PaperPuppet, cam: Camera3D) -> void:
+	if cr.kind != Defs.Creature.VAMPIRE or cr.state != Defs.CState.SLEEP or cr.is_moving(client.render_tick()):
+		return
+	var c: Node3D = _coffins.get(id)
+	if not c:
+		c = Models.instance("coffin")
+		if not c:
+			return
+		add_child(c)
+		_coffins[id] = c
+	var ground := TerrainMesher.tile_center(client.state.grid, cr.tile)
+	# The puppet lies down pivoting on its feet: its head ends up half its height to the side it
+	# faces away from, where the coffin's pillow goes.
+	var side := Vector3.RIGHT
+	if cam:
+		var cb := cam.global_transform.basis
+		c.rotation.y = atan2(cb.z.x, cb.z.z) + (PI if p.facing() > 0.0 else 0.0)
+		side = cb.x
+	c.scale = Vector3.ONE * 1.3
+	var mid := p.position - side * p.top() * 0.4 * signf(p.facing())
+	c.position = Vector3(mid.x, ground.y, mid.z)
+	# Tucked in on the velvet, below the rim.
+	p.position.y = ground.y + 0.55
+	p.lying_on_furniture = true
+	c.set_meta("seen", Engine.get_process_frames())
+
+
+func _drop_coffins() -> void:
+	var now := Engine.get_process_frames()
+	for id: int in _coffins.keys():
+		var c: Node3D = _coffins[id]
+		if int(c.get_meta("seen", -1)) != now:
+			c.queue_free()
+			_coffins.erase(id)

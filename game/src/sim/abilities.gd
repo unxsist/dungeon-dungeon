@@ -201,7 +201,7 @@ func _heal(c: Creature) -> bool:
 	ids.sort()
 	for id: int in ids:
 		var o: Creature = state.creatures[id]
-		if Defs.is_hero(o.kind) and CreatureAI.cheb(o.tile, c.tile) <= int(a["radius"]) and o.hp < Defs.max_hp(o.kind, o.level) * 0.75:
+		if Defs.is_hero(o.kind) and o.id != c.id and CreatureAI.cheb(o.tile, c.tile) <= int(a["radius"]) and o.hp < Defs.max_hp(o.kind, o.level) * 0.75:
 			hurt.append(o)
 	if hurt.is_empty():
 		return false

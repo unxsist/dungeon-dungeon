@@ -290,14 +290,14 @@ const CREATURE_PROPS := {
 		"brave": true, "trains": 0.0, "temp": true,
 	},
 	Creature.SERAPH: {
-		"name": "Seraph", "title": "The Inspector",
+		"name": "Seraph", "title": "Inspector",
 		"hp": 80, "speed": 2.2, "dig_power": 5, "claim_ticks": 0, "carry_capacity": 0,
 		"worker": false, "needs": false, "attract": {}, "wage": 0,
 		"attack": 9, "attack_ticks": 30, "range": 5, "projectile": "beam", "holy": true, "kite": true,
 		"inspects": 2, "hero": true, "bounty": 70, "wave_cost": 4,
 	},
 	Creature.ARCHANGEL: {
-		"name": "Archangel", "title": "The Regional Manager",
+		"name": "Archangel", "title": "Regional Manager",
 		"hp": 950, "speed": 1.5, "dig_power": 16, "claim_ticks": 0, "carry_capacity": 0,
 		"worker": false, "needs": false, "attract": {}, "wage": 0,
 		"attack": 26, "attack_ticks": 26, "holy": true, "armor": 0.8, "boss": true,

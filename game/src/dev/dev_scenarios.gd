@@ -486,7 +486,7 @@ static func _furnish(sim: Simulation, f: int) -> void:
 				continue
 			var k := Defs.Tile.PORTAL if g.kind[i] == Defs.Tile.PORTAL else Defs.Tile.FLOOR
 			sim.emit({"t": GameState.Ev.TILE, "p": p, "k": k, "o": f, "h": 0, "e": level})
-	sim.set_resources(f, 30000, s.factions[f].souls + 500)
+	sim.set_resources(f, 8000, s.factions[f].souls + 500)
 	var plan := [
 		[Defs.Room.TREASURY, Vector2i(3, -3), Vector2i(5, -1)],
 		[Defs.Room.LAIR, Vector2i(7, -3), Vector2i(10, -1)],
@@ -649,7 +649,7 @@ static func _staff_base(sim: Simulation, f: int) -> Vector2i:
 				continue
 			var k := Defs.Tile.PORTAL if g.kind[i] == Defs.Tile.PORTAL else Defs.Tile.FLOOR
 			sim.emit({"t": GameState.Ev.TILE, "p": p, "k": k, "o": f, "h": 0, "e": level})
-	sim.set_resources(f, 30000, s.factions[f].souls + 500)
+	sim.set_resources(f, 8000, s.factions[f].souls + 500)
 	var plan := [
 		[Defs.Room.TREASURY, Vector2i(3, -3), Vector2i(5, -1)],
 		[Defs.Room.LAIR, Vector2i(7, -3), Vector2i(11, -1)],
