@@ -229,7 +229,7 @@
 		"Quota met. Head Office has noted that you exist. That is more than most interns achieve."
 	],
 	"cmp_m2_brief": [
-		"The Sloth Suburbs. Your neighbours, Branch Thirteen, have not filed a report in three hundred years. They are asleep. Close them down with the Rally Flag before they wake up."
+		"The Sloth Suburbs. Your neighbours, Branch Thirteen, have not filed a report in three hundred years. They are asleep, somewhere east of the ridge. Our maps are three centuries old, so go and look. Then close them down with the Rally Flag before they wake up."
 	],
 	"cmp_m2_awake": [
 		"Branch Thirteen has woken up from its nap. They have noticed you. They are cross about it."
@@ -283,16 +283,16 @@
 		"Someone quit. Then they told everyone else why. Please clear your desk."
 	],
 	"cmp_m6_brief": [
-		"The Lava Quarter. Branch Four-Oh-Four is racing you for the district. First to mine six thousand gold keeps it. The gems are on the island in the lava. The lava will recede. Eventually."
+		"The Lava Quarter. Branch Four-Oh-Four is racing you for the district. First to mine seven thousand gold keeps it. Your gold vein will not last. The gems on the island never run out. The lava recedes at four minutes past."
 	],
 	"cmp_m6_bridges": [
-		"The lava has receded. There are bridges to the gem island. Go, go, go. Mind the edges."
+		"The lava has receded, and Head Office has declared Black Friday. Every nugget mined counts double. The bridges are up. Go, go, go. Mind the edges."
 	],
 	"cmp_m6_eruption": [
 		"An eruption! Fresh gem seams on the shore. Geology is on your side, for once."
 	],
 	"cmp_m6_won": [
-		"Six thousand gold, mined and counted. The Lava Quarter is yours."
+		"Seven thousand gold, mined and counted. The Lava Quarter is yours."
 	],
 	"cmp_m6_lost": [
 		"Branch Four-Oh-Four got there first. Head Office has awarded you a very small plaque."
@@ -317,6 +317,21 @@
 	],
 	"cmp_m8_won": [
 		"It is done. Effective immediately, you are Chief Executive Overlord of Hell, Incorporated. Please do not touch the thermostat."
+	],
+	"cmp_m1_nightshift": [
+		"The night shift is back on the payroll. They did not notice they had ever been gone. Neither did payroll."
+	],
+	"cmp_m3_drill": [
+		"Head Office has scheduled the annual fire drill. During an audit. All staff to the Boss's office. The auditors have not been invited. They are coming anyway."
+	],
+	"cmp_m4_agency": [
+		"There is an abandoned HR office at the end of Lust Lane. Its Legal Counsel is still asleep in a filing cabinet. Claim it, before Desire Dynamics does."
+	],
+	"cmp_m5_quarter": [
+		"Quarter-end. Wages are due early. Head Office apologises for the timing. Head Office does not apologise."
+	],
+	"cmp_m8_drill": [
+		"And now, the fire drill. Everyone to the Boss's office. Which is exactly where the Regional Manager is going. What a coincidence."
 	],
 	"cmp_won": [
 		"Objectives met. Head Office is... satisfied."

@@ -1,7 +1,9 @@
 ; Mission 3: Compliance Week (Heresy Heights)
 ; No rival: three audits through the Pearly Gate in the north-east, the last one led by a Seraph
 ; Inspector (a seasoned Paladin in builds without the staff branch). A pilgrims' road runs half
-; way down from the gate; fortify it. A tithe box of gold sits right by the road.
+; way down from the gate; fortify it. A tithe box of gold sits right by the road, and a soul vent
+; on it (claim the road and Heaven's pilgrims pay you). Twist: Head Office schedules the annual fire
+; drill for the second audit (everyone to the Boss's office, which is where the auditors are going).
 
 [mission]
 id = compliance_week
@@ -12,7 +14,7 @@ par = 1080
 seed = 303
 start = {"gold": 2600, "souls": 300, "imps": 5, "research": 45}
 audits = {"first": 240, "every": 210, "count": 3, "extra": {"3": [{"spawn": "SERAPH", "fallback": "PALADIN", "level": 3, "tag": "inspector"}]}}
-grants = {"spells": ["COFFEE", "SICK_DAY"], "traps": ["SHREDDER", "STEEL_DOOR"]}
+grants = {"spells": ["COFFEE", "SICK_DAY"], "traps": ["SHREDDER", "STEEL_DOOR"], "heroes": ["SERAPH"]}
 say_brief = cmp_m3_brief
 say_won = cmp_m3_won
 say_lost = cmp_lost
@@ -26,12 +28,14 @@ The Heavenly Compliance Department is auditing Heresy Heights this week. All of 
 
 Expect three audits through the Pearly Gate to the north-east. The last will be led by an Inspector, a Seraph with six wings and no sense of humour. Send him home with a strongly worded report.
 
-You now have a Library and a Workshop. Doors, Red Tape and Alarm Bells are in the catalogue. Your three hellhounds are on the payroll and, for once, eager.
+You now have a Library and a Workshop. Doors, Red Tape and Alarm Bells are in the catalogue. Your three hellhounds are on the payroll and, for once, eager. There is a soul vent on the pilgrims' road: claim the floor around it and the pilgrims pay you instead.
+
+Facilities would also like to remind you that the annual fire drill falls this week. They have not said when. They never do.
 
 [debrief_won]
 Compliance Week is over. Heaven's report describes your branch as "regrettably compliant". Head Office has framed it.
 
-For your next posting you have been cleared for Coffee Breaks, Sick Days, the Shredder and the Reinforced Door. You will need them: Lust Lane is hiring, and so are you.
+For your next posting you have been cleared for Coffee Breaks, Sick Days, the Shredder and the Reinforced Door. You will need them: Heaven has added Inspectors to its regular audit teams, and Lust Lane is hiring. So are you.
 
 [debrief_lost]
 The audit found everything. Including your Boss.
@@ -47,10 +51,12 @@ on = {"when": {"time": 25}, "do": [{"memo": "The auditors take the pilgrims' roa
 on = {"when": {"time": 100}, "do": [{"spawn": "CHERUB", "owner": "heroes", "at": "gate", "level": 1}, {"say": "cmp_m3_cherub"}, {"memo": "A Cherub Intern wandered through the Pearly Gate. \"Is this the break room?\""}]}
 on = {"when": {"wave": 3}, "do": [{"say": "cmp_m3_inspector"}, {"memo": "The Inspector has arrived. Six wings, one clipboard, zero sense of humour."}]}
 on = {"when": {"paydays": 1}, "do": [{"memo": "Payday during an audit. Heaven's auditors were not paid. They never are. It explains a lot."}]}
+on = {"when": {"wave": 2}, "do": [{"event": "fire_drill", "lead": 12, "say": "cmp_m3_drill"}]}
 
 [markers]
 h = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 1, "level": 2}
 r = {"tile": "floor"}
+c = {"tile": "crate", "loot": "BLUEPRINT"}
 
 [map]
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -66,12 +72,12 @@ r = {"tile": "floor"}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%$$$%%..%%%%%%%%
 %%%%%%%%%%%%%%%%%%%~~~%%%%%%%%%%%%%%..%%%%%%%%
 %%%%%%%%%%%%%%%%%%%~~~%%%%%%%%%%%%%%..%%%%%%%%
-%%%%%%%%%%%%%%%%%%%~~~%%%%%%%%..rr....%%%%%%%%
+%%%%%%%%%%%%%%%%%%%~~~%%%%%%%%.^rr....%%%%%%%%
 %%$$$%%%%%%%%%##%%%%%##%%%%%##........~~~%%%%%
 %%$$$%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%~~~%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%~~~%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%c%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%%%%%%%%%%%##%%%%%##~~~%%##%%%%%##%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%
 %%%%,LLL,,,,BBB%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%

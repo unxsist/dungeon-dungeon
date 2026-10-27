@@ -955,6 +955,9 @@ func _collect_combatants() -> void:
 		# --- Explore: sleeping walk-in applicants are nobody's enemy.
 		if c.faction == Defs.NEUTRAL and not sim.explore.is_combatant(c):
 			continue
+		# Content: nor are dozing ex-employees and outpost guards until something wakes them.
+		if c.faction == Defs.NEUTRAL and c.state == Defs.CState.SLEEP:
+			continue
 		if not _combatants.has(c.faction):
 			_combatants[c.faction] = []
 		_combatants[c.faction].append(c)
@@ -997,6 +1000,14 @@ func _react_to_threats(c: Creature, b: Dictionary) -> bool:
 		return false
 	if coward:
 		return _start_flee(c, b, foe)
+	# Content: a foe it can't get at (sealed in, across a cliff) and can't shoot is ignored for a while
+	# before it drops what it is doing, or it would give up every meal and shift to stare at it.
+	if cheb(c.tile, foe.tile) > maxi(1, int(Defs.cprop(c.kind, "range", 0))) \
+			and chase_step(c.tile, foe.tile, false, c.faction) == NO_TILE:
+		var ignore: Dictionary = b.get("ignore", {})
+		ignore[foe.id] = state.tick + 200
+		b["ignore"] = ignore
+		return false
 	engage(c, b, foe)
 	return true
 

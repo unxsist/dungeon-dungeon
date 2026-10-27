@@ -38,6 +38,9 @@ func _initialize() -> void:
 		# Rooms: HR Office, Shredding & Recycling, Conference Room, Server Room.
 		"test_new_rooms_build", "test_hr_rival_signs", "test_hr_hero_interview", "test_hero_down_without_hr",
 		"test_remains_and_recycling", "test_conference_meetings", "test_server_room", "test_replication_office", "test_ai_office_rooms", "test_hr_beds_and_locks",
+		# Content: the campaign's points of interest and events, AI keepers, needs fixes.
+		"test_level_points_of_interest", "test_mission_scripted_event", "test_mission_objective_kinds", "test_mission_hero_gating",
+		"test_mission_no_skirmish_victory", "test_starving_eat_first", "test_ai_rally_flag", "test_ai_fetches_captives",
 	]
 	# -- --only=test_a,test_b runs a subset.
 	for a in OS.get_cmdline_user_args():
@@ -2418,11 +2421,14 @@ func test_micromanagement() -> bool:
 	var troll := _staff_rested(sim, sim.spawn_creature(Defs.Creature.TROLL, 0, h + Vector2i(8, 4)), 80.0)
 	var far := _staff_rested(sim, sim.spawn_creature(Defs.Creature.TROLL, 0, h + Vector2i(4, 4)), 80.0)
 	var boss := _staff_rested(sim, sim.spawn_creature(Defs.Creature.MINOTAUR, 0, h + Vector2i(9, 6)))
-	for c in [troll, far, boss]:
+	var eater := _staff_rested(sim, sim.spawn_creature(Defs.Creature.TROLL, 0, h + Vector2i(10, 5)), 80.0)
+	for c in [troll, far, boss, eater]:
 		sim.ai.brain(c)["wait"] = 100000
+	sim.ai._set_state(eater, Defs.CState.EAT, eater.tile)
 	var micromemos := 0
 	for i in 20 * 12:
 		micromemos += _fx_count(sim.step(), "micromanage")
+	check(float(sim.ai.brain(eater)["mood"]) >= float(sim.ai.brain(far)["mood"]) - 0.5, "he leaves staff on their snack break alone")
 	check(sim.staff.micro.has(troll.id) and not sim.staff.micro.has(far.id), "only staff near the manager are micromanaged")
 	check(is_equal_approx(sim.spells.work_mult(troll), Defs.MICRO_WORK), "micromanaged staff work faster")
 	check(is_equal_approx(sim.spells.work_mult(far), 1.0), "others work at the normal pace")
@@ -2815,14 +2821,21 @@ func test_campaign_objectives() -> bool:
 		host.step_once()
 	check(obj.objs[0]["done"], "rooms objective done")
 	check(st.mission["result"] == "", "not won yet")
-	for i in 4:
+	# The night shift: claim the old Break Room and its sleepers sign on (walk-ins, a free room).
+	for p: Vector2i in obj.markers["n"] + obj.markers["a"] + obj.markers["g"]:
+		sim.emit({"t": GameState.Ev.TILE, "p": p, "k": Defs.Tile.FLOOR, "o": 0, "h": 0, "e": st.grid.get_elev(p)})
+	for i in 30:
+		host.step_once()
+	check(obj.walk_ins == 2 and obj.headhunted == 0, "the night shift signed on (walk-ins %d, not headhunts)" % obj.walk_ins)
+	check(sim.rooms_of(0, Defs.Room.BREAK_ROOM) > 4, "and the old Break Room is ours")
+	for i in 2:
 		sim.spawn_creature(Defs.Creature.HELLHOUND, 0, h + Vector2i(0, 2))
 	sim.set_resources(0, 3200, st.factions[0].souls)
 	for i in 10:
 		host.step_once()
 	check(st.mission["result"] == "won", "all primaries done: won")
 	check(st.winner == 0 and st.ended_at >= 0, "the match is over, won by the player")
-	check(String(st.mission["grade"]) in ["A", "B", "C", "D"] and int(st.mission["stars"]) == 2, "graded with the time bonus: %s %s stars" % [st.mission["grade"], st.mission["stars"]])
+	check(String(st.mission["grade"]) in ["A", "B", "C", "D"] and int(st.mission["stars"]) == 2, "graded with the night-shift bonus: %s %s stars" % [st.mission["grade"], st.mission["stars"]])
 	var vault_failed := false
 	for o: Dictionary in st.mission["obj"]:
 		if o["id"] == "vault":
@@ -2953,13 +2966,13 @@ func test_replication_campaign() -> bool:
 	obj.setup()
 	host.ticked.connect(obj.on_ticked)
 	host.sim.set_keeper_ai(0, KeeperAI.Level.NORMAL)
-	# Park the rival: this test is about replicating the 6:00 trigger, not about who wins the race.
-	host.sim.keepers.erase(1)
 	check(not client.state.mission.is_empty() and client.state.mission["rules"] == host.sim.state.mission["rules"], "the client knows the mission's rules")
 	var bridge: Vector2i = obj.markers["b"][0]
-	for i in 360 * Defs.TICK_RATE + 40:
+	for i in 240 * Defs.TICK_RATE + 40:
 		host.step_once()
 	check(client.state.grid.get_kind(bridge) == Defs.Tile.FLOOR, "the client sees the lava bridges surface")
+	check(client.state.corp_event == "black_friday", "and Black Friday is announced with them")
+	check(String(client.state.mission.get("result", "")) == "", "nobody has won the race by 4:00 (%s)" % host.sim.rules.get_stat(1, "gold"))
 	# What Objectives emitted after the last step goes out with the next one.
 	host.ticked.disconnect(obj.on_ticked)
 	host.step_once()
@@ -3375,6 +3388,9 @@ func test_corp_event_effects() -> bool:
 	for i in 46 * Defs.TICK_RATE:
 		sim.step()
 	check(s.factions[0].gold >= mid + int(Defs.CORP_EVENT_PROPS["quarter_end"]["bonus"]), "and a bonus at the end")
+	check(s.corp_next < 0, "a scripted event in a match without random events doesn't switch them on")
+	# Random events on from here.
+	sim.emit({"t": GameState.Ev.CORP, "e": "", "s": 0, "u": 0, "n": s.tick + 100000})
 	# Fire drill: staff gather at the Boss.
 	sim.corp.announce("fire_drill", 0)
 	for i in 30 * Defs.TICK_RATE:
@@ -3833,4 +3849,216 @@ func test_hr_beds_and_locks() -> bool:
 	for n in Defs.MAX_RECRUITS:
 		sim2.spawn_creature(Defs.Creature.HELLHOUND, 0, _office_at(sim2, 6, 9))
 	check(not sim2.room_rules.has_headcount(0), "at MAX_RECRUITS staff HR signs nobody")
+	return true
+
+
+# --- Content: the campaign's points of interest and events, AI keepers, needs fixes --------------
+
+func test_level_points_of_interest() -> bool:
+	var s1 := MatchConfig.mission_state(1)
+	var lv1 := Campaign.level(1)
+	var tiles := LevelLoader.marker_tiles(lv1)
+	var g := s1.grid
+	var sleepers := 0
+	for c: Creature in s1.creatures.values():
+		if c.faction == Defs.NEUTRAL and c.state == Defs.CState.SLEEP and c.mood >= Defs.MOOD_FIGHT:
+			sleepers += 1
+	check(sleepers == 2, "mission 1: the night shift sleeps in the old Break Room (%d)" % sleepers)
+	var n0: Vector2i = tiles["n"][0]
+	check(g.get_room(n0) == Defs.Room.BREAK_ROOM and g.owner[g.idx(n0)] == 0, "...an abandoned, unowned Break Room")
+	var c0: Vector2i = tiles["c"][0]
+	check(g.get_kind(c0) == Defs.Tile.CRATE and g.hp[g.idx(c0)] == Defs.Loot.GOLD, "a crate of gold")
+	check(_count_kind(s1, Defs.Tile.VENT) == 1, "a soul vent")
+	check(g.explored.is_empty() and s1.corp_next < 0, "no fog, no random events on the first day")
+	var s2 := MatchConfig.mission_state(2)
+	check(not s2.grid.explored.is_empty() and Explore.known(s2, 0, s2.grid.idx(s2.factions[0].heart))
+		and not Explore.known(s2, 0, s2.grid.idx(s2.factions[1].heart)), "mission 2: fog of war, the rival is uncharted")
+	var guards := 0
+	var hostile := 0
+	for c: Creature in s2.creatures.values():
+		if c.faction == Defs.NEUTRAL:
+			if Defs.is_hero(c.kind):
+				guards += 1
+			elif c.mood < Defs.MOOD_FIGHT:
+				hostile += 1
+	check(_count_kind(s2, Defs.Tile.OUTPOST) == 1 and guards == LevelLoader.OUTPOST_GUARDS.size(), "an outpost with its sleeping guards (%d)" % guards)
+	check(hostile == 2, "and unpaid ex-employees (%d)" % hostile)
+	var s7 := MatchConfig.mission_state(7)
+	check(s7.corp_next == 300 * Defs.TICK_RATE and not s7.grid.explored.is_empty(), "mission 7: random events from 5:00, and fog")
+	# Every level's points of interest are found by Explore.
+	var sim := Simulation.new(s2)
+	sim.explore.rescan()
+	var types := {}
+	for site: Dictionary in sim.explore.sites:
+		types[site["type"]] = true
+	check(types.has("outpost") and types.has("ruin") and types.has("crate"), "Explore finds the level's sites %s" % [types.keys()])
+	return true
+
+
+func test_mission_scripted_event() -> bool:
+	var m := _mission(1)
+	var host: Host = m[0]
+	var obj: Objectives = m[1]
+	var sim := host.sim
+	var st := sim.state
+	host.step_once()
+	sim.take_notices()
+	check(st.corp_next < 0, "mission 1 has no random corporate events")
+	obj._act({"event": "office_party", "lead": 1, "say": "cmp_m5_quarter"})
+	var said := false
+	for n: Dictionary in sim.take_notices():
+		said = said or (n["f"] == 0 and n["say"] == "cmp_m5_quarter")
+	check(st.corp_event == "office_party" and said, "a trigger announces a corporate event, with the mission's own line")
+	for i in (int(Defs.CORP_EVENT_PROPS["office_party"]["secs"]) + 3) * Defs.TICK_RATE:
+		host.step_once()
+	check(st.corp_event == "" and st.corp_next < 0, "it ends, and random events stay off")
+	host.free()
+	return true
+
+
+func test_mission_objective_kinds() -> bool:
+	var m := _mission(2)
+	var host: Host = m[0]
+	var obj: Objectives = m[1]
+	var sim := host.sim
+	var st := sim.state
+	host.step_once()
+	var pct := obj._explored_pct()
+	check(pct > 0 and pct < 50, "mission 2 starts mostly uncharted (%d%%)" % pct)
+	sim.emit({"t": GameState.Ev.REVEAL, "f": -1, "i": PackedInt32Array()})
+	check(obj._explored_pct() == 100, "the fog lifted: all of it charted")
+	sim.explore.rescan()
+	var crate := -1
+	for si in sim.explore.sites.size():
+		if sim.explore.sites[si]["type"] == "crate":
+			crate = si
+	sim.explore.open_site(crate, 0)
+	check(obj._sites("crate") == 1 and obj._sites("outpost") == 0, "opened crates count for the keeper who opened them")
+	host.free()
+	m = _mission(1)
+	host = m[0]
+	obj = m[1]
+	sim = host.sim
+	host.step_once()
+	var vent := Vector2i(-1, -1)
+	for i in sim.state.grid.kind.size():
+		if sim.state.grid.kind[i] == Defs.Tile.VENT:
+			vent = sim.state.grid.pos(i)
+	sim.emit({"t": GameState.Ev.TILE, "p": vent, "k": Defs.Tile.VENT, "o": 0, "h": 0, "e": sim.state.grid.get_elev(vent)})
+	check(obj._sites("vent") == 1, "a claimed soul vent counts")
+	host.free()
+	return true
+
+
+func test_mission_hero_gating() -> bool:
+	check(not Defs.Creature.SERAPH in Campaign.unlocks_for(3)["heroes"] and Defs.Creature.SERAPH in Campaign.unlocks_for(4)["heroes"],
+		"Inspectors join the regular audits after Compliance Week introduces them")
+	check(Array(Campaign.hero_titles(3)) == ["Inspector"], "the debrief names them")
+	check(not Campaign.clears_anything({"heroes": ["SERAPH"]}) and Campaign.clears_anything({"rooms": ["LAIR"]}), "heroes aren't a clearance")
+	for n in [3, 4]:
+		var sim := Simulation.new(MatchConfig.mission_state(n))
+		var seraphs := 0
+		for k in 40:
+			seraphs += sim.heroes.wave_kinds(Defs.SERAPH_FROM_WAVE + 2).count(Defs.Creature.SERAPH)
+		if n == 3:
+			check(seraphs == 0, "mission 3's random audits bring no Inspectors (the scripted one leads the third)")
+		else:
+			check(seraphs > 0, "from mission 4 on they do (%d)" % seraphs)
+	return true
+
+
+func test_mission_no_skirmish_victory() -> bool:
+	for n in [2, 4]:
+		var m := _mission(n)
+		var host: Host = m[0]
+		var obj: Objectives = m[1]
+		var sim := host.sim
+		host.step_once()
+		sim.take_notices()
+		sim.combat.defeat_keeper(1, 0)
+		var victory := false
+		for i in 20:
+			host.step_once()
+			for note: Dictionary in sim.take_notices():
+				victory = victory or String(note["text"]).begins_with("VICTORY")
+		check(not victory, "M%d: closing the last rival sends no skirmish VICTORY memo" % n)
+		check(obj.result == ("won" if n == 2 else "lost"), "M%d: the mission's objectives decide (%s)" % [n, obj.result])
+		check(sim.state.ended_at >= 0 and sim.state.winner == (0 if n == 2 else Defs.NO_FACTION), "M%d: and the match ends once" % n)
+		host.free()
+	return true
+
+
+func test_starving_eat_first() -> bool:
+	var sim := _event_base(431)
+	var s := sim.state
+	var h := s.factions[0].heart
+	_run(sim, 40)
+	var troll := _staff_rested(sim, sim.spawn_creature(Defs.Creature.TROLL, 0, h + Vector2i(1, 2)))
+	var b := sim.ai.brain(troll)
+	sim.emit({"t": GameState.Ev.HP, "id": troll.id, "hp": Defs.max_hp(troll.kind, troll.level) / 3})
+	b["food"] = 5.0
+	b["wait"] = 0
+	sim.ai.drop_job(troll, b)
+	_run(sim, 2)
+	check(int(b["job"].get("type", -1)) == CreatureAI.Job.EAT, "hurt and starving: a snack before bed")
+	# Asleep with its wounds, it gets up for a snack once it is starving.
+	b["food"] = 60.0
+	sim.ai.drop_job(troll, b)
+	sim.ai._assign(b, {"type": CreatureAI.Job.SLEEP, "stand": troll.tile, "path": []})
+	_run(sim, 2 * Defs.TICK_RATE)
+	check(troll.state == Defs.CState.SLEEP, "asleep, healing")
+	b["food"] = 5.0
+	var ate := false
+	for i in 4 * Defs.TICK_RATE:
+		sim.step()
+		ate = ate or int(b["job"].get("type", -1)) == CreatureAI.Job.EAT
+	check(ate, "starving in bed: it gets up to eat")
+	return true
+
+
+func test_ai_rally_flag() -> bool:
+	var s := MapGen.generate(1, MatchConfig.map_size("small"), 2)
+	s.next_wave = -1
+	var sim := Simulation.new(s)
+	sim.set_keeper_ai(0, KeeperAI.Level.HARD)
+	var planted := Vector2i(-1, -1)
+	var dismissed := false
+	for i in 16 * 60 * Defs.TICK_RATE:
+		sim.step()
+		sim.take_notices()
+		var flag := s.arsenal.rally_of(0)
+		if flag.x >= 0 and planted.x < 0:
+			planted = flag
+		elif flag.x < 0 and planted.x >= 0:
+			dismissed = true
+		if dismissed or s.ended_at >= 0:
+			break
+	var k: KeeperAI = sim.keepers[0]
+	print("    ", k.summary(), " flag ", planted)
+	check(planted.x >= 0 and CreatureAI.cheb(planted, s.factions[1].heart) <= Defs.spell_prop(Defs.Spell.MEETING, "raid", 10),
+		"Hard plants the Rally Flag next to the rival's Boss for its strike (%s)" % planted)
+	check(dismissed or s.ended_at >= 0, "and takes it down again")
+	check(sim.rejected[0] == 0, "no refused commands (%d)" % sim.rejected[0])
+	return true
+
+
+func test_ai_fetches_captives() -> bool:
+	var sim := _quiet_map(97, 64)
+	var s := sim.state
+	DevScenarios.apply("headhunt", sim, 0)
+	sim.take_notices()
+	var suc: Creature = null
+	for c: Creature in s.creatures.values():
+		if c.faction == 1 and c.kind == Defs.Creature.SUCCUBUS:
+			suc = c
+	sim.set_keeper_ai(1, KeeperAI.Level.HARD)
+	var home := false
+	for i in Defs.HEADHUNT_TICKS + 600:
+		sim.step()
+		sim.take_notices()
+		if s.grid.is_owned_by(suc.tile, 1) and suc.state != Defs.CState.HELD:
+			home = true
+			break
+	check(suc.faction == 1 and home, "the rival fetched its knocked-out Succubus off our floor before we could headhunt her")
+	check(sim.rejected[1] == 0, "no refused commands (%d)" % sim.rejected[1])
 	return true

@@ -18,6 +18,8 @@ extends RefCounted
 ##   hero_boss {tag}        defeat the tagged hero        race {n, stat}  mine n before any rival
 ##   time {secs}            (bonus) win within secs       lost {n}        (bonus) lose at most n staff
 ##   no_quit                (bonus) nobody quits          paid            (bonus) every payday paid in full
+##   sites {site, n}        points of interest taken: "crate"/"outpost" opened, "ruin" claimed, "vent" owned
+##   explored {pct}         chart pct% of the map (fog of war)    walk_ins {n}   neutral staff who joined you
 ## Fail conditions: the Boss falls (always), quit (a staff member quits), time {secs}, and any
 ## primary objective that fails (boss_hp, race).
 ##
@@ -26,7 +28,9 @@ extends RefCounted
 ##   boss: slot + below: pct, wave: n, closed: slot, staff: n, room: name, paydays: n
 ## Actions: say: narrator key | memo: text (+ at: marker) | spawn: KIND (owner: slot or "heroes",
 ##   at: marker|"gate"|"portal", level, count, tag, fallback) | tiles: marker (kind, owner) |
-##   audit: true | ai: slot (level: easy|normal|hard|off) | gold: slot|"all" (add, mult) | win | lose: why
+##   audit: true | ai: slot (level: easy|normal|hard|off) | gold: slot|"all" (add, mult) | win | lose: why |
+##   event: corporate event id (CorpEvents; lead: secs of warning, default 10; say: a narrator key
+##   instead of the event's own line)
 
 const EVAL_TICKS := 10
 ## After an audit starts, its heroes trickle in for up to this long.
@@ -44,6 +48,8 @@ var markers: Dictionary = {}
 ## tag -> creature id of tagged spawns (bosses, reinforcements)
 var tags: Dictionary = {}
 var headhunted := 0
+## Neutral creatures (walk-in applicants, rehired ex-employees) who joined the player.
+var walk_ins := 0
 ## Defs.Creature -> how many of that kind were headhunted
 var headhunted_kinds: Dictionary = {}
 var quits := 0
@@ -101,6 +107,8 @@ static func _goal(kind: String, spec: Dictionary) -> int:
 			return (spec.get("rooms", []) as Array).size()
 		"hero_boss", "area", "no_quit", "paid":
 			return 1
+		"explored":
+			return int(spec.get("pct", 50))
 		"lost":
 			return int(spec.get("n", 0))
 	return int(spec.get("n", 1))
@@ -204,7 +212,9 @@ func _watch_staff() -> void:
 		if not Defs.creature_prop(c.kind, "needs") or Defs.is_hero(c.kind):
 			continue
 		var was := int(_owners.get(c.id, c.faction))
-		if was != c.faction and c.faction == f and was >= 0:
+		if was != c.faction and c.faction == f and was == Defs.NEUTRAL:
+			walk_ins += 1
+		elif was != c.faction and c.faction == f and was >= 0 and was < state.factions.size():
 			headhunted += 1
 			headhunted_kinds[c.kind] = int(headhunted_kinds.get(c.kind, 0)) + 1
 		_owners[c.id] = c.faction
@@ -310,7 +320,48 @@ func _value(o: Dictionary) -> int:
 			return quits
 		"paid":
 			return unpaid_paydays
+		"sites":
+			return _sites(String(spec.get("site", "crate")))
+		"explored":
+			return _explored_pct()
+		"walk_ins":
+			return walk_ins
 	return 0
+
+
+## Points of interest of a type that the player took: crates and outposts opened, abandoned offices
+## claimed, soul vents owned right now.
+func _sites(type: String) -> int:
+	var n := 0
+	if type == "vent":
+		var g := state.grid
+		for i in g.kind.size():
+			if g.kind[i] == Defs.Tile.VENT and g.owner[i] == f + 1:
+				n += 1
+		return n
+	for site: Dictionary in sim.explore.sites:
+		if String(site["type"]) == type and int(site.get("by", -1)) == f:
+			n += 1
+	return n
+
+
+## Share of the map the player has charted (100 without fog), in percent.
+func _explored_pct() -> int:
+	var ex := state.grid.explored
+	if ex.is_empty():
+		return 100
+	var bit := 1 << f
+	var n := 0
+	var open := 0
+	var g := state.grid
+	for i in ex.size():
+		# Count what can be charted: not the solid bedrock border.
+		if g.kind[i] == Defs.Tile.ROCK:
+			continue
+		open += 1
+		if (ex[i] & bit) != 0:
+			n += 1
+	return 100 * n / maxi(1, open)
 
 
 func _evaluate() -> void:
@@ -537,6 +588,9 @@ func _act(a: Dictionary) -> void:
 				continue
 			var gold := int(fac.gold * float(a.get("mult", 1.0))) + int(a.get("add", 0))
 			sim.set_resources(fac.id, maxi(0, gold), fac.souls)
+	if a.has("event"):
+		sim.corp.announce(String(a["event"]), int(float(a.get("lead", Defs.CORP_WARN_TICKS / Defs.TICK_RATE)) * Defs.TICK_RATE),
+			String(a.get("say", "")))
 	if a.has("win"):
 		_finish("won", "")
 	if a.has("lose"):

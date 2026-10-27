@@ -49,6 +49,9 @@ var _retreat: Dictionary = {}  # creature id -> spot (Vector2i)
 var _qe_gold: Array[int] = []
 var _last := ""
 var _started := false
+## Campaign: random events were on when this event was announced (a scripted event in a mission
+## without random events must not switch them on when it ends).
+var _resume := true
 
 
 func _init(simulation: Simulation) -> void:
@@ -94,12 +97,15 @@ func tick() -> void:
 		announce(_pick(), Defs.CORP_WARN_TICKS)
 
 
-## Announce event e, starting in `lead` ticks (dev scenarios and tests use lead 0).
-func announce(e: String, lead: int = Defs.CORP_WARN_TICKS) -> void:
+## Announce event e, starting in `lead` ticks (dev scenarios and tests use lead 0). say: the
+## narrator line to use instead of "corp_<e>" (campaign missions have their own).
+func announce(e: String, lead: int = Defs.CORP_WARN_TICKS, say: String = "") -> void:
 	if e == "" or not Defs.CORP_EVENT_PROPS.has(e):
 		return
 	if state.corp_event != "" and _started:
 		_end(state.corp_event)
+	if state.corp_event == "":
+		_resume = state.corp_next >= 0
 	var start := state.tick + lead
 	var secs: int = Defs.CORP_EVENT_PROPS[e]["secs"]
 	_started = false
@@ -107,7 +113,7 @@ func announce(e: String, lead: int = Defs.CORP_WARN_TICKS) -> void:
 	sim.emit({"t": GameState.Ev.CORP, "e": e, "s": start, "u": start + secs * Defs.TICK_RATE, "n": -1})
 	sim.emit({"t": GameState.Ev.FX, "fx": "corp_warning", "e": e, "s": start})
 	for f in _alive():
-		sim.notice(f, "MEMO from Head Office: %s %s" % [title(e), memo(e)], "", "corp_" + e)
+		sim.notice(f, "MEMO from Head Office: %s %s" % [title(e), memo(e)], "", say if say != "" else "corp_" + e)
 	if lead <= 0:
 		_started = true
 		_begin(e)
@@ -310,7 +316,7 @@ func _end(e: String) -> void:
 				summary[f] = "Quarter closed! Head Office matched your push: +%d gold bonus." % got
 	_started = false
 	var gap := sim.rng.randi_range(Defs.CORP_GAP_MIN, Defs.CORP_GAP_MAX)
-	sim.emit({"t": GameState.Ev.CORP, "e": "", "s": 0, "u": 0, "n": state.tick + gap})
+	sim.emit({"t": GameState.Ev.CORP, "e": "", "s": 0, "u": 0, "n": state.tick + gap if _resume else -1})
 	sim.emit({"t": GameState.Ev.FX, "fx": "corp_end", "e": e})
 	for f in _alive():
 		sim.notice(f, String(summary.get(f, "%s is over. Back to work." % title(e))), "", "")

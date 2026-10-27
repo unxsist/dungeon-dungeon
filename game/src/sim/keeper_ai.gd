@@ -25,10 +25,10 @@ extends RefCounted
 ##  - Now and then it slaps an idle imp or a loafing, happy recruit.
 ##  - Normal and Hard plant the Rally Flag next to the enemy Boss when a strike goes in (every fit
 ##    fighter marches, the dropped strike force leads), and take it down again after a while or
-##    when the branch is threatened at home. They pick their knocked-out staff off enemy ground
-##    (out of a rival's HR booth too), mine gem seams once the gold runs out (and from the start in
-##    a mining race), and size the Conference Room and HR Office to hire Middle Managers and
-##    Legal Counsel.
+##    when the branch is threatened at home. They pick their knocked-out staff off no-man's land
+##    (Hard also snatches them back from a rival's HR booth or Lair after a while), mine gem seams
+##    once the gold runs out (and from the start in a mining race), and size the Conference Room and
+##    HR Office to hire Middle Managers and Legal Counsel.
 ## Difficulty (Level) sets the reaction time, how big and how quickly it builds, how many imps
 ## it keeps, when and how hard it attacks, and how sloppy its planning is.
 
@@ -88,14 +88,18 @@ const OFFICE_ORDER := {
 	Level.HARD: [[Defs.Room.CONFERENCE, 10], [Defs.Room.HR_OFFICE, 10], [Defs.Room.RECYCLING, 5], [Defs.Room.SERVER, 5]],
 }
 ## Content: per level, how long a planted Rally Flag stays up (0: Easy never plants one), how many
-## gem seam tiles it keeps marked, and whether it fetches its knocked-out staff off enemy ground.
+## gem seam tiles it keeps marked, whether it picks its knocked-out staff off no-man's land, and how
+## long they must have lain on enemy ground (being headhunted) before it snatches them back (-1: never),
+## and how many worn-out fighters (hurt or tired) at home make a Coffee Break worth it (0: never).
 const CONTENT_TUNING := {
-	Level.EASY: {"rally": 0, "gems": 1, "fetch": false},
-	Level.NORMAL: {"rally": 100 * Defs.TICK_RATE, "gems": 2, "fetch": true},
-	Level.HARD: {"rally": 120 * Defs.TICK_RATE, "gems": 3, "fetch": true},
+	Level.EASY: {"rally": 0, "gems": 1, "fetch": false, "fetch_enemy": -1, "coffee": 0},
+	Level.NORMAL: {"rally": 100 * Defs.TICK_RATE, "gems": 2, "fetch": true, "fetch_enemy": -1, "coffee": 4},
+	Level.HARD: {"rally": 120 * Defs.TICK_RATE, "gems": 3, "fetch": true, "fetch_enemy": 12 * Defs.TICK_RATE, "coffee": 3},
 }
 
 const IMP_TILES := 40
+## Content: the Treasury stops growing here, however much gold piles up.
+const TREASURY_CAP := 30
 ## Threats: enemies standing on the keeper's territory, or this close (Chebyshev) to its heart.
 ## Enemy imps only count near the heart (border squabbles over floor tiles don't).
 const HEART_GUARD := 6
@@ -136,6 +140,10 @@ var _portal_done := false
 var _war_tunnel_at := -FAR
 ## Content: when the planted Rally Flag comes down again (-1: none planted by us).
 var _flag_until := -1
+## Content: creature id -> tick it was first seen knocked out on enemy ground.
+var _down_since: Dictionary = {}
+## Content: the starter portal the first tunnel leads to, until it is claimed.
+var _portal_at := Vector2i(-1, -1)
 
 
 func _init(simulation: Simulation, faction: int, lvl: int) -> void:
@@ -286,6 +294,14 @@ func _threats() -> Array[Creature]:
 	for c: Creature in state.creatures.values():
 		if c.faction == f or c.state == Defs.CState.HELD or c.state == Defs.CState.DOWN or c.state == Defs.CState.CARRIED:
 			continue
+		# Content: sleeping neutrals (walk-in applicants, dozing ex-employees and outpost guards) are
+		# no threat, or a claimed ruin would keep the keeper on the defensive for ever.
+		if c.faction == Defs.NEUTRAL and (c.state == Defs.CState.SLEEP or not sim.explore.is_combatant(c)):
+			continue
+		# ...but awake ones that guard a spot close to our territory pick off our staff: deal with them.
+		if c.faction == Defs.NEUTRAL and _territory_within(c.tile, 3):
+			out.append(c)
+			continue
 		var d := CreatureAI.cheb(c.tile, heart)
 		if CreatureAI.is_coward(c.kind) and not Defs.is_hero(c.kind):
 			if d <= IMP_GUARD:
@@ -327,7 +343,9 @@ func _safe_spot() -> Vector2i:
 # --- Planning: imps, digging, rooms, war, slaps --------------------------------------
 
 func _plan() -> void:
-	_summon()
+	# Both spend souls, and commands only apply next step: one or the other per plan.
+	if not _summon():
+		_coffee()
 	_war()
 	_dig()
 	_build()
@@ -342,17 +360,21 @@ func _my_creatures() -> Array[Creature]:
 	return out
 
 
-func _summon() -> void:
+## Summon an imp when it wants more and has the souls. True if it did.
+func _summon() -> bool:
 	var me := state.factions[f]
 	var imps := state.count_creatures(f, Defs.Creature.IMP)
 	var want := mini(int(tune["imps"]) + sim.owned_count[f] / IMP_TILES, int(tune["max_imps"]))
-	if imps >= want or me.souls < Defs.summon_imp_cost(imps):
-		return
+	# Content: at war, keep the souls for a Rally Flag.
+	var keep := int(Defs.spell_prop(Defs.Spell.MEETING, "souls", 0)) if war_target >= 0 and int(tune["rally"]) > 0 else 0
+	if imps >= want or me.souls < Defs.summon_imp_cost(imps) + keep:
+		return false
 	var h := me.heart
 	for d in Grid.DIRS8:
 		if _droppable(h + d):
 			_cmd({"c": Simulation.Cmd.SUMMON_IMP, "p": h + d})
-			return
+			return true
+	return false
 
 
 func _slap() -> void:
@@ -393,6 +415,9 @@ func _dig() -> void:
 	if not _portal_done:
 		_portal_done = true
 		_add_tunnel("portal", func(i: int) -> bool: return g.kind[i] == Defs.Tile.PORTAL and g.owner[i] == 0, FAR)
+		for p in projects:
+			if p["kind"] == "portal":
+				_portal_at = _portal_end(p["tiles"])
 	if not _has_project("plot"):
 		for plot in plots:
 			var tiles: Array[Vector2i] = []
@@ -411,6 +436,13 @@ func _dig() -> void:
 	# Keep a few marks per imp outstanding, in project priority order.
 	var imps := state.count_creatures(f, Defs.Creature.IMP)
 	var budget := maxi(6, imps * int(tune["marks"])) - sim.mark_count[f]
+	# Content: imps dig before they claim, so once the portal tunnel is dug no new marks go out
+	# until they have claimed their way to the portal (else hiring waits on luck).
+	if _portal_at.x >= 0:
+		if g.get_owner(_portal_at) >= 0 or g.get_kind(_portal_at) != Defs.Tile.PORTAL:
+			_portal_at = Vector2i(-1, -1)
+		elif not _has_project("portal"):
+			return
 	if budget <= 0:
 		return
 	var order := ["war", "portal", "gold", "plot"] if me.gold < _reserve() + 400 else ["war", "portal", "plot", "gold"]
@@ -667,7 +699,9 @@ func _build() -> void:
 		if not Objectives.allows(state, "rooms", room):
 			continue
 		if room == Defs.Room.TREASURY and full:
-			want = maxi(want, sim.rooms_of(f, room) + 6)
+			# Content: up to a point. A Treasury that grows for ever only attracts goblins, who fill
+			# every bed a fighter could have had (and make more gold to grow it with).
+			want = maxi(want, mini(sim.rooms_of(f, room) + 6, TREASURY_CAP))
 		elif room == Defs.Room.LAIR and want > 10:
 			want = maxi(want, mini(_staff_count() + 3, Defs.MAX_RECRUITS))
 		elif room == Defs.Room.BREAK_ROOM and want > 10:
@@ -954,8 +988,9 @@ func flag_tile(target: int) -> Vector2i:
 	return best if reaches_us else Vector2i(-1, -1)
 
 
-## Pick our knocked-out staff up off enemy (or no-man's) ground: out of a rival's HR booth, off a
-## rival imp's shoulder, or lying in the open after a raid. _drop_all puts them down at home.
+## Pick our knocked-out staff up: off no-man's land after a raid, and (Hard, once they have lain
+## there a while) off enemy ground: out of a rival's HR booth or Lair, or off a rival imp's shoulder.
+## _drop_all puts them down at home.
 func _fetch_captives() -> void:
 	if not tune["fetch"]:
 		return
@@ -968,19 +1003,30 @@ func _fetch_captives() -> void:
 	var ids := state.creatures.keys()
 	ids.sort()
 	var n := 0
+	var seen := {}
 	for id: int in ids:
 		var c: Creature = state.creatures[id]
 		if c.faction != f or int(Defs.cprop(c.kind, "wage", 0)) <= 0 \
 				or not (c.state == Defs.CState.DOWN or c.state == Defs.CState.CARRIED):
 			continue
-		var i := g.idx(c.tile)
-		var enemy_hr := g.room[i] == Defs.Room.HR_OFFICE and g.owner[i] != f + 1
-		if g.owner[i] == f + 1 and not enemy_hr:
+		var o := g.owner[g.idx(c.tile)] - 1
+		if o == f:
 			continue  # at home: our imps take it to bed
+		if o >= 0:
+			# Enemy ground: being headhunted. Hard snatches it back once it has noticed.
+			seen[id] = true
+			if not _down_since.has(id):
+				_down_since[id] = state.tick
+			var after := int(tune["fetch_enemy"])
+			if after < 0 or state.tick - int(_down_since[id]) < after:
+				continue
 		_pick(c, safe)
 		n += 1
 		if n >= mini(room, 3):
-			return
+			break
+	for id: int in _down_since.keys():
+		if not seen.has(id):
+			_down_since.erase(id)
 
 
 ## Gem seams: once the gold veins run dry (or from the start when the mission is a mining race) keep
@@ -1013,6 +1059,70 @@ func _gems() -> void:
 		if Defs.is_diggable(g.kind[i]):
 			tiles.append(g.pos(i))
 	projects.append({"kind": "gem", "tiles": tiles})
+
+
+## The portal at the end of a portal tunnel (next to its last tile), or (-1, -1).
+func _portal_end(tiles: Array) -> Vector2i:
+	var g := state.grid
+	if tiles.is_empty():
+		return Vector2i(-1, -1)
+	var last: Vector2i = tiles[tiles.size() - 1]
+	for d in Grid.DIRS8:
+		var q: Vector2i = last + d
+		if g.in_bounds(q) and g.get_kind(q) == Defs.Tile.PORTAL and g.get_owner(q) < 0:
+			return q
+	for d in range(2, 4):
+		for dy in range(-d, d + 1):
+			for dx in range(-d, d + 1):
+				var q: Vector2i = last + Vector2i(dx, dy)
+				if g.in_bounds(q) and g.get_kind(q) == Defs.Tile.PORTAL and g.get_owner(q) < 0:
+					return q
+	return Vector2i(-1, -1)
+
+
+## Coffee Break on the biggest cluster of worn-out fighters at home (in the Lair, usually), when the
+## souls can be spared (a Rally Flag's worth stays in reserve): they are fit for the next strike sooner.
+func _coffee() -> void:
+	var need := int(tune["coffee"])
+	var cost := int(Defs.spell_prop(Defs.Spell.COFFEE, "souls", 0))
+	if need <= 0 or not _can_cast(Defs.Spell.COFFEE) \
+			or state.factions[f].souls < cost + int(Defs.spell_prop(Defs.Spell.MEETING, "souls", 0)):
+		return
+	var g := state.grid
+	var worn: Array[Creature] = []
+	for c in _my_creatures():
+		if Raids.is_fighter(c.kind) and c.state != Defs.CState.HELD and c.state != Defs.CState.DOWN \
+				and c.state != Defs.CState.CARRIED and g.is_owned_by(c.tile, f) \
+				and (c.hp < Defs.max_hp(c.kind, c.level) * 0.6 or c.energy < Defs.ENERGY_LOW + 10):
+			worn.append(c)
+	if worn.size() < need:
+		return
+	var r: int = Defs.spell_prop(Defs.Spell.COFFEE, "radius", 3)
+	var best := Vector2i(-1, -1)
+	var best_n := need - 1
+	for c in worn:
+		if not g.is_walkable(c.tile):
+			continue
+		var n := 0
+		for o in worn:
+			if CreatureAI.cheb(o.tile, c.tile) <= r:
+				n += 1
+		if n > best_n:
+			best_n = n
+			best = c.tile
+	if best.x >= 0:
+		_cmd({"c": Simulation.Cmd.CAST, "s": Defs.Spell.COFFEE, "p": best})
+
+
+## Is any of our open territory within r tiles (Chebyshev) of p?
+func _territory_within(p: Vector2i, r: int) -> bool:
+	var g := state.grid
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var q := p + Vector2i(dx, dy)
+			if g.in_bounds(q) and g.owner[g.idx(q)] == f + 1 and not Defs.is_solid(g.kind[g.idx(q)]):
+				return true
+	return false
 
 
 ## Has keeper o been beaten down: at most half our fighters on their feet, or no imps to speak of?

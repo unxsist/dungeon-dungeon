@@ -36,6 +36,10 @@ const BASE := {
 	"creatures": ["IMP", "HELLHOUND", "GOBLIN"],
 }
 const CATEGORIES: Array[String] = ["rooms", "spells", "traps", "creatures"]
+## Heroes Heaven's random audits may bring (GameState.mission rules "heroes"; HeroAI asks
+## Objectives.allows). A mission's grants "heroes" escalates the audits from the next mission on:
+## the hero it introduced as a boss joins the regular audit teams.
+const HERO_BASE: Array[String] = ["ANGEL", "PALADIN", "CHERUB"]
 const LATE_FROM := 7
 
 ## Rank by missions completed: [missions, title, badge].
@@ -106,6 +110,41 @@ static func unlocks_for(n: int) -> Dictionary:
 					ids.append(int(enum_dict[name]))
 		ids.sort()
 		out[cat] = ids
+	out["heroes"] = heroes_for(n)
+	return out
+
+
+## Defs.Creature ids of the heroes mission n's random audits may bring.
+static func heroes_for(n: int) -> Array:
+	var names: Array = HERO_BASE.duplicate()
+	for i in range(1, n):
+		for name: String in level(i)["mission"].get("grants", {}).get("heroes", []):
+			if not name in names:
+				names.append(name)
+	var ids: Array = []
+	for name: String in names:
+		var id := LevelLoader.creature_id(name)
+		if id >= 0:
+			ids.append(id)
+	ids.sort()
+	return ids
+
+
+## Does a grants dictionary clear anything (rooms, spells, traps, creatures; heroes don't count)?
+static func clears_anything(grants: Dictionary) -> bool:
+	for cat in CATEGORIES:
+		if not (grants.get(cat, []) as Array).is_empty():
+			return true
+	return false
+
+
+## Heroes that join Heaven's audits after mission n (display names: "Inspector").
+static func hero_titles(n: int) -> Array[String]:
+	var out: Array[String] = []
+	for name: String in level(n)["mission"].get("grants", {}).get("heroes", []):
+		var id := LevelLoader.creature_id(name)
+		if id >= 0:
+			out.append(Defs.creature_title(id))
 	return out
 
 
