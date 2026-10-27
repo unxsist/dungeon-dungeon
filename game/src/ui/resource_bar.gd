@@ -1,7 +1,8 @@
 class_name ResourceBar
 extends PanelContainer
-## Top resource strip on oxblood leather: gold (with storage capacity), souls, research,
-## crafting and the payday clock. Each item has a tooltip. (Head counts are in the Staff panel.)
+## The resources in the HUD's top bar: gold (with storage capacity), souls, research, crafting
+## and the payday clock. Each item has a tooltip. Draws no frame of its own (the top bar's leather
+## is behind it). (Head counts are on the console's Staff tab.)
 
 var client: Client
 var tooltip: UiTooltip
@@ -13,17 +14,13 @@ var _pulse := 0.0
 
 
 func _ready() -> void:
-	var sb := UiTheme.dark_panel(0)
-	sb.content_margin_left = 20
-	sb.content_margin_right = 20
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 6
-	add_theme_stylebox_override("panel", sb)
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 6)
+	hb.add_theme_constant_override("separation", 4)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hb)
-	_add(hb, "gold", "gold", "GOLD", 128)
+	_add(hb, "gold", "gold", "GOLD", 118)
 	_gold_bar = ProgressBar.new()
 	_gold_bar.show_percentage = false
 	_gold_bar.custom_minimum_size = Vector2(0, 7)
@@ -34,12 +31,12 @@ func _ready() -> void:
 	_gold_bar.add_theme_stylebox_override("background", UiTheme.flat(Color("2a0c0b"), UiTheme.INK, 1, 4, Vector4.ZERO))
 	(_items["gold"]["text"] as VBoxContainer).add_child(_gold_bar)
 	_sep(hb)
-	_add(hb, "souls", "soul", "SOULS", 62)
+	_add(hb, "souls", "soul", "SOULS", 52)
 	_sep(hb)
-	_add(hb, "research", "research", "RESEARCH", 66)
-	_add(hb, "craft", "craft", "CRAFTING", 66)
+	_add(hb, "research", "research", "RESEARCH", 60)
+	_add(hb, "craft", "craft", "CRAFTING", 60)
 	_sep(hb)
-	_add(hb, "payday", "clock", "PAYDAY IN", 70)
+	_add(hb, "payday", "clock", "PAYDAY IN", 62)
 
 
 func setup(c: Client, tip: UiTooltip) -> void:
@@ -77,10 +74,10 @@ func _add(parent: Control, key: String, icon_name: String, caption: String, min_
 	parent.add_child(box)
 	var ic := TextureRect.new()
 	ic.texture = UiTheme.icon(icon_name)
-	ic.custom_minimum_size = Vector2(38, 38)
+	ic.custom_minimum_size = Vector2(34, 34)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ic.pivot_offset = Vector2(19, 19)
+	ic.pivot_offset = Vector2(17, 17)
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(ic)
@@ -92,13 +89,15 @@ func _add(parent: Control, key: String, icon_name: String, caption: String, min_
 	box.add_child(vb)
 	var v := Label.new()
 	v.theme_type_variation = "Value"
-	v.add_theme_font_size_override("font_size", 23)
+	v.add_theme_font_size_override("font_size", 21)
+	v.add_theme_constant_override("outline_size", 5)
 	v.text = "-"
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(v)
 	var cap := Label.new()
 	cap.theme_type_variation = "Caption"
 	cap.text = caption
+	cap.add_theme_font_size_override("font_size", 11)
 	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(cap)
 	_items[key] = {"box": box, "value": v, "caption": cap, "icon": ic, "text": vb}
@@ -107,12 +106,12 @@ func _add(parent: Control, key: String, icon_name: String, caption: String, min_
 func _sep(parent: Control) -> void:
 	var s := ColorRect.new()
 	s.color = Color(UiTheme.GOLD, 0.3)
-	s.custom_minimum_size = Vector2(2, 34)
+	s.custom_minimum_size = Vector2(2, 30)
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var m := MarginContainer.new()
-	m.add_theme_constant_override("margin_left", 5)
-	m.add_theme_constant_override("margin_right", 5)
+	m.add_theme_constant_override("margin_left", 4)
+	m.add_theme_constant_override("margin_right", 4)
 	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	m.add_child(s)
 	parent.add_child(m)

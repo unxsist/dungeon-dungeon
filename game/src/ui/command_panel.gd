@@ -1,22 +1,36 @@
 class_name CommandPanel
 extends VBoxContainer
-## Bottom command panel with tabs: Rooms (data-driven from Defs, plus Sell), Spells
-## (Defs.SPELL_PROPS: cost, cooldown shutter, padlock until researched) and Traps
-## (Defs.TRAP_PROPS: crafting cost, plus Dismantle). Staff live in the RosterPanel. Texts and
-## icons come from UiCatalog.
+## The centre of the HUD's bottom console: tab plates on the console's top edge over one page
+## at a time. Rooms (data-driven from Defs, plus Sell), Spells (Defs.SPELL_PROPS: cost, cooldown
+## shutter, padlock until researched) and Traps (Defs.TRAP_PROPS: crafting cost, plus Dismantle)
+## are grids of CommandButton tiles, two rows high; Staff holds the RosterPanel and Goals the
+## objectives slot (mission checklist, Orientation Day, "What now?"), both given by the Hud
+## (set_page). Texts and icons come from UiCatalog; the tile names show in the tooltips and the
+## Hud's info line.
 
-enum Tab { ROOMS, SPELLS, TRAPS }
+enum Tab { ROOMS, SPELLS, TRAPS, STAFF, GOALS }
+
+## Tab plates: [title, icon, name for Hud.console_tab()].
+const TABS := [["Rooms", "room_workshop", "rooms"], ["Spells", "spell_summon_imp", "spells"],
+	["Traps", "trap_shredder", "traps"], ["Staff", "staff", "staff"], ["Goals", "trophy", "goals"]]
+## Tiles per row on the grid pages.
+const COLUMNS := 6
+const TAB_H := 40.0
+## The tray's inner padding; the tray is as wide as COLUMNS tiles.
+const TRAY_PAD := 16.0
 
 var client: Client
 var hand: HandController
 var tooltip: UiTooltip
+## The row of tab plates.
+var tab_row: HBoxContainer
 
 var _tabs: Array[Button] = []
 var _pages: Array[Control] = []
+var _grids: Array[GridContainer] = []
 var _room_btns: Dictionary = {}  # room (or -1 for sell) -> CommandButton
 var _spell_btns: Array[CommandButton] = []
 var _keys_rev := -1  # Keybinds.revision the hotkey badges show
-var _filter_sig := -1  # which buttons the campaign filter left visible (page widths follow it)
 var _trap_btns: Dictionary = {}  # trap kind (or -1 for dismantle) -> CommandButton
 var _tab := Tab.ROOMS
 
@@ -28,54 +42,90 @@ func setup(c: Client, h: HandController, tip: UiTooltip) -> void:
 	_build()
 
 
-func _build() -> void:
+func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_constant_override("separation", 0)
-	var tab_row := HBoxContainer.new()
-	tab_row.add_theme_constant_override("separation", 6)
+	tab_row = HBoxContainer.new()
+	tab_row.add_theme_constant_override("separation", 2)
+	tab_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	tab_row.custom_minimum_size = Vector2(0, TAB_H)
 	tab_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tab_margin := MarginContainer.new()
-	tab_margin.add_theme_constant_override("margin_left", 26)
-	tab_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tab_margin.add_child(tab_row)
-	add_child(tab_margin)
+	add_child(tab_row)
 	var group := ButtonGroup.new()
-	for entry in [["Rooms", "room_workshop"], ["Spells", "spell_summon_imp"], ["Traps", "trap_shredder"]]:
+	for entry: Array in TABS:
 		var b := Button.new()
+		b.name = "Tab_" + String(entry[2])
 		b.text = entry[0]
 		b.icon = UiTheme.icon(entry[1])
-		b.expand_icon = true
-		b.add_theme_constant_override("icon_max_width", 30)
-		b.theme_type_variation = "TabButton"
+		b.add_theme_constant_override("icon_max_width", 24)
+		b.add_theme_constant_override("h_separation", 5)
+		b.add_theme_font_size_override("font_size", 18)
+		b.theme_type_variation = "ConsoleTab"
 		b.toggle_mode = true
 		b.button_group = group
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(118, 40)
-		b.size_flags_vertical = Control.SIZE_SHRINK_END
+		b.custom_minimum_size = Vector2(100, TAB_H)
 		var idx := _tabs.size()
 		b.pressed.connect(func() -> void: show_tab(idx))
 		tab_row.add_child(b)
 		_tabs.append(b)
-
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UiTheme.paper_panel(10))
-	add_child(panel)
+	var body := Control.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.custom_minimum_size.x = COLUMNS * CommandButton.SIZE.x + (COLUMNS - 1) * 6 + TRAY_PAD * 2.0
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(body)
+	# The pages sit in a brass-rimmed tray sunk into the console's leather.
+	var tray := Panel.new()
+	tray.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tray.offset_top = 6
+	tray.add_theme_stylebox_override("panel", UiTheme.well_panel(0))
+	tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(tray)
 	for i in Tab.size():
-		var page := HBoxContainer.new()
-		page.add_theme_constant_override("separation", 6)
+		var page := MarginContainer.new()
+		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		for side in ["left", "right"]:
+			page.add_theme_constant_override("margin_" + side, int(TRAY_PAD))
+		page.add_theme_constant_override("margin_top", 13)
+		page.add_theme_constant_override("margin_bottom", 6)
 		page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_pages.append(page)
-		panel.add_child(page)
+		body.add_child(page)
+		if i <= Tab.TRAPS:
+			var grid := GridContainer.new()
+			grid.columns = COLUMNS
+			grid.add_theme_constant_override("h_separation", 6)
+			grid.add_theme_constant_override("v_separation", 4)
+			grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			grid.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			page.add_child(grid)
+			_grids.append(grid)
+	show_tab(Tab.ROOMS)
 
+
+## The Staff and Goals pages are given by the Hud (the roster, the objectives slot).
+func set_page(i: int, content: Control) -> void:
+	(_pages[i] as Control).add_child(content)
+
+
+## A tab plate by name ("rooms", "spells", "traps", "staff", "goals"), or null.
+func tab_button(tab_name: String) -> Button:
+	for i in TABS.size():
+		if String(TABS[i][2]) == tab_name:
+			return _tabs[i]
+	return null
+
+
+func _build() -> void:
 	# Rooms
 	for room: int in UiCatalog.rooms():
 		var b := CommandButton.new(UiCatalog.room_label(room), UiCatalog.room_icon(room), UiCatalog.room_hotkey(room))
 		b.toggled.connect(func(on: bool) -> void:
 			hand.set_mode(HandController.Mode.BUILD if on else HandController.Mode.HAND, room if on else Defs.Room.NONE))
 		tooltip.attach(b, _room_tip.bind(room), self)
-		_pages[Tab.ROOMS].add_child(b)
+		_grids[Tab.ROOMS].add_child(b)
 		_room_btns[room] = b
-	_pages[Tab.ROOMS].add_child(_divider())
 	var sell := CommandButton.new("Sell", UiTheme.icon("sell"), _sell_key())
 	sell.set_cost("50% back")
 	sell.toggled.connect(func(on: bool) -> void:
@@ -85,7 +135,7 @@ func _build() -> void:
 		"body": "Drag over your rooms to sell the tiles back to head office. Whatever stood there goes too.",
 		"lines": [["gold", "Refund: %d%% of the build cost" % int(Defs.SELL_REFUND * 100)]],
 		"hint": "Right-click or Esc to stop selling."}, self)
-	_pages[Tab.ROOMS].add_child(sell)
+	_grids[Tab.ROOMS].add_child(sell)
 	_room_btns[-1] = sell
 
 	# Spells
@@ -96,7 +146,7 @@ func _build() -> void:
 		b.toggled.connect(_on_spell_toggled.bind(spell, b))
 		tooltip.attach(b, _spell_tip.bind(spell), self)
 		b.set_meta("spell", spell)
-		_pages[Tab.SPELLS].add_child(b)
+		_grids[Tab.SPELLS].add_child(b)
 		_spell_btns.append(b)
 
 	# Traps and doors
@@ -105,9 +155,8 @@ func _build() -> void:
 		b.toggled.connect(func(on: bool) -> void:
 			hand.set_mode(HandController.Mode.TRAP if on else HandController.Mode.HAND, kind if on else Defs.Room.NONE))
 		tooltip.attach(b, _trap_tip.bind(kind), self)
-		_pages[Tab.TRAPS].add_child(b)
+		_grids[Tab.TRAPS].add_child(b)
 		_trap_btns[kind] = b
-	_pages[Tab.TRAPS].add_child(_divider())
 	var dismantle := CommandButton.new("Dismantle", UiTheme.icon("sell"), "", "craft")
 	dismantle.set_cost("%d%% back" % int(Defs.TRAP_REFUND * 100))
 	dismantle.toggled.connect(func(on: bool) -> void:
@@ -117,17 +166,8 @@ func _build() -> void:
 		"body": "Cancel a blueprint, or take a trap or door apart for some of its crafting points.",
 		"lines": [["craft", "Refund: %d%% of the crafting cost" % int(Defs.TRAP_REFUND * 100)]],
 		"hint": "Click on your trap. Right-click or Esc to stop."}, self)
-	_pages[Tab.TRAPS].add_child(dismantle)
+	_grids[Tab.TRAPS].add_child(dismantle)
 	_trap_btns[-1] = dismantle
-
-	# Keep the panel as wide as its widest page so the tabs don't jump around.
-	var widest := 0.0
-	for page in _pages:
-		widest = maxf(widest, page.get_combined_minimum_size().x)
-	for page in _pages:
-		page.custom_minimum_size.x = widest
-		page.alignment = BoxContainer.ALIGNMENT_CENTER
-	show_tab(Tab.ROOMS)
 	hand.mode_changed.connect(_on_mode_changed)
 
 
@@ -138,17 +178,13 @@ func show_tab(i: int) -> void:
 		_tabs[n].set_pressed_no_signal(n == i)
 
 
+## Next tab (Tab key), skipping hidden ones (a mission without traps).
 func cycle_tab() -> void:
-	show_tab((_tab + 1) % _pages.size())
-
-
-func _divider() -> Control:
-	var c := ColorRect.new()
-	c.color = Color(UiTheme.INK, 0.2)
-	c.custom_minimum_size = Vector2(3, 120)
-	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return c
+	for k in range(1, _pages.size() + 1):
+		var n := (_tab + k) % _pages.size()
+		if _tabs[n].visible:
+			show_tab(n)
+			return
 
 
 func _sell_key() -> String:
@@ -348,18 +384,3 @@ func _campaign_filter() -> void:
 		_tabs[Tab.TRAPS].visible = any_trap
 		if not any_trap and _tab == Tab.TRAPS:
 			show_tab(Tab.ROOMS)
-	# The pages keep the width of the widest one that is left (not the full catalogue's).
-	var shown := 0
-	for page in _pages:
-		for c: Control in page.get_children():
-			shown = shown * 3 + (1 if c.visible else 2)
-	if shown == _filter_sig:
-		return
-	_filter_sig = shown
-	var widest := 0.0
-	for page in _pages:
-		page.custom_minimum_size.x = 0.0
-	for page in _pages:
-		widest = maxf(widest, page.get_combined_minimum_size().x)
-	for page in _pages:
-		page.custom_minimum_size.x = widest

@@ -5,7 +5,8 @@
 
 Writes into game/assets/ui/:
   icons/<name>.png      trimmed, square, 256 px (resources, rooms, spells, status)
-  frames/<name>.png     panel / button / ribbon 9-patch sources, 512 px wide (2x)
+  frames/<name>.png     panel / button / ribbon 9-patch sources, 512 px wide (2x); the HUD's
+                        console / topbar / slot / tab_off / plate
   logo.png, logo_small.png, mascot.png, memo.png, results_victory.png, results_defeat.png
   portraits/<creature>.png  round badge portraits cut from art/inbox/<creature>/sheet.png
 and game/assets/cursors/cursor_<name>.png (128 px; prints the hotspots for HandController.CURSORS).
@@ -61,6 +62,17 @@ def frames() -> None:
     for name in ["panel", "panel_dark", "button", "ribbon"]:
         f = SRC / "panels" / f"{name}.png"
         width = 768 if name == "ribbon" else 384
+        magick(*cut(f), "-resize", f"{width}x", str(OUT / "frames" / f"{name}.png"))
+
+
+# The HUD's top bar and bottom console: name -> width in px (2x).
+CONSOLE = {"console": 1024, "topbar": 1600, "slot": 256, "tab_off": 320, "plate": 384}
+
+
+def console() -> None:
+    (OUT / "frames").mkdir(parents=True, exist_ok=True)
+    for name, width in CONSOLE.items():
+        f = SRC / "console" / f"{name}.png"
         magick(*cut(f), "-resize", f"{width}x", str(OUT / "frames" / f"{name}.png"))
 
 
@@ -135,6 +147,7 @@ if __name__ == "__main__":
     cursors()
     icons()
     frames()
+    console()
     singles()
     portraits()
     print("UI assets written to", OUT)

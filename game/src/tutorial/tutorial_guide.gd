@@ -387,43 +387,26 @@ func _point_room(room: int) -> void:
 	if hud.hand.mode == HandController.Mode.BUILD and hud.hand.build_room == room:
 		pointer.clear()
 		return
-	var btns: Variant = hud.commands.get("_room_btns")
-	if btns is Dictionary and (btns as Dictionary).has(room):
-		var b: Control = btns[room]
-		if b.is_visible_in_tree():
-			pointer.point_control(b)
-			return
-	_point_tab(CommandPanel.Tab.ROOMS, "Rooms")
+	_point_button("room", room, "rooms")
 
 
 func _point_spell(spell: int) -> void:
-	var btns: Variant = hud.commands.get("_spell_btns")
-	if btns is Array:
-		for b: Control in btns:
-			if b.get_meta("spell", -1) == spell and b.is_visible_in_tree():
-				pointer.point_control(b)
-				return
-	_point_tab(CommandPanel.Tab.SPELLS, "Spells")
+	_point_button("spell", spell, "spells")
 
 
 func _point_trap() -> void:
-	var btns: Variant = hud.commands.get("_trap_btns")
-	if btns is Dictionary and (btns as Dictionary).has(Defs.Trap.RED_TAPE):
-		var b: Control = btns[Defs.Trap.RED_TAPE]
-		if b.is_visible_in_tree():
-			pointer.point_control(b)
-			return
-	_point_tab(CommandPanel.Tab.TRAPS, "Traps")
+	_point_button("trap", Defs.Trap.RED_TAPE, "traps")
 
 
-func _point_tab(i: int, text: String) -> void:
-	var tabs: Variant = hud.commands.get("_tabs")
-	if tabs is Array and i < (tabs as Array).size():
-		pointer.point_control(tabs[i])
-		return
-	var b := _find_button(hud.commands, text)
-	if b:
+## A console button (Hud.command_button), or its tab plate while another tab is open.
+func _point_button(kind: String, id: int, tab: String) -> void:
+	var b := hud.command_button(kind, id)
+	if b and b.is_visible_in_tree():
 		pointer.point_control(b)
+		return
+	var t := hud.console_tab(tab)
+	if t and t.is_visible_in_tree():
+		pointer.point_control(t)
 	else:
 		pointer.clear()
 
@@ -434,13 +417,6 @@ func _payday_box() -> Control:
 		var box: Variant = items["payday"].get("box")
 		if box is Control:
 			return box
-	return null
-
-
-static func _find_button(root: Node, text: String) -> Control:
-	for n in root.find_children("*", "BaseButton", true, false):
-		if n is Button and String((n as Button).text).to_lower().begins_with(text.to_lower()):
-			return n
 	return null
 
 

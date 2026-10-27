@@ -15,8 +15,9 @@ const MERGE_TILES := 5
 const PING_SEC := 2.0
 const ARROW_PX := 76.0
 const BADGE_R := 30.0
-## Arrows stay inside this margin (left, top, right, bottom), clear of the HUD's panels.
-const EDGE_MARGIN := Vector4(260, 130, 350, 250)
+## Arrows stay inside this margin (left, top, right, bottom), clear of the HUD's top bar, info
+## line and console.
+const EDGE_MARGIN := Vector4(56, 140, 56, 290)
 ## Alert kinds: colour and icon. Keys are narrator keys where there is one.
 const KINDS := {
 	"heart": [Color("ff4a3a"), "boss_hit"],

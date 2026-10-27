@@ -5,10 +5,21 @@ extends PanelContainer
 ## rebuilt when their content changes, so nothing jumps around while the player reads.
 ## Optional action buttons (Skip step, Got it, ...) sit under the rows and fire `action(id)`.
 ## A row with "at" >= 0 (a tile index) is clickable and fires `jump(at)`.
+## The HUD shows these in its console's Goals tab and a digest of them (GoalsDigest, reading
+## title / icon / count / items / actions) in the console's file box while nothing is picked.
 
 signal action(id: String)
 signal jump(at: int)
 signal toggled(expanded: bool)
+## The header, rows or actions changed.
+signal changed
+
+var title := ""
+var icon: Texture2D
+var count := ""
+## The rows and actions last set (see set_items / set_actions).
+var items: Array = []
+var actions: Array = []
 
 const WIDTH := 372.0
 const ART := "res://assets/ui/tutorial/"
@@ -76,11 +87,17 @@ static func art(file: String) -> Texture2D:
 	return UiTheme.texture(p) if ResourceLoader.exists(p) else null
 
 
-func set_header(title: String, icon: Texture2D, count := "") -> void:
-	_title.text = title
-	_icon.texture = icon
-	_icon.visible = icon != null
-	_count.text = count
+func set_header(header: String, tex: Texture2D, n := "") -> void:
+	if header == title and tex == icon and n == count:
+		return
+	title = header
+	icon = tex
+	count = n
+	_title.text = header
+	_icon.texture = tex
+	_icon.visible = tex != null
+	_count.text = n
+	changed.emit()
 
 
 func set_expanded(on: bool) -> void:
@@ -93,21 +110,23 @@ func set_expanded(on: bool) -> void:
 
 ## Rows: [{text, hint (optional), done (bool), icon (Texture2D, optional), at (tile index, optional),
 ## title (bool: a heading row)}].
-func set_items(items: Array) -> void:
-	var sig := JSON.stringify(items.map(func(r: Dictionary) -> Array:
+func set_items(rows: Array) -> void:
+	var sig := JSON.stringify(rows.map(func(r: Dictionary) -> Array:
 		return [r.get("text", ""), r.get("hint", ""), r.get("done", false), r.get("at", -1)]))
 	if sig == _sig:
 		return
-	var grew := items.size() > _rows.get_child_count() or _sig == ""
+	var grew := rows.size() > _rows.get_child_count() or _sig == ""
 	_sig = sig
+	items = rows
 	for c in _rows.get_children():
 		_rows.remove_child(c)
 		c.queue_free()
-	for r: Dictionary in items:
+	for r: Dictionary in rows:
 		_rows.add_child(_row(r))
 	if grew:
 		_flash = 1.0
 	reset_size()
+	changed.emit()
 
 
 ## Buttons under the rows: [[id, text], ...].
@@ -116,6 +135,7 @@ func set_actions(list: Array) -> void:
 	if sig == _act_sig:
 		return
 	_act_sig = sig
+	actions = list
 	for c in _actions.get_children():
 		_actions.remove_child(c)
 		c.queue_free()
@@ -130,6 +150,7 @@ func set_actions(list: Array) -> void:
 		_actions.add_child(b)
 	_actions.visible = not list.is_empty()
 	reset_size()
+	changed.emit()
 
 
 func _row(r: Dictionary) -> Control:

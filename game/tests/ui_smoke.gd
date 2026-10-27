@@ -163,17 +163,64 @@ func _hud_checks(hud: Node, client: Client) -> void:
 	check(slip.mouse_filter == Control.MOUSE_FILTER_STOP and jumped == [me.heart], "clicking a pinned memo jumps there")
 
 
-## Settings that act on the running match (Settings > Video / Accessibility), and the bottom
-## bar fitting between the site plan and the bottom-right card.
-func _settings_checks(main: Node, hud: Node, client: Client) -> void:
-	# Ten rooms and Sell fit between the minimap and the card.
-	var bar: Rect2 = hud.commands.get_global_rect()
-	var map: Rect2 = hud.minimap.get_parent().get_global_rect()
-	hud.card.visible = true
+## The DK2-style layout: a top bar, one bottom console, nothing else on the screen's edges; it
+## still fits at a big UI scale.
+func _layout_checks(hud: Node) -> void:
+	for ui_scale in [1.0, 1.25]:
+		GameSettings.ui_scale = ui_scale
+		await process_frame
+		await process_frame
+		await process_frame
+		var view: Vector2 = hud.size
+		var top: Rect2 = hud._top.get_rect()
+		var bar_need: float = (hud._top.get_child(0) as Control).get_combined_minimum_size().x + 44.0
+		check(top.position.y < 10 and top.size.x >= view.x - 20 and top.size.y <= 70 and bar_need <= top.size.x,
+			"x%.2f: one slim top bar across the screen, its contents fit (%d of %d)" % [ui_scale, bar_need, top.size.x])
+		var console: Rect2 = hud._console_bg.get_rect()
+		var map: Rect2 = hud._map_frame.get_rect()
+		var inv: Transform2D = hud.get_global_transform().affine_inverse()
+		var tray: Rect2 = Rect2(inv * hud.commands.global_position, hud.commands.size)
+		var file_box: Control = hud.card.get_parent()
+		var file: Rect2 = Rect2(inv * file_box.global_position, file_box.size)
+		check(console.end.y >= view.y - 8 and console.size.y <= 210 and console.size.x >= view.x - 20,
+			"x%.2f: the console runs along the bottom" % ui_scale)
+		check(map.end.x < tray.position.x and tray.end.x < file.position.x and file.end.x <= view.x,
+			"x%.2f: site plan, tabs and file box sit side by side (%d..%d, %d..%d, %d..%d of %d)" % [
+			ui_scale, map.position.x, map.end.x, tray.position.x, tray.end.x, file.position.x, file.end.x, view.x])
+		check(map.position.y > view.y - 260 and tray.position.y > view.y - 260, "x%.2f: nothing climbs above the console's tab row" % ui_scale)
+	GameSettings.ui_scale = 1.0
 	await process_frame
-	var card: Rect2 = hud.card.get_global_rect()
-	check(bar.position.x > map.end.x and bar.end.x < card.position.x,
-		"the rooms bar clears the site plan and the card (%d..%d between %d and %d)" % [bar.position.x, bar.end.x, map.end.x, card.position.x])
+	# Pointing at the console (tutorial, campaign unlocks).
+	var lair: Control = hud.command_button("room", Defs.Room.LAIR)
+	check(lair == hud.commands._room_btns[Defs.Room.LAIR], "command_button finds a room's button")
+	check(hud.command_button("spell", Defs.Spell.REVIEW) == hud.commands._spell_btns[Defs.Spell.REVIEW]
+		and hud.command_button("trap", Defs.Trap.SHREDDER) == hud.commands._trap_btns[Defs.Trap.SHREDDER], "...and spells' and traps'")
+	for tab in ["rooms", "spells", "traps", "staff", "goals", "map"]:
+		check(hud.console_tab(tab) is Control and hud.console_tab(tab).is_visible_in_tree(), "console_tab(%s) is on screen" % tab)
+	hud.show_console_tab("staff")
+	await _wait(0.4)
+	var imp_tile: Control = hud.command_button("staff", Defs.Creature.IMP)
+	check(imp_tile != null and imp_tile.is_visible_in_tree(), "the Staff tab has an Imps tile")
+	hud.show_console_tab("goals")
+	await process_frame
+	check(hud.objectives_slot.is_visible_in_tree(), "the Goals tab holds the objectives slot")
+	hud.show_console_tab("rooms")
+	# The info line: the tool in hand, else what the pointer is on.
+	for c: Creature in hud.client.state.creatures.values():
+		if c.faction == hud.client.faction and c.kind == Defs.Creature.IMP:
+			hud._info_override = c.id
+			break
+	await process_frame
+	check(hud._banner.visible and hud._banner_title.text == "Imp" and "Lv" in String(hud._banner_hint.text),
+		"the info line describes a creature under the pointer (%s: %s)" % [hud._banner_title.text, hud._banner_hint.text])
+	hud._info_override = -1
+	await process_frame
+	check(not hud._banner.visible, "and hides when the pointer is on nothing")
+	check(hud.digest.visible and not hud.card.visible, "with nothing picked, the file box shows the goals")
+
+
+## Settings that act on the running match (Settings > Video / Accessibility).
+func _settings_checks(main: Node, hud: Node, client: Client) -> void:
 	var world: WorldView = main.get_node("World")
 	# Colourblind keeper colours: one palette for every view, read live.
 	var was := GameSettings.colorblind
@@ -306,6 +353,8 @@ func _run() -> void:
 	check(hud.card.visible, "selected creature shows the card")
 
 	await _hud_checks(hud, client)
+	hud.card.closed.emit()
+	await _layout_checks(hud)
 	await _settings_checks(main, hud, client)
 
 	# Results: when your heart falls, the review shows after a moment and pauses the game.

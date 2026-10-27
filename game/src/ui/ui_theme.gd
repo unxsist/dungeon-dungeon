@@ -107,6 +107,26 @@ static func dark_panel(pad := 16.0) -> StyleBoxTexture:
 	return frame("panel_dark", Vector4(30, 30, 30, 30), Vector4(pad, pad, pad, pad))
 
 
+## The HUD's bottom console: oxblood leather with brass corner caps (frames/console.png).
+static func console_panel() -> StyleBoxTexture:
+	return frame("console", Vector4(26, 26, 26, 26), Vector4(16, 14, 16, 12))
+
+
+## The HUD's slim top bar (frames/topbar.png).
+static func topbar_panel() -> StyleBoxTexture:
+	return frame("topbar", Vector4(30, 20, 30, 20), Vector4(22, 4, 16, 4))
+
+
+## A brass-rimmed well sunk into the leather (the site plan's frame; frames/slot.png).
+static func well_panel(pad := 16.0) -> StyleBoxTexture:
+	return frame("slot", Vector4(36, 36, 36, 36), Vector4(pad, pad, pad, pad))
+
+
+## A small brass name plate (frames/plate.png).
+static func plate_panel() -> StyleBoxTexture:
+	return frame("plate", Vector4(22, 10, 22, 10), Vector4(26, 1, 26, 3))
+
+
 static func flat(bg: Color, border: Color = INK, width := 3, radius := 10, pad := Vector4(10, 6, 10, 6)) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
@@ -252,6 +272,25 @@ static func _build() -> Theme:
 	t.set_color("font_hover_color", "TabButton", CREAM)
 	t.set_color("font_pressed_color", "TabButton", INK)
 	t.set_color("font_hover_pressed_color", "TabButton", INK)
+
+	# Console tab plates: a leather folder tab joining the console when active, a darker one
+	# behind it when not (frames/tab_off.png).
+	_variation(t, "ConsoleTab", "Button")
+	var ctab_on := frame("tab_off", Vector4(34, 14, 34, 2), Vector4(20, 4, 20, 2))
+	ctab_on.expand_margin_bottom = 4
+	var ctab_off := frame("tab_off", Vector4(34, 14, 34, 2), Vector4(20, 6, 20, 0), Color(0.55, 0.45, 0.42))
+	var ctab_hover := frame("tab_off", Vector4(34, 14, 34, 2), Vector4(20, 6, 20, 0), Color(0.8, 0.68, 0.62))
+	t.set_stylebox("normal", "ConsoleTab", ctab_off)
+	t.set_stylebox("hover", "ConsoleTab", ctab_hover)
+	t.set_stylebox("pressed", "ConsoleTab", ctab_on)
+	t.set_stylebox("hover_pressed", "ConsoleTab", ctab_on)
+	t.set_font("font", "ConsoleTab", font("title"))
+	t.set_color("font_color", "ConsoleTab", Color(PAPER_DARK, 0.75))
+	t.set_color("font_hover_color", "ConsoleTab", CREAM)
+	t.set_color("font_pressed_color", "ConsoleTab", Color("ffd36a"))
+	t.set_color("font_hover_pressed_color", "ConsoleTab", Color("ffd36a"))
+	t.set_color("font_outline_color", "ConsoleTab", INK)
+	t.set_constant("outline_size", "ConsoleTab", 4)
 
 	# Bars
 	var bar_bg := flat(Color("3a1d18"), INK, 2, 7, Vector4(0, 0, 0, 0))
