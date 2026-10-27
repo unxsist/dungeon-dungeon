@@ -342,7 +342,9 @@ func _slap() -> void:
 	_next_slap = state.tick + every
 	var options: Array[Creature] = []
 	for c in _my_creatures():
-		if c.state != Defs.CState.IDLE or state.tick < c.slapped_until:
+		# QA: not one we are picking up this very tick (the pickup applies first; slapping a
+		# creature in the hand is rejected).
+		if c.state != Defs.CState.IDLE or state.tick < c.slapped_until or drop_plan.has(c.id):
 			continue
 		if Defs.creature_prop(c.kind, "worker") or (Defs.creature_prop(c.kind, "needs") and c.mood >= 70):
 			options.append(c)
@@ -796,17 +798,53 @@ func staging_tile(target: int) -> Vector2i:
 			seen[g.idx(q)] = 1
 			queue.append(q)
 	var head := 0
+	var near := PackedInt32Array()
 	while head < queue.size():
 		var p := queue[head]
 		head += 1
-		if g.is_owned_by(p, f) and sim.raids.enemy_territory_near(p, f, Raids.RAID_RADIUS - 1) == target:
-			return p
+		if g.is_owned_by(p, f):
+			# QA (perf): the ring scan only where the target owns a floor tile in range at all.
+			if near.is_empty():
+				near = _territory_sat(target)
+			if _sat_count(near, p, Raids.RAID_RADIUS - 1) > 0 \
+					and sim.raids.enemy_territory_near(p, f, Raids.RAID_RADIUS - 1) == target:
+				return p
 		for d in Grid.DIRS8:
 			var q := p + d
 			if g.in_bounds(q) and seen[g.idx(q)] == 0 and g.is_walkable(q) and g.can_step(q, p):
 				seen[g.idx(q)] = 1
 				queue.append(q)
 	return Vector2i(-1, -1)
+
+
+## QA (perf): summed-area table of keeper o's walkable territory ((w+1) x (h+1), row-major), so
+## staging_tile() can tell in O(1) whether any of it lies within r of a tile.
+func _territory_sat(o: int) -> PackedInt32Array:
+	var g := state.grid
+	var w := g.width
+	var w1 := w + 1
+	var sat := PackedInt32Array()
+	sat.resize(w1 * (g.height + 1))
+	var own := o + 1
+	for y in g.height:
+		var row := 0
+		for x in w:
+			var i := y * w + x
+			if g.owner[i] == own and Defs.is_walkable_kind(g.kind[i]):
+				row += 1
+			sat[(y + 1) * w1 + x + 1] = sat[y * w1 + x + 1] + row
+	return sat
+
+
+## Tiles counted in sat within Chebyshev distance r of p.
+func _sat_count(sat: PackedInt32Array, p: Vector2i, r: int) -> int:
+	var g := state.grid
+	var w1 := g.width + 1
+	var x0 := maxi(0, p.x - r)
+	var y0 := maxi(0, p.y - r)
+	var x1 := mini(g.width, p.x + r + 1)
+	var y1 := mini(g.height, p.y + r + 1)
+	return sat[y1 * w1 + x1] - sat[y0 * w1 + x1] - sat[y1 * w1 + x0] + sat[y0 * w1 + x0]
 
 
 ## One line for logs and tests.

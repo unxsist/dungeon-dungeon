@@ -126,6 +126,21 @@ func setup() -> void:
 	_publish()
 
 
+## QA: saving a mission mid-way. Every host-only field (objective progress, fired triggers, audit
+## and payday counters, tags) goes in the save's extras; a loaded mission restores them with
+## load_data() instead of running setup() again (which would restart the audits, replay the start
+## triggers and forget the progress). lv and markers come from the level in _init.
+const SAVE_SKIP := ["lv", "markers"]
+
+
+func save_data() -> Dictionary:
+	return SaveCodec.dump(self, SAVE_SKIP)
+
+
+func load_data(d: Dictionary) -> void:
+	SaveCodec.restore(self, d, state, SAVE_SKIP)
+
+
 static func _ai_level(name: String) -> int:
 	if name == "off" or name == "idle" or name == "":
 		return -1

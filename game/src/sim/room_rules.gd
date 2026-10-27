@@ -429,7 +429,11 @@ func on_despawn(c: Creature, reason: String) -> void:
 	if state.remains.size() >= Defs.MAX_REMAINS:
 		var oldest := -1
 		for id: int in state.remains:
-			if int(state.remains[id]["by"]) < 0 and (oldest < 0 or int(state.remains[id]["u"]) < int(state.remains[oldest]["u"])):
+			# Ties (two deaths on one tick) go to the lower id: a loaded save rebuilds remains in id
+			# order, not in the order they arrived, and must pick the same bag.
+			var u := int(state.remains[id]["u"])
+			if int(state.remains[id]["by"]) < 0 and (oldest < 0 or u < int(state.remains[oldest]["u"])
+					or (u == int(state.remains[oldest]["u"]) and id < oldest)):
 				oldest = id
 		if oldest < 0:
 			return
@@ -747,17 +751,31 @@ func meeting_job(c: Creature, b: Dictionary) -> bool:
 	var g := state.grid
 	var free := func(i: int) -> bool:
 		return g.room[i] == Defs.Room.CONFERENCE and g.owner[i] == f + 1 and not ai.work_reserved.has(i)
-	# Seats round the table (inner tiles) first, then along the walls.
-	var seat := ai._find(c, func(p: Vector2i, i: int) -> bool:
+	# QA (perf): the free seats are listed up front (cheap lookups in the searches below), and a
+	# full room costs no whole-map search at all.
+	var seats := {}
+	var inner := {}
+	for i in sim.tiles_of_room(Defs.Room.CONFERENCE):
 		if not free.call(i):
-			return false
+			continue
+		seats[i] = true
+		var p := g.pos(i)
+		var ok := true
 		for d in Grid.DIRS4:
 			var q := p + d
 			if not g.in_bounds(q) or g.room[g.idx(q)] != Defs.Room.CONFERENCE:
-				return false
-		return true)
+				ok = false
+				break
+		if ok:
+			inner[i] = true
+	if seats.is_empty():
+		return false
+	# Seats round the table (inner tiles) first, then along the walls.
+	var seat := {}
+	if not inner.is_empty():
+		seat = ai._find(c, func(_p: Vector2i, i: int) -> bool: return inner.has(i))
 	if seat.is_empty():
-		seat = ai._find(c, func(_p: Vector2i, i: int) -> bool: return free.call(i))
+		seat = ai._find(c, func(_p: Vector2i, i: int) -> bool: return seats.has(i))
 	if seat.is_empty():
 		return false
 	ai.work_reserved[state.grid.idx(seat["stand"])] = c.id

@@ -485,7 +485,16 @@ static func is_solid(kind: int) -> bool:
 
 
 static func is_walkable_kind(kind: int) -> bool:
-	return TILE_PROPS[kind]["walkable"]
+	# QA (perf): a flat table; pathfinding asks this several times per tile searched.
+	if _walkable.is_empty():
+		for k: int in TILE_PROPS:
+			if k >= _walkable.size():
+				_walkable.resize(k + 1)
+			_walkable[k] = 1 if TILE_PROPS[k]["walkable"] else 0
+	return _walkable[kind] == 1
+
+
+static var _walkable := PackedByteArray()
 
 
 static func is_diggable(kind: int) -> bool:
