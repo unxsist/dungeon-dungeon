@@ -321,9 +321,10 @@ func _input(event: InputEvent) -> void:
 			_stop_listening()
 		return
 	get_viewport().set_input_as_handled()
-	if Keybinds.is_modifier((event as InputEventKey).physical_keycode):
+	# POLISH: a held key (show every tag) may be a modifier on its own, like Alt.
+	if Keybinds.is_modifier((event as InputEventKey).physical_keycode) and _listening[0] != &"show_tags":
 		return  # Shift on its own: wait for the key it goes with
-	var k := Keybinds.code_of(event as InputEventKey)
+	var k := Keybinds.code_of(event as InputEventKey) & (KEY_CODE_MASK if Keybinds.is_modifier((event as InputEventKey).physical_keycode) else ~0)
 	var action: StringName = _listening[0]
 	var slot: int = _listening[1]
 	if k == KEY_ESCAPE:

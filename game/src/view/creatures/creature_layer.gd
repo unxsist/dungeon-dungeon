@@ -21,13 +21,23 @@ var _hovered := -1
 var selected_id := -1
 ## Level/HP tags over creatures (off: none are shown; for perf comparisons and clean shots).
 var show_tags := true
+## POLISH: tags show only when they matter (hurt, fighting, K.O., carried, hovered, selected,
+## being onboarded); every tag shows while the "show_tags" key (Alt) is held, or with this on
+## (--tags-all).
+var show_all_tags := false
+## Tags piled over each other in a crowd: beyond this many the rest are left out, and the
+## higher ones in a pile fade.
+const MAX_STACK := 4
+const STACK_FADE := [1.0, 0.85, 0.7, 0.55]
+var _all_tags := false
 ## Height of a tag's centre above a head (badge half height at the current tag scale).
 var _tag_lift := 0.42
 ## Tags over creatures (CreatureTag): id -> tag, plus spares from despawned creatures;
 ## id -> render time (seconds) of the creature's last hit given or taken.
 var _tags: Dictionary = {}
-## Tags placed this frame (for _declutter_tags): [[tag, scale], ...]
+## Tags placed this frame (for _declutter_tags), and how much each matters (higher first).
 var _tag_frame: Array[CreatureTag] = []
+var _tag_rank: Array[float] = []
 ## Casual Friday was on last frame (its start flings everyone's tie off).
 var _casual_was := false
 var _spare_tags: Array[CreatureTag] = []
@@ -57,6 +67,7 @@ var fog: FogSight
 func setup(c: Client) -> void:
 	client = c
 	fog = FogSight.new(c)
+	show_all_tags = show_all_tags or "--tags-all" in OS.get_cmdline_user_args()
 	for p in _puppets.values():
 		p.queue_free()
 	_puppets.clear()
@@ -261,6 +272,8 @@ func _process(_delta: float) -> void:
 		tag_basis = cb.scaled(Vector3.ONE * tag_scale)
 	_tag_lift = 0.1 + CreatureTag.BADGE_H * 0.5 * tag_scale
 	_tag_frame.clear()
+	_tag_rank.clear()
+	_all_tags = show_all_tags or Keybinds.held(KEY_ALT)
 	var st := client.state
 	var casual := st.corp_event == "casual_friday" and st.tick >= st.corp_start and st.tick < st.corp_until
 	var meeting_on := RoomRules.meeting_on(st.tick)
@@ -291,7 +304,7 @@ func _process(_delta: float) -> void:
 
 		if cr.state == PaperPuppet.CARRIED:
 			_place_carried(id, cr, p, cam_away)
-			_hide_tag(id)
+			_update_tag(id, cr, p, tag_basis, lean)
 			continue
 		p.scale = Vector3.ONE
 		p.hoisted = false
@@ -467,17 +480,18 @@ func _find_carrier(cr: Creature) -> PaperPuppet:
 func _update_tag(id: int, cr: Creature, p: PaperPuppet, basis: Basis, lean: Basis) -> void:
 	var max_hp := Defs.max_hp(cr.kind, cr.level)
 	var down := cr.state == Defs.CState.DOWN
+	var carried := cr.state == PaperPuppet.CARRIED
 	var fighting := cr.state == Defs.CState.FIGHT
 	var hurt := cr.hp < max_hp
 	var focus := id == _hovered or id == selected_id
 	var recent := _clock - float(_fought_at.get(id, -100.0)) < BAR_SHOW_SEC
 	var onboarding: bool = _onboarding.has(id) and show_tags
-	# At full health the bar only shows on the hovered/selected creature or in a fight;
-	# imps only get a tag once they are hurt.
-	var show_bar := show_tags and (hurt or fighting or focus or down or recent)
-	var show_badge := show_tags and (cr.kind != Defs.Creature.IMP or hurt or focus or down)
+	# Only when it matters: hurt, in (or just out of) a fight, knocked out or carried off,
+	# hovered or selected; everyone while the show-tags key is held. A creature being
+	# onboarded shows its contract either way.
+	var shown := show_tags and (hurt or fighting or recent or down or carried or focus or _all_tags)
 	var tag: CreatureTag = _tags.get(id)
-	if not (show_bar or show_badge or onboarding):
+	if not (shown or onboarding):
 		if tag:
 			tag.visible = false
 		return
@@ -488,7 +502,7 @@ func _update_tag(id: int, cr: Creature, p: PaperPuppet, basis: Basis, lean: Basi
 			add_child(tag)
 		_tags[id] = tag
 	tag.visible = true
-	var lying := down or cr.state == Defs.CState.SLEEP
+	var lying := down or carried or cr.state == Defs.CState.SLEEP
 	var up := Vector3(0, (1.0 if lying else p.top() + _tag_lift) + p.hop, 0)
 	tag.position = p.position + lean * up
 	tag.basis = basis
@@ -496,46 +510,61 @@ func _update_tag(id: int, cr: Creature, p: PaperPuppet, basis: Basis, lean: Basi
 	var hero := Defs.is_hero(cr.kind)
 	var side: Color = Defs.HERO_COLOR if hero or cr.faction < 0 or cr.faction >= client.state.factions.size() \
 		else GameSettings.keeper_color(cr.faction, client.state)
-	tag.set_badge(show_badge, cr.level, side)
+	tag.set_badge(shown, cr.level, side)
 	var col := Color(0.35, 0.85, 1.0) if hero else Color(0.3, 0.9, 0.3).lerp(Color(1.0, 0.25, 0.15), 1.0 - frac)
-	tag.set_bar(show_bar, frac, col)
+	tag.set_bar(shown, frac, col)
 	tag.set_fighting(fighting, _clock)
-	tag.set_ko(down, _clock)
+	tag.set_ko(down or carried, _clock)
 	tag.set_contract(onboarding, _clock)
 	_tag_frame.append(tag)
+	# Who keeps the low places in a crowd: hovered/selected, then K.O. and fights, then the worst hurt.
+	_tag_rank.append((4.0 if focus else 0.0) + (2.0 if down or carried or fighting or recent else 0.0) + (1.0 - frac))
 
 
-## Crowded fights: tags that would overlap on screen stack upwards instead (lowest first), in
-## the camera plane, so every badge and bar stays readable.
+## Crowded fights: tags that would overlap on screen stack upwards instead, in the camera plane,
+## so every badge and bar stays readable. The most important tags keep their places (see
+## _tag_rank); a pile grows at most MAX_STACK high, its higher tags fading.
 func _declutter_tags(cam: Camera3D, k: float) -> void:
 	if _tag_frame.size() < 2:
+		if _tag_frame.size() == 1:
+			_tag_frame[0].set_fade(1.0)
 		return
 	var right := cam.global_transform.basis.x
 	var up := cam.global_transform.basis.y
 	var items: Array = []
-	for tag: CreatureTag in _tag_frame:
+	for i in _tag_frame.size():
+		var tag := _tag_frame[i]
 		var e := tag.extent()
 		var at := Vector2(tag.position.dot(right), tag.position.dot(up))
 		items.append({"tag": tag, "x0": at.x + e.position.x * k, "x1": at.x + e.end.x * k,
-			"b": at.y + e.position.y * k, "h": e.size.y * k, "y": at.y})
-	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["b"] < b["b"])
+			"b": at.y + e.position.y * k, "h": e.size.y * k, "y": at.y, "rank": _tag_rank[i]})
+	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return a["rank"] > b["rank"] or (a["rank"] == b["rank"] and a["b"] < b["b"]))
 	var placed: Array = []
 	var gap := TAG_GAP * k
 	for it: Dictionary in items:
 		var b: float = it["b"]
 		var moved := true
 		var guard := 0
+		var depth := 0
 		while moved and guard < 12:
 			moved = false
 			guard += 1
 			for o: Dictionary in placed:
 				if it["x0"] < o["x1"] and it["x1"] > o["x0"] and b < o["b"] + o["h"] + gap and b + it["h"] > o["b"]:
 					b = o["b"] + o["h"] + gap
+					depth = maxi(depth, int(o["depth"]) + 1)
 					moved = true
+		var tag: CreatureTag = it["tag"]
+		if depth >= MAX_STACK:
+			tag.visible = false
+			continue
 		var lift := b - float(it["b"])
 		if lift > 0.0:
-			(it["tag"] as CreatureTag).position += up * lift
+			tag.position += up * lift
+		tag.set_fade(STACK_FADE[depth])
 		it["b"] = b
+		it["depth"] = depth
 		placed.append(it)
 
 
