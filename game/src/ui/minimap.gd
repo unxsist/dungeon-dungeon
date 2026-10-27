@@ -25,11 +25,36 @@ var _pois: Array = []
 var _poi_icons: Dictionary = {}
 ## {tile: Vector2i, color, born (sec)}
 var _pings: Array = []
+# POLISH: only the tiles events touched are redrawn (a whole big map took ~12 ms, four times a
+# second); the whole map again every FULL_SEC, and when the palette changes.
+const FULL_SEC := 5.0
+var _data := PackedByteArray()
+var _dirty: Dictionary = {}  # tile index -> true
+var _poi_at: Dictionary = {}  # tile index -> [tile, icon name, known]
+var _full_t := 0.0
+var _settings_rev := -1
 
 
 func setup(c: Client, h: HandController) -> void:
 	client = c
 	hand = h
+	client.events_applied.connect(_on_events)
+
+
+func _on_events(events: Array) -> void:
+	if not _img:
+		return
+	var g := client.state.grid
+	for ev: Dictionary in events:
+		match int(ev["t"]):
+			GameState.Ev.TILE, GameState.Ev.MARK, GameState.Ev.ROOM:
+				_dirty[g.idx(ev["p"])] = true
+			GameState.Ev.REVEAL:
+				if int(ev["f"]) < 0:
+					_full_t = 0.0
+				elif int(ev["f"]) == client.faction:
+					for i: int in ev["i"]:
+						_dirty[i] = true
 
 
 func _ready() -> void:
@@ -50,9 +75,14 @@ func _process(delta: float) -> void:
 	if not client or not client.is_ready():
 		return
 	_timer -= delta
-	if _timer <= 0.0 or not _img:
-		_timer = REFRESH_SEC
+	_full_t -= delta
+	if not _img or _full_t <= 0.0 or _settings_rev != GameSettings.revision:
+		_full_t = FULL_SEC
+		_settings_rev = GameSettings.revision
 		_rebuild()
+	elif _timer <= 0.0 and not _dirty.is_empty():
+		_timer = REFRESH_SEC
+		_redraw_dirty()
 	queue_redraw()
 
 
@@ -100,16 +130,39 @@ func _rebuild() -> void:
 	var g := client.state.grid
 	if not _img or _img.get_width() != g.width or _img.get_height() != g.height:
 		_img = Image.create(g.width, g.height, false, Image.FORMAT_RGB8)
-	var data := PackedByteArray()
-	data.resize(g.width * g.height * 3)
-	_pois.clear()
+	_data.resize(g.width * g.height * 3)
+	_dirty.clear()
+	_poi_at.clear()
 	for i in g.width * g.height:
 		_note_poi(g, i)
-		var c := _tile_color(g, i)
-		data[i * 3] = c.r8
-		data[i * 3 + 1] = c.g8
-		data[i * 3 + 2] = c.b8
-	_img.set_data(g.width, g.height, false, Image.FORMAT_RGB8, data)
+		_paint(g, i)
+	_pois = _poi_at.values()
+	_upload()
+
+
+## Repaint the tiles events changed (and the points of interest around them).
+func _redraw_dirty() -> void:
+	var g := client.state.grid
+	for i: int in _dirty:
+		_paint(g, i)
+		for j: int in [i, i + 1, i + g.width]:  # a seam's or ruin's icon sits on its first tile
+			if j < g.width * g.height:
+				_note_poi(g, j)
+	_dirty.clear()
+	_pois = _poi_at.values()
+	_upload()
+
+
+func _paint(g: Grid, i: int) -> void:
+	var c := _tile_color(g, i)
+	_data[i * 3] = c.r8
+	_data[i * 3 + 1] = c.g8
+	_data[i * 3 + 2] = c.b8
+
+
+func _upload() -> void:
+	var g := client.state.grid
+	_img.set_data(g.width, g.height, false, Image.FORMAT_RGB8, _data)
 	if not _tex:
 		_tex = ImageTexture.create_from_image(_img)
 	else:
@@ -119,6 +172,7 @@ func _rebuild() -> void:
 ## Remember a point of interest for the icon layer (one per crate / vent / outpost, and the
 ## first tile of a gem seam or an abandoned office).
 func _note_poi(g: Grid, i: int) -> void:
+	_poi_at.erase(i)
 	var k := g.kind[i]
 	var icon := ""
 	match k:
@@ -141,7 +195,7 @@ func _note_poi(g: Grid, i: int) -> void:
 					or (i >= g.width and g.room[i - g.width] == g.room[i] and g.owner[i - g.width] == 0):
 				return
 			icon = "poi_ruin"
-	_pois.append([g.pos(i), icon, Explore.known(client.state, client.faction, i)])
+	_poi_at[i] = [g.pos(i), icon, Explore.known(client.state, client.faction, i)]
 
 
 func _poi_icon(icon_name: String) -> Texture2D:

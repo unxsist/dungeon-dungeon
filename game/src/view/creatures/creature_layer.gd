@@ -264,12 +264,15 @@ func _process(_delta: float) -> void:
 	var st := client.state
 	var casual := st.corp_event == "casual_friday" and st.tick >= st.corp_start and st.tick < st.corp_until
 	var meeting_on := RoomRules.meeting_on(st.tick)
+	var vis := get_viewport().get_visible_rect()
+	vis = vis.grow_individual(vis.size.x * LOD_MARGIN, vis.size.y * LOD_MARGIN, vis.size.x * LOD_MARGIN, vis.size.y * LOD_MARGIN * 2.0)
 
 	for id in _puppets:
 		var p: PaperPuppet = _puppets[id]
 		var cr := client.state.get_creature(id)
 		if not cr:
 			continue
+		p.lod = 0
 		p.anim_state = cr.state
 		p.carrying = cr.carry > 0
 		if cr.owed > 0:
@@ -338,11 +341,31 @@ func _process(_delta: float) -> void:
 		p.position = pos
 		p.hop = hop
 		_coffin(id, cr, p, cam)
+		# POLISH: off screen, no animation and no tag; far away, half-rate animation.
+		p.lod = _lod_of(cam, pos, vis)
+		if p.lod >= 2:
+			_hide_tag(id)
+			continue
 		_update_tag(id, cr, p, tag_basis, lean)
 	_casual_was = casual
 	_drop_coffins()
 	if cam:
 		_declutter_tags(cam, tag_scale)
+
+
+## POLISH: PaperPuppet.lod for a creature standing at pos: 2 off screen (beyond a margin), 1 far
+## from the camera, else 0.
+const LOD_MARGIN := 0.15
+const LOD_FAR := 62.0
+
+
+func _lod_of(cam: Camera3D, pos: Vector3, vis: Rect2) -> int:
+	if not cam:
+		return 0
+	var at := pos + Vector3(0, 1.0, 0)
+	if cam.is_position_behind(at) or not vis.has_point(cam.unproject_position(at)):
+		return 2
+	return 1 if cam.global_position.distance_squared_to(at) > LOD_FAR * LOD_FAR else 0
 
 
 ## Back view while heading clearly away from the camera, front view when clearly towards it;
