@@ -559,5 +559,39 @@
 	],
 	"server_meltdown": [
 		"A server has melted down. IT Support would have been cheaper."
+	],
+	"ho_request": [
+		"A request from Head Office. Accept it and deliver, or decline it. We'll remember either way.",
+		"Head Office has a small favour to ask. It is entirely optional. Technically.",
+		"New request from upstairs. Deliver, and there's a bonus. Fail, and there's a meeting."
+	],
+	"ho_won": [
+		"Request fulfilled. Head Office is pleased. Don't get used to it.",
+		"Well done. Your bonus has been approved. In triplicate.",
+		"You delivered. Head Office will be taking all the credit."
+	],
+	"ho_failed": [
+		"You accepted the request. You did not deliver. Head Office has opinions.",
+		"Request failed. Someone upstairs is updating your file.",
+		"Missed it. The penalty has been applied. With enthusiasm."
+	],
+	"drama_letter": [
+		"One of your staff just handed in a resignation letter. You get one chance. Don't waste it.",
+		"A resignation letter. How touching. Fix it, or start interviewing."
+	],
+	"drama_eotm": [
+		"Employee of the Month has been announced. Everyone else is thrilled. Thrilled.",
+		"We have an Employee of the Month. The rest of your staff are... seething."
+	],
+	"drama_burnout": [
+		"Someone has burned out. They are having a little lie down. On company time."
+	],
+	"drama_fire": [
+		"There's a fire in the office. Again. The arsonist has been asked to stop. Politely.",
+		"Fire! The imps are on it. The arsonist is not sorry."
+	],
+	"drama_fired": [
+		"You let someone go. The others are pretending they didn't see.",
+		"Fired. Clean desk by noon, please."
 	]
 }

@@ -84,6 +84,10 @@ const LINES := {
 	# Rooms part.
 	"hr_hero": [60.0, 1], "hr_processed": [60.0, 1], "temp_hired": [45.0, 1],
 	"server_fire": [45.0, 2], "server_meltdown": [45.0, 2],
+	# DRAMA: Head Office requests are big moments (offered, met, failed); office drama is flavour.
+	"ho_request": [30.0, 3, true], "ho_won": [20.0, 3], "ho_failed": [20.0, 3],
+	"drama_letter": [120.0, 1], "drama_eotm": [200.0, 0], "drama_burnout": [240.0, 0], "drama_fire": [120.0, 1],
+	"drama_fired": [90.0, 0],
 }
 const STALE := 6.0  # seconds a queued line may wait
 const GAP := 0.6  # silence between two lines

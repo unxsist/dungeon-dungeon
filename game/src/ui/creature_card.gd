@@ -132,6 +132,7 @@ func _ready() -> void:
 	_owed.add_theme_stylebox_override("normal", UiTheme.flat(UiTheme.BAD, UiTheme.INK, 2, 6, Vector4(7, 0, 7, 1)))
 	_owed.rotation = -0.06
 	_money_row.add_child(_owed)
+	set_meta("drama", ProfileRows.mount(vb, _title, _sub))  # DRAMA: name, job title, traits
 
 
 func show_creature(c: Creature, pinned: bool) -> void:
@@ -175,6 +176,7 @@ func show_creature(c: Creature, pinned: bool) -> void:
 	_wage.text = "%d / payday" % wage
 	_owed.visible = c.owed > 0
 	_owed.text = "OWED %d" % c.owed
+	(get_meta("drama") as ProfileRows).show_creature(c)  # DRAMA
 
 
 func _set_bar(bar_name: String, value: float, color: Color, text: String) -> void:

@@ -89,6 +89,7 @@ func _offer(f: int) -> void:
 	var r: Dictionary = options[rng.randi_range(0, options.size() - 1)]
 	_last[f] = String(r["id"])
 	r["s"] = "offer"
+	r["at"] = state.tick
 	r["until"] = state.tick + Defs.HO_OFFER_TICKS
 	_put(f, r)
 	sim.emit({"t": GameState.Ev.FX, "fx": "ho_request", "f": f, "p": state.factions[f].heart})
@@ -102,13 +103,13 @@ func _offer(f: int) -> void:
 
 
 ## The request id for keeper f with its numbers worked out, or {} when it doesn't fit the branch now.
-func make(f: int, id: String) -> Dictionary:
+func make(f: int, id: String, force := false) -> Dictionary:
 	var p: Dictionary = Defs.REQUEST_PROPS[id]
 	var fac := state.factions[f]
 	var staff := _staff(f)
 	var r := {"id": id, "title": String(p["title"]), "text": String(p["text"]), "goal": int(p.get("goal", 1)), "prog": 0,
 		"unit": "", "base": 0, "x": -1, "reward": (p["reward"] as Array).duplicate(), "penalty": (p["penalty"] as Array).duplicate()}
-	match String(p["needs"]):
+	match ("" if force and String(p["needs"]) != "rival" else String(p["needs"])):
 		"staff2":
 			if staff.size() < 2:
 				return {}
@@ -129,7 +130,9 @@ func make(f: int, id: String) -> Dictionary:
 				if n > most:
 					most = n
 					best = o.id
-			if best < 0 or most < 2:
+			if best < 0 and force:
+				best = (f + 1) % state.factions.size()
+			elif best < 0 or most < 2:
 				return {}
 			r["x"] = best
 			r["title"] = String(p["title"]) % state.factions[best].display_name
@@ -152,8 +155,9 @@ func make(f: int, id: String) -> Dictionary:
 		"gold":
 			var cap := sim.gold_capacity(f) - 100
 			var goal := mini(cap, int(ceil((fac.gold + 1500) / 500.0)) * 500)
-			if goal - fac.gold < 800:
+			if goal - fac.gold < 800 and not force:
 				return {}
+			goal = maxi(goal, fac.gold + 500)
 			r["goal"] = goal
 			r["unit"] = "gold"
 			r["title"] = String(p["title"]) % _num(goal)
@@ -176,7 +180,9 @@ func make(f: int, id: String) -> Dictionary:
 			r["text"] = String(p["text"]) % int(r["goal"])
 		"room":
 			var room := _room_to_build(f)
-			if room < 0:
+			if room < 0 and force:
+				room = Defs.Room.LIBRARY
+			elif room < 0:
 				return {}
 			r["x"] = room
 			r["base"] = sim.rooms_of(f, room)
@@ -253,6 +259,25 @@ func _penalty_text(pn: Array) -> String:
 	return t % int(pn[1]) if t.contains("%") else t
 
 
+## Dev and tests: offer keeper f request id right now (then: "" leave it on offer, "active" accept it,
+## "won" / "lost" settle it at once).
+func offer_now(f: int, id: String, then := "") -> void:
+	var r := make(f, id, true)
+	if r.is_empty():
+		return
+	r["s"] = "offer"
+	r["at"] = state.tick
+	r["until"] = state.tick + Defs.HO_OFFER_TICKS
+	_last[f] = id
+	_put(f, r)
+	if then == "":
+		return
+	answer(f, {"yes": true})
+	if then == "won" or then == "lost":
+		var cur: Dictionary = (state.requests[f] as Dictionary).duplicate(true)
+		_resolve(f, cur, then == "won")
+
+
 # --- Answers ------------------------------------------------------------------------------------
 
 ## Simulation.Cmd.ANSWER_REQUEST {yes}: keeper f takes (or turns down) its offered request.
@@ -270,6 +295,7 @@ func answer(f: int, cmd: Dictionary) -> void:
 		return
 	var p: Dictionary = Defs.REQUEST_PROPS[r["id"]]
 	r["s"] = "active"
+	r["at"] = state.tick
 	var secs := int(p["secs"])
 	r["until"] = state.tick + secs * Defs.TICK_RATE
 	if String(p["check"]) == "no_loss":

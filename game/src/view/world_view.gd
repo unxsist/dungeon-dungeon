@@ -43,6 +43,7 @@ func _ready() -> void:
 	hand.name = "Hand"
 	add_child(hand)
 	add_child(AudioDirector.new())
+	add_child(DramaView.new())  # DRAMA: office fires, resignation letters, career FX
 
 
 func bind(c: Client) -> void:
