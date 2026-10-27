@@ -18,6 +18,21 @@
    "back": true
   },
   {
+   "name": "wing_far",
+   "tex": "wing_far",
+   "pivot": [
+    36.6,
+    184.0
+   ],
+   "pos": [
+    122.0,
+    442.76
+   ],
+   "layer": 0.1,
+   "parent": "",
+   "back": true
+  },
+  {
    "name": "arm_back",
    "tex": "arm_back",
    "pivot": [
@@ -81,8 +96,8 @@
    "name": "tool",
    "tex": "tool",
    "pivot": [
-    44.75,
-    135.75
+    80.73452122902374,
+    282.8765602320133
    ],
    "pos": [
     0,

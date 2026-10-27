@@ -20,7 +20,7 @@ const PAPER_WHITE := Color(1.0, 0.98, 0.94)
 ## screen-right limbs (arm_back, leg_back) are the near ones: the tool arm goes behind the torso,
 ## the other arm and leg come forward, tail and wings come to the front.
 const BACK_LAYERS := {"arm_front": 2.6, "tool": 2.55, "arm_back": 3.3, "leg_back": 2.2, "tail": 4.6,
-	"wings": 3.6, "sack": 3.4}
+	"wings": 3.6, "wing_far": 3.55, "sack": 3.4}
 ## Limbs whose shading (far = darker) swaps with the back view.
 const BACK_SWAP := ["arm_front", "arm_back", "leg_front", "leg_back"]
 const FAR_MODULATE := Color(0.86, 0.8, 0.8)
@@ -64,7 +64,7 @@ static func _load_json_rig(dir: String) -> Dictionary:
 		"scale": 1.0,
 		"shadow": Vector2(1.3, 0.8) if biped else Vector2(2.6, 1.0),
 		"height": float(d["height"]),
-		"bob": ["head", "arm_front", "arm_back", "sack", "tail", "wings"] if biped else ["head", "tail"],
+		"bob": ["head", "arm_front", "arm_back", "sack", "tail", "wings", "wing_far"] if biped else ["head", "tail"],
 		"parts": parts,
 	}
 
@@ -280,7 +280,7 @@ func _make_part(dir: String, part: Array) -> void:
 	_base_pos[name_] = pivot.position
 	var abs_y: float = pivot.position.y + (float(parent.get_meta("abs_y", 0.0)) if parent_name != "" else 0.0)
 	pivot.set_meta("abs_y", abs_y)
-	if parent_name == "" and name_ != "wings":
+	if parent_name == "" and name_ != "wings" and name_ != "wing_far":
 		_top = maxf(_top, abs_y + pivot_px.y * _unit)
 
 	var s := Sprite3D.new()

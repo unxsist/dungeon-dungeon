@@ -36,6 +36,7 @@ Needs ImageMagick 7 (`magick`). No Python packages beyond the standard library.
 """
 import glob
 import json
+import math
 import os
 import re
 import subprocess
@@ -171,6 +172,7 @@ def pivot_for(kind: str, grid: list[list[int]], w: int, h: int) -> tuple[float, 
 PIVOTS = {
     "head": "bottom", "body": "hip", "arm_front": "top", "arm_back": "top", "leg_front": "top",
     "leg_back": "top", "tail": "right", "tool": "grip", "sign": "grip", "wings": "right", "sack": "center",
+    "wing_far": "left",
     "q_head": "neck_left", "q_body": "center", "leg": "top", "hind_leg": "top",
 }
 
@@ -188,6 +190,8 @@ def build(name: str, style: str, height: float, mapping: str, tweaks: dict | Non
             part = part[:-1]
             mirror.add(part)
         parts[part] = pieces[int(n)]
+    # "6=wings,6=wing_far~": one wing piece doubles as the far wing of the pair, mirrored so it
+    # spreads out to the right behind the far shoulder.
     measure = {k: (v["w"], v["h"]) for k, v in parts.items()}
 
     # One uniform scale for the creature, from its natural assembled height.
@@ -205,6 +209,8 @@ def build(name: str, style: str, height: float, mapping: str, tweaks: dict | Non
     info = {}
     for part, p in parts.items():
         ps = k * (tweaks.get("tool_scale", 1.0) if part == "tool" else 1.0)
+        if part == "wing_far":
+            ps *= tweaks.get("far_wing_scale", 0.85)
         tw, th = max(1, round(p["w"] * ps * RASTER)), max(1, round(p["h"] * ps * RASTER))
         out = os.path.join(dest, f"{part}.png")
         run(p["file"], *(["-flop"] if part in mirror else []), "-filter", "Lanczos", "-resize", f"{tw}x{th}!", out)
@@ -216,6 +222,18 @@ def build(name: str, style: str, height: float, mapping: str, tweaks: dict | Non
         if part == "tool" and "tool_pivot" in tweaks:
             kind = tweaks["tool_pivot"]
         px, py = pivot_for(kind, grid, tw, th)
+        if part == "tool" and tweaks.get("tool_rot"):
+            # Held at an angle (degrees clockwise, e.g. a sword pointing forward): rotate the
+            # texture and carry the pivot found on the upright piece along.
+            deg = float(tweaks["tool_rot"])
+            for f in (out, os.path.join(dest, f"{part}_sil.png")):
+                run(f, "-background", "none", "-rotate", str(deg), "+repage", f)
+            nw, nh = size_of(out)
+            a = math.radians(deg)
+            dx, dy = px - tw / 2, py - th / 2
+            px = nw / 2 + dx * math.cos(a) - dy * math.sin(a)
+            py = nh / 2 + dx * math.sin(a) + dy * math.cos(a)
+            tw, th = nw, nh
         # Rig units: pivot inside the texture, and the texture size.
         info[part] = {"pivot": [px / RASTER, py / RASTER], "size": [tw / RASTER, th / RASTER], "grid": grid}
 
@@ -364,6 +382,8 @@ def _layout_biped(info: dict, tw: dict) -> list:
     add("tail", "tail", (wx(tl + 6), wy(tail_row)), 0, back=True)
     # Wing roots at the torso's back edge, so the wings spread out behind it.
     add("wings", "wings", (wx(sl + 8), wy(sh_row + torso_h * 0.02)), 0.2, back=True)
+    # The far wing of a pair (wing_far) rises behind the far shoulder, behind everything else.
+    add("wing_far", "wing_far", (wx(sr - 8), wy(sh_row + torso_h * 0.02) + tw.get("far_wing_dy", 0.0)), 0.1, back=True)
     add("arm_back", "arm_back", (wx(back_col), shoulder_y(back_col)), 1, back=True)
     # Same for the legs: the near (front) leg stands on the screen-left side.
     add("leg_back", "leg_back", (wx(mid + leg_off), leg_y), 1.5, back=True)
