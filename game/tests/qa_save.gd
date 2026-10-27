@@ -81,6 +81,28 @@ func _lost(a: GameState, b: GameState) -> String:
 	return ""
 
 
+## Print which parts of two replicated states differ.
+func _explain(a: GameState, b: GameState) -> void:
+	var da := a.to_dict()
+	var db := b.to_dict()
+	for k: String in da:
+		if var_to_bytes(da[k]) == var_to_bytes(db[k]):
+			continue
+		print("    state differs in ", k)
+		if da[k] is Array and db[k] is Array:
+			for i in mini(da[k].size(), db[k].size()):
+				if var_to_bytes(da[k][i]) != var_to_bytes(db[k][i]):
+					var x: Variant = da[k][i]
+					var y: Variant = db[k][i]
+					if x is Dictionary:
+						for kk: Variant in x:
+							if var_to_bytes(x[kk]) != var_to_bytes((y as Dictionary).get(kk)):
+								print("      [%d].%s: %s vs %s" % [i, kk, str(x[kk]).left(200), str((y as Dictionary).get(kk)).left(200)])
+					else:
+						print("      [%d]: %s vs %s" % [i, str(x).left(200), str(y).left(200)])
+					break
+
+
 ## Run `run` ticks, save, load into a fresh host, then run both `after` ticks and compare.
 func _compare(name: String, host: Host, slots: Array[int], run: int, after: int, obj: Objectives = null, lv: Dictionary = {}) -> void:
 	for i in run:
@@ -97,8 +119,11 @@ func _compare(name: String, host: Host, slots: Array[int], run: int, after: int,
 		obj2.load_data(data["extra"][CampaignRuntime.SAVE_KEY])
 		copy.ticked.connect(obj2.on_ticked)
 	var lost := _lost(host.sim.state, copy.sim.state)
-	check(lost == "" and copy.sim.state.compute_hash() == host.sim.state.compute_hash(),
+	var same := copy.sim.state.compute_hash() == host.sim.state.compute_hash()
+	check(lost == "" and same,
 		"%s: the loaded state matches at tick %d%s" % [name, host.sim.state.tick, "" if lost == "" else " (lost: %s)" % lost])
+	if not same:
+		_explain(host.sim.state, copy.sim.state)
 	var differ := -1
 	for i in after:
 		host.step_once()
