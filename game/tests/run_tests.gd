@@ -3154,10 +3154,10 @@ func test_campaign_migration() -> bool:
 	# Four in a row (1-4; 6 doesn't continue the streak): six of twelve floors.
 	check(c["completed"].size() == 6 and c["completed"].has(6) and not c["completed"].has(7), "four of eight done -> floors 1-6 (%s)" % [c["completed"].keys()])
 	check(String(c["grades"].get(1, "")) == "A" and String(c["grades"].get(6, "")) == "B" and String(c["grades"].get(5, "")) == "C",
-		"grades follow their missions to the new floors (%s)" % [c["grades"]])
-	check(not c["grades"].has(7) and not c["grades"].has(8), "nothing beyond the floors on file")
-	check(Campaign.next_mission(c) == 7 and Campaign.is_open(c, 7) and not Campaign.is_open(c, 8), "floor 7 is next")
-	check(String(c["note"]).contains("floors 1 to 6"), "a note explains it: %s" % c["note"])
+		"grades follow their missions to the new levels (%s)" % [c["grades"]])
+	check(not c["grades"].has(7) and not c["grades"].has(8), "nothing beyond the levels on file")
+	check(Campaign.next_mission(c) == 7 and Campaign.is_open(c, 7) and not Campaign.is_open(c, 8), "level B7 is next")
+	check(String(c["note"]).contains("levels B1 to B6"), "a note explains it: %s" % c["note"])
 	var again := Campaign.load_career()
 	check(again["completed"].size() == 6, "migrated once, saved as version 2")
 	check(Campaign.take_note(again) != "" and Campaign.take_note(Campaign.load_career()) == "", "the note shows once")
