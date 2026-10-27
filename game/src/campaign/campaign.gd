@@ -9,6 +9,8 @@ extends RefCounted
 ## stars) lives in user://campaign.cfg; the rank comes from the missions completed.
 
 const SAVE_PATH := "user://campaign.cfg"
+## Where the career is saved (tests point it elsewhere).
+static var save_path := SAVE_PATH
 const LEVEL_DIR := "res://campaign/"
 
 ## Mission files, in order, with where their pin sits on the map (fractions of the map image).
@@ -169,7 +171,7 @@ static func grade_rank(g: String) -> int:
 static func load_career() -> Dictionary:
 	var cfg := ConfigFile.new()
 	var c := {"completed": {}, "grades": {}, "stars": {}, "times": {}, "last": 1}
-	if cfg.load(SAVE_PATH) != OK:
+	if cfg.load(save_path) != OK:
 		return c
 	for k: String in ["completed", "grades", "stars", "times"]:
 		var d: Variant = cfg.get_value("career", k, {})
@@ -186,7 +188,7 @@ static func save_career(c: Dictionary) -> void:
 		cfg.set_value("career", k, c[k])
 	cfg.set_value("career", "last", c.get("last", 1))
 	cfg.set_value("career", "rank", rank_title(completed_count(c)))
-	cfg.save(SAVE_PATH)
+	cfg.save(save_path)
 
 
 static func reset_career() -> void:

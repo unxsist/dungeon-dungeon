@@ -208,8 +208,14 @@ func _watch_staff() -> void:
 			headhunted += 1
 			headhunted_kinds[c.kind] = int(headhunted_kinds.get(c.kind, 0)) + 1
 		_owners[c.id] = c.faction
-		if c.faction == f and bool(brains.get(c.id, {}).get("quit", false)):
-			_quitting[c.id] = true
+		if c.faction == f:
+			# About to walk out: a staff member with no portal of its own is gone in the very step
+			# it decides to quit, so watch the rage that leads up to it too.
+			var b: Dictionary = brains.get(c.id, {})
+			if bool(b.get("quit", false)) or int(b.get("rage", 0)) >= Defs.QUIT_AFTER_SEC - 2:
+				_quitting[c.id] = true
+			else:
+				_quitting.erase(c.id)
 	for id: int in _quitting.keys():
 		if not state.creatures.has(id):
 			_quitting.erase(id)

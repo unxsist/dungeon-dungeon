@@ -33,6 +33,16 @@ var _recorded := false
 var _ended := false
 
 
+## The Session autoload, looked up at runtime (test scripts compile this class before autoloads exist).
+static func session() -> Node:
+	return (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Session")
+
+
+static func cmd_args() -> Dictionary:
+	var s := session()
+	return s.call("parse_args") if s else {}
+
+
 # --- Hooks ----------------------------------------------------------------------
 
 static func intercept(owner: Node, args: Dictionary, boot: Dictionary) -> bool:
@@ -120,10 +130,10 @@ func _restart(boot: Dictionary) -> void:
 	if main and main.has_method("_restart"):
 		main.call("_restart", boot)
 		return
-	Session.set_meta("boot", boot)
+	session().set_meta("boot", boot)
 	get_tree().paused = false
 	await get_tree().process_frame
-	Session.shutdown()
+	session().call("shutdown")
 	get_tree().reload_current_scene()
 
 
@@ -138,11 +148,12 @@ func start_mission(c: Client, h: Node, w: Node, n: Node) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	number = int(client.state.mission.get("n", 0))
 	var lv := Campaign.level(number)
-	var args := Session.parse_args()
-	if Session.host:
-		objectives = Objectives.new(Session.host.sim, lv, client.faction, number)
+	var args := cmd_args()
+	var host: Host = session().get("host")
+	if host:
+		objectives = Objectives.new(host.sim, lv, client.faction, number)
 		objectives.setup()
-		Session.host.ticked.connect(objectives.on_ticked)
+		host.ticked.connect(objectives.on_ticked)
 	if narrator:
 		narrator.set("welcome_key", String(lv["mission"].get("say_brief", "")))
 	if hud:
@@ -163,7 +174,7 @@ func start_mission(c: Client, h: Node, w: Node, n: Node) -> void:
 			if id == "brief":
 				show_briefing())
 	client.events_applied.connect(_on_events)
-	if not args.has("no-briefing") and not args.has("mission-end") and get_tree().get_script() == null:
+	if not args.has("no-briefing") and not args.has("mission-end"):
 		show_briefing.call_deferred()
 	if args.has("mission-end") and objectives:
 		_dev_end.call_deferred(String(args["mission-end"]))
@@ -178,7 +189,7 @@ func show_briefing() -> void:
 		hud.add_child(briefing)
 		briefing.started.connect(func() -> void: get_tree().paused = false)
 		briefing.back_to_map.connect(func() -> void: _restart({"mode": "campaign", "focus": number}))
-	briefing.open(number, Campaign.level(number), Session.enet == null)
+	briefing.open(number, Campaign.level(number), session().get("enet") == null)
 
 
 func _on_events(events: Array) -> void:
@@ -220,7 +231,7 @@ func _process(delta: float) -> void:
 
 
 func _record(st: Dictionary) -> void:
-	if _recorded or Session.parse_args().has("campaign-career"):
+	if _recorded or cmd_args().has("campaign-career"):
 		return
 	_recorded = true
 	var career := Campaign.load_career()
@@ -243,7 +254,7 @@ func show_debrief() -> void:
 	var career: Dictionary = get_meta("career", Campaign.load_career())
 	var res: Dictionary = get_meta("record", {})
 	var me := client.my_faction()
-	debrief.open(number, Campaign.level(number), client.state.mission, career, res, Session.enet == null, me.stats if me else {})
+	debrief.open(number, Campaign.level(number), client.state.mission, career, res, session().get("enet") == null, me.stats if me else {})
 	debrief.continue_pressed.connect(func() -> void: _restart({"mode": "campaign", "focus": mini(number + 1, Campaign.count()) if client.state.mission.get("result", "") == "won" else number}))
 	debrief.retry_pressed.connect(func() -> void: _restart(Campaign.boot(number)))
 	debrief.menu_pressed.connect(func() -> void: _restart({"mode": "menu"}))
