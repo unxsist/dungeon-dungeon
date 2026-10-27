@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dtdoycwccm525"
-path="res://.godot/imported/tower_penthouse.glb-b88d46c0db3745a6baf114772acb07ac.scn"
+uid="uid://bo3aafbphgik1"
+path="res://.godot/imported/tower_strata.glb-dcb8a3a8e411a23fcb01b91c93094c0c.scn"
 
 [deps]
 
-source_file="res://assets/models/tower_penthouse.glb"
-dest_files=["res://.godot/imported/tower_penthouse.glb-b88d46c0db3745a6baf114772acb07ac.scn"]
+source_file="res://assets/models/tower_strata.glb"
+dest_files=["res://.godot/imported/tower_strata.glb-dcb8a3a8e411a23fcb01b91c93094c0c.scn"]
 
 [params]
 
