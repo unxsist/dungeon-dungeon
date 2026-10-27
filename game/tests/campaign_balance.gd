@@ -8,7 +8,8 @@ extends SceneTree
 ##         [--no-flag (keepers never plant the Rally Flag)] [--gems=N (the player marks N gem tiles; 12)]
 ##         [--no-habits (the stand-in never does what only the objectives ask for)]
 ## The AI stand-in also has a human's habits (habits()): when an open objective asks for it, it slaps,
-## drops staff on a room, casts the spell, orders the trap or builds the rooms a wanted hire needs.
+## drops staff on a room, casts the spell, orders the trap, builds the rooms a wanted hire needs, grows
+## a full Lair, and plants the Rally Flag by a rival's Boss it must close once it has an army.
 ## Exit code 0 always (it reports, it doesn't judge); campaign_smoke and run_tests do the judging.
 
 const ROW := "| M%d %-26s | %-6s | %d | %-4s | %5s | %-5s | %s |"
@@ -196,6 +197,19 @@ static func habits(sim: Simulation, obj: Objectives) -> void:
 					var spot := _trap_spot(sim, k)
 					if spot.x >= 0:
 						sim.queue_command(0, {"c": Simulation.Cmd.PLACE_TRAP, "k": k, "p": spot})
+			"close":
+				# Once there is an army, plant the flag by the rival's Boss (and leave it there).
+				var slot := int(spec.get("slot", 2)) - 1
+				var foe := s.factions[slot] if slot > 0 and slot < s.factions.size() else null
+				var head_first := false
+				for other in obj.objs:
+					head_first = head_first or (String(other["kind"]) == "headhunt" and not other["done"] and not other["bonus"])
+				if foe and foe.alive and not head_first and s.arsenal.rally_of(0).x < 0 and _fighters(s) >= 7 \
+						and Objectives.allows(s, "spells", Defs.Spell.MEETING) and s.tick >= s.arsenal.ready_at(0, Defs.Spell.MEETING):
+					for d in [Vector2i(0, 2), Vector2i(0, -2), Vector2i(2, 0), Vector2i(-2, 0), Vector2i(1, 1)]:
+						if s.grid.is_walkable(foe.heart + d):
+							sim.queue_command(0, {"c": Simulation.Cmd.CAST, "s": Defs.Spell.MEETING, "p": foe.heart + d})
+							break
 			"room":
 				var room := LevelLoader.room_id(String(spec.get("room", "")))
 				if sim.rooms_of(0, room) < int(o["goal"]):
@@ -220,6 +234,14 @@ static func _staff_member(s: GameState, ok: Callable) -> Creature:
 				and c.state != Defs.CState.HELD and c.state != Defs.CState.DOWN and c.state != Defs.CState.CARRIED and ok.call(c):
 			options.append(c)
 	return options[(s.tick / 60) % options.size()] if not options.is_empty() else null
+
+
+static func _fighters(s: GameState) -> int:
+	var n := 0
+	for c: Creature in s.creatures.values():
+		if c.faction == 0 and Raids.is_fighter(c.kind) and c.state != Defs.CState.DOWN:
+			n += 1
+	return n
 
 
 static func _room_tile(sim: Simulation, room: int) -> Vector2i:
