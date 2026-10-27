@@ -26,7 +26,7 @@ func _initialize() -> void:
 		"test_recruit_status", "test_boss_wake",
 		# Rooms: HR Office, Shredding & Recycling, Conference Room, Server Room.
 		"test_new_rooms_build", "test_hr_rival_signs", "test_hr_hero_interview", "test_hero_down_without_hr",
-		"test_remains_and_recycling", "test_conference_meetings", "test_server_room", "test_replication_office",
+		"test_remains_and_recycling", "test_conference_meetings", "test_server_room", "test_replication_office", "test_ai_office_rooms",
 	]
 	# -- --only=test_a,test_b runs a subset.
 	for a in OS.get_cmdline_user_args():
@@ -2550,4 +2550,18 @@ func test_replication_office() -> bool:
 	check(client.desync_count == 0, "no desyncs")
 	host.free()
 	client.free()
+	return true
+
+
+func test_ai_office_rooms() -> bool:
+	var sim := _ai_match(215, 64, [KeeperAI.Level.HARD, KeeperAI.Level.NORMAL], 22 * 60 * Defs.TICK_RATE, false)
+	for f in 2:
+		print("    ", (sim.keepers[f] as KeeperAI).summary())
+	var built := 0
+	for f in 2:
+		for room in [Defs.Room.HR_OFFICE, Defs.Room.CONFERENCE, Defs.Room.RECYCLING, Defs.Room.SERVER]:
+			built += sim.rooms_of(f, room)
+		check(sim.rooms_of(f, Defs.Room.SERVER) <= Defs.SERVER_COOLED, "AI server rooms stay cool")
+		check(sim.rejected[f] == 0, "the AI never issued an invalid command (%d rejected)" % sim.rejected[f])
+	check(built > 0, "AI keepers build the newer rooms (%d tiles)" % built)
 	return true

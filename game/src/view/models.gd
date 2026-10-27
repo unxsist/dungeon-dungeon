@@ -11,6 +11,7 @@ const DIR := "res://assets/models/"
 ## material name -> [shader, mode] for prop_glow.gdshader (flame has its own shader).
 const ANIMATED := {
 	"coals": 0, "hot_metal": 0, "led": 1, "lava_lamp": 2, "magic": 3,
+	"led_cyan": 1, "led_green": 1,   # server racks (rooms part)
 }
 ## No ink on these: tiny gold coins would drown in it, flames are light.
 const NO_OUTLINE := ["gold", "flame", "lamp", "magic"]

@@ -70,6 +70,14 @@ const TUNING := {
 	},
 }
 
+## Rooms part: the newer rooms each level builds after its usual order, as [room, tiles].
+## Server Rooms stay small enough to run cool (Defs.SERVER_COOLED) without IT Support.
+const OFFICE_ORDER := {
+	Level.EASY: [[Defs.Room.CONFERENCE, 4]],
+	Level.NORMAL: [[Defs.Room.HR_OFFICE, 5], [Defs.Room.CONFERENCE, 6], [Defs.Room.RECYCLING, 4]],
+	Level.HARD: [[Defs.Room.HR_OFFICE, 6], [Defs.Room.CONFERENCE, 8], [Defs.Room.RECYCLING, 5], [Defs.Room.SERVER, 6]],
+}
+
 const IMP_TILES := 40
 ## Threats: enemies standing on the keeper's territory, or this close (Chebyshev) to its heart.
 ## Enemy imps only count near the heart (border squabbles over floor tiles don't).
@@ -390,6 +398,8 @@ func _dig() -> void:
 		if tune["war_rush"]:
 			budget = FAR
 		order = ["war", "gold"] if me.gold < _reserve() + 400 else ["war"]
+	# A tile can be in two projects (a plot and a tunnel): mark it once.
+	var marked := {}
 	for kind in order:
 		for p in projects:
 			if p["kind"] != kind:
@@ -398,7 +408,8 @@ func _dig() -> void:
 				if budget <= 0:
 					return
 				var i := g.idx(q)
-				if Defs.is_diggable(g.kind[i]) and (g.marks[i] & (1 << f)) == 0:
+				if Defs.is_diggable(g.kind[i]) and (g.marks[i] & (1 << f)) == 0 and not marked.has(i):
+					marked[i] = true
 					_cmd({"c": Simulation.Cmd.MARK_DIG, "a": q, "b": q, "on": true})
 					budget -= 1
 
@@ -583,6 +594,7 @@ func _make_plots() -> void:
 		for depth in range(3, 7):
 			rows.append([h + Vector2i(c.x * depth, c.y * 3), h + Vector2i(c.x * depth, c.y * 6)])
 		plots.append({"rows": rows, "room": Defs.Room.NONE})
+	_add_office_plots(sides)
 	for p in plots:
 		for row: Array in p["rows"]:
 			row[0] = _clamp_in(row[0])
@@ -621,7 +633,7 @@ func _build() -> void:
 	# Grow the Treasury before the gold has nowhere to go.
 	var full := me.gold >= sim.gold_capacity(f) * 0.85
 	var queued := {}
-	for entry: Array in tune["order"]:
+	for entry: Array in tune["order"] + OFFICE_ORDER[level]:
 		var room: int = entry[0]
 		var want: int = entry[1]
 		if room == Defs.Room.TREASURY and full:
@@ -753,6 +765,8 @@ func _war() -> void:
 	if levels < int(tune["attack_level"]) * force.size() and not impatient:
 		return
 	var spots := _spots_near(stage, 0, 2)
+	if spots.is_empty():
+		return
 	var n := 0
 	for c in force:
 		if n >= Defs.HAND_CAPACITY:
@@ -803,3 +817,25 @@ func summary() -> String:
 	return "%s AI f%d: gold %d, imps %d, staff %d (%d fit), tiles %d, attacks %d, rooms [%s]%s" % [
 		LEVEL_TITLES[level], f, state.factions[f].gold, state.count_creatures(f, Defs.Creature.IMP),
 		_staff_count(), _ready_fighters().size(), sim.owned_count[f], attacks, ", ".join(rooms), war]
+
+
+# --- Rooms part ---------------------------------------------------------------------------
+
+## A second ring of plots beyond the four sides (3 rows deep), used last: room for the newer rooms
+## (OFFICE_ORDER) once the inner ring is taken. Not on Easy, which builds few rooms.
+func _add_office_plots(sides: Array[Vector2i]) -> void:
+	if level == Level.EASY:
+		return
+	var h := state.factions[f].heart
+	for s in sides:
+		var rows := []
+		var across := Vector2i(s.y, s.x)
+		var inside := true
+		for depth in range(8, 11):
+			var row := [h + s * depth - across * 2, h + s * depth + across * 2]
+			# Rows the map edge would squash onto each other are no plot at all.
+			for q: Vector2i in row:
+				inside = inside and q == _clamp_in(q)
+			rows.append(row)
+		if inside:
+			plots.append({"rows": rows, "room": Defs.Room.NONE})

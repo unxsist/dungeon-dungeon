@@ -445,6 +445,8 @@ func _apply_command(f: int, cmd: Dictionary) -> void:
 	_run_command(f, cmd)
 	if out_events.size() == before:
 		rejected[f] += 1
+		if OS.has_environment("DEBUG_REJECTED"):
+			print("REJECTED f%d %s" % [f, cmd])
 
 
 func _run_command(f: int, cmd: Dictionary) -> void:

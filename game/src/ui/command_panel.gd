@@ -67,7 +67,7 @@ func _build() -> void:
 
 	# Rooms
 	for room: int in UiCatalog.rooms():
-		var b := CommandButton.new(UiCatalog.room_name(room), UiCatalog.room_icon(room), UiCatalog.room_hotkey(room))
+		var b := CommandButton.new(UiCatalog.room_label(room), UiCatalog.room_icon(room), UiCatalog.room_hotkey(room))
 		b.toggled.connect(func(on: bool) -> void:
 			hand.set_mode(HandController.Mode.BUILD if on else HandController.Mode.HAND, room if on else Defs.Room.NONE))
 		tooltip.attach(b, _room_tip.bind(room), self)

@@ -114,6 +114,20 @@ const SOUNDS := {
 	"ui_tab": {"vol": -10.0, "pitch": 0.0, "cd": 0.05, "max": 1, "bus": "UI"},
 	"ui_error": {"vol": -11.0, "pitch": 0.0, "cd": 0.25, "max": 1, "bus": "UI"},
 	"ui_notify": {"vol": -9.0, "pitch": 0.03, "cd": 0.6, "max": 1, "bus": "UI"},
+	# Rooms part: HR Office, Shredding & Recycling, Conference Room, Server Room.
+	"recycle": {"vol": -4.0, "pitch": 0.06, "cd": 0.3, "max": 2},
+	"server_fire": {"vol": -3.0, "pitch": 0.04, "cd": 0.5, "max": 2, "dist": 60.0},
+	"extinguish": {"vol": -5.0, "pitch": 0.06, "cd": 0.3, "max": 2},
+	"meltdown": {"vol": -2.0, "pitch": 0.03, "cd": 1.0, "max": 1, "dist": 70.0},
+	"hr_stamp": {"vol": -8.0, "pitch": 0.08, "cd": 0.25, "max": 2},
+}
+## Rooms part: a loop that hovers at the nearest tile of each of these rooms (only during
+## meetings for the Conference Room). room -> [path, volume dB]
+const ROOM_LOOPS := {
+	Defs.Room.RECYCLING: ["res://assets/audio/ambience/amb_shredder.ogg", -9.0],
+	Defs.Room.SERVER: ["res://assets/audio/ambience/amb_server.ogg", -8.0],
+	Defs.Room.CONFERENCE: ["res://assets/audio/ambience/amb_conference.ogg", -8.0],
+	Defs.Room.HR_OFFICE: ["res://assets/audio/ambience/amb_hr.ogg", -10.0],
 }
 
 ## Voice and hurt sound suffix per creature kind.

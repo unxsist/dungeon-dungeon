@@ -59,6 +59,34 @@ const TRAINING_KIT := {
 	"wall": ["weight_rack", "punching_bag"], "low": ["weight_rack"], "corner": ["punching_bag"],
 	"island": ["dummy"], "clutter": ["dummy"], "sparse": true, "big": "boxing_ring", "mid": "sparring_mat", "posters": ["poster_gains", "poster_synergy"],
 }
+## HR Office, Shredding & Recycling, Conference Room and Server Room (the rooms part).
+##   dense: every inner tile gets an island (HR: a booth per tile, one captive each)
+const OFFICE_KITS := {
+	Defs.Room.HR_OFFICE: {
+		"wall": ["interview_booth", "hr_stamp_desk", "interview_booth", "filing_cabinet"], "low": ["hr_waiting_bench"],
+		"corner": ["water_cooler", "plant_sad"], "side": ["filing_cabinet", "water_cooler"], "island": ["interview_booth"],
+		"dense": true, "big": "hr_reception", "mid": "interview_booth",
+		"posters": ["poster_no_i_in_team", "poster_exit_interview"], "banner": "banner_human_resources",
+	},
+	Defs.Room.RECYCLING: {
+		"wall": ["recycling_bins", "conveyor", "paper_bales", "conveyor"], "low": ["recycling_bins"],
+		"corner": ["paper_bales", "recycling_bins"], "side": ["paper_bales"], "island": ["compactor", "paper_bales"],
+		"sparse": true, "clutter": ["paper_bales"], "big": "shredder_big", "mid": "shredder_small",
+		"posters": ["poster_reincarnate"],
+	},
+	Defs.Room.CONFERENCE: {
+		"wall": ["whiteboard", "projector_screen", "credenza"], "low": ["credenza"],
+		"corner": ["flip_chart", "plant_sad", "water_cooler"], "side": ["plant_sad", "flip_chart"],
+		"island": ["meeting_table_round"], "sparse": true, "big": "conference_table", "mid": "meeting_table_round",
+		"posters": ["poster_meetings", "poster_synergy"], "banner": "banner_meeting",
+	},
+	Defs.Room.SERVER: {
+		"wall": ["server_rack", "server_rack", "cooling_unit"], "low": ["ups_box"],
+		"corner": ["cactus_sad", "cooling_unit"], "side": ["cactus_sad"], "island": ["server_rack_double"],
+		"clutter": ["cable_spool"], "big": "server_core", "mid": "server_rack_double",
+		"posters": ["poster_turn_it_off", "poster_cloud"],
+	},
+}
 ## Where a user stands (or lies) at a piece, in the piece's local space: [offset, lie].
 ## Pieces not listed: right in front of them.
 const SPOTS := {
@@ -71,19 +99,27 @@ const SPOTS := {
 	"bedroll": [Vector3(0, 0.25, 0), true],
 	"globe": [Vector3(0.9, 0, 0.6), false],
 	"grindstone": [Vector3(0, 0, -0.95), false],
+	# Rooms part: a captive lies in its booth; huddles sit at a chair.
+	"interview_booth": [Vector3(0, 0, 0.15), false],
+	"meeting_table_round": [Vector3(-1.13, 0, 0.65), false],
+	"paper_bales": [Vector3(0, 0, 1.2), false],
+	"shredder_small": [Vector3(0, 0, 1.55), false],
 }
 ## Big centre pieces: how far from their centre users stand, and how high.
 const RING_SPOTS := {
 	"gold_mountain": [3.3, 0.0], "lounge": [2.9, 0.22], "ping_pong": [3.3, 0.0], "orrery": [2.75, 0.36],
 	"forge": [2.5, 0.07], "boxing_ring": [1.7, 0.6],
+	"hr_reception": [2.9, 0.0], "shredder_big": [3.2, 0.0], "conference_table": [2.3, 0.0], "server_core": [3.0, 0.0],
 }
 ## Centre pieces drawn larger than modelled.
-const SCALE := {"ping_pong": 1.25}
+const SCALE := {"ping_pong": 1.25, "conference_table": 1.3}
 const BLANKETS: Array[Color] = [Color(0.55, 0.25, 0.75), Color(0.15, 0.55, 0.6), Color(0.8, 0.22, 0.2),
 	Color(0.95, 0.55, 0.15), Color(0.25, 0.4, 0.8)]
 
 var client: Client
 var life: RoomLife
+## Remains, rack fires, the meeting sign and the newer rooms' effects (RoomsView).
+var office: RoomsView
 ## room key -> {"root": Node3D, "items": Array, "tiles": PackedInt32Array, "room": int}
 var _rooms: Dictionary = {}
 var _room_of: Dictionary = {}    ## tile index -> room key
@@ -100,6 +136,11 @@ func setup(c: Client) -> void:
 		life.name = "Life"
 		add_child(life)
 	life.setup(c)
+	if not office:
+		office = RoomsView.new()
+		office.name = "Office"
+		add_child(office)
+	office.setup(c)
 	for r: Dictionary in _rooms.values():
 		r["root"].queue_free()
 	_rooms.clear()
@@ -148,7 +189,7 @@ func _kit(room: int) -> Dictionary:
 		return KITS[room]
 	if room == Defs.Room.get("TRAINING", -1):
 		return TRAINING_KIT
-	return {}
+	return OFFICE_KITS.get(room, {})
 
 
 # --- room bookkeeping -----------------------------------------------------------------
@@ -499,6 +540,8 @@ func _furnish_inner(r: Dictionary, kit: Dictionary, p: Vector2i, center: Vector3
 	var even := (p.x + p.y) % 2 == 0
 	if kit.get("sparse", false):
 		even = p.x % 2 == 0 and p.y % 2 == 0
+	elif kit.get("dense", false):
+		even = true
 	if even and kit.has("island"):
 		var model: String = kit["island"][floori(_hash01(p, 8) * kit["island"].size())]
 		var rot := (_hash01(p, 1) - 0.5) * 0.4

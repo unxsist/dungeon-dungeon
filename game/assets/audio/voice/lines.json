@@ -196,5 +196,20 @@
 		"Adequate.",
 		"Very good. Moving on.",
 		"Head Office approves."
+	],
+	"hr_hero": [
+		"An auditor is in HR for its exit interview. Every answer is billable."
+	],
+	"hr_processed": [
+		"The auditor's exit interview is complete. HR has processed it. Please recycle."
+	],
+	"temp_hired": [
+		"Something climbed out of the recycling and asked for a contract. We have hired a temp."
+	],
+	"server_fire": [
+		"The Server Room is on fire. Has anyone tried turning it off and on again?"
+	],
+	"server_meltdown": [
+		"A server has melted down. IT Support would have been cheaper."
 	]
 }

@@ -1213,7 +1213,8 @@ func _rescuable(v: Creature, f: int) -> bool:
 		return false
 	# Rooms: with a free HR booth, rivals go to the HR Office instead (RoomRules), and nobody
 	# re-fetches its own HR captive.
-	if v.faction != f and (sim.room_rules.prefers_hr(f) or int(brain(v).get("hr_f", -1)) == f):
+	var hr_f := int(brain(v).get("hr_f", -1))
+	if (v.faction != f and (sim.room_rules.prefers_hr(f) or hr_f == f)) or (hr_f >= 0 and hr_f != f):
 		return false
 	return int(brain(v).get("onboard_f", -1)) != f
 

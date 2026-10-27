@@ -483,9 +483,10 @@ static func is_door(kind: int) -> bool:
 # Rules in RoomRules (src/sim/room_rules.gd).
 
 ## HR Office ("cubicles of reflection"): every tile is one interview booth (room_val: the id of
-## the captive in it, 0 = free). Imps carry knocked-out rival staff and heroes there instead of to
-## the Lair. Rival staff sign after HR_ONBOARD_TICKS (half the Lair's time), arrive at
-## HR_SIGNING_MOOD and don't need a free Lair bed to be taken. Heroes can't join: they sit an exit
+## the captive in it, 0 = free). Imps carry knocked-out rival staff (when a Lair bed is free for
+## them) and heroes there instead of to the Lair. Booths are locked: rival imps can't fetch their
+## colleagues back. Rival staff sign after HR_ONBOARD_TICKS (half the Lair's time) and arrive at
+## HR_SIGNING_MOOD. Heroes can't join: they sit an exit
 ## interview (hr_interview_souls() souls a second for their captor) until HR_INTERVIEW_TICKS run
 ## out (then they are "processed" and leave remains) or their booth is sold (they walk out).
 const HR_ONBOARD_TICKS := 15 * TICK_RATE
@@ -519,7 +520,7 @@ const RALLY_MEETING_MOOD := 8.0
 ## adds SERVER_HEAT_PER_TILE heat a second, and at SERVER_HEAT_MAX a rack catches fire (room_val 1).
 ## Imps put fires out (EXTINGUISH_TICKS); a fire left alone spreads to a neighbouring rack after
 ## SERVER_SPREAD_TICKS and melts its rack down (the tile loses its room) after SERVER_MELTDOWN_TICKS.
-const SERVER_OUTPUT := 0.08
+const SERVER_OUTPUT := 0.05
 const SERVER_COOLED := 9
 const SERVER_COOLED_PER_IT := 12
 const SERVER_HEAT_PER_TILE := 0.5

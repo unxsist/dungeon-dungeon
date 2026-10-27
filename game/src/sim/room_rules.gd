@@ -4,9 +4,10 @@ extends RefCounted
 ## Room (numbers in Defs). Hooked into Simulation (tick, despawns), CreatureAI (imp jobs,
 ## meetings, captives) and Combat (heroes going down instead of vanishing).
 ##
-## HR Office: imps carry knocked-out rival staff and heroes to a free interview booth (an HR tile;
-## room_val holds the captive's id). Rival staff lie there for Defs.HR_ONBOARD_TICKS and then sign
-## (switch employer, GameState.Ev.OWNER); heroes give souls every second (the "exit interview")
+## HR Office: imps carry knocked-out rival staff (when there is a Lair bed for them) and heroes to a
+## free interview booth (an HR tile; room_val holds the captive's id). Booths are locked: the
+## rival's imps can't fetch their colleague back (its keeper's hand can). Rival staff lie there for
+## Defs.HR_ONBOARD_TICKS and then sign (switch employer, GameState.Ev.OWNER); heroes give souls every second (the "exit interview")
 ## until Defs.HR_INTERVIEW_TICKS run out and they are processed, or their booth is sold and they
 ## walk out. Captives keep their brain keys hr_f / hr_cell / hr_until.
 ## Shredding & Recycling: the dead leave remains (GameState.remains, a body bag on the floor);
@@ -161,7 +162,17 @@ func _capturable(v: Creature, f: int) -> bool:
 		return not b.has("hr_f")
 	if not Defs.creature_prop(v.kind, "needs") or v.faction == f or v.faction < 0 or v.faction >= state.factions.size():
 		return false
-	return int(b.get("hr_f", -1)) != f and int(b.get("onboard_f", -1)) != f
+	return int(b.get("hr_f", -1)) != f and int(b.get("onboard_f", -1)) != f and has_headcount(f) \
+		and ai.bed_for(f, v.id, v.tile) >= 0
+
+
+## Keeper f may sign another employee: below Defs.MAX_RECRUITS staff, like the portal.
+func has_headcount(f: int) -> bool:
+	var n := 0
+	for c: Creature in state.creatures.values():
+		if c.faction == f and not Defs.creature_prop(c.kind, "worker"):
+			n += 1
+	return n < Defs.MAX_RECRUITS
 
 
 func _find_capture(c: Creature) -> Dictionary:
@@ -276,7 +287,7 @@ func finish_captive(c: Creature, b: Dictionary) -> bool:
 		b.erase(key)
 	var g := state.grid
 	if Defs.is_hero(c.kind) or c.tile != cell or g.get_room(cell) != Defs.Room.HR_OFFICE or not g.is_owned_by(cell, f) \
-			or not state.factions[f].alive or c.faction == f:
+			or not state.factions[f].alive or c.faction == f or not has_headcount(f):
 		_release_cells(c.id)
 		return false
 	_sign(c, f, cell)
@@ -294,6 +305,9 @@ func _sign(c: Creature, f: int, cell: Vector2i) -> void:
 	sim.emit({"t": GameState.Ev.OWNER, "id": c.id, "f": f})
 	ai.release_bed(c.id, old)
 	_release_cells(c.id)
+	var bed := ai.bed_for(f, c.id, cell)
+	if bed >= 0:
+		sim.emit({"t": GameState.Ev.ROOM, "p": state.grid.pos(bed), "r": Defs.Room.LAIR, "v": c.id})
 	b["mood"] = float(Defs.HR_SIGNING_MOOD)
 	b["owed"] = 0
 	b["rage"] = 0

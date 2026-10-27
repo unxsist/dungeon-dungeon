@@ -81,6 +81,9 @@ var _lava: Array[AudioStreamPlayer3D] = []
 var _lava_tiles: Array[Vector3] = []
 var _lava_targets: Array = []
 var _lava_timer := 0.0
+## Rooms part: Defs.Room -> AudioStreamPlayer3D looping at that room's nearest tile.
+var _room_loops: Dictionary = {}
+var _room_loop_timer := 0.0
 var _offices: Array[AudioStreamPlayer3D] = []
 var _boss_awake_until: Dictionary = {}  # faction -> seconds
 var _snore_timer := 3.0
@@ -359,6 +362,7 @@ func _process(delta: float) -> void:
 		_lava_timer = 0.5
 		_pick_lava_targets()
 	_move_lava(delta)
+	_tick_room_loops(delta)
 	_snore_timer -= delta
 	if _snore_timer <= 0.0:
 		_snore_timer = randf_range(SNORE_EVERY.x, SNORE_EVERY.y)
@@ -475,6 +479,14 @@ const MAPPED_FX := {
 	"rescue_pickup": [["rescue_pickup", 0.0, 1.0]], "rescue_drop": [["rescue_drop", 0.0, 1.0]],
 	"headhunt_start": [["headhunt_start", 0.0, 1.0]], "headhunted": [["headhunted", 0.0, 1.0]],
 	"rally": [["rally", 0.0, 1.0]],
+	# Rooms part (RoomRules FX).
+	"recycle": [["recycle", 0.0, 1.0]], "server_fire": [["server_fire", 0.0, 1.0]],
+	"extinguish": [["extinguish", 0.0, 1.0]], "extinguished": [["extinguish", -6.0, 1.3]],
+	"meltdown": [["meltdown", 0.0, 1.0]], "hr_intake": [["hr_stamp", 0.0, 1.0], ["headhunt_start", -4.0, 1.0]],
+	"hr_interview": [["hr_stamp", -4.0, 1.1]], "hr_processed": [["hr_stamp", 0.0, 0.85], ["bounty", -3.0, 1.0]],
+	"hr_escape": [["hero_leave", -3.0, 1.2]], "body_pickup": [["rescue_pickup", -2.0, 1.0]],
+	"remains_gone": [["death", -10.0, 0.8]], "meeting_start": [["meeting", -2.0, 1.0]],
+	"meeting_end": [["meeting_over", -2.0, 1.0]], "rally_meeting": [["meeting", -6.0, 1.2]],
 }
 ## The sound a firing trap makes, per Defs.Trap.
 const TRAP_FIRE := {
@@ -965,3 +977,54 @@ func _ui_hover(b: BaseButton) -> void:
 
 func _ui_tab(_idx: int) -> void:
 	play_2d("ui_tab")
+
+
+# --- Rooms part: room ambience loops -------------------------------------------------------
+
+
+## Each of SoundBank.ROOM_LOOPS hovers over the nearest tile of its room within earshot (the
+## Conference Room murmurs only while a meeting is on).
+func _tick_room_loops(delta: float) -> void:
+	_room_loop_timer -= delta
+	var g := client.state.grid
+	if _room_loop_timer <= 0.0:
+		_room_loop_timer = 0.6
+		var lp := listener.global_position
+		var best := {}
+		var best_d := {}
+		for i in g.room.size():
+			var r := g.room[i]
+			if not SoundBank.ROOM_LOOPS.has(r):
+				continue
+			var pos := TerrainMesher.tile_center(g, g.pos(i)) + Vector3(0, 1.5, 0)
+			var d := pos.distance_squared_to(lp)
+			if d < 45.0 * 45.0 and d < float(best_d.get(r, INF)):
+				best_d[r] = d
+				best[r] = pos
+		if RoomRules.meeting_on(client.state.tick) == false:
+			best.erase(Defs.Room.CONFERENCE)
+		for r: int in SoundBank.ROOM_LOOPS:
+			var p: AudioStreamPlayer3D = _room_loops.get(r)
+			if not best.has(r):
+				if p and p.playing:
+					p.stop()
+				continue
+			if not p:
+				var spec: Array = SoundBank.ROOM_LOOPS[r]
+				p = AudioStreamPlayer3D.new()
+				p.bus = "Ambience"
+				p.stream = SoundBank.load_loop(spec[0])
+				p.volume_db = spec[1]
+				p.unit_size = 8.0
+				p.max_distance = 45.0
+				add_child(p)
+				_room_loops[r] = p
+			if not p.stream:
+				continue
+			p.set_meta("target", best[r])
+			if not p.playing:
+				p.global_position = best[r]
+				p.play(randf() * p.stream.get_length())
+	for p: AudioStreamPlayer3D in _room_loops.values():
+		if p.playing and p.has_meta("target"):
+			p.global_position = p.global_position.lerp(p.get_meta("target"), minf(1.0, delta * 2.0))

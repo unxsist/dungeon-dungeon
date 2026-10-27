@@ -297,16 +297,41 @@ static func _showrooms(sim: Simulation, f: int) -> void:
 		[training if training >= 0 else Defs.Room.LAIR, Vector2i(25, 14), Vector2i(27, 16)],
 		[Defs.Room.LAIR, Vector2i(3, 18), Vector2i(12, 27)],
 		[Defs.Room.WORKSHOP, Vector2i(14, 18), Vector2i(23, 27)],
+		# Rooms part: HR Office, Shredding & Recycling, Conference Room, Server Room at 6x6, 3x3, 10x10.
+		[Defs.Room.HR_OFFICE, Vector2i(32, 4), Vector2i(37, 9)],
+		[Defs.Room.RECYCLING, Vector2i(39, 4), Vector2i(44, 9)],
+		[Defs.Room.CONFERENCE, Vector2i(32, 11), Vector2i(37, 16)],
+		[Defs.Room.SERVER, Vector2i(39, 11), Vector2i(44, 16)],
+		[Defs.Room.HR_OFFICE, Vector2i(46, 4), Vector2i(48, 6)],
+		[Defs.Room.RECYCLING, Vector2i(50, 4), Vector2i(52, 6)],
+		[Defs.Room.CONFERENCE, Vector2i(46, 11), Vector2i(48, 13)],
+		[Defs.Room.SERVER, Vector2i(50, 11), Vector2i(52, 13)],
+		[Defs.Room.HR_OFFICE, Vector2i(3, 30), Vector2i(12, 39)],
+		[Defs.Room.RECYCLING, Vector2i(14, 30), Vector2i(23, 39)],
+		[Defs.Room.CONFERENCE, Vector2i(25, 30), Vector2i(34, 39)],
+		[Defs.Room.SERVER, Vector2i(36, 30), Vector2i(45, 39)],
 	]
 	# Corridors run south of each row, so every room has a solid north wall for posters.
 	carve.call(Vector2i(2, 3), Vector2i(2, 28))
 	carve.call(Vector2i(2, 10), Vector2i(30, 10))
 	carve.call(Vector2i(2, 17), Vector2i(30, 17))
 	carve.call(Vector2i(2, 28), Vector2i(30, 28))
+	# Rooms part: corridors for the newer rooms (east of the others and a row further south).
+	carve.call(Vector2i(31, 10), Vector2i(53, 10))
+	carve.call(Vector2i(31, 17), Vector2i(53, 17))
+	carve.call(Vector2i(45, 3), Vector2i(45, 17))
+	carve.call(Vector2i(46, 7), Vector2i(53, 7))
+	carve.call(Vector2i(46, 14), Vector2i(53, 14))
+	carve.call(Vector2i(2, 29), Vector2i(2, 40))
+	carve.call(Vector2i(2, 40), Vector2i(46, 40))
 	for r in plan:
 		carve.call(r[1], r[2])
 		sim.queue_command(f, {"c": Simulation.Cmd.BUILD_ROOM, "a": o.call(r[1].x, r[1].y), "b": o.call(r[2].x, r[2].y), "r": r[0]})
 	sim.set_resources(f, 200000, s.factions[f].souls + 300)
+	_say_focus("showrooms: new rooms 6x6", o.call(38, 11))
+	_say_focus("showrooms: new rooms 3x3", o.call(49, 10))
+	_say_focus("showrooms: HR + Recycling 10x10", o.call(13, 36))
+	_say_focus("showrooms: Conference + Server 10x10", o.call(35, 36))
 	var cast := [
 		[Defs.Creature.GOBLIN, Vector2i(5, 6)], [Defs.Creature.SUCCUBUS, Vector2i(26, 6)],
 		[Defs.Creature.TROLL, Vector2i(5, 13)], [Defs.Creature.TROLL, Vector2i(18, 22)],

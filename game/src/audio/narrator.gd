@@ -37,6 +37,9 @@ const LINES := {
 	"tut_hand": [0.0, 2, true], "tut_workshop": [0.0, 2, true], "tut_audit": [0.0, 2, true],
 	"tut_rescue": [0.0, 2, true], "tut_takeover": [0.0, 2, true], "tut_done": [0.0, 4, true],
 	"tut_good": [4.0, 2],
+	# Rooms part.
+	"hr_hero": [60.0, 1], "hr_processed": [60.0, 1], "temp_hired": [45.0, 1],
+	"server_fire": [45.0, 2], "server_meltdown": [45.0, 2],
 }
 const STALE := 6.0  # seconds a queued line may wait
 const GAP := 0.6  # silence between two lines

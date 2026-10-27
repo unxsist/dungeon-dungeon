@@ -15,7 +15,15 @@ const ROOM_BLURBS := {
 	"Workshop": "Workbenches and anvils. The Union Rep Troll crafts here, when he isn't on strike.",
 	"Training": "Punch the dummy, earn experience. Staff level up here on company time.",
 	"Training Room": "Punch the dummy, earn experience. Staff level up here on company time.",
+	# Rooms part.
+	"HR Office": "Cubicles of reflection. Knocked-out rivals sign here, and captured auditors sit their exit interview.",
+	"Shredding & Recycling": "Nothing is wasted in Hell. The dead become souls, and now and then a Temp Worker.",
+	"Conference Room": "Unhappy staff attend meetings here. Morale goes up. Productivity does not.",
+	"Server Room": "Racks of blinking lights make research and crafting. Too many, and IT Support had better be on staff.",
 }
+## Rooms part: button labels for long room names, and icons named differently from the room.
+const ROOM_LABELS := {Defs.Room.RECYCLING: "Recycling", Defs.Room.CONFERENCE: "Conference"}
+const ROOM_ICONS := {Defs.Room.RECYCLING: "room_recycling"}
 
 ## Spells for the Spells tab, keyed by Defs.Spell (the rules, cost, cooldown and unlock
 ## threshold are in Defs.SPELL_PROPS; the tab lists every spell there, in order). spell_text()
@@ -85,11 +93,18 @@ static func room_name(room: int) -> String:
 
 
 static func room_icon(room: int) -> Texture2D:
+	if ROOM_ICONS.has(room):
+		return UiTheme.icon(ROOM_ICONS[room])
 	var key := room_name(room).to_lower().replace(" room", "").replace(" ", "_")
 	var tex := UiTheme.icon("room_" + key)
 	if not tex:
 		tex = UiTheme.icon("room_" + room_name(room).to_lower().replace(" ", "_"))
 	return tex if tex else UiTheme.icon("room_workshop")
+
+
+## The short label of a room for buttons ("Recycling" for Shredding & Recycling).
+static func room_label(room: int) -> String:
+	return ROOM_LABELS.get(room, room_name(room))
 
 
 static func room_blurb(room: int) -> String:
@@ -243,6 +258,9 @@ static func activity(c: Creature) -> String:
 		verb = WORK_TEXT.get(c.kind, verb)
 	if c.state == Defs.CState.WALK and c.carry > 0:
 		verb = "Hauling %d gold" % c.carry
+	# Rooms part: staff sitting in a Conference Room meeting idle on a seat (target set).
+	if c.state == Defs.CState.IDLE and c.target.x >= 0 and not Defs.is_hero(c.kind):
+		verb = "In a meeting"
 	return verb
 
 
