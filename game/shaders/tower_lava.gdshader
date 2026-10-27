@@ -40,17 +40,31 @@ float cells(vec2 p) {
 	return d2 - d1;
 }
 
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453);
+	float b = fract(sin(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453);
+	float c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
+	float d = fract(sin(dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
+	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
 	vec2 p = world.xz * scale;
-	float e = cells(p);
+	// Warp the cells so the plates are irregular, and let only some seams glow.
+	vec2 w = vec2(vnoise(p * 0.6 + vec2(TIME * 0.02, 0.0)), vnoise(p * 0.6 + vec2(5.2, 1.3))) - 0.5;
+	float e = cells(p + w * 1.1);
 	float near = 1.0 - smoothstep(10.0, 70.0, length(world.xz - center));
-	float seam = 1.0 - smoothstep(0.0, 0.06 + 0.06 * near, e);
+	float seam = 1.0 - smoothstep(0.0, 0.05 + 0.07 * near, e);
+	float live = smoothstep(0.35, 0.75, vnoise(p * 0.35 + vec2(0.0, TIME * 0.015)));
 	float pulse = 0.7 + 0.3 * sin(TIME * 0.9 + p.x * 1.7 + p.y * 1.3);
-	vec3 col = mix(crust, hot * 1.3, seam * pulse * (0.55 + 0.45 * near));
+	vec3 col = mix(crust, hot * 1.3, seam * pulse * mix(0.12, 1.0, max(live, near)));
 	col += hot * 0.35 * near * near;
 	float far = smoothstep(40.0, 240.0, -world.z);
 	ALBEDO = mix(col, haze, far);
