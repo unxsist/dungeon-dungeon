@@ -3682,7 +3682,7 @@ func test_conference_meetings() -> bool:
 	_run(sim, 8 * Defs.TICK_RATE)
 	check(grumpy[0].mood > mood + 5, "meetings lift the mood (%d -> %d)" % [mood, grumpy[0].mood])
 	check(grumpy[0].state != Defs.CState.WORK, "nothing gets done")
-	_run(sim, Defs.MEETING_TICKS)
+	_run(sim, Defs.CONF_MEETING_TICKS)
 	check(not RoomRules.meeting_on(s.tick), "the meeting ends")
 	_run(sim, 2 * Defs.TICK_RATE)
 	check(g.get_room(grumpy[0].tile) != Defs.Room.CONFERENCE or grumpy[0].state != Defs.CState.IDLE \
