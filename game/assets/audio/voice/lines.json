@@ -329,5 +329,13 @@
 	],
 	"no_unlock": [
 		"Head Office has not approved that for this branch."
+	],
+	"game_saved": [
+		"Progress filed. In triplicate.",
+		"Saved. Head Office keeps copies of everything. Everything."
+	],
+	"game_loaded": [
+		"Welcome back. We kept your desk exactly as you left it. Mostly.",
+		"Ah, you're back. The staff barely noticed you were gone."
 	]
 }

@@ -7,6 +7,8 @@ extends PanelContainer
 ## its control), reuses its line rows, and only re-lays itself out when the text changed.
 
 const WIDTH := 340.0
+## Seconds before a tooltip fades in (Settings > Gameplay; GameSettings.apply sets it).
+static var delay := 0.0
 
 var _target: Control
 var _provider: Callable
@@ -87,6 +89,9 @@ func show_for(c: Control, provider: Callable, above: Control = null) -> void:
 	_refresh()
 	visible = true
 	_place()
+	if delay > 0.0:
+		modulate.a = 0.0
+		create_tween().tween_property(self, "modulate:a", 1.0, 0.08).set_delay(delay)
 
 
 func hide_tip() -> void:

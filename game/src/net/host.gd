@@ -76,11 +76,13 @@ func _process(delta: float) -> void:
 		return
 	_accum += delta * speed
 	var steps := 0
-	while _accum >= Defs.TICK_DT and steps < 5:
+	# Catch up at most 5 ticks a frame (times the game speed, so 3x keeps up at low frame rates).
+	var cap := 5 * maxi(1, ceili(speed))
+	while _accum >= Defs.TICK_DT and steps < cap:
 		_accum -= Defs.TICK_DT
 		step_once()
 		steps += 1
-	if steps == 5:
+	if steps == cap:
 		_accum = 0.0
 
 

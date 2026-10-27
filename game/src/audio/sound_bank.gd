@@ -134,6 +134,12 @@ const SOUNDS := {
 	"condemned": {"vol": -5.0, "pitch": 0.04, "cd": 0.5, "max": 2},
 	"crumble": {"vol": -5.0, "pitch": 0.06, "cd": 0.3, "max": 2},
 	"lawsuit": {"vol": -8.0, "pitch": 0.03, "cd": 2.0, "max": 1},
+	# Menus, save and load (MENUS)
+	"ui_stamp": {"vol": -6.0, "pitch": 0.04, "cd": 0.3, "max": 1, "bus": "UI"},
+	"ui_whoosh": {"vol": -12.0, "pitch": 0.08, "cd": 0.12, "max": 1, "bus": "UI"},
+	"ui_punch_clock": {"vol": -6.0, "pitch": 0.0, "cd": 0.5, "max": 1, "bus": "UI"},
+	"ui_drawer": {"vol": -8.0, "pitch": 0.04, "cd": 0.3, "max": 1, "bus": "UI"},
+	"ui_speed": {"vol": -12.0, "pitch": 0.0, "cd": 0.15, "max": 1, "bus": "UI"},
 }
 
 ## Voice and hurt sound suffix per creature kind.

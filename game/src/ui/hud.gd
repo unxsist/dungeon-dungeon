@@ -158,6 +158,11 @@ func _ready() -> void:
 	add_child(corner)
 	corner.add_child(_corner_button("?", "Employee handbook (F1)", toggle_help))
 	corner.add_child(_corner_button("II", "Coffee break (Esc)", open_pause))
+	# Game speed, left of the menu buttons (single player; MENUS).
+	var speed := GameSpeedWidget.new()
+	speed.name = "GameSpeed"
+	_place(speed, Control.PRESET_TOP_RIGHT, Vector2(-146, 6), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_END)
+	add_child(speed)
 
 	roster = RosterPanel.new()
 	_place(roster, Control.PRESET_TOP_RIGHT, Vector2(-14, 80), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_END)
@@ -598,6 +603,7 @@ func _on_settings_changed() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	event = Keybinds.translate(event)  # rebound keys (Settings > Controls) arrive as their defaults
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	match event.physical_keycode:

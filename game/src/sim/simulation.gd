@@ -686,3 +686,44 @@ func onboard_speed(f: int) -> float:
 ## scenarios (has_method("send_regional_manager")).
 func send_regional_manager(f: int, level: int = 5) -> void:
 	heroes.send_regional_manager(f, level)
+
+
+# --- Save/load ---------------------------------------------------------------
+# Host-only state for save games (SaveGame). Generic: every script variable of the simulation
+# and of each subsystem (CreatureAI, HeroAI, Combat, Spells, Traps, Raids, MatchRules and any
+# added later) is saved through SaveCodec, so new fields are picked up without changes here.
+# A subsystem with its own save_data()/load_data() uses those instead.
+
+const SAVE_SKIP := ["state", "keepers", "out_events"]
+
+
+func save_data() -> Dictionary:
+	var systems := {}
+	for p: Dictionary in get_script().get_script_property_list():
+		var v: Variant = get(p["name"])
+		if v is RefCounted and not v is GameState and not v is RandomNumberGenerator and (v as Object).get_script():
+			systems[p["name"]] = v.save_data() if (v as Object).has_method("save_data") else SaveCodec.dump(v)
+	var ks := []
+	for f: int in keepers:
+		ks.append([f, keepers[f].level, SaveCodec.dump(keepers[f])])
+	return {"sim": SaveCodec.dump(self, SAVE_SKIP), "systems": systems, "keepers": ks}
+
+
+## Restore into a simulation freshly built on the saved GameState. Keepers first (building one
+## lays out its plots), then the subsystems, then our own fields (the rng last of all).
+func load_data(d: Dictionary) -> void:
+	keepers.clear()
+	for k: Array in d.get("keepers", []):
+		var kai := KeeperAI.new(self, int(k[0]), int(k[1]))
+		SaveCodec.restore(kai, k[2], state)
+		keepers[int(k[0])] = kai
+	var systems: Dictionary = d.get("systems", {})
+	for n: String in systems:
+		var v: Variant = get(n)
+		if not v is Object:
+			continue
+		if (v as Object).has_method("load_data"):
+			v.load_data(systems[n])
+		else:
+			SaveCodec.restore(v, systems[n], state)
+	SaveCodec.restore(self, d.get("sim", {}), state, SAVE_SKIP)

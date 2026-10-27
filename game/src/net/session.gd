@@ -10,12 +10,18 @@ extends Node
 ## (MatchConfig): --players=N (keepers, 2-4), --ai=easy|normal|hard, --size=small|medium|large|N,
 ## --seed=N, --no-heroes. --warmup=SECONDS runs the match (every keeper on AI) before you join.
 
+signal speed_changed(speed: float)
+
 var host: Host
 var client: Client
 var enet: EnetLinks
 var local_link: LocalLink
 ## Settings of the running match (MatchConfig, plus "seed_used"), for "Play again".
 var config: Dictionary = {}
+## Single player game speed: 0 (paused), 1, 2 or 3 (SPEEDS). The host runs that many ticks per
+## tick of real time; the 20 Hz simulation itself never changes.
+var speed := 1.0
+const SPEEDS: Array[float] = [0.0, 1.0, 2.0, 3.0]
 
 
 func create_client() -> Client:
@@ -43,6 +49,7 @@ func start_from_cmdline() -> void:
 
 ## Tear down the running session (host, client, LAN link), e.g. to go back to the menu.
 func shutdown() -> void:
+	speed = 1.0
 	if enet:
 		enet.close()
 		enet.queue_free()
@@ -61,7 +68,9 @@ func start_singleplayer(cfg: Dictionary = {}) -> void:
 	config = MatchConfig.normalized(cfg)
 	var map_seed := MatchConfig.pick_seed(config)
 	config["seed_used"] = map_seed
-	_start_host(MatchConfig.generate(config, map_seed), [0], MatchConfig.ai_level(config))
+	var state := MatchConfig.generate(config, map_seed)
+	GameSettings.faction_colors(state)
+	_start_host(state, [0], MatchConfig.ai_level(config))
 	_warmup(int(cfg.get("warmup", 0)))
 	local_link = LocalLink.new(host, client)
 
@@ -75,7 +84,9 @@ func start_lan_host(cfg: Dictionary, port: int) -> void:
 	var slots: Array[int] = []
 	for f in players:
 		slots.append(f)
-	_start_host(MatchConfig.generate(config, map_seed), slots, MatchConfig.ai_level(config))
+	var state := MatchConfig.generate(config, map_seed)
+	GameSettings.faction_colors(state)
+	_start_host(state, slots, MatchConfig.ai_level(config))
 	_warmup(int(cfg.get("warmup", 0)))
 	local_link = LocalLink.new(host, client)
 	enet = EnetLinks.new()
@@ -93,6 +104,7 @@ func join_lan(address: String, port: int) -> void:
 
 
 func _start_host(state: GameState, slots: Array[int], ai: int) -> void:
+	SaveGame.loaded_extra = {}
 	host = Host.new()
 	host.name = "Host"
 	add_child(host)
@@ -121,3 +133,51 @@ func parse_args() -> Dictionary:
 		var kv := a.substr(2).split("=", true, 1)
 		out[kv[0]] = kv[1] if kv.size() > 1 else true
 	return out
+
+
+# --- Save, load and game speed (single player) -----------------------------------
+
+## Pause (0) or speed up the single player match. LAN games always run at 1x.
+func set_speed(s: float) -> void:
+	if enet or not host:
+		s = 1.0
+	speed = clampf(s, 0.0, SPEEDS[SPEEDS.size() - 1])
+	if host:
+		host.speed = speed
+	if client:
+		client.time_scale = speed
+	speed_changed.emit(speed)
+
+
+## One step along SPEEDS (dir -1 / +1); from paused, faster resumes at 1x.
+func step_speed(dir: int) -> void:
+	var i := SPEEDS.find(speed)
+	if i < 0:
+		i = 1
+	set_speed(SPEEDS[clampi(i + dir, 0, SPEEDS.size() - 1)])
+
+
+func toggle_pause() -> void:
+	set_speed(1.0 if speed <= 0.0 else 0.0)
+
+
+## A save of the running single player match (SaveGame format); boot is what started it.
+func capture_save(boot: Dictionary) -> Dictionary:
+	var hi := {"slots": host.sim.heroes.targets.duplicate() if client.faction < 0 else [client.faction],
+		"ai": host.ai_level, "faction": client.faction, "speed": speed}
+	return SaveGame.capture(host.sim, hi, config, boot)
+
+
+## Rebuild a saved match: the same host a new match gets, every host-only field restored, then
+## the local client joins (its snapshot is the saved state).
+func load_game(data: Dictionary) -> void:
+	config = (data.get("config", {}) as Dictionary).duplicate()
+	host = Host.new()
+	host.name = "Host"
+	add_child(host)
+	SaveGame.restore_host(host, data)
+	var st := host.sim.state
+	print("Session: loaded %s at tick %d (seed %d, %dx%d, %d keepers)" % [String(data.get("meta", {}).get("title", "a save")),
+		st.tick, st.map_seed, st.grid.width, st.grid.height, st.factions.size()])
+	SaveGame.apply_extras(data)
+	local_link = LocalLink.new(host, client)

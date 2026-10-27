@@ -55,6 +55,8 @@ const LINES := {
 	"cmp_m6_eruption": [0.0, 3, true], "cmp_m7_crash": [0.0, 3, true], "cmp_m8_arrives": [0.0, 3, true],
 	"cmp_m8_gone": [0.0, 3, true], "cmp_promoted": [0.0, 4, true],
 	"no_unlock": [15.0, 0],
+	# Save and load (MENUS): a manual save, and the line instead of the welcome after loading.
+	"game_saved": [30.0, 1], "game_loaded": [999.0, 1, true],
 }
 const STALE := 6.0  # seconds a queued line may wait
 const GAP := 0.6  # silence between two lines
