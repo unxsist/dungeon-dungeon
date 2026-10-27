@@ -413,7 +413,7 @@ func _fling_tie(p: PaperPuppet) -> void:
 		holder.basis = cam.global_transform.basis.orthonormalized()
 	var tie := Sprite3D.new()
 	tie.texture = p._tie.texture
-	tie.pixel_size = p._tie.pixel_size * 1.2
+	tie.pixel_size = p._tie.pixel_size * 1.6
 	tie.modulate = p._tie.modulate
 	tie.shaded = false
 	tie.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD

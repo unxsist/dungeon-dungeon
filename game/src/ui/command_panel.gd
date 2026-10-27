@@ -16,6 +16,7 @@ var _pages: Array[Control] = []
 var _room_btns: Dictionary = {}  # room (or -1 for sell) -> CommandButton
 var _spell_btns: Array[CommandButton] = []
 var _keys_rev := -1  # Keybinds.revision the hotkey badges show
+var _filter_sig := -1  # which buttons the campaign filter left visible (page widths follow it)
 var _trap_btns: Dictionary = {}  # trap kind (or -1 for dismantle) -> CommandButton
 var _tab := Tab.ROOMS
 
@@ -347,3 +348,18 @@ func _campaign_filter() -> void:
 		_tabs[Tab.TRAPS].visible = any_trap
 		if not any_trap and _tab == Tab.TRAPS:
 			show_tab(Tab.ROOMS)
+	# The pages keep the width of the widest one that is left (not the full catalogue's).
+	var shown := 0
+	for page in _pages:
+		for c: Control in page.get_children():
+			shown = shown * 3 + (1 if c.visible else 2)
+	if shown == _filter_sig:
+		return
+	_filter_sig = shown
+	var widest := 0.0
+	for page in _pages:
+		page.custom_minimum_size.x = 0.0
+	for page in _pages:
+		widest = maxf(widest, page.get_combined_minimum_size().x)
+	for page in _pages:
+		page.custom_minimum_size.x = widest
