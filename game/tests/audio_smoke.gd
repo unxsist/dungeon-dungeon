@@ -75,6 +75,7 @@ func _run() -> void:
 	client.announce.emit("heart")
 	await _wait(0.1)
 	check(narrator.said.count("heart") == 1, "a key does not repeat within its cooldown")
+	_diet_checks()
 	for path in SoundBank.MUSIC + [SoundBank.MUSIC_BATTLE, SoundBank.AMB_DUNGEON, SoundBank.AMB_LAVA, SoundBank.AMB_OFFICE]:
 		var s := SoundBank.load_loop(path)
 		check(s != null and (s as AudioStreamOggVorbis).loop, "%s loads and loops" % path.get_file())
@@ -190,3 +191,65 @@ func _run() -> void:
 	await _wait(0.5)
 	print("AUDIO SMOKE: ", "PASSED" if _fails == 0 else "FAILED (%d)" % _fails)
 	quit(1 if _fails > 0 else 0)
+
+
+## POLISH: the narrator diet. A Narrator of its own, driven by hand (time is its _now).
+func _diet_checks() -> void:
+	var n := Narrator.new()
+	root.add_child(n)
+	var was := Narrator.chatter
+	Narrator.chatter = Narrator.Chatter.JOKES
+	var step := func(secs: float) -> void:
+		# Let time pass in whole seconds; lines end when their (or a fake) length is up.
+		for i in int(secs):
+			n._now += 1.0
+			if n.is_speaking() and n._now - n._play_from > 4.0:
+				n._player.stop()
+				n._end_line()
+			n._process(0.0)
+	check(Narrator.tier_of("lair_full") == Narrator.Tier.ROUTINE and Narrator.tier_of("heart") == Narrator.Tier.BIG
+		and Narrator.tier_of("payday_paid") == Narrator.Tier.FLAVOUR and Narrator.tier_of("cmp_anything") == Narrator.Tier.BIG,
+		"narrator tiers: routine, big, flavour; campaign lines are big")
+	var big_unknown := Narrator.LINES.keys().filter(func(k: String) -> bool:
+		return Narrator.tier_of(k) == Narrator.Tier.BIG and int(Narrator.LINES[k][1]) < 2 and not k.begins_with("cmp_") and not k.begins_with("tut_") and k != "welcome" and k != "game_loaded")
+	check(big_unknown.is_empty(), "no low-priority key is a big moment by accident %s" % [big_unknown])
+	n._now = 1000.0
+	n.say("lair_full")
+	n.say("joined")
+	check(n._queue.is_empty(), "routine lines never speak (lair full, new hire)")
+	n.say("payday_paid")
+	step.call(1)
+	check(n.said.has("payday_paid"), "the first payday gets its joke")
+	step.call(8)
+	n.say("strike")
+	step.call(3)
+	check(not n.said.has("strike"), "no joke within %d s of another line" % int(Narrator.QUIET_AFTER))
+	step.call(60)
+	n.say("strike")
+	step.call(2)
+	check(n.said.has("strike"), "a first-time joke 40+ s after the last one lands")
+	n.say("headhunted")
+	step.call(30)
+	check(not n.said.has("headhunted"), "at most one joke in a while (%s)" % [n.said])
+	n.say("heart")
+	step.call(1)
+	check(n.said.has("heart"), "big moments always speak")
+	step.call(130)
+	var takes := maxi(n.takes("payday_paid").size(), n.texts("payday_paid").size())
+	for i in takes + 1:
+		n._last_said.erase("payday_paid")
+		n._flavour_at = -INF
+		n.say("payday_paid")
+		step.call(30)
+	check(n.said.count("payday_paid") == takes, "each take of a joke is heard once a match (%d of %d)" % [n.said.count("payday_paid"), takes])
+	Narrator.chatter = Narrator.Chatter.ESSENTIALS
+	step.call(200)
+	n.say("rescued")
+	step.call(5)
+	check(not n.said.has("rescued"), "Essentials only: no jokes")
+	Narrator.chatter = Narrator.Chatter.ALL
+	n.say("lair_full")
+	step.call(2)
+	check(n.said.has("lair_full"), "All of it: the routine lines are back")
+	Narrator.chatter = was
+	n.queue_free()

@@ -218,6 +218,9 @@ func _build_audio(page: VBoxContainer) -> void:
 		_slider(g, bus[0], 0.0, 1.0, 0.05, AudioDirector.get_volume(bus_name), _pct, func(v: float) -> void:
 			AudioDirector.set_volume(bus_name, v)
 			AudioDirector.save_settings())
+	# POLISH: how much Head Office talks (Narrator.chatter; user://narrator.cfg).
+	_choice(g, "Head Office chatter", Narrator.CHATTER_TITLES, func() -> Variant: return Narrator.get_chatter(),
+		func(v: Variant) -> void: Narrator.set_chatter(int(v) as Narrator.Chatter))
 	_note(page, "The narrator is Head Office. Turning it off will be noted on your record.")
 
 

@@ -85,6 +85,54 @@ const LINES := {
 	"hr_hero": [60.0, 1], "hr_processed": [60.0, 1], "temp_hired": [45.0, 1],
 	"server_fire": [45.0, 2], "server_meltdown": [45.0, 2],
 }
+# --- POLISH: the narrator diet ------------------------------------------------------------------
+## Head Office speaks at big moments and keeps the jokes rare enough to land. Every key has a
+## tier: BIG lines always speak (by priority); FLAVOUR lines (the jokes on notable but harmless
+## events) are rationed; ROUTINE lines never speak, their memo says it all. Keys not listed in
+## TIERS: tut_*, cmp_* and rival_* and priority 3+ are BIG, the rest FLAVOUR.
+enum Tier { BIG, FLAVOUR, ROUTINE }
+const TIERS := {
+	"welcome": Tier.BIG, "game_loaded": Tier.BIG, "defeat": Tier.BIG, "victory": Tier.BIG,
+	"keeper_defeated": Tier.BIG, "heart": Tier.BIG, "boss_awake": Tier.BIG, "raided": Tier.BIG,
+	"intruders": Tier.BIG, "wave": Tier.BIG, "wave_warning": Tier.BIG, "wave_cleared": Tier.BIG,
+	"regional": Tier.BIG, "outpost_awake": Tier.BIG,
+	# Corporate events: announcements with a countdown ("in ten seconds"), they can't wait.
+	"corp_fire_drill": Tier.BIG, "corp_office_party": Tier.BIG, "corp_black_friday": Tier.BIG,
+	"corp_casual_friday": Tier.BIG, "corp_power_cut": Tier.BIG, "corp_team_retreat": Tier.BIG,
+	"corp_hellhound_day": Tier.BIG, "corp_inspection": Tier.BIG, "corp_quarter_end": Tier.BIG,
+	"payday_paid": Tier.FLAVOUR, "payday_unpaid": Tier.FLAVOUR, "strike": Tier.FLAVOUR, "quit": Tier.FLAVOUR,
+	"killed": Tier.FLAVOUR, "down": Tier.FLAVOUR, "fight": Tier.FLAVOUR, "rescued": Tier.FLAVOUR,
+	"headhunted": Tier.FLAVOUR, "poached": Tier.FLAVOUR, "hero_defeated": Tier.FLAVOUR, "trap_broken": Tier.FLAVOUR,
+	"training": Tier.FLAVOUR, "condemned": Tier.FLAVOUR, "sued": Tier.FLAVOUR, "lawsuit": Tier.FLAVOUR,
+	"temp_crumble": Tier.FLAVOUR, "game_saved": Tier.FLAVOUR, "found_gem": Tier.FLAVOUR, "found_vent": Tier.FLAVOUR,
+	"found_crate": Tier.FLAVOUR, "found_ruin": Tier.FLAVOUR, "found_ruin_hostile": Tier.FLAVOUR,
+	"found_outpost": Tier.FLAVOUR, "crate_gold": Tier.FLAVOUR, "crate_souls": Tier.FLAVOUR, "crate_imp": Tier.FLAVOUR,
+	"crate_blueprint": Tier.FLAVOUR, "crate_research": Tier.FLAVOUR, "crate_mimic": Tier.FLAVOUR,
+	"outpost_looted": Tier.FLAVOUR, "ruin_claimed": Tier.FLAVOUR, "walk_in": Tier.FLAVOUR, "rehired": Tier.FLAVOUR,
+	"ruin_awake": Tier.FLAVOUR, "hr_hero": Tier.FLAVOUR, "hr_processed": Tier.FLAVOUR, "temp_hired": Tier.FLAVOUR,
+	"server_fire": Tier.FLAVOUR, "server_meltdown": Tier.FLAVOUR,
+	"no_gold": Tier.ROUTINE, "no_souls": Tier.ROUTINE, "no_bed": Tier.ROUTINE, "no_food": Tier.ROUTINE,
+	"no_lair": Tier.ROUTINE, "no_rooms": Tier.ROUTINE, "lair_full": Tier.ROUTINE, "breakroom_full": Tier.ROUTINE,
+	"treasury_full": Tier.ROUTINE, "hand_full": Tier.ROUTINE, "cooldown": Tier.ROUTINE, "no_unlock": Tier.ROUTINE,
+	"joined": Tier.ROUTINE, "complain": Tier.ROUTINE, "spell_unlocked": Tier.ROUTINE, "crafted": Tier.ROUTINE,
+	"alarm": Tier.ROUTINE, "meeting": Tier.ROUTINE, "rally": Tier.ROUTINE, "vent_claimed": Tier.ROUTINE,
+}
+## A flavour line waits this long after the last one (a joke heard for the first time this
+## match only FIRST_EVERY), never comes within QUIET_AFTER seconds of the end of any other line,
+## and may wait FLAVOUR_WAIT seconds in the queue for its turn when it is a first.
+const FLAVOUR_EVERY := 100.0
+const FIRST_EVERY := 40.0
+const QUIET_AFTER := 20.0
+const FLAVOUR_WAIT := 25.0
+## Settings > Audio "Head Office chatter": every line (the old chatty narrator), big moments
+## and jokes (default), or essentials only (BIG lines). Saved in user://narrator.cfg.
+enum Chatter { ALL, JOKES, ESSENTIALS }
+const CHATTER_TITLES := [[Chatter.ALL, "All of it"], [Chatter.JOKES, "Big moments + jokes"],
+	[Chatter.ESSENTIALS, "Essentials only"]]
+static var chatter := Chatter.JOKES
+static var CHATTER_PATH := "user://test_narrator.cfg" if GameSettings.under_test() else "user://narrator.cfg"
+static var _chatter_loaded := false
+
 const STALE := 6.0  # seconds a queued line may wait
 const GAP := 0.6  # silence between two lines
 ## Frame times are clamped to this, so a loading hitch (the first frame of a match can take
@@ -113,6 +161,9 @@ var _play_until := 0.0
 var _play_from := 0.0
 var _welcome_at := -1.0
 var said: Array[String] = []  # every key spoken (tests)
+## When the last line ended and the last flavour line started (POLISH: the diet).
+var _ended_at := -INF
+var _flavour_at := -INF
 
 
 func setup(c: Client) -> void:
@@ -125,6 +176,7 @@ func setup(c: Client) -> void:
 
 
 func _ready() -> void:
+	load_chatter()
 	# Keep talking under the pause menu and the results screen.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_player = AudioStreamPlayer.new()
@@ -145,9 +197,57 @@ func _welcome() -> void:
 		_welcome_at = _now + WELCOME_DELAY
 
 
-## Queue a line (ignored if the key has neither takes nor text, or is cooling down).
+## The tier of a key (see TIERS).
+static func tier_of(key: String) -> Tier:
+	if TIERS.has(key):
+		return TIERS[key] as Tier
+	if key.begins_with("tut_") or key.begins_with("cmp_") or key.begins_with("rival_"):
+		return Tier.BIG
+	var spec: Array = LINES.get(key, [])
+	return Tier.BIG if spec.size() > 1 and int(spec[1]) >= 3 else Tier.FLAVOUR
+
+
+static func load_chatter() -> void:
+	if _chatter_loaded:
+		return
+	_chatter_loaded = true
+	var cfg := ConfigFile.new()
+	if cfg.load(CHATTER_PATH) == OK:
+		chatter = clampi(int(cfg.get_value("narrator", "chatter", chatter)), Chatter.ALL, Chatter.ESSENTIALS) as Chatter
+
+
+static func get_chatter() -> Chatter:
+	load_chatter()
+	return chatter
+
+
+static func set_chatter(c: Chatter) -> void:
+	chatter = c
+	_chatter_loaded = true
+	var cfg := ConfigFile.new()
+	cfg.set_value("narrator", "chatter", int(c))
+	cfg.save(CHATTER_PATH)
+
+
+## Would this key speak at all with the current chatter setting? (Flavour lines speak each of
+## their takes once a match.)
+func may_speak(key: String) -> bool:
+	if chatter == Chatter.ALL:
+		return true
+	match tier_of(key):
+		Tier.ROUTINE:
+			return false
+		Tier.FLAVOUR:
+			return chatter == Chatter.JOKES and said.count(key) < maxi(takes(key).size(), texts(key).size())
+	return true
+
+
+## Queue a line (ignored if the key has neither takes nor text, is cooling down, or does not
+## speak with the current chatter setting).
 func say(key: String) -> void:
 	if not LINES.has(key) or (takes(key).is_empty() and texts(key).is_empty()):
+		return
+	if not may_speak(key):
 		return
 	var spec: Array = LINES[key]
 	if _now - float(_last_said.get(key, -INF)) < float(spec[0]):
@@ -158,7 +258,9 @@ func say(key: String) -> void:
 		if q["key"] == key:
 			return
 	var prio := int(spec[1])
-	_queue.append({"key": key, "at": _now, "prio": prio})
+	# (Big lines go before any flavour line, whatever their priorities.)
+	var big := chatter == Chatter.ALL or tier_of(key) == Tier.BIG
+	_queue.append({"key": key, "at": _now, "prio": prio + (0 if big else -10)})
 	_queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a["prio"] > b["prio"] or (a["prio"] == b["prio"] and a["at"] < b["at"]))
 	# Urgent news cuts a chatty line short.
@@ -221,12 +323,31 @@ func _process(delta: float) -> void:
 		return
 	if _now < _idle_at or _queue.is_empty():
 		return
-	var q: Dictionary = _queue.pop_front()
-	while _now - float(q["at"]) > STALE and int(q["prio"]) < 3 and not _keeps(q["key"]):
-		if _queue.is_empty():
-			return
-		q = _queue.pop_front()
-	_speak(q["key"])
+	# The first line in the queue that may speak now; stale ones go. A flavour line not allowed
+	# yet stays while it may wait (a first-time joke a while, others STALE seconds).
+	var i := 0
+	while i < _queue.size():
+		var q: Dictionary = _queue[i]
+		var key := String(q["key"])
+		var waited := _now - float(q["at"])
+		var flavour := chatter != Chatter.ALL and tier_of(key) == Tier.FLAVOUR
+		var first := flavour and not said.has(key)
+		if waited > (FLAVOUR_WAIT if first else STALE) and int(q["prio"]) < 3 and not _keeps(key):
+			_queue.remove_at(i)
+			continue
+		if flavour and not _flavour_due(first):
+			i += 1
+			continue
+		_queue.remove_at(i)
+		if flavour:
+			_flavour_at = _now
+		_speak(key)
+		return
+
+
+## May a flavour line start now? (POLISH: the diet, see FLAVOUR_EVERY.)
+func _flavour_due(first: bool) -> bool:
+	return _now - _ended_at >= QUIET_AFTER and _now - _flavour_at >= (FIRST_EVERY if first else FLAVOUR_EVERY)
 
 
 func _keeps(key: String) -> bool:
@@ -240,6 +361,7 @@ func _end_line() -> void:
 	_current = ""
 	_silent_until = -1.0
 	_idle_at = _now + GAP
+	_ended_at = _now
 	finished.emit()
 
 
