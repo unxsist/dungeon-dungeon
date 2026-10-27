@@ -198,13 +198,19 @@ static func habits(sim: Simulation, obj: Objectives) -> void:
 					if spot.x >= 0:
 						sim.queue_command(0, {"c": Simulation.Cmd.PLACE_TRAP, "k": k, "p": spot})
 			"close":
-				# Once there is an army, plant the flag by the rival's Boss (and leave it there).
+				# Once there is an army, plant the flag by the rival's Boss (unless it already flies by a living one).
 				var slot := int(spec.get("slot", 2)) - 1
 				var foe := s.factions[slot] if slot > 0 and slot < s.factions.size() else null
 				var head_first := false
 				for other in obj.objs:
 					head_first = head_first or (String(other["kind"]) == "headhunt" and not other["done"] and not other["bonus"])
-				if foe and foe.alive and not head_first and s.arsenal.rally_of(0).x < 0 and _fighters(s) >= 7 \
+				if sim.recruit_block(0) == "lair_full":
+					_build(sim, Defs.Room.LAIR)
+				var flag := s.arsenal.rally_of(0)
+				var placed := false
+				for other in s.factions:
+					placed = placed or (other.id != 0 and other.alive and flag.x >= 0 and CreatureAI.cheb(flag, other.heart) <= 10)
+				if foe and foe.alive and not head_first and not placed and _fighters(s) >= 7 \
 						and Objectives.allows(s, "spells", Defs.Spell.MEETING) and s.tick >= s.arsenal.ready_at(0, Defs.Spell.MEETING):
 					for d in [Vector2i(0, 2), Vector2i(0, -2), Vector2i(2, 0), Vector2i(-2, 0), Vector2i(1, 1)]:
 						if s.grid.is_walkable(foe.heart + d):

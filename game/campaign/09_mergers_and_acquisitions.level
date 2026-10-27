@@ -3,9 +3,9 @@
 ; ruins of Lehman Brimstone, with their unpaid ex-employees). Random corporate events are on now.
 ; Known: everything up to fog of war, points of interest and corporate events.
 ; Two rival branches (Easy while their merger talks last, Normal from 12:00) face each other across
-; Greed Street and fight each other too: the AI goes for the nearest rival, and they are each other's.
+; Greed Street, the open hall between their offices, and fight each other across it: the AI goes for the nearest rival, and they are each other's.
 ; Close both. At 10:00 the market crashes (everyone's gold halves); every branch you close pays a
-; severance package, and the other one loses its nerve (Easy). Points of interest: a Heavenly field
+; severance package and hands over six veterans, and the other one loses its nerve (Easy). Points of interest: a Heavenly field
 ; office between you and them, Lost Property sealed inside two gold vaults, and the ruins of Lehman
 ; Brimstone in the south-west, whose ex-employees are still waiting for their bonuses.
 
@@ -18,8 +18,8 @@ par = 2400
 seed = 909
 start = {"gold": 3200, "souls": 380, "imps": 6, "research": 150}
 events = 300
-keeper = {"slot": 2, "name": "Hoarders & Co", "ai": "easy", "gold": 1800, "imps": 4, "research": 60, "boss": 0.6}
-keeper = {"slot": 3, "name": "Wasters Inc.", "ai": "easy", "gold": 1800, "imps": 4, "research": 60, "boss": 0.6}
+keeper = {"slot": 2, "name": "Hoarders & Co", "ai": "easy", "gold": 1800, "imps": 4, "research": 60, "boss": 0.5}
+keeper = {"slot": 3, "name": "Wasters Inc.", "ai": "easy", "gold": 1800, "imps": 4, "research": 60, "boss": 0.5}
 new = {"rooms": ["RECYCLING"], "creatures": ["SKELETON"], "spells": ["COFFEE"], "mechanics": ["ruins"]}
 say_brief = cmp_greed_brief
 say_won = cmp_greed_won
@@ -59,8 +59,8 @@ on = {"when": {"time": 160}, "do": [{"say": "cmp_new_coffee"}]}
 on = {"when": {"time": 570}, "do": [{"memo": "Market tremors on Greed Street. Head Office's analysts are selling everything."}]}
 on = {"when": {"time": 600}, "do": [{"gold": "all", "mult": 0.5}, {"say": "cmp_greed_crash"}, {"memo": "THE MARKET CRASHED. Every branch's gold has halved. Head Office's has not, somehow."}]}
 on = {"when": {"time": 720}, "do": [{"ai": 2, "level": "normal"}, {"ai": 3, "level": "normal"}, {"memo": "Merger talks between Hoarders & Co and Wasters Inc. have collapsed. Both branches are on a war footing (Normal)."}]}
-on = {"when": {"closed": 2}, "do": [{"gold": 1, "add": 2000}, {"ai": 3, "level": "easy"}, {"memo": "Hoarders & Co is closed. Their severance package (2,000 gold) has been paid. To you. Wasters Inc. has seen the news and is updating its CV (they play Easy now)."}]}
-on = {"when": {"closed": 3}, "do": [{"gold": 1, "add": 2000}, {"ai": 2, "level": "easy"}, {"memo": "Wasters Inc. is closed. Their severance package (2,000 gold) has been paid. To you. Hoarders & Co has started shredding documents (they play Easy now)."}]}
+on = {"when": {"closed": 2}, "do": [{"gold": 1, "add": 2000}, {"spawn": "HELLHOUND", "owner": 1, "at": "portal", "level": 4, "count": 3}, {"spawn": "TROLL", "owner": 1, "at": "portal", "level": 4, "count": 3}, {"ai": 3, "level": "easy"}, {"memo": "Hoarders & Co is acquired: its severance package (2,000 gold) and six of its veterans are yours. Wasters Inc. has seen the news and is updating its CV (they play Easy now)."}]}
+on = {"when": {"closed": 3}, "do": [{"gold": 1, "add": 2000}, {"spawn": "HELLHOUND", "owner": 1, "at": "portal", "level": 4, "count": 3}, {"spawn": "TROLL", "owner": 1, "at": "portal", "level": 4, "count": 3}, {"ai": 2, "level": "easy"}, {"memo": "Wasters Inc. is acquired: its severance package (2,000 gold) and six of its veterans are yours. Hoarders & Co has started shredding documents (they play Easy now)."}]}
 
 [markers]
 a = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 2, "level": 2}
@@ -82,7 +82,7 @@ z = {"tile": "floor", "room": "WORKSHOP", "spawn": "TROLL", "owner": "neutral", 
 %%%%%%%%%%,,aa,,,,,,,,,%%%%%%%%%%%%%%,bb,,,,,,,,,,%%%%%%%%%%
 %%%%%%%%%%%%%%,,,,,%%%%$%%$%%$%%$%%$%%%%%,,,,,%%%%%%%%%%%%%%
 %%%%%%%%%%%%%%,,,,,%%%................%%%,,,,,%%%%%%%%%%%%%%
-%%%%%%%%%%%%%%,,2,,%%%................%%%,,3,,%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%,,2,,....................,,3,,%%%%%%%%%%%%%%
 %%%%%%%%%%%%%%,,,,,%%%................%%%,,,,,%%%%%%%%%%%%%%
 %%%%%%%,,,,,,,,,,,,%%%%$%%$%%$%%$%%$%%%%%,,,,,,,,,,,,%%%%%%%
 %%%%%%%,o,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%,,,,,o,%%%%%%%
