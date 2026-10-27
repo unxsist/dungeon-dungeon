@@ -452,6 +452,8 @@ func _force_back() -> void:
 ## did the window and audio already. Runs again whenever the settings are saved.
 func _apply_settings() -> void:
 	_settings_rev = GameSettings.revision
+	if not _world:
+		return  # the career map runs without a dungeon
 	var rig := _world.rig
 	rig.pan_speed = _base_pan * GameSettings.pan_speed
 	rig.rotate_speed = _base_rotate * GameSettings.rotate_speed
