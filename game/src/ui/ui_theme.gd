@@ -1,29 +1,69 @@
 class_name UiTheme
 extends RefCounted
-## The game's look, built in code: cream paper panels with a dark ink outline, oxblood
-## leather, red and gold accents, Fredoka for text and Lilita One for titles and numbers.
-## Every UI root sets `theme = UiTheme.get_theme()`; widgets pick variations by name
-## (theme_type_variation = "PanelDark", "Ribbon", "Chip", "Title", "Value", ...).
+## The game's look: HellOS, Hell, Inc.'s own corporate software. A near-black workspace of flat
+## cards with rounded corners and soft shadows, lava-red accents, warm off-white text and one
+## accent per state (GOOD / WARN / BAD), with Inter for text and Bricolage Grotesque for titles and
+## big numbers. A few retro gags (DialogRetro: the "Hell 95" error box) live here too.
 ##
-## Art lives in res://assets/ui/: icons/<name>.png (256 px stickers), frames/*.png
-## (9-patch sources at 2x), portraits/<creature>.png. See art/tools/ui_assets.py.
+## Every UI root sets `theme = UiTheme.get_theme()`; widgets pick variations by name
+## (theme_type_variation = "Card", "Pill", "Title", "Value", ...). The variations:
+##   panels   Card (= PanelContainer), CardRaised (popovers, dialogs), PanelDark (glass over the
+##            world), Well (a sunken area), Chip, Pill / PillGood / PillWarn / PillBad / PillAccent,
+##            Toast, Avatar (round; set clip_children to crop a picture), Kbd (a key cap),
+##            Ribbon (an accent banner), Tooltip, DialogRetro / DialogRetroTitle (Hell 95)
+##   labels   Title, TitleLight, Heading, Value, Caption (tracked caps), Small, Body, Bold, Mono,
+##            KbdText, TextGood / TextWarn / TextBad / TextAccent / TextMuted, RetroText
+##   buttons  Button (secondary), BigButton / PrimaryButton (lava), GhostButton, DangerButton,
+##            RowButton (flat list rows), TabButton (underlined tabs), ConsoleTab (app nav),
+##            NavButton (sidebar entries), ButtonRetro
+## The old palette names (INK, PAPER, CREAM, ...) are kept and mean what they meant on the paper
+## look: INK is the text colour, PAPER the card colour, so older code reads right on the dark UI.
+##
+## Art lives in res://assets/ui/: icons/<name>.png (flat HellOS icons, 256 px), hellos/*.png
+## (the assistant, avatars, spinner, retro bits), portraits/<creature>.png. See art/tools/ui_assets.py.
 
-const INK := Color("2a1414")
-const PAPER := Color("f6ebd3")
-const PAPER_DARK := Color("e6d3ad")
-const TAN := Color("c9a777")
-const CREAM := Color("fff3dc")
-const RED := Color("d8342a")
-const DEEP_RED := Color("8e1c1c")
-const OXBLOOD := Color("4a1514")
-const GOLD := Color("f2b320")
-const GOOD := Color("3f9a3a")
-const BAD := Color("c62a1f")
-const SOUL := Color("62c8ea")
-const MUTED := Color("7a5a4a")
+# --- HellOS tokens ----------------------------------------------------------------------------
+## The app's backdrop and the darkest wells.
+const BG := Color("0f0b0c")
+## Cards and panels, then raised (inputs, hovered rows), then pressed / selected.
+const SURFACE := Color("1a1314")
+const SURFACE_2 := Color("231a1b")
+const SURFACE_3 := Color("2e2224")
+## Hairline borders, and stronger ones.
+const LINE := Color("392b2d")
+const LINE_2 := Color("54403f")
+## Text: primary (warm off-white), secondary, muted.
+const TEXT := Color("f3e9dc")
+const TEXT_2 := Color("c4b4a6")
+const TEXT_3 := Color("8f7d73")
+## The brand accent, and its hover / pressed shades.
+const LAVA := Color("e8452c")
+const LAVA_HI := Color("ff6a47")
+const LAVA_LO := Color("a3281c")
+## One accent per state.
+const WARN := Color("f5a524")
+const INFO := Color("62c8ea")
 
-const FONT_BODY := "res://assets/fonts/Fredoka.ttf"
-const FONT_TITLE := "res://assets/fonts/LilitaOne-Regular.ttf"
+# --- The old palette names, remapped onto HellOS ------------------------------------------------
+const INK := TEXT
+const PAPER := SURFACE
+const PAPER_DARK := SURFACE_2
+const TAN := LINE_2
+const CREAM := TEXT
+const RED := LAVA
+const DEEP_RED := LAVA_HI
+const OXBLOOD := Color("2b1416")
+const GOLD := Color("f5b82e")
+const GOOD := Color("3ecf8e")
+const BAD := Color("ff4d5e")
+const SOUL := INFO
+const MUTED := TEXT_3
+
+const FONT_BODY := "res://assets/fonts/Inter.ttf"
+const FONT_TITLE := "res://assets/fonts/BricolageGrotesque.ttf"
+const FONT_MONO := "res://assets/fonts/JetBrainsMono.ttf"
+## The old paper look's faces (kept for the odd cartoon sign).
+const FONT_CARTOON := "res://assets/fonts/LilitaOne-Regular.ttf"
 
 static var _theme: Theme
 static var _fonts: Dictionary = {}
@@ -36,26 +76,69 @@ static func get_theme() -> Theme:
 	return _theme
 
 
-## Fredoka at a weight (300-700), or "title" for Lilita One.
+## Inter at a weight (300-800); "title" (or "display") for Bricolage Grotesque ExtraBold, "heading"
+## for its Bold, "mono" for JetBrains Mono, "tnum" for Inter SemiBold with tabular figures (numbers
+## that don't wobble), "caps" for tracked Inter SemiBold (overlines), "retro" for unsmoothed Inter
+## Bold (the Hell 95 dialog), "cartoon" for Lilita One.
 static func font(weight: Variant = 500) -> Font:
 	var key := str(weight)
 	if _fonts.has(key):
 		return _fonts[key]
+	var ts := TextServerManager.get_primary_interface()
 	var f: Font
-	if weight is String and weight == "title":
-		f = load(FONT_TITLE)
+	if weight is String:
+		match String(weight):
+			"title", "display":
+				f = _axes(FONT_TITLE, {"wght": 800, "wdth": 92, "opsz": 48})
+			"heading":
+				f = _axes(FONT_TITLE, {"wght": 700, "wdth": 96, "opsz": 24})
+			"mono":
+				f = _axes(FONT_MONO, {"wght": 600})
+			"tnum":
+				var v := _axes(FONT_BODY, {"wght": 650}) as FontVariation
+				v.opentype_features = {ts.name_to_tag("tnum"): 1}
+				f = v
+			"caps":
+				var v := _axes(FONT_BODY, {"wght": 650}) as FontVariation
+				v.spacing_glyph = 1
+				f = v
+			"retro":
+				var ff := (load(FONT_BODY) as FontFile).duplicate() as FontFile
+				ff.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+				ff.hinting = TextServer.HINTING_NORMAL
+				var v := FontVariation.new()
+				v.base_font = ff
+				v.variation_opentype = {ts.name_to_tag("wght"): 700}
+				f = v
+			"cartoon":
+				f = load(FONT_CARTOON)
+			_:
+				f = _axes(FONT_BODY, {"wght": 500})
 	else:
-		var v := FontVariation.new()
-		v.base_font = load(FONT_BODY)
-		v.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): int(weight)}
-		f = v
+		f = _axes(FONT_BODY, {"wght": int(weight)})
 	_fonts[key] = f
 	return f
 
 
-## A UI sticker icon by name (res://assets/ui/icons/<name>.png), or null.
+static func _axes(path: String, axes: Dictionary) -> Font:
+	var ts := TextServerManager.get_primary_interface()
+	var v := FontVariation.new()
+	v.base_font = load(path)
+	var coords := {}
+	for axis: String in axes:
+		coords[ts.name_to_tag(axis)] = axes[axis]
+	v.variation_opentype = coords
+	return v
+
+
+## A UI icon by name (res://assets/ui/icons/<name>.png), or null.
 static func icon(icon_name: String) -> Texture2D:
 	return _tex("res://assets/ui/icons/%s.png" % icon_name)
+
+
+## HellOS art by name (res://assets/ui/hellos/<name>.png: the assistant, avatars, the spinner...).
+static func hellos(art_name: String) -> Texture2D:
+	return _tex("res://assets/ui/hellos/%s.png" % art_name)
 
 
 ## Round badge portrait for a creature kind.
@@ -99,35 +182,83 @@ static func frame(frame_name: String, margins: Vector4, content: Vector4, tint :
 	return sb
 
 
-static func paper_panel(pad := 18.0) -> StyleBoxTexture:
-	return frame("panel", Vector4(30, 30, 30, 30), Vector4(pad, pad, pad, pad))
+# --- HellOS boxes ---------------------------------------------------------------------------------
+
+## A card: SURFACE, a hairline border, 14 px corners and a soft shadow.
+static func card(pad := 16.0, bg := SURFACE, radius := 14) -> StyleBoxFlat:
+	var sb := flat(bg, LINE, 1, radius, Vector4(pad, pad, pad, pad))
+	sb.shadow_color = Color(0, 0, 0, 0.35)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 4)
+	return sb
 
 
-static func dark_panel(pad := 16.0) -> StyleBoxTexture:
-	return frame("panel_dark", Vector4(30, 30, 30, 30), Vector4(pad, pad, pad, pad))
+## A raised card (popovers, dialogs, toasts): one step lighter, a deeper shadow.
+static func raised(pad := 16.0, radius := 16) -> StyleBoxFlat:
+	var sb := flat(SURFACE_2, LINE_2, 1, radius, Vector4(pad, pad, pad, pad))
+	sb.shadow_color = Color(0, 0, 0, 0.5)
+	sb.shadow_size = 22
+	sb.shadow_offset = Vector2(0, 8)
+	return sb
 
 
-## The HUD's bottom console: oxblood leather with brass corner caps (frames/console.png).
-static func console_panel() -> StyleBoxTexture:
-	return frame("console", Vector4(26, 26, 26, 26), Vector4(16, 14, 16, 12))
+## A pill in a state colour: the colour at low alpha behind, a faint rim of it.
+static func pill(color: Color, pad := Vector4(10, 3, 10, 4)) -> StyleBoxFlat:
+	return flat(Color(color, 0.16), Color(color, 0.42), 1, 999, pad)
 
 
-## The HUD's slim top bar (frames/topbar.png).
-static func topbar_panel() -> StyleBoxTexture:
-	return frame("topbar", Vector4(30, 20, 30, 20), Vector4(22, 4, 16, 4))
+## A key cap for keyboard-shortcut badges.
+static func kbd(pad := Vector4(6, 0, 6, 2)) -> StyleBoxFlat:
+	var sb := flat(SURFACE_3, LINE_2, 1, 6, pad)
+	sb.border_width_bottom = 3
+	return sb
 
 
-## A brass-rimmed well sunk into the leather (the site plan's frame; frames/slot.png).
-static func well_panel(pad := 16.0) -> StyleBoxTexture:
-	return frame("slot", Vector4(36, 36, 36, 36), Vector4(pad, pad, pad, pad))
+## The old paper card, now a HellOS card.
+static func paper_panel(pad := 18.0) -> StyleBoxFlat:
+	return card(pad)
 
 
-## A small brass name plate (frames/plate.png).
-static func plate_panel() -> StyleBoxTexture:
-	return frame("plate", Vector4(22, 10, 22, 10), Vector4(26, 1, 26, 3))
+static func dark_panel(pad := 16.0) -> StyleBoxFlat:
+	var sb := flat(Color(BG, 0.9), LINE, 1, 14, Vector4(pad, pad, pad, pad))
+	sb.shadow_color = Color(0, 0, 0, 0.35)
+	sb.shadow_size = 12
+	return sb
 
 
-static func flat(bg: Color, border: Color = INK, width := 3, radius := 10, pad := Vector4(10, 6, 10, 6)) -> StyleBoxFlat:
+## The HUD's bottom console: the workspace, flush with the screen's bottom edge.
+static func console_panel() -> StyleBoxFlat:
+	var sb := flat(Color(BG, 0.97), LINE, 1, 18, Vector4(16, 14, 16, 12))
+	sb.border_width_bottom = 0
+	sb.corner_radius_bottom_left = 0
+	sb.corner_radius_bottom_right = 0
+	sb.shadow_color = Color(0, 0, 0, 0.45)
+	sb.shadow_size = 18
+	return sb
+
+
+## The HUD's slim top bar: the app header.
+static func topbar_panel() -> StyleBoxFlat:
+	var sb := flat(Color(BG, 0.97), LINE, 1, 0, Vector4(14, 4, 12, 4))
+	sb.border_width_top = 0
+	sb.border_width_left = 0
+	sb.border_width_right = 0
+	sb.shadow_color = Color(0, 0, 0, 0.4)
+	sb.shadow_size = 14
+	return sb
+
+
+## A sunken well (the site plan's widget, the tray).
+static func well_panel(pad := 16.0) -> StyleBoxFlat:
+	return flat(SURFACE, LINE, 1, 14, Vector4(pad, pad, pad, pad))
+
+
+## A small name plate: the branch switcher.
+static func plate_panel() -> StyleBoxFlat:
+	return flat(SURFACE_2, LINE_2, 1, 10, Vector4(10, 3, 12, 4))
+
+
+static func flat(bg: Color, border: Color = LINE, width := 1, radius := 10, pad := Vector4(10, 6, 10, 6)) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
@@ -138,6 +269,44 @@ static func flat(bg: Color, border: Color = INK, width := 3, radius := 10, pad :
 	sb.content_margin_right = pad.z
 	sb.content_margin_bottom = pad.w
 	sb.anti_aliasing_size = 0.8
+	sb.corner_detail = 10
+	return sb
+
+
+## The Hell 95 bevel: light top-left edges and hard dark bottom-right ones, two pixels each
+## (pressed: inverted), as a tiny 9-patch.
+static func retro_box(bg := Color("c3bcb4"), pad := Vector4(8, 6, 8, 6), pressed := false) -> StyleBoxTexture:
+	var key := "retro:%s:%s" % [bg.to_html(), pressed]
+	if not _textures.has(key):
+		var hi := [Color("fffaf2"), bg.lightened(0.3)]
+		var lo := [Color("1a1010"), bg.darkened(0.35)]
+		if pressed:
+			var swap: Array = hi
+			hi = lo
+			lo = swap
+		var n := 8
+		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		img.fill(bg)
+		for i in n:
+			for ring in 2:
+				img.set_pixel(i, ring, hi[ring])
+				img.set_pixel(ring, i, hi[ring])
+		for i in n:
+			for ring in 2:
+				if i >= ring:
+					img.set_pixel(i, n - 1 - ring, lo[ring])
+					img.set_pixel(n - 1 - ring, i, lo[ring])
+		_textures[key] = ImageTexture.create_from_image(img)
+	var sb := StyleBoxTexture.new()
+	sb.texture = _textures[key]
+	sb.texture_margin_left = 3
+	sb.texture_margin_top = 3
+	sb.texture_margin_right = 3
+	sb.texture_margin_bottom = 3
+	sb.content_margin_left = pad.x
+	sb.content_margin_top = pad.y
+	sb.content_margin_right = pad.z
+	sb.content_margin_bottom = pad.w
 	return sb
 
 
@@ -151,7 +320,7 @@ static func num(n: int) -> String:
 	return ("-" if n < 0 else "") + s + out
 
 
-## Rasterize a small SVG (checkbox marks, slider knob) at 2x with a half-size override.
+## Rasterize a small SVG (switches, check marks, the slider knob) at 2x with a half-size override.
 static func svg_icon(svg: String) -> Texture2D:
 	if _textures.has(svg):
 		return _textures[svg]
@@ -163,173 +332,226 @@ static func svg_icon(svg: String) -> Texture2D:
 	return it
 
 
+## Text colour for a state: "good", "warn", "bad", "accent", else TEXT.
+static func state_color(state: String) -> Color:
+	match state:
+		"good":
+			return GOOD
+		"warn":
+			return WARN
+		"bad":
+			return BAD
+		"accent":
+			return LAVA_HI
+		"info":
+			return INFO
+		"muted":
+			return TEXT_3
+	return TEXT
+
+
 static func _build() -> Theme:
 	var t := Theme.new()
 	t.default_font = font(500)
-	t.default_font_size = 20
+	t.default_font_size = 19
 
 	# Labels
-	t.set_color("font_color", "Label", INK)
-	t.set_color("font_outline_color", "Label", INK)
-	_variation(t, "Title", "Label")
-	t.set_font("font", "Title", font("title"))
-	t.set_font_size("font_size", "Title", 30)
-	t.set_color("font_color", "Title", INK)
-	_variation(t, "TitleLight", "Label")
-	t.set_font("font", "TitleLight", font("title"))
-	t.set_font_size("font_size", "TitleLight", 30)
-	t.set_color("font_color", "TitleLight", CREAM)
-	t.set_color("font_outline_color", "TitleLight", INK)
+	t.set_color("font_color", "Label", TEXT)
+	t.set_color("font_outline_color", "Label", BG)
+	_label(t, "Title", font("title"), 30, TEXT)
+	_label(t, "TitleLight", font("title"), 30, TEXT)
+	t.set_color("font_outline_color", "TitleLight", Color(BG, 0.85))
 	t.set_constant("outline_size", "TitleLight", 8)
-	_variation(t, "Value", "Label")
-	t.set_font("font", "Value", font("title"))
-	t.set_font_size("font_size", "Value", 28)
-	t.set_color("font_color", "Value", CREAM)
-	t.set_color("font_outline_color", "Value", INK)
-	t.set_constant("outline_size", "Value", 6)
-	_variation(t, "Caption", "Label")
-	t.set_font("font", "Caption", font(600))
-	t.set_font_size("font_size", "Caption", 13)
-	t.set_color("font_color", "Caption", GOLD.lerp(CREAM, 0.35))
-	_variation(t, "Small", "Label")
-	t.set_font("font", "Small", font(500))
-	t.set_font_size("font_size", "Small", 16)
-	t.set_color("font_color", "Small", INK.lightened(0.25))
-	_variation(t, "Body", "Label")
-	t.set_font("font", "Body", font(500))
-	t.set_font_size("font_size", "Body", 18)
-	t.set_color("font_color", "Body", INK)
-	_variation(t, "Bold", "Label")
-	t.set_font("font", "Bold", font(650))
-	t.set_font_size("font_size", "Bold", 19)
-	t.set_color("font_color", "Bold", INK)
+	_label(t, "Heading", font("heading"), 22, TEXT)
+	_label(t, "Value", font("tnum"), 24, TEXT)
+	_label(t, "Caption", font("caps"), 12, TEXT_3)
+	_label(t, "Small", font(500), 16, TEXT_2)
+	_label(t, "Body", font(450), 18, TEXT)
+	_label(t, "Bold", font(600), 18, TEXT)
+	_label(t, "Mono", font("mono"), 15, TEXT_2)
+	_label(t, "KbdText", font("mono"), 12, TEXT_2)
+	_label(t, "TextGood", font(600), 16, GOOD)
+	_label(t, "TextWarn", font(600), 16, WARN)
+	_label(t, "TextBad", font(600), 16, BAD)
+	_label(t, "TextAccent", font(600), 16, LAVA_HI)
+	_label(t, "TextMuted", font(500), 15, TEXT_3)
+	_label(t, "RetroText", font("retro"), 15, Color("1a1010"))
 
 	# Panels
-	t.set_stylebox("panel", "PanelContainer", paper_panel())
-	t.set_stylebox("panel", "Panel", paper_panel())
+	t.set_stylebox("panel", "PanelContainer", card())
+	t.set_stylebox("panel", "Panel", card())
+	_variation(t, "Card", "PanelContainer")
+	t.set_stylebox("panel", "Card", card())
+	_variation(t, "CardRaised", "PanelContainer")
+	t.set_stylebox("panel", "CardRaised", raised())
 	_variation(t, "PanelDark", "PanelContainer")
 	t.set_stylebox("panel", "PanelDark", dark_panel())
 	_variation(t, "Ribbon", "PanelContainer")
-	t.set_stylebox("panel", "Ribbon", frame("ribbon", Vector4(70, 20, 70, 26), Vector4(78, 8, 78, 14)))
+	var ribbon := flat(LAVA, LAVA_HI, 1, 12, Vector4(28, 8, 28, 10))
+	ribbon.shadow_color = Color(LAVA, 0.35)
+	ribbon.shadow_size = 18
+	t.set_stylebox("panel", "Ribbon", ribbon)
 	_variation(t, "Chip", "PanelContainer")
-	t.set_stylebox("panel", "Chip", flat(PAPER_DARK, INK.lerp(TAN, 0.5), 2, 10, Vector4(10, 4, 10, 4)))
+	t.set_stylebox("panel", "Chip", flat(SURFACE_2, LINE, 1, 999, Vector4(10, 4, 12, 4)))
+	_variation(t, "Pill", "PanelContainer")
+	t.set_stylebox("panel", "Pill", flat(SURFACE_3, Color(0, 0, 0, 0), 0, 999, Vector4(10, 3, 10, 4)))
+	for p: Array in [["PillGood", GOOD], ["PillWarn", WARN], ["PillBad", BAD], ["PillAccent", LAVA_HI], ["PillInfo", INFO]]:
+		_variation(t, p[0], "PanelContainer")
+		t.set_stylebox("panel", p[0], pill(p[1]))
+	_variation(t, "Toast", "PanelContainer")
+	t.set_stylebox("panel", "Toast", raised(12, 14))
+	_variation(t, "Avatar", "PanelContainer")
+	t.set_stylebox("panel", "Avatar", flat(SURFACE_3, LINE_2, 2, 999, Vector4.ZERO))
+	_variation(t, "Kbd", "PanelContainer")
+	t.set_stylebox("panel", "Kbd", kbd())
 	_variation(t, "Well", "PanelContainer")
-	var well := flat(Color(0.16, 0.05, 0.05, 0.55), Color(0, 0, 0, 0), 0, 12, Vector4(10, 8, 10, 8))
-	t.set_stylebox("panel", "Well", well)
+	t.set_stylebox("panel", "Well", flat(Color(BG, 0.6), LINE, 1, 12, Vector4(10, 8, 10, 8)))
 	_variation(t, "Tooltip", "PanelContainer")
-	t.set_stylebox("panel", "Tooltip", frame("panel", Vector4(30, 30, 30, 30), Vector4(18, 14, 18, 16)))
+	t.set_stylebox("panel", "Tooltip", raised(14, 14))
+	_variation(t, "DialogRetro", "PanelContainer")
+	t.set_stylebox("panel", "DialogRetro", retro_box(Color("c3bcb4"), Vector4(4, 4, 4, 4)))
+	_variation(t, "DialogRetroTitle", "PanelContainer")
+	t.set_stylebox("panel", "DialogRetroTitle", flat(Color("8e1c1c"), Color(0, 0, 0, 0), 0, 0, Vector4(8, 3, 4, 3)))
 
-	# Buttons: chunky cardboard with a lip; pressed sinks into it.
-	var normal := frame("button", Vector4(24, 20, 24, 26), Vector4(18, 10, 18, 16))
-	var hover := frame("button", Vector4(24, 20, 24, 26), Vector4(18, 10, 18, 16), Color(1.0, 0.94, 0.84))
-	var pressed := frame("button", Vector4(24, 20, 24, 26), Vector4(18, 13, 18, 13), Color(1.0, 0.8, 0.55))
-	var disabled := frame("button", Vector4(24, 20, 24, 26), Vector4(18, 10, 18, 16), Color(0.75, 0.7, 0.66, 0.85))
-	t.set_stylebox("normal", "Button", normal)
-	t.set_stylebox("hover", "Button", hover)
-	t.set_stylebox("pressed", "Button", pressed)
-	t.set_stylebox("hover_pressed", "Button", pressed)
-	t.set_stylebox("disabled", "Button", disabled)
+	# Buttons: flat, rounded, one hairline; toggled ones take the lava accent.
+	var normal := flat(SURFACE_2, LINE_2, 1, 10, Vector4(16, 8, 16, 9))
+	var hover := flat(SURFACE_3, Color("6a5250"), 1, 10, Vector4(16, 8, 16, 9))
+	var pressed := flat(Color(LAVA, 0.2), LAVA, 1, 10, Vector4(16, 8, 16, 9))
+	var disabled := flat(Color(SURFACE_2, 0.5), Color(LINE, 0.6), 1, 10, Vector4(16, 8, 16, 9))
+	var focus := flat(Color(0, 0, 0, 0), Color(LAVA_HI, 0.7), 2, 11, Vector4.ZERO)
+	focus.expand_margin_left = 2
+	focus.expand_margin_right = 2
+	focus.expand_margin_top = 2
+	focus.expand_margin_bottom = 2
+	_buttons(t, "Button", normal, hover, pressed, disabled, TEXT, TEXT_3)
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	t.set_font("font", "Button", font(600))
-	t.set_font_size("font_size", "Button", 20)
-	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
-		t.set_color(c, "Button", INK)
-	t.set_color("font_disabled_color", "Button", INK.lerp(PAPER, 0.5))
+	t.set_font_size("font_size", "Button", 19)
 	t.set_color("icon_normal_color", "Button", Color.WHITE)
 	t.set_constant("h_separation", "Button", 10)
-	_variation(t, "BigButton", "Button")
-	t.set_font("font", "BigButton", font("title"))
-	t.set_font_size("font_size", "BigButton", 30)
+	# Primary: the lava call to action.
+	for v in ["BigButton", "PrimaryButton"]:
+		_variation(t, v, "Button")
+		var p_normal := flat(LAVA, Color(LAVA_HI, 0.6), 1, 12, Vector4(22, 10, 22, 11))
+		p_normal.shadow_color = Color(LAVA, 0.28)
+		p_normal.shadow_size = 12
+		p_normal.shadow_offset = Vector2(0, 3)
+		var p_hover := p_normal.duplicate() as StyleBoxFlat
+		p_hover.bg_color = LAVA_HI
+		var p_pressed := p_normal.duplicate() as StyleBoxFlat
+		p_pressed.bg_color = LAVA_LO
+		p_pressed.shadow_size = 4
+		var p_disabled := p_normal.duplicate() as StyleBoxFlat
+		p_disabled.bg_color = Color(LAVA, 0.35)
+		p_disabled.shadow_size = 0
+		_buttons(t, v, p_normal, p_hover, p_pressed, p_disabled, Color("fff6ee"), Color(TEXT, 0.5))
+	t.set_font("font", "BigButton", font("heading"))
+	t.set_font_size("font_size", "BigButton", 24)
+	t.set_font("font", "PrimaryButton", font(650))
+	# Ghost: a hairline, no fill.
+	_variation(t, "GhostButton", "Button")
+	_buttons(t, "GhostButton", flat(Color(0, 0, 0, 0), LINE_2, 1, 10, Vector4(14, 7, 14, 8)),
+		flat(Color(TEXT, 0.06), Color("6a5250"), 1, 10, Vector4(14, 7, 14, 8)),
+		flat(Color(LAVA, 0.16), LAVA, 1, 10, Vector4(14, 7, 14, 8)),
+		flat(Color(0, 0, 0, 0), Color(LINE, 0.5), 1, 10, Vector4(14, 7, 14, 8)), TEXT_2, TEXT_3)
+	t.set_color("font_hover_color", "GhostButton", TEXT)
+	_variation(t, "DangerButton", "Button")
+	_buttons(t, "DangerButton", flat(Color(BAD, 0.12), Color(BAD, 0.5), 1, 10, Vector4(14, 7, 14, 8)),
+		flat(Color(BAD, 0.22), BAD, 1, 10, Vector4(14, 7, 14, 8)),
+		flat(Color(BAD, 0.35), BAD, 1, 10, Vector4(14, 7, 14, 8)),
+		flat(Color(BAD, 0.05), Color(BAD, 0.2), 1, 10, Vector4(14, 7, 14, 8)), Color("ffb3ba"), TEXT_3)
 	# Flat buttons for list rows and close crosses.
 	_variation(t, "RowButton", "Button")
-	var row_hover := flat(Color(1, 0.96, 0.86, 0.9), GOLD, 2, 10, Vector4(6, 4, 6, 4))
-	var row_on := flat(Color(1, 0.88, 0.62), RED, 3, 10, Vector4(6, 4, 6, 4))
-	t.set_stylebox("normal", "RowButton", flat(Color(1, 1, 1, 0), Color(0, 0, 0, 0), 0, 10, Vector4(6, 4, 6, 4)))
-	t.set_stylebox("hover", "RowButton", row_hover)
-	t.set_stylebox("pressed", "RowButton", row_on)
-	t.set_stylebox("hover_pressed", "RowButton", row_on)
-	# Tabs: cream when active (they merge into the panel below), oxblood when not.
-	_variation(t, "TabButton", "Button")
-	var tab_on := flat(PAPER, INK, 3, 12, Vector4(16, 6, 18, 8))
-	tab_on.corner_radius_bottom_left = 0
-	tab_on.corner_radius_bottom_right = 0
-	tab_on.border_width_bottom = 0
-	tab_on.expand_margin_bottom = 6
-	var tab_off := tab_on.duplicate() as StyleBoxFlat
-	tab_off.bg_color = OXBLOOD
-	tab_off.border_color = INK
-	tab_off.expand_margin_bottom = 0
-	tab_off.content_margin_top = 4
-	var tab_hover := tab_off.duplicate() as StyleBoxFlat
-	tab_hover.bg_color = DEEP_RED
-	t.set_stylebox("normal", "TabButton", tab_off)
-	t.set_stylebox("hover", "TabButton", tab_hover)
-	t.set_stylebox("pressed", "TabButton", tab_on)
-	t.set_stylebox("hover_pressed", "TabButton", tab_on)
-	t.set_font("font", "TabButton", font("title"))
-	t.set_font_size("font_size", "TabButton", 22)
-	t.set_color("font_color", "TabButton", PAPER_DARK)
-	t.set_color("font_hover_color", "TabButton", CREAM)
-	t.set_color("font_pressed_color", "TabButton", INK)
-	t.set_color("font_hover_pressed_color", "TabButton", INK)
+	_buttons(t, "RowButton", flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 8, Vector4(6, 4, 6, 4)),
+		flat(Color(TEXT, 0.07), Color(0, 0, 0, 0), 0, 8, Vector4(6, 4, 6, 4)),
+		flat(Color(LAVA, 0.18), Color(0, 0, 0, 0), 0, 8, Vector4(6, 4, 6, 4)),
+		flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 8, Vector4(6, 4, 6, 4)), TEXT_2, TEXT_3)
+	t.set_color("font_hover_color", "RowButton", TEXT)
+	# Sidebar entries: a lava bar on the left when active.
+	_variation(t, "NavButton", "Button")
+	var nav_on := flat(SURFACE_3, Color(0, 0, 0, 0), 0, 10, Vector4(14, 8, 14, 8))
+	nav_on.border_width_left = 3
+	nav_on.border_color = LAVA
+	_buttons(t, "NavButton", flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 10, Vector4(14, 8, 14, 8)),
+		flat(Color(TEXT, 0.06), Color(0, 0, 0, 0), 0, 10, Vector4(14, 8, 14, 8)), nav_on,
+		flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 10, Vector4(14, 8, 14, 8)), TEXT_2, TEXT_3)
+	t.set_color("font_hover_color", "NavButton", TEXT)
+	t.set_color("font_pressed_color", "NavButton", TEXT)
+	t.set_color("font_hover_pressed_color", "NavButton", TEXT)
+	# Tabs: text tabs with a lava underline when active.
+	for v in ["TabButton", "ConsoleTab"]:
+		_variation(t, v, "Button")
+		var pad := Vector4(16, 6, 16, 8) if v == "TabButton" else Vector4(12, 4, 12, 6)
+		var tab_on := flat(Color(TEXT, 0.06), LAVA, 0, 8, pad)
+		tab_on.border_width_bottom = 3
+		tab_on.corner_radius_bottom_left = 0
+		tab_on.corner_radius_bottom_right = 0
+		var tab_off := flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 8, pad)
+		tab_off.border_width_bottom = 3
+		var tab_hover := flat(Color(TEXT, 0.05), Color(LINE_2, 0.9), 0, 8, pad)
+		tab_hover.border_width_bottom = 3
+		tab_hover.corner_radius_bottom_left = 0
+		tab_hover.corner_radius_bottom_right = 0
+		_buttons(t, v, tab_off, tab_hover, tab_on, tab_off, TEXT_3, Color(TEXT_3, 0.5))
+		t.set_color("font_hover_color", v, TEXT)
+		t.set_color("font_pressed_color", v, TEXT)
+		t.set_color("font_hover_pressed_color", v, TEXT)
+		t.set_font("font", v, font(650))
+	t.set_font_size("font_size", "TabButton", 19)
+	t.set_font_size("font_size", "ConsoleTab", 16)
+	# Hell 95 buttons.
+	_variation(t, "ButtonRetro", "Button")
+	_buttons(t, "ButtonRetro", retro_box(Color("c3bcb4"), Vector4(16, 4, 16, 5)), retro_box(Color("cfc8c0"), Vector4(16, 4, 16, 5)),
+		retro_box(Color("b4ada5"), Vector4(17, 5, 15, 4), true), retro_box(Color("c3bcb4"), Vector4(16, 4, 16, 5)), Color("1a1010"), Color("7a706a"))
+	t.set_font("font", "ButtonRetro", font("retro"))
+	t.set_font_size("font_size", "ButtonRetro", 15)
 
-	# Console tab plates: a leather folder tab joining the console when active, a darker one
-	# behind it when not (frames/tab_off.png).
-	_variation(t, "ConsoleTab", "Button")
-	var ctab_on := frame("tab_off", Vector4(34, 14, 34, 2), Vector4(20, 4, 20, 2))
-	ctab_on.expand_margin_bottom = 4
-	var ctab_off := frame("tab_off", Vector4(34, 14, 34, 2), Vector4(20, 6, 20, 0), Color(0.55, 0.45, 0.42))
-	var ctab_hover := frame("tab_off", Vector4(34, 14, 34, 2), Vector4(20, 6, 20, 0), Color(0.8, 0.68, 0.62))
-	t.set_stylebox("normal", "ConsoleTab", ctab_off)
-	t.set_stylebox("hover", "ConsoleTab", ctab_hover)
-	t.set_stylebox("pressed", "ConsoleTab", ctab_on)
-	t.set_stylebox("hover_pressed", "ConsoleTab", ctab_on)
-	t.set_font("font", "ConsoleTab", font("title"))
-	t.set_color("font_color", "ConsoleTab", Color(PAPER_DARK, 0.75))
-	t.set_color("font_hover_color", "ConsoleTab", CREAM)
-	t.set_color("font_pressed_color", "ConsoleTab", Color("ffd36a"))
-	t.set_color("font_hover_pressed_color", "ConsoleTab", Color("ffd36a"))
-	t.set_color("font_outline_color", "ConsoleTab", INK)
-	t.set_constant("outline_size", "ConsoleTab", 4)
-
-	# Bars
-	var bar_bg := flat(Color("3a1d18"), INK, 2, 7, Vector4(0, 0, 0, 0))
-	var bar_fill := flat(GOOD, INK, 2, 7, Vector4(0, 0, 0, 0))
-	t.set_stylebox("background", "ProgressBar", bar_bg)
-	t.set_stylebox("fill", "ProgressBar", bar_fill)
+	# Bars: slim rounded tracks.
+	t.set_stylebox("background", "ProgressBar", flat(SURFACE_3, Color(0, 0, 0, 0), 0, 999, Vector4.ZERO))
+	t.set_stylebox("fill", "ProgressBar", flat(GOOD, Color(0, 0, 0, 0), 0, 999, Vector4.ZERO))
 	t.set_font_size("font_size", "ProgressBar", 12)
 
 	# Inputs
-	var edit := flat(Color("fffaf0"), INK, 3, 10, Vector4(12, 8, 12, 8))
+	var edit := flat(SURFACE_2, LINE_2, 1, 10, Vector4(12, 8, 12, 8))
 	var edit_focus := edit.duplicate() as StyleBoxFlat
-	edit_focus.border_color = RED
+	edit_focus.border_color = LAVA
+	edit_focus.set_border_width_all(2)
 	t.set_stylebox("normal", "LineEdit", edit)
 	t.set_stylebox("focus", "LineEdit", edit_focus)
-	t.set_color("font_color", "LineEdit", INK)
-	t.set_color("caret_color", "LineEdit", RED)
-	t.set_color("selection_color", "LineEdit", Color(GOLD, 0.5))
-	t.set_font_size("font_size", "LineEdit", 22)
+	t.set_color("font_color", "LineEdit", TEXT)
+	t.set_color("font_placeholder_color", "LineEdit", TEXT_3)
+	t.set_color("caret_color", "LineEdit", LAVA_HI)
+	t.set_color("selection_color", "LineEdit", Color(LAVA, 0.4))
+	t.set_font_size("font_size", "LineEdit", 20)
 
-	var box_off := svg_icon(_SVG_BOX.replace("CHECK", ""))
-	var box_on := svg_icon(_SVG_BOX.replace("CHECK", _SVG_TICK))
+	# Check boxes are rounded squares, check buttons are switches.
+	var box_off := svg_icon(_SVG_BOX.replace("CHECK", "").replace("FILL", "#231a1b").replace("RIM", "#6a5250"))
+	var box_on := svg_icon(_SVG_BOX.replace("CHECK", _SVG_TICK).replace("FILL", "#e8452c").replace("RIM", "#e8452c"))
+	var sw_off := svg_icon(_SVG_SWITCH.replace("TRACK", "#2e2224").replace("RIM", "#54403f").replace("KX", "13").replace("KNOB", "#c4b4a6"))
+	var sw_on := svg_icon(_SVG_SWITCH.replace("TRACK", "#e8452c").replace("RIM", "#ff6a47").replace("KX", "31").replace("KNOB", "#fff6ee"))
 	for type_name in ["CheckBox", "CheckButton"]:
-		t.set_icon("checked", type_name, box_on)
-		t.set_icon("unchecked", type_name, box_off)
-		t.set_icon("checked_disabled", type_name, box_on)
-		t.set_icon("unchecked_disabled", type_name, box_off)
+		var on := box_on if type_name == "CheckBox" else sw_on
+		var off := box_off if type_name == "CheckBox" else sw_off
+		t.set_icon("checked", type_name, on)
+		t.set_icon("unchecked", type_name, off)
+		t.set_icon("checked_disabled", type_name, on)
+		t.set_icon("unchecked_disabled", type_name, off)
 		var empty := StyleBoxEmpty.new()
 		empty.content_margin_left = 4
 		empty.content_margin_right = 4
 		for s in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 			t.set_stylebox(s, type_name, empty)
 		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
-			t.set_color(c, type_name, INK)
-		t.set_font_size("font_size", type_name, 20)
-	t.set_icon("on", "CheckButton", box_on)
-	t.set_icon("off", "CheckButton", box_off)
+			t.set_color(c, type_name, TEXT)
+		t.set_font_size("font_size", type_name, 18)
+		t.set_constant("h_separation", type_name, 10)
+	t.set_icon("on", "CheckButton", sw_on)
+	t.set_icon("off", "CheckButton", sw_off)
+	t.set_icon("on_disabled", "CheckButton", sw_on)
+	t.set_icon("off_disabled", "CheckButton", sw_off)
 
-	var groove := flat(Color("3a1d18"), INK, 2, 6, Vector4(0, 5, 0, 5))
-	var groove_fill := flat(RED, INK, 2, 6, Vector4(0, 5, 0, 5))
+	var groove := flat(SURFACE_3, Color(0, 0, 0, 0), 0, 999, Vector4(0, 3, 0, 3))
+	var groove_fill := flat(LAVA, Color(0, 0, 0, 0), 0, 999, Vector4(0, 3, 0, 3))
 	t.set_stylebox("slider", "HSlider", groove)
 	t.set_stylebox("grabber_area", "HSlider", groove_fill)
 	t.set_stylebox("grabber_area_highlight", "HSlider", groove_fill)
@@ -337,30 +559,52 @@ static func _build() -> Theme:
 	t.set_icon("grabber", "HSlider", knob)
 	t.set_icon("grabber_highlight", "HSlider", knob)
 
-	var scroll := flat(Color(0, 0, 0, 0.12), Color(0, 0, 0, 0), 0, 6, Vector4(4, 4, 4, 4))
-	var grab := flat(TAN, INK, 2, 6, Vector4(4, 4, 4, 4))
-	var grab_hi := flat(GOLD, INK, 2, 6, Vector4(4, 4, 4, 4))
-	t.set_stylebox("scroll", "VScrollBar", scroll)
-	t.set_stylebox("grabber", "VScrollBar", grab)
-	t.set_stylebox("grabber_highlight", "VScrollBar", grab_hi)
-	t.set_stylebox("grabber_pressed", "VScrollBar", grab_hi)
+	var scroll := flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 999, Vector4(3, 3, 3, 3))
+	var grab := flat(Color(TEXT, 0.16), Color(0, 0, 0, 0), 0, 999, Vector4(3, 3, 3, 3))
+	var grab_hi := flat(Color(TEXT, 0.3), Color(0, 0, 0, 0), 0, 999, Vector4(3, 3, 3, 3))
+	for sb_type in ["VScrollBar", "HScrollBar"]:
+		t.set_stylebox("scroll", sb_type, scroll)
+		t.set_stylebox("grabber", sb_type, grab)
+		t.set_stylebox("grabber_highlight", sb_type, grab_hi)
+		t.set_stylebox("grabber_pressed", sb_type, grab_hi)
 
-	t.set_stylebox("panel", "TooltipPanel", frame("panel", Vector4(30, 30, 30, 30), Vector4(14, 10, 14, 12)))
-	t.set_color("font_color", "TooltipLabel", INK)
+	t.set_stylebox("panel", "TooltipPanel", raised(10, 10))
+	t.set_color("font_color", "TooltipLabel", TEXT)
 	return t
+
+
+static func _label(t: Theme, variation: String, f: Font, size: int, color: Color) -> void:
+	_variation(t, variation, "Label")
+	t.set_font("font", variation, f)
+	t.set_font_size("font_size", variation, size)
+	t.set_color("font_color", variation, color)
+
+
+static func _buttons(t: Theme, type_name: String, normal: StyleBox, hover: StyleBox, pressed: StyleBox, disabled: StyleBox,
+		text: Color, text_off: Color) -> void:
+	t.set_stylebox("normal", type_name, normal)
+	t.set_stylebox("hover", type_name, hover)
+	t.set_stylebox("pressed", type_name, pressed)
+	t.set_stylebox("hover_pressed", type_name, pressed)
+	t.set_stylebox("disabled", type_name, disabled)
+	t.set_stylebox("focus", type_name, StyleBoxEmpty.new())
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		t.set_color(c, type_name, text)
+	t.set_color("font_disabled_color", type_name, text_off)
 
 
 static func _variation(t: Theme, variation: String, base: String) -> void:
 	t.set_type_variation(variation, base)
 
 
-const _SVG_BOX := """<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 34 34">
-<rect x="3" y="4" width="26" height="26" rx="7" fill="#c9a777"/>
-<rect x="3" y="2" width="26" height="26" rx="7" fill="#fffaf0" stroke="#2a1414" stroke-width="3"/>
+const _SVG_BOX := """<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28">
+<rect x="3" y="3" width="22" height="22" rx="6" fill="FILL" stroke="RIM" stroke-width="2"/>
 CHECK</svg>"""
-const _SVG_TICK := """<path d="M8.5 15.5 L14 21 L25 7.5" fill="none" stroke="#d8342a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>"""
-const _SVG_KNOB := """<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 30 30">
-<circle cx="15" cy="16.5" r="11.5" fill="#a86d10"/>
-<circle cx="15" cy="14.5" r="11.5" fill="#f2b320" stroke="#2a1414" stroke-width="3"/>
-<circle cx="15" cy="14.5" r="6" fill="none" stroke="#c98a12" stroke-width="2"/>
-<circle cx="11" cy="10" r="2.5" fill="#fff3c0"/></svg>"""
+const _SVG_TICK := """<path d="M8.5 14.5 L12.5 18.5 L20 9.5" fill="none" stroke="#fff6ee" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>"""
+const _SVG_SWITCH := """<svg xmlns="http://www.w3.org/2000/svg" width="46" height="28" viewBox="0 0 46 28">
+<rect x="2" y="3" width="42" height="22" rx="11" fill="TRACK" stroke="RIM" stroke-width="1.5"/>
+<circle cx="KX" cy="14" r="8" fill="KNOB"/></svg>"""
+const _SVG_KNOB := """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+<circle cx="12" cy="13" r="9" fill="#000" fill-opacity="0.35"/>
+<circle cx="12" cy="12" r="9" fill="#fff6ee"/>
+<circle cx="12" cy="12" r="4" fill="#e8452c"/></svg>"""

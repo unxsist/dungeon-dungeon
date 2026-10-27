@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build game-ready UI art from the generated sources in art/inbox/ui/.
 
-    python3 art/tools/ui_assets.py
+    python3 art/tools/ui_assets.py [step ...]   (steps: cursors icons hellos_icons hellos frames console singles portraits)
 
 Writes into game/assets/ui/:
   icons/<name>.png      trimmed, square, 256 px (resources, rooms, spells, status)
@@ -48,13 +48,30 @@ def cut(path: pathlib.Path) -> list[str]:
     return [str(path), "-crop", bbox(path), "+repage"]
 
 
-def icons() -> None:
+# HellOS: flat icons that replace the old paper stickers of the same
+# name, and the HellOS art (the Impclip assistant, avatars, app tiles, the spinner, retro bits).
+HELLOS_ICONS = ["hellos_kpi", "hellos_rooms", "hellos_spells", "hellos_traps", "hellos_status", "hellos_events",
+                "hellos_poi"]
+HELLOS_ART = ["hellos_apps", "hellos_specials", "hellos_extra"]
+
+
+def icons(groups: list[str] | None = None) -> None:
     (OUT / "icons").mkdir(parents=True, exist_ok=True)
-    for group in ["resources", "status", "rooms", "rooms2", "rooms3", "spells", "spells2", "traps", "conflict", "hud", "hud2",
-                  "explore", "events"]:
+    # The old sticker groups first; the HellOS groups overwrite the names they redraw.
+    for group in groups or ["resources", "status", "rooms", "rooms2", "rooms3", "spells", "spells2", "traps", "conflict", "hud",
+                            "hud2", "explore", "events"] + HELLOS_ICONS:
         for f in sorted((SRC / group).glob("*.png")):
             magick(*cut(f), "-resize", "240x240", "-gravity", "center",
                    "-background", "none", "-extent", "256x256", str(OUT / "icons" / f.name))
+
+
+def hellos() -> None:
+    """HellOS art into game/assets/ui/hellos/: trimmed, 512 px on the long side (the signature 768)."""
+    (OUT / "hellos").mkdir(parents=True, exist_ok=True)
+    for group in HELLOS_ART:
+        for f in sorted((SRC / group).glob("*.png")):
+            size = "768x768" if f.stem == "signature" else "512x512"
+            magick(*cut(f), "-resize", size, str(OUT / "hellos" / f.name))
 
 
 def frames() -> None:
@@ -143,11 +160,12 @@ def cursors() -> None:
         print(f'cursor {name}: Vector2({hot[0]}, {hot[1]})')
 
 
+STEPS = {"cursors": cursors, "icons": icons, "hellos_icons": lambda: icons(HELLOS_ICONS), "hellos": hellos, "frames": frames, "console": console, "singles": singles,
+         "portraits": portraits}
+
 if __name__ == "__main__":
-    cursors()
-    icons()
-    frames()
-    console()
-    singles()
-    portraits()
+    # Every step, or only the ones named: python3 art/tools/ui_assets.py icons hellos
+    import sys
+    for step in sys.argv[1:] or list(STEPS):
+        STEPS[step]()
     print("UI assets written to", OUT)
