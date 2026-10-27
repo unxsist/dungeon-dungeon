@@ -1,0 +1,124 @@
+class_name CampaignArt
+extends RefCounted
+## The campaign's art (res://assets/ui/campaign/, GPT image via the art notes) and a
+## few shared bits of its look: the grade stamp, the paper tags.
+
+const DIR := "res://assets/ui/campaign/"
+const STAMP_RED := Color("c8281e")
+
+
+## A texture by name (png, else jpg), or null.
+static func tex(name: String) -> Texture2D:
+	for ext in [".png", ".jpg"]:
+		var p: String = DIR + name + ext
+		if ResourceLoader.exists(p):
+			return UiTheme.texture(p)
+	return null
+
+
+## The vignette of mission n (m1..m8).
+static func vignette(n: int) -> Texture2D:
+	return tex("m%d" % n)
+
+
+static func rank_badge(completed: int) -> Texture2D:
+	return tex(String(Campaign.RANKS[Campaign.rank_index(completed)][2]))
+
+
+## A red rubber-stamp grade ("A", "B", ...): the ink ring with the letter in it, tilted.
+static func grade_stamp(grade: String, size: float) -> Control:
+	var box := Control.new()
+	box.custom_minimum_size = Vector2(size, size)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.pivot_offset = Vector2(size, size) / 2.0
+	var ring := TextureRect.new()
+	ring.texture = tex("stamp")
+	ring.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ring.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(ring)
+	var l := Label.new()
+	l.text = grade
+	l.add_theme_font_override("font", UiTheme.font("title"))
+	l.add_theme_font_size_override("font_size", int(size * 0.62))
+	l.add_theme_color_override("font_color", STAMP_RED if grade != "F" else UiTheme.OXBLOOD)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	l.position.y -= size * 0.02
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(l)
+	box.rotation = deg_to_rad(-12.0)
+	return box
+
+
+## A row of n-of-3 stars.
+static func stars(n: int, size: float, total := 3) -> HBoxContainer:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", int(size * 0.05))
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for i in total:
+		var t := TextureRect.new()
+		t.texture = tex("star" if i < n else "star_empty")
+		t.custom_minimum_size = Vector2(size, size)
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(t)
+	return hb
+
+
+static func label(text: String, variation: String, font_size: int, color: Variant = null) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.theme_type_variation = variation
+	l.add_theme_font_size_override("font_size", font_size)
+	if color != null:
+		l.add_theme_color_override("font_color", color)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+static func picture(t: Texture2D, size: Vector2) -> TextureRect:
+	var r := TextureRect.new()
+	r.texture = t
+	r.custom_minimum_size = size
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+
+## The vignette in a white paper frame with a soft shadow, slightly tilted.
+static func polaroid(n: int, side: float, tilt_deg: float) -> Control:
+	var frame := PanelContainer.new()
+	var sb := UiTheme.flat(Color.WHITE, Color(UiTheme.INK, 0.5), 2, 6, Vector4(10, 10, 10, 10))
+	sb.shadow_color = Color(0, 0, 0, 0.35)
+	sb.shadow_size = 8
+	sb.shadow_offset = Vector2(4, 6)
+	frame.add_theme_stylebox_override("panel", sb)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(picture(vignette(n), Vector2(side, side)))
+	frame.pivot_offset = Vector2(side, side) / 2.0 + Vector2(10, 10)
+	frame.rotation = deg_to_rad(tilt_deg)
+	return frame
+
+
+## The unlock icon of a grant name (as written in level files), or null.
+static func grant_icon(cat: String, name: String) -> Texture2D:
+	var n := name.to_lower()
+	match cat:
+		"rooms":
+			return UiTheme.icon("room_" + n)
+		"spells":
+			var map := {"meeting": "spell_rally", "coffee": "spell_coffee_break", "review": "spell_review",
+				"overtime": "spell_overtime", "sick_day": "spell_sick_day"}
+			return UiTheme.icon(String(map.get(n, "spell_" + n)))
+		"traps":
+			var tmap := {"wood_door": "door_wood", "steel_door": "door_reinforced"}
+			return UiTheme.icon(String(tmap.get(n, "trap_" + n)))
+		"creatures":
+			var k := LevelLoader.creature_id(name)
+			return UiTheme.portrait(k) if k >= 0 else null
+	return null

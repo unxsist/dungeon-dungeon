@@ -278,6 +278,7 @@ func _process(_delta: float) -> void:
 	var me := client.my_faction()
 	if not me:
 		return
+	_campaign_filter()
 	for room: int in _room_btns:
 		if room < 0:
 			continue
@@ -306,3 +307,27 @@ func _process(_delta: float) -> void:
 			continue
 		var cost := int(Defs.trap_prop(kind, "craft"))
 		(_trap_btns[kind] as CommandButton).set_cost("%d" % cost, me.craft >= cost)
+
+
+# --- Campaign hook ------------------------------------------------------------------
+
+## A campaign mission only offers some rooms, spells and traps (Objectives.allows): hide the rest.
+func _campaign_filter() -> void:
+	var st := client.state
+	if st.mission.is_empty():
+		return
+	for room: int in _room_btns:
+		if room >= 0:
+			(_room_btns[room] as Control).visible = Objectives.allows(st, "rooms", room)
+	for b in _spell_btns:
+		b.visible = Objectives.allows(st, "spells", int(b.get_meta("spell")))
+	var any_trap := false
+	for kind: int in _trap_btns:
+		if kind >= 0:
+			var on := Objectives.allows(st, "traps", kind)
+			(_trap_btns[kind] as Control).visible = on
+			any_trap = any_trap or on
+	if _tabs.size() > Tab.TRAPS:
+		_tabs[Tab.TRAPS].visible = any_trap
+		if not any_trap and _tab == Tab.TRAPS:
+			show_tab(Tab.ROOMS)

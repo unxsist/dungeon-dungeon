@@ -57,6 +57,9 @@ func _ready() -> void:
 	if Session.has_meta("boot"):
 		Session.remove_meta("boot")
 	var under_test := get_tree().get_script() != null
+	# Campaign hook: the career map (boot mode "campaign", or --campaign) runs without a match.
+	if CampaignRuntime.intercept(self, args, boot):
+		return
 	var menu_mode := String(boot.get("mode", "")) == "menu" or args.has("menu") \
 		or (boot.is_empty() and args.is_empty() and not under_test)
 	_root = self
@@ -230,6 +233,8 @@ func _on_started(client: Client) -> void:
 			var rival := client.state.factions[(client.faction + 1) % client.state.factions.size()]
 			var dir := Vector2i(signi(client.state.grid.width / 2 - rival.heart.x), signi(client.state.grid.height / 2 - rival.heart.y))
 			_world.rig.focus(TerrainMesher.tile_center(client.state.grid, rival.heart + dir * 2), true)
+	# Campaign hook: a mission (GameState.mission) gets its objectives, briefing and debrief.
+	CampaignRuntime.on_session_started(self, client, _hud, _world, _narrator)
 	if args.has("demo") and client.my_faction():
 		var h := client.my_faction().heart
 		client.send_command({"c": Simulation.Cmd.MARK_DIG, "a": h + Vector2i(-6, -6), "b": h + Vector2i(6, 6), "on": true})

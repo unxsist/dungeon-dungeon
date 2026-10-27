@@ -10,7 +10,8 @@ extends RefCounted
 ##   [triggers]    on = {"when": {...}, "do": [...]} (see Objectives)
 ##   [markers]     a = {"tile": "earth", "spawn": "HELLHOUND", "owner": 1, "claim": true, ...}: what a
 ##                 marker letter is (its tile kind, creatures spawned there at the start, claimed or not)
-##   [briefing], [debrief_won], [debrief_lost]   free text (blank lines split paragraphs)
+##   [briefing], [debrief_won], [debrief_lost]   free text (blank lines split paragraphs; the lines of
+##                 a paragraph stay separate, for memo headers like TO: / FROM: / RE:)
 ##   [map]         the ASCII tiles, one row per line (LEGEND); a 2-tile rock border is added around it
 ##   [elev]        optional: one digit (0-3) per tile, same size as the map; default 1 (lava 0)
 ##
@@ -81,7 +82,7 @@ static func parse(text: String) -> Dictionary:
 					(lv[section] as Array).append(para)
 				para = ""
 			else:
-				para = (para + " " + line.strip_edges()) if para != "" else line.strip_edges()
+				para = (para + "\n" + line.strip_edges()) if para != "" else line.strip_edges()
 			continue
 		if line.strip_edges() == "" or section == "":
 			continue

@@ -37,6 +37,21 @@ const LINES := {
 	"tut_hand": [0.0, 2, true], "tut_workshop": [0.0, 2, true], "tut_audit": [0.0, 2, true],
 	"tut_rescue": [0.0, 2, true], "tut_takeover": [0.0, 2, true], "tut_done": [0.0, 4, true],
 	"tut_good": [4.0, 2],
+	# Campaign ("The Corporate Ladder", src/campaign/): briefings, debriefs and mid-mission lines.
+	"cmp_m1_brief": [0.0, 2, true], "cmp_m2_brief": [0.0, 2, true], "cmp_m3_brief": [0.0, 2, true],
+	"cmp_m4_brief": [0.0, 2, true], "cmp_m5_brief": [0.0, 2, true], "cmp_m6_brief": [0.0, 2, true],
+	"cmp_m7_brief": [0.0, 2, true], "cmp_m8_brief": [0.0, 2, true],
+	"cmp_m1_won": [0.0, 4, true], "cmp_m2_won": [0.0, 4, true], "cmp_m3_won": [0.0, 4, true],
+	"cmp_m4_won": [0.0, 4, true], "cmp_m5_won": [0.0, 4, true], "cmp_m6_won": [0.0, 4, true],
+	"cmp_m7_won": [0.0, 4, true], "cmp_m8_won": [0.0, 4, true],
+	"cmp_won": [0.0, 4, true], "cmp_lost": [0.0, 4, true], "cmp_m5_lost": [0.0, 4, true], "cmp_m6_lost": [0.0, 4, true],
+	"cmp_m1_rooms": [0.0, 2, true], "cmp_m1_vault": [0.0, 2, true], "cmp_m2_awake": [0.0, 3, true],
+	"cmp_m2_half": [0.0, 2, true], "cmp_m3_cherub": [0.0, 2, true], "cmp_m3_inspector": [0.0, 3, true],
+	"cmp_m4_first": [0.0, 2, true], "cmp_m4_lawyers": [0.0, 3, true], "cmp_m5_gravy": [0.0, 2, true],
+	"cmp_m5_two": [0.0, 2, true], "cmp_m5_inspector": [0.0, 3, true], "cmp_m6_bridges": [0.0, 2, true],
+	"cmp_m6_eruption": [0.0, 3, true], "cmp_m7_crash": [0.0, 3, true], "cmp_m8_arrives": [0.0, 3, true],
+	"cmp_m8_gone": [0.0, 3, true], "cmp_promoted": [0.0, 4, true],
+	"no_unlock": [15.0, 0],
 }
 const STALE := 6.0  # seconds a queued line may wait
 const GAP := 0.6  # silence between two lines

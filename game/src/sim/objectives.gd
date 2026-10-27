@@ -644,6 +644,17 @@ static func allows_command(st: GameState, cmd: Dictionary) -> bool:
 	return true
 
 
+## The objectives of a level as status rows, before the mission has run.
+static func preview(level: Dictionary) -> Array:
+	var out: Array = []
+	for bonus in [false, true]:
+		for spec: Dictionary in level["objectives"]["bonus" if bonus else "primary"]:
+			var kind := String(spec.get("kind", ""))
+			out.append({"id": String(spec.get("id", kind)), "text": String(spec.get("text", kind)), "hint": String(spec.get("hint", "")),
+				"bonus": bonus, "kind": kind, "cur": 0, "goal": _goal(kind, spec), "done": false, "failed": false})
+	return out
+
+
 ## The first status of a mission (set on the GameState before anyone joins): its unlocks.
 static func initial_status(level: Dictionary, n: int, rules: Dictionary) -> Dictionary:
 	var m: Dictionary = level["mission"]
