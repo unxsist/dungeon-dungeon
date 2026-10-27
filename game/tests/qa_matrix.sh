@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # QA: long headless AI-vs-AI matches with everything on (fog, events, audits, mirror hashes) over
 # map sizes, keeper counts and seeds, several in parallel. Run from game/:
-#   tests/qa_matrix.sh [minutes=35] [jobs=6] [out=/tmp/qa/matrix]
+#   tests/qa_matrix.sh [minutes=35] [jobs=6] [out=/tmp/qa/matrix] [seeds_per_cell=2]
 # Each run writes <out>/<name>.log; the summary greps the RESULT lines and every script error.
 set -u
 MIN=${1:-35}
 JOBS=${2:-6}
 OUT=${3:-/tmp/qa/matrix}
+SEEDS=${4:-2}
 mkdir -p "$OUT"
 runs=()
 seed=11
@@ -16,7 +17,7 @@ for size in small medium large; do
 		# Alternate: audits at every keeper, or one idle keeper the audits go for.
 		extra="--audit=all"
 		[ $(( (seed + k) % 2 )) -eq 0 ] && extra="--idle=$((k - 1))"
-		for s in $seed $((seed + 100)); do
+		for s in $(seq $seed 100 $((seed + 100 * (SEEDS - 1)))); do
 			runs+=("${size}_k${k}_s${s}|--size=$size --keepers=$k --seed=$s --ai=$ai --minutes=$MIN --mirror --quiet $extra")
 		done
 		seed=$((seed + 1))

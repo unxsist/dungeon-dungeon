@@ -7,7 +7,9 @@ extends SceneTree
 ##  - campaign missions mid-objective (Objectives' progress travels in the save's extras, the
 ##    way CampaignRuntime saves and restores it);
 ##  - fog, points of interest, corporate events and objectives are compared field by field.
-##   godot --headless -s res://tests/qa_save.gd [-- --only=skirmish|campaign --quick]
+##  - the real thing: a mission booted through main.tscn, saved by the SaveDirector and loaded back.
+##   godot --headless -s res://tests/qa_save.gd [-- --only=skirmish|campaign|ui --quick]
+## No Session / main type hints: a -s script compiles before autoloads exist.
 
 var _fails := 0
 var _checks := 0
@@ -22,6 +24,10 @@ func check(cond: bool, what: String) -> void:
 
 
 func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
 	var only := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
@@ -33,6 +39,8 @@ func _initialize() -> void:
 		_skirmish()
 	if only == "" or "campaign" in only:
 		_campaign()
+	if only == "" or "ui" in only:
+		await _mission_ui()
 	print("")
 	print("%s: %d checks, %d failed (%d s)" % ["ALL PASSED" if _fails == 0 else "FAILED", _checks, _fails,
 		(Time.get_ticks_msec() - t0) / 1000])
@@ -182,3 +190,70 @@ func _campaign() -> void:
 		"starting the objectives over loses the audits (so the test can tell)")
 	fresh.queue_free()
 	h3.queue_free()
+
+
+# --- A mission through the real scene: save, load, carry on ------------------------------------
+
+func _wait(sec: float) -> void:
+	await create_timer(sec).timeout
+
+
+func _next_scene(old: Node) -> Node:
+	for i in 80:
+		await _wait(0.1)
+		if current_scene != old and is_instance_valid(current_scene) and current_scene.is_inside_tree():
+			await _wait(0.5)
+			return current_scene
+	return current_scene
+
+
+func _mission_ui() -> void:
+	print("--- mission save in the game")
+	SaveSlots.wipe()
+	var session: Node = root.get_node("Session")
+	session.set_meta("boot", Campaign.boot(3))
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	current_scene = main
+	await _wait(0.8)
+	var host: Host = session.host
+	var rt: Node = main.get_node_or_null("CampaignRuntime")
+	check(rt != null and rt.objectives != null, "mission 3 runs with its objectives")
+	if rt == null:
+		return
+	# Play past the first audit (the AI plays our keeper), then save into drawer 4.
+	host.sim.set_keeper_ai(0, KeeperAI.Level.NORMAL)
+	paused = false
+	for i in 6400:
+		host.step_once()
+	host.sim.set_keeper_ai(0, -1)
+	var wave: int = host.sim.state.wave
+	var done: int = rt.objectives.audits_done
+	var fired := 0
+	for tr: Dictionary in rt.objectives.triggers:
+		fired += 1 if tr["fired"] else 0
+	check(wave >= 1, "the first audit came (wave %d, %d survived, %d triggers fired)" % [wave, done, fired])
+	var saves: Node = main.get_node("SaveDirector")
+	var err: int = await saves.save_to("4")
+	check(err == OK, "a mission can be saved (%s)" % saves.why_not())
+	var tick: int = host.sim.state.tick
+	saves.load_requested.emit("4")
+	main = await _next_scene(main)
+	host = session.host
+	rt = main.get_node_or_null("CampaignRuntime")
+	check(rt != null and rt.objectives != null and host != null, "the loaded mission runs its objectives again")
+	if rt == null or host == null:
+		return
+	var fired2 := 0
+	for tr: Dictionary in rt.objectives.triggers:
+		fired2 += 1 if tr["fired"] else 0
+	check(host.sim.state.wave == wave and rt.objectives.audits_done == done and fired2 == fired,
+		"audits and triggers carry on (wave %d/%d, survived %d/%d, triggers %d/%d)" % [host.sim.state.wave, wave,
+		rt.objectives.audits_done, done, fired2, fired])
+	check(host.sim.state.tick >= tick and host.sim.state.next_wave > tick, "the next audit is still ahead (%d > %d)" % [host.sim.state.next_wave, tick])
+	check(rt.briefing == null or not rt.briefing.visible, "no mission briefing on load")
+	var key := CampaignRuntime.SAVE_KEY
+	check(SaveSlots.read("4").get("extra", {}).has(key), "the save carries the mission's progress")
+	main.get_node("UI/Hud").quit_to_menu.emit()
+	await _next_scene(main)
+	SaveSlots.wipe()
