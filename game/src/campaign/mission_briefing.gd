@@ -3,7 +3,8 @@ extends Control
 ## The Head Office memo that opens a mission: the vignette in a paper frame, the memo (TO / FROM /
 ## RE and its paragraphs), the objectives and bonus objectives, what the mission clears you for,
 ## and "Get to work". Pauses single player while open; Head Office reads the memo out meanwhile
-## (the mission's say_brief line, as the match's welcome line). Reopened from the mission panel.
+## (the mission's say_brief line, as the match's welcome line). Reopened from the mission panel;
+## once the mission is under way, leaving for the map asks first (the branch would be abandoned).
 
 signal started
 signal back_to_map
@@ -13,6 +14,8 @@ var _card: Control
 var _body: VBoxContainer
 var _vignette: Control
 var _t := 0.0
+## The "abandon this mission?" bar (shown by the back button once the mission is under way).
+var _abandon: Control
 
 
 func _ready() -> void:
@@ -30,8 +33,9 @@ func _ready() -> void:
 	visible = false
 
 
-## Fill in mission n (lv: its parsed level) and show it.
-func open(n: int, lv: Dictionary, pause_tree: bool) -> void:
+## Fill in mission n (lv: its parsed level) and show it. in_progress: the mission has been played
+## (going back to the map abandons it, so ask first).
+func open(n: int, lv: Dictionary, pause_tree: bool, in_progress: bool = false) -> void:
 	for c in _card.get_children():
 		c.queue_free()
 	var m: Dictionary = lv["mission"]
@@ -118,12 +122,16 @@ func open(n: int, lv: Dictionary, pause_tree: bool) -> void:
 	buttons.add_theme_constant_override("separation", 16)
 	vb.add_child(buttons)
 	var back := Button.new()
-	back.text = "Back to the map"
+	back.name = "BackToMap"
+	back.text = "Abandon mission" if in_progress else "Back to the map"
 	back.theme_type_variation = "RowButton"
 	back.add_theme_font_size_override("font_size", 18)
 	back.add_theme_color_override("font_color", UiTheme.MUTED)
 	back.focus_mode = Control.FOCUS_NONE
 	back.pressed.connect(func() -> void:
+		if in_progress:
+			_abandon.visible = true
+			return
 		_unpause()
 		back_to_map.emit())
 	buttons.add_child(back)
@@ -138,6 +146,8 @@ func open(n: int, lv: Dictionary, pause_tree: bool) -> void:
 	go.focus_mode = Control.FOCUS_NONE
 	go.pressed.connect(close)
 	buttons.add_child(go)
+	_abandon = _abandon_bar()
+	vb.add_child(_abandon)
 
 	visible = true
 	_paused = pause_tree
@@ -149,6 +159,36 @@ func open(n: int, lv: Dictionary, pause_tree: bool) -> void:
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(row, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(row, "modulate:a", 1.0, 0.25)
+
+
+## "Abandon this branch?": leaving mid-mission loses it (the career only counts wins).
+func _abandon_bar() -> Control:
+	var p := PanelContainer.new()
+	p.name = "AbandonBar"
+	p.add_theme_stylebox_override("panel", UiTheme.flat(Color("fff3dc"), UiTheme.RED, 3, 12, Vector4(14, 10, 14, 10)))
+	p.visible = false
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	p.add_child(hb)
+	var l := CampaignArt.label("Abandon this branch and go back to the map? The mission will be lost, and so will your progress in it.",
+		"Bold", 17, UiTheme.DEEP_RED)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(l)
+	var yes := Button.new()
+	yes.name = "AbandonYes"
+	yes.text = "Abandon"
+	yes.focus_mode = Control.FOCUS_NONE
+	yes.pressed.connect(func() -> void:
+		_unpause()
+		back_to_map.emit())
+	hb.add_child(yes)
+	var no := Button.new()
+	no.text = "Keep working"
+	no.focus_mode = Control.FOCUS_NONE
+	no.pressed.connect(func() -> void: p.visible = false)
+	hb.add_child(no)
+	return p
 
 
 func _rule() -> Control:

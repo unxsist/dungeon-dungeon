@@ -476,6 +476,7 @@ func _restore_ruins() -> void:
 		if si >= 0 and not sites[si]["done"]:
 			sites[si]["done"] = true
 			var f := g.owner[i] - 1
+			sites[si]["by"] = f
 			sim.emit({"t": GameState.Ev.FX, "fx": "ruin_claimed", "p": g.pos(i), "f": f, "r": room})
 			sim.notice(f, "You took over an abandoned %s, furniture and all. Head Office calls it \"synergy\"." % \
 				Defs.room_prop(room, "name"), "", "ruin_claimed", i)
@@ -576,6 +577,7 @@ func _guards_left(si: int) -> int:
 func open_site(si: int, f: int) -> void:
 	var s: Dictionary = sites[si]
 	s["done"] = true
+	s["by"] = f  # Campaign: who opened it (Objectives counts them)
 	var g := state.grid
 	var p: Vector2i = s["at"]
 	var i := g.idx(p)

@@ -603,7 +603,7 @@ func _fill_card(n: int) -> void:
 	for spec: Dictionary in lv["objectives"]["bonus"]:
 		vb.add_child(_goal_row(CampaignArt.tex("star_empty"), String(spec.get("text", "")), true))
 	var grants: Dictionary = m.get("grants", {})
-	if not grants.is_empty():
+	if Campaign.clears_anything(grants):
 		# Medal, "Reward:" and the icons wrap within the card; the names go underneath.
 		var g := HFlowContainer.new()
 		g.add_theme_constant_override("h_separation", 6)

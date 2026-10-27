@@ -1,6 +1,9 @@
 ; Mission 1: First Day (Limbo Business Park)
-; No rival, no audits: dig, build, hire, hit the quota. Two secrets: Limbo's petty cash vault
-; (north-east, behind the rock) and an accountant lost since 1347 (south, past the car park).
+; No rival, no audits: dig, build, hire, hit the quota. The previous branch's night shift is still
+; asleep in its old Break Room east of the office: claim the floor up to them and they sign on (and
+; the Break Room is yours). A soul vent north of the office, Lost Property on the way east. Two
+; secrets: Limbo's petty cash vault (north-east, behind the rock) and an accountant lost since 1347
+; (south, past the car park).
 
 [mission]
 id = first_day
@@ -24,6 +27,8 @@ Congratulations on your franchise licence. Your branch sits in Limbo Business Pa
 
 Head Office expects the basics: a Treasury, a Lair and a Break Room. Hire four employees. Then bank three thousand gold so we can take most of it.
 
+Your predecessor's night shift is still asleep in the old Break Room, just east of your office. Nobody told them the branch closed. Claim the floor up to them and they will assume they still work here. Technically, they will be right.
+
 Rumour has it the old Limbo branch hid its petty cash somewhere north-east. It was never audited. Nothing in Limbo ever is.
 
 [debrief_won]
@@ -35,15 +40,17 @@ Your next posting is the Sloth Suburbs, where the neighbours are lazy, loud and 
 Your branch did not survive its first day. Please return your lanyard.
 
 [objectives]
-primary = {"id": "rooms", "kind": "rooms", "rooms": ["TREASURY", "LAIR", "BREAK_ROOM"], "n": 4, "text": "Build a Treasury, a Lair and a Break Room", "hint": "4 tiles each, on your claimed floor"}
-primary = {"id": "staff", "kind": "staff", "n": 4, "text": "Hire 4 employees", "hint": "Claim the portal. Every hire needs a Lair bed"}
+primary = {"id": "rooms", "kind": "rooms", "rooms": ["TREASURY", "LAIR", "BREAK_ROOM"], "n": 4, "text": "Build a Treasury, a Lair and a Break Room", "hint": "4 tiles each, on your claimed floor (the old Break Room counts once you claim it)"}
+primary = {"id": "staff", "kind": "staff", "n": 4, "text": "Hire 4 employees", "hint": "Claim the portal, or wake the night shift. Every hire needs a Lair bed"}
 primary = {"id": "quota", "kind": "gold", "n": 3000, "text": "Bank 3,000 gold", "hint": "Mark gold for digging; imps carry it home"}
+bonus = {"id": "nightshift", "kind": "walk_ins", "n": 2, "text": "Welcome back the night shift", "hint": "Claim the floor up to the old Break Room, east of your office"}
 bonus = {"id": "vault", "kind": "area", "marker": "v", "text": "Find Limbo's lost petty cash", "hint": "Somewhere north-east, behind the rock"}
-bonus = {"id": "fast", "kind": "time", "secs": 900, "text": "Hit the quota within 15:00"}
 
 [triggers]
+on = {"when": {"time": 40}, "do": [{"memo": "Facilities report: your predecessor's night shift is asleep in the old Break Room, east of your office. Dig over and claim the floor next to them.", "at": "n"}]}
 on = {"when": {"time": 150}, "do": [{"memo": "HR reminder: fun is mandatory. Attendance at mandatory fun is also mandatory."}]}
 on = {"when": {"done": "rooms"}, "do": [{"say": "cmp_m1_rooms"}]}
+on = {"when": {"done": "nightshift"}, "do": [{"say": "cmp_m1_nightshift"}]}
 on = {"when": {"area": "v"}, "do": [{"say": "cmp_m1_vault"}, {"memo": "You found the old branch's petty cash. Nobody has counted it since the Middle Ages.", "at": "v"}]}
 on = {"when": {"area": "i"}, "do": [{"spawn": "GOBLIN", "owner": 1, "at": "i", "level": 3}, {"memo": "An Accountant Goblin, lost in the car park since 1347, has joined your branch. He is still filing.", "at": "i"}]}
 on = {"when": {"gold": 2000}, "do": [{"memo": "Two thirds of quota. Head Office is cautiously unsurprised."}]}
@@ -51,6 +58,10 @@ on = {"when": {"gold": 2000}, "do": [{"memo": "Two thirds of quota. Head Office 
 [markers]
 v = {"tile": "floor"}
 i = {"tile": "floor"}
+n = {"tile": "floor", "room": "BREAK_ROOM"}
+a = {"tile": "floor", "room": "BREAK_ROOM", "spawn": "HELLHOUND", "owner": "neutral"}
+g = {"tile": "floor", "room": "BREAK_ROOM", "spawn": "GOBLIN", "owner": "neutral"}
+c = {"tile": "crate", "loot": "GOLD"}
 
 [map]
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -61,18 +72,18 @@ i = {"tile": "floor"}
 %%%%%%%%%%%%%%%%%%....%%%%%%#vvvvvvvvv#%
 %%%%%%%%%%%%%%%%%%.P..%%%%%%#vvvvvvvvv#%
 %%%%%%%%%%%%%%%%%%....%%%%%%####vvv####%
-%%%%%##%%%%%%%%%%%%%%%%%%%%%%%##%%%##%%%
+%%%%%##%%%%%^%%%%%%%%%%%%%%%%%##%%%##%%%
 %%%%%##%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%,,,,,%$$$%%%%%%%%%%%%%%%%%%%%%%%%
-%%%%%%%,,,,,%$$$%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%,,,,,%$$$%%%%%%%c%%%%%%%%%%%%%%%%
 %%%%%%%,,1,,%%%%%%%%%%%%%%$$%%%%%%%%%%%%
 %%%%%%%,,,,,%%%%%%%%%%%%%$$$$%%%%%%%%%%%
 %%%%%%%,,,,,%%%%%%%%%%%%%%$$%%%%%%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%%##%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%%##%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%nnnn%%%%%%%%%%%%%%%%%%%
+%%%%##%%%%%%%%%%%nangn%%%%%%%%%%%%%%%%%%
+%%%%##%%%%%%%%%%%nnnnn%%%%%%%%%%%%%%%%%%
 %%%%%%%%%%%%#%#%#%#%#%#%#%%%%%%%%%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%%%%%%#%#%#%#%#%#%#%%%%%%%%%%%%%%%

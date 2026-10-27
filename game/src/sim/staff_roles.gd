@@ -7,8 +7,8 @@ extends RefCounted
 ##   Legal Counsel (Vampire) ... works the HR Office: speeds up onboarding of headhunted staff;
 ##                               with nobody to onboard it sues the richest rival keeper (gold).
 ##   Middle Manager (Minotaur) . micromanages: staff within his aura work faster (Spells.work_mult)
-##                               but lose mood. Working the Conference Room he calls meetings
-##                               ("meeting" role): idle colleagues sit in and cheer up.
+##                               but lose mood. Working the Conference Room he chairs its meetings
+##                               and calls stand-ups in between (RoomRules: one meeting system).
 ##   IT Support (Gremlin) ...... "service": re-arms fired or condemned traps and patches doors;
 ##                               dropped in a rival's territory, "hack": takes out their traps
 ##                               and doors. Otherwise researches in the Server Room.
@@ -84,8 +84,6 @@ func decide_work(c: Creature, b: Dictionary) -> bool:
 ## Job.STAFF, run when the creature reached the end of its path.
 func work(c: Creature, b: Dictionary, job: Dictionary) -> void:
 	match String(job.get("role", "")):
-		"meeting":
-			_work_meeting(c, b, job)
 		"temp":
 			_work_temp(c, b, job)
 		"service", "hack":
@@ -97,7 +95,7 @@ func work(c: Creature, b: Dictionary, job: Dictionary) -> void:
 ## CreatureAI.drop_job: free what the job held.
 func release(c: Creature, job: Dictionary) -> void:
 	match String(job.get("role", "")):
-		"meeting", "temp":
+		"temp":
 			sim.ai._release(sim.ai.work_reserved, state.grid.idx(job["stand"]), c.id)
 		"service", "hack":
 			var p: Vector2i = job.get("trap", CreatureAI.NO_TILE)
@@ -111,8 +109,9 @@ func work_output(c: Creature, b: Dictionary, output: String, rate: int) -> void:
 		"legal":
 			_legal(c, b, rate)
 		"meeting":
+			# He chairs the company meetings (RoomRules.chaired) and calls stand-ups in between.
 			if b["work"] % Defs.MEETING_CALL_TICKS == Defs.TICK_RATE:
-				call_meeting(c)
+				sim.room_rules.call_standup(c)
 
 
 # --- Temps -----------------------------------------------------------------------------------
@@ -199,85 +198,19 @@ func _micromanage() -> void:
 			var o: Creature = state.creatures[oid]
 			if o.id == m.id or o.faction != m.faction or int(Defs.cprop(o.kind, "micro", 0)) > 0 \
 					or o.state in [Defs.CState.SLEEP, Defs.CState.HELD, Defs.CState.DOWN, Defs.CState.CARRIED] \
-					or CreatureAI.cheb(o.tile, m.tile) > r:
+					or CreatureAI.cheb(o.tile, m.tile) > r or micro.has(o.id):
 				continue
 			micro[o.id] = m.id
 			victims.append(o)
-			if Defs.creature_prop(o.kind, "needs") and not Defs.cprop(o.kind, "temp", false):
+			# Content: he hassles staff who are up and about (working, training, loafing), not the ones
+			# eating, fighting or dazed; and one manager at a time.
+			if Defs.creature_prop(o.kind, "needs") and not Defs.cprop(o.kind, "temp", false) \
+					and not o.state in [Defs.CState.EAT, Defs.CState.FIGHT, Defs.CState.DAZED]:
 				sim.ai.change_mood(o, Defs.MICRO_MOOD_PER_SEC)
 		var sec := state.tick / Defs.TICK_RATE
 		if not victims.is_empty() and (sec + m.id) % 6 == 0:
 			var v := victims[sec % victims.size()]
 			sim.emit({"t": GameState.Ev.FX, "fx": "micromanage", "id": m.id, "v": v.id, "p": v.tile})
-
-
-## The Middle Manager pulls idle colleagues into a meeting in the Conference Room.
-func call_meeting(m: Creature) -> void:
-	var g := state.grid
-	var f := m.faction
-	var ai := sim.ai
-	var seated := 0
-	var picks: Array[Creature] = []
-	for o: Creature in state.creatures.values():
-		if o.faction != f or o.id == m.id:
-			continue
-		var ob: Dictionary = ai.brains.get(o.id, {})
-		if ob.is_empty():
-			continue
-		if String(ob["job"].get("role", "")) == "meeting":
-			seated += 1
-			continue
-		if not Defs.creature_prop(o.kind, "needs") or Defs.cprop(o.kind, "temp", false) or int(Defs.cprop(o.kind, "micro", 0)) > 0 \
-				or ob["quit"] or ob["mood"] >= 95.0 or not (o.state == Defs.CState.IDLE or o.state == Defs.CState.WALK) \
-				or CreatureAI.cheb(o.tile, m.tile) > 20 or sim.abilities.stunned(o):
-			continue
-		var jt: int = ob["job"].get("type", -1)
-		if jt >= 0 and jt != CreatureAI.Job.WANDER:
-			continue
-		picks.append(o)
-	picks.sort_custom(func(a: Creature, b: Creature) -> bool:
-		var da := CreatureAI.cheb(a.tile, m.tile)
-		var db := CreatureAI.cheb(b.tile, m.tile)
-		return da < db or (da == db and a.id < b.id))
-	var called := 0
-	for o in picks:
-		if seated + called >= Defs.MEETING_SEATS:
-			break
-		var job := ai._find(o, func(_p: Vector2i, i: int) -> bool:
-			return g.room[i] == Defs.Room.CONFERENCE and g.owner[i] == f + 1 and not ai.work_reserved.has(i))
-		if job.is_empty() or job["path"].size() > 30:
-			continue
-		var ob := ai.brain(o)
-		ai.drop_job(o, ob)
-		ai.work_reserved[g.idx(job["stand"])] = o.id
-		job["type"] = CreatureAI.Job.STAFF
-		job["role"] = "meeting"
-		ai._assign(ob, job)
-		ob["wait"] = 0
-		called += 1
-	if called > 0:
-		sim.emit({"t": GameState.Ev.FX, "fx": "meeting_call", "id": m.id, "p": m.tile, "n": called})
-
-
-func _work_meeting(c: Creature, b: Dictionary, job: Dictionary) -> void:
-	var g := state.grid
-	var p: Vector2i = job["stand"]
-	if c.tile != p or g.get_room(p) != Defs.Room.CONFERENCE or not g.is_owned_by(p, c.faction):
-		sim.ai._finish_job(c, b)
-		return
-	if c.state != Defs.CState.WORK:
-		sim.ai._set_state(c, Defs.CState.WORK, p)
-		b["work"] = 0
-	b["work"] += 1
-	b["mood"] = minf(100.0, b["mood"] + Defs.MEETING_MOOD_PER_SEC / Defs.TICK_RATE)
-	if b["work"] % Defs.TICK_RATE == 0:
-		sim.ai._sync_needs(c, b)
-	# Action items: a little research comes out of every meeting.
-	if b["work"] % (4 * Defs.TICK_RATE) == 0:
-		var fac := state.factions[c.faction]
-		sim.add_stock(c.faction, fac.research + 1, fac.craft)
-	if b["work"] >= Defs.MEETING_TICKS:
-		sim.ai._finish_job(c, b)
 
 
 # --- Legal Counsel -------------------------------------------------------------------------

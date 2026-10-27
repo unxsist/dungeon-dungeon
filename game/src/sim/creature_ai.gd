@@ -682,6 +682,10 @@ func _decide_needs(c: Creature, b: Dictionary) -> void:
 	if assigned < 0 and sim.room_rules.meeting_job(c, b):
 		return
 	var hurt := c.hp < Defs.max_hp(c.kind, c.level) * Defs.HEAL_BELOW
+	# Content: the starving eat before they sleep off their wounds (else they starve in bed and quit).
+	if b["food"] < Defs.FOOD_LOW / 2 and b["energy"] >= Defs.ENERGY_LOW and _snack_job(c, b):
+		b.erase("assigned")
+		return
 	if b["energy"] < Defs.ENERGY_LOW or hurt:
 		b.erase("assigned")
 		var bed := _find_bed(c)
@@ -762,6 +766,29 @@ func _decide_needs(c: Creature, b: Dictionary) -> void:
 	_start_wander(c, b, 8 if room == Defs.Room.NONE else 5)
 
 
+## Content: send c to a free snack in its Break Room. True if it found one.
+func _snack_job(c: Creature, b: Dictionary) -> bool:
+	var f := c.faction
+	var g := state.grid
+	var snack := _find(c, func(_p: Vector2i, i: int) -> bool:
+		return g.room[i] == Defs.Room.BREAK_ROOM and g.owner[i] == f + 1 and g.room_val[i] > 0 and not eat_reserved.has(i))
+	if snack.is_empty():
+		return false
+	eat_reserved[g.idx(snack["stand"])] = c.id
+	snack["type"] = Job.EAT
+	_assign(b, snack)
+	return true
+
+
+## Content: does keeper f's Break Room have a snack left?
+func _snack_left(f: int) -> bool:
+	var g := state.grid
+	for i in sim.tiles_of_room(Defs.Room.BREAK_ROOM):
+		if g.owner[i] == f + 1 and g.room_val[i] > 0:
+			return true
+	return false
+
+
 ## Some tile of the faction's room (for notices), or -1.
 func _a_room_tile(f: int, room: int) -> int:
 	for i in sim.tiles_of_room(room):
@@ -829,6 +856,12 @@ func _work_sleep(c: Creature, b: Dictionary, job: Dictionary) -> void:
 	if c.state != Defs.CState.SLEEP:
 		_set_state(c, Defs.CState.SLEEP, job["stand"])
 	b["energy"] = minf(100.0, b["energy"] + Defs.creature_prop(c.kind, "sleep_per_sec") / Defs.TICK_RATE)
+	# Content: rested but starving: get up for a snack (once a second, when the Break Room has one).
+	if (state.tick + c.id) % Defs.TICK_RATE == 0 and b["food"] < Defs.FOOD_LOW / 2 and b["energy"] >= Defs.ENERGY_LOW * 2 \
+			and _snack_left(c.faction):
+		_sync_needs(c, b)
+		_finish_job(c, b)
+		return
 	# Sleep until rested, and (in a bed) until the wounds have healed.
 	if b["energy"] >= 100.0 and c.hp >= Defs.max_hp(c.kind, c.level) * Defs.HEALED_AT:
 		_sync_needs(c, b)
@@ -946,6 +979,9 @@ func _collect_combatants() -> void:
 		# --- Explore: sleeping walk-in applicants are nobody's enemy.
 		if c.faction == Defs.NEUTRAL and not sim.explore.is_combatant(c):
 			continue
+		# Content: nor are dozing ex-employees and outpost guards until something wakes them.
+		if c.faction == Defs.NEUTRAL and c.state == Defs.CState.SLEEP:
+			continue
 		if not _combatants.has(c.faction):
 			_combatants[c.faction] = []
 		_combatants[c.faction].append(c)
@@ -988,6 +1024,14 @@ func _react_to_threats(c: Creature, b: Dictionary) -> bool:
 		return false
 	if coward:
 		return _start_flee(c, b, foe)
+	# Content: a foe it can't get at (sealed in, across a cliff) and can't shoot is ignored for a while
+	# before it drops what it is doing, or it would give up every meal and shift to stare at it.
+	if cheb(c.tile, foe.tile) > maxi(1, int(Defs.cprop(c.kind, "range", 0))) \
+			and chase_step(c.tile, foe.tile, false, c.faction) == NO_TILE:
+		var ignore: Dictionary = b.get("ignore", {})
+		ignore[foe.id] = state.tick + 200
+		b["ignore"] = ignore
+		return false
 	engage(c, b, foe)
 	return true
 

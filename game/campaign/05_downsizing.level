@@ -2,7 +2,10 @@
 ; Twelve hungry employees, a tiny Break Room and 350 gold. Survive three paydays with nobody
 ; quitting. The near gold won't last: the old food court's vault lies across the gravy river,
 ; whose ford cools at 5:00. A Heavenly Health Inspector drops by at 7:30. Claiming the portal
-; brings more mouths to feed (sell Lair beds if you can't afford them).
+; brings more mouths to feed (sell Lair beds if you can't afford them). Head Office throws an
+; office party at 1:15 (free snacks, mood up) and calls a Quarter-End Push at 6:30 (wages due at
+; once, but half the gold mined during the push is matched). The food hall south of the office has
+; an abandoned Conference Room: claim it, and unhappy staff go to its meetings instead of quitting.
 
 [mission]
 id = downsizing
@@ -13,7 +16,7 @@ par = 780
 seed = 505
 start = {"gold": 350, "souls": 260, "imps": 5, "research": 100}
 audits = {"first": 450, "count": 1, "extra": {"1": [{"spawn": "ANGEL", "level": 3, "tag": "critic"}]}}
-grants = {"spells": ["COFFEE"], "rooms": ["CONFERENCE", "RECYCLING"], "creatures": ["MINOTAUR", "SKELETON"]}
+grants = {"rooms": ["CONFERENCE", "RECYCLING"], "creatures": ["MINOTAUR", "SKELETON"]}
 say_brief = cmp_m5_brief
 say_won = cmp_m5_won
 say_lost = cmp_m5_lost
@@ -29,10 +32,12 @@ Payday is every four minutes. Get through three of them without a single resigna
 
 The old food court's vault lies across the gravy river. The gravy is still hot. It will cool. Gravy always does.
 
+The food hall south of your office still has its old Conference Room. Unhappy staff who sit in a meeting cheer up, mostly from relief that it is not work. Claim it.
+
 [debrief_won]
 Three paydays, zero resignations. The staff are fed, paid and only moderately resentful. Head Office calls this "a culture".
 
-You have been cleared for the Coffee Break, a Conference Room and Shredding and Recycling. Next: the Lava Quarter, where the gold glitters and so does everything else.
+You have been cleared for the Conference Room, whose Middle Managers chair the meetings and micromanage everyone else, and for Shredding and Recycling, which turns the departed into souls and Temp Workers. Next: the Lava Quarter, where the gold glitters and so does everything else.
 
 [debrief_lost]
 Someone quit. Then they told everyone else why. Downsizing was supposed to happen to the staff, not to your career.
@@ -45,6 +50,9 @@ bonus = {"id": "snacks", "kind": "room", "room": "BREAK_ROOM", "n": 12, "text": 
 
 [triggers]
 on = {"when": {"time": 15}, "do": [{"memo": "Nobody may quit. Hungry, tired or unpaid staff turn grumpy; grumpy staff resign. Feed them, bed them, pay them."}]}
+on = {"when": {"time": 30}, "do": [{"memo": "The food hall's old Conference Room is south of your office. Claim it: unhappy staff will sit in its meetings instead of resigning.", "at": "m"}]}
+on = {"when": {"time": 65}, "do": [{"event": "office_party", "lead": 10}]}
+on = {"when": {"time": 380}, "do": [{"event": "quarter_end", "lead": 10, "say": "cmp_m5_quarter"}]}
 on = {"when": {"time": 300}, "do": [{"tiles": "f", "kind": "floor"}, {"say": "cmp_m5_gravy"}, {"memo": "The gravy river has cooled. There is a ford to the old food court's vault.", "at": "f"}]}
 on = {"when": {"paydays": 1}, "do": [{"memo": "Payday 1 of 3 is behind you."}]}
 on = {"when": {"paydays": 2}, "do": [{"say": "cmp_m5_two"}, {"memo": "Payday 2 of 3. One more."}]}
@@ -56,6 +64,7 @@ s = {"tile": "floor", "claim": true, "spawn": "SUCCUBUS", "owner": 1, "level": 1
 g = {"tile": "floor", "claim": true, "spawn": "GOBLIN", "owner": 1, "level": 1}
 h = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 1, "level": 1}
 f = {"tile": "lava"}
+m = {"tile": "floor", "room": "CONFERENCE"}
 
 [map]
 %%%%%%%%%%%%%%%%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%
@@ -83,9 +92,9 @@ f = {"tile": "lava"}
 %%%%..................%%%%~~~%%%%%%%%%%%%%%%%%
 %%%%..................%%%%~~~%%%%%%%%%%%%%%%%%
 %%%%..##..##..##..##..%%%%~~~%%%%%%%%%%%%%%%%%
-%%%%..................%%%%~~~%%%%%%%%%%%%%%%%%
-%%%%..................%%%%~~~%%%%%%%%%%%%%%%%%
-%%%%..................%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%.......mmm........%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%.......mmm........%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%.......mmm........%%%%~~~%%%%%%%%%%%%%%%%%
 %%%%..##..##..##..##..%%%%~~~%%%%%%%%%%%%%%%%%
 %%%%..................%%%%~~~%%%%%%%%%%%%%%%%%
 %%%%..................%%%%~~~%%%%%%%%%%%%%%%%%

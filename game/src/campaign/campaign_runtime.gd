@@ -12,7 +12,8 @@ extends Node
 ##
 ## Dev flags: --campaign (the map; --campaign-pick=N selects mission N, --campaign-hover=N hovers it,
 ## --campaign-career=N pretends N missions are done), --mission=N (boot it), --no-briefing,
-## --mission-end=won|lost (finish at once, for debrief screenshots).
+## --mission-end=won|lost (finish at once, for debrief screenshots), --mission-warmup=SECS (play the
+## mission that long with your keeper on AI first, triggers and all, for mid-mission screenshots).
 
 const DEBRIEF_DELAY := 2.5
 ## SaveGame extra holding the running mission's Objectives (host side).
@@ -163,6 +164,8 @@ func start_mission(c: Client, h: Node, w: Node, n: Node) -> void:
 			objectives.setup()
 		host.ticked.connect(objectives.on_ticked)
 		SaveGame.register_extra(SAVE_KEY, _save_objectives)
+		if args.has("mission-warmup") and not loaded:
+			_warmup(host, int(float(args["mission-warmup"]) * Defs.TICK_RATE))
 	if narrator and not loaded:
 		narrator.set("welcome_key", String(lv["mission"].get("say_brief", "")))
 	if hud:
@@ -207,7 +210,7 @@ func show_briefing() -> void:
 		hud.add_child(briefing)
 		briefing.started.connect(func() -> void: get_tree().paused = false)
 		briefing.back_to_map.connect(func() -> void: _restart({"mode": "campaign", "focus": number}))
-	briefing.open(number, Campaign.level(number), session().get("enet") == null)
+	briefing.open(number, Campaign.level(number), session().get("enet") == null, client.state.tick > 0)
 
 
 func _on_events(events: Array) -> void:
@@ -282,6 +285,18 @@ func show_debrief() -> void:
 	debrief.menu_pressed.connect(func() -> void: _restart({"mode": "menu"}))
 	if bool(res.get("new_rank", false)) and narrator:
 		narrator.call("say", "cmp_promoted")
+
+
+## Dev: run the mission for a while with the player's keeper on AI (objectives and triggers tick).
+func _warmup(host: Host, ticks: int) -> void:
+	var f := client.faction
+	host.sim.set_keeper_ai(f, KeeperAI.Level.NORMAL)
+	for i in ticks:
+		host.step_once()
+		if objectives.result != "":
+			break
+	host.sim.set_keeper_ai(f, -1)
+	print("CampaignRuntime: warmed mission %d up to %d:%02d" % [number, host.sim.state.tick / 1200, host.sim.state.tick / 20 % 60])
 
 
 func _dev_end(res: String) -> void:

@@ -145,7 +145,7 @@ func open(n: int, lv: Dictionary, status: Dictionary, career: Dictionary, res: D
 
 	# Unlocks and promotion.
 	var grants: Dictionary = m.get("grants", {})
-	if _won and not grants.is_empty():
+	if _won and Campaign.clears_anything(grants):
 		var g := HBoxContainer.new()
 		g.add_theme_constant_override("separation", 10)
 		vb.add_child(g)
@@ -159,6 +159,21 @@ func open(n: int, lv: Dictionary, status: Dictionary, career: Dictionary, res: D
 					item.add_child(CampaignArt.picture(tex, Vector2(34, 34)))
 				item.add_child(CampaignArt.label(_grant_name(cat, name), "Bold", 16))
 				g.add_child(item)
+	# Heaven escalates: the hero this mission introduced joins the regular audits from now on.
+	var heroes: Array = grants.get("heroes", [])
+	if _won and not heroes.is_empty():
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 10)
+		vb.add_child(hb)
+		hb.add_child(CampaignArt.label("Heaven escalates:", "Title", 22, UiTheme.DEEP_RED))
+		for name: String in heroes:
+			var item := HBoxContainer.new()
+			item.add_theme_constant_override("separation", 4)
+			var tex := CampaignArt.grant_icon("creatures", name)
+			if tex:
+				item.add_child(CampaignArt.picture(tex, Vector2(34, 34)))
+			item.add_child(CampaignArt.label(_grant_name("creatures", name) + "s now join its audits", "Bold", 16))
+			hb.add_child(item)
 	if _won and bool(res.get("new_rank", false)):
 		_promo = _promotion(Campaign.completed_count(career))
 		vb.add_child(_promo)

@@ -54,6 +54,9 @@ const LINES := {
 	"cmp_m5_two": [0.0, 2, true], "cmp_m5_inspector": [0.0, 3, true], "cmp_m6_bridges": [0.0, 2, true],
 	"cmp_m6_eruption": [0.0, 3, true], "cmp_m7_crash": [0.0, 3, true], "cmp_m8_arrives": [0.0, 3, true],
 	"cmp_m8_gone": [0.0, 3, true], "cmp_promoted": [0.0, 4, true],
+	# Content: new mission lines.
+	"cmp_m1_nightshift": [0.0, 2, true], "cmp_m3_drill": [0.0, 3, true], "cmp_m4_agency": [0.0, 2, true],
+	"cmp_m5_quarter": [0.0, 3, true], "cmp_m8_drill": [0.0, 3, true],
 	"no_unlock": [15.0, 0],
 	# Save and load (MENUS): a manual save, and the line instead of the welcome after loading.
 	"game_saved": [30.0, 1], "game_loaded": [999.0, 1, true],

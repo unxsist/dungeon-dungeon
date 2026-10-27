@@ -69,6 +69,9 @@ func on_keeper_defeated(_f: int) -> void:
 	sync()
 	if state.ended_at >= 0:
 		return
+	# Campaign: the mission's objectives decide how it ends (closing the last rival may still fail it).
+	if not state.mission.is_empty():
+		return
 	var alive: Array[int] = []
 	for fac in state.factions:
 		if fac.alive:

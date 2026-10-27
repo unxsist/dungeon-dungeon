@@ -154,6 +154,21 @@ func _mission_flow() -> void:
 		session.host.step_once()
 	await _wait(0.3)
 	check((session.client.state.mission.get("obj", []) as Array).size() == 5, "the client sees the 5 objectives")
+	# Reopened mid-mission, the memo asks before abandoning the branch.
+	rt.show_briefing()
+	await _wait(0.2)
+	var back: Button = rt.briefing.find_child("BackToMap", true, false)
+	var bar: Control = rt.briefing.find_child("AbandonBar", true, false)
+	check(back != null and back.text == "Abandon mission" and bar != null and not bar.visible, "mid-mission the memo offers to abandon, not just leave")
+	if back and bar:
+		back.pressed.emit()
+		await _wait(0.2)
+		check(bar.visible and current_scene == m, "...and asks first")
+		for b: Button in bar.find_children("*", "Button", true, false):
+			if b.text == "Keep working":
+				b.pressed.emit()
+		check(not bar.visible, "Keep working closes the question")
+	rt.briefing.close()
 	var panel: CommandPanel = null
 	for c in rt.hud.find_children("*", "CommandPanel", true, false):
 		panel = c

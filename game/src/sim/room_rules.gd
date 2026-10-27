@@ -12,7 +12,9 @@ extends RefCounted
 ## walk out. Captives keep their brain keys hr_f / hr_cell / hr_until.
 ## Shredding & Recycling: the dead leave remains (GameState.remains, a body bag on the floor);
 ## imps of a keeper with the room carry them there for souls and a chance of a Temp Worker.
-## Conference Room: meetings at set times (meeting_on); unhappy staff attend instead of working.
+## Conference Room: the one meeting system. Company meetings at set times (meeting_on): unhappy staff
+## attend instead of working. A Middle Manager at work in the room chairs them (more mood, a wider
+## pull, research from the minutes) and calls short stand-ups in between (call_standup).
 ## Server Room: research and crafting per rack, heat when too big for the IT Support on staff,
 ## fires that imps put out, spreading fires and meltdowns.
 
@@ -43,6 +45,10 @@ var _heat: Array[float] = []
 var _output: Array[float] = []
 ## Per faction: the rally flag seen last second (a new one counts as a meeting).
 var _rally_seen: Array[Vector2i] = []
+## Per faction: a Middle Manager chairs its meetings (refreshed every second), and the research the
+## minutes of the current company meeting produced.
+var _chaired: Array[bool] = []
+var _minutes: Array[int] = []
 
 
 func _init(simulation: Simulation) -> void:
@@ -53,6 +59,8 @@ func _init(simulation: Simulation) -> void:
 		_heat.append(0.0)
 		_output.append(0.0)
 		_rally_seen.append(state.arsenal.rally_of(f.id))
+		_chaired.append(false)
+		_minutes.append(0)
 
 
 static func is_job(type: int) -> bool:
@@ -84,6 +92,8 @@ static func server_cooled(st: GameState, f: int) -> int:
 
 func tick() -> void:
 	var t := state.tick
+	if t % Defs.TICK_RATE == 0 or posmod(t, Defs.MEETING_EVERY_TICKS) == Defs.MEETING_EVERY_TICKS - Defs.CONF_MEETING_TICKS:
+		_find_chairs()
 	if posmod(t, Defs.MEETING_EVERY_TICKS) == Defs.MEETING_EVERY_TICKS - Defs.CONF_MEETING_TICKS:
 		_call_meetings("meeting_start")
 	elif posmod(t, Defs.MEETING_EVERY_TICKS) == 0 and t > 0:
@@ -716,6 +726,26 @@ func _work_extinguish(c: Creature, b: Dictionary, job: Dictionary) -> void:
 
 # --- Conference Room -----------------------------------------------------------------------
 
+## Does a Middle Manager chair keeper f's meetings (one at work in its Conference Room)?
+func chaired(f: int) -> bool:
+	return f >= 0 and f < _chaired.size() and _chaired[f]
+
+
+## Staff below this mood go to keeper f's company meetings.
+func meeting_mood(f: int) -> float:
+	return Defs.MEETING_MOOD + (Defs.MEETING_CHAIR_PULL if chaired(f) else 0.0)
+
+
+func _find_chairs() -> void:
+	for f in _chaired.size():
+		_chaired[f] = false
+	var g := state.grid
+	for c: Creature in state.creatures.values():
+		if c.faction >= 0 and c.faction < _chaired.size() and String(Defs.cprop(c.kind, "output", "")) == "meeting" \
+				and c.state == Defs.CState.WORK and g.get_room(c.tile) == Defs.Room.CONFERENCE and g.is_owned_by(c.tile, c.faction):
+			_chaired[c.faction] = true
+
+
 ## A meeting starts or ends: a bell (or chairs scraping) in every keeper's Conference Room.
 func _call_meetings(fx: String) -> void:
 	var g := state.grid
@@ -726,6 +756,10 @@ func _call_meetings(fx: String) -> void:
 			continue
 		done[f] = true
 		sim.emit({"t": GameState.Ev.FX, "fx": fx, "p": g.pos(i), "f": f})
+		if fx == "meeting_end" and _minutes[f] > 0:
+			sim.notice(f, "Meeting minutes: your Middle Manager turned the meeting into %d research worth of action items." % _minutes[f],
+				"meeting_minutes", "", i, 3 * Defs.MEETING_EVERY_TICKS)
+		_minutes[f] = 0
 	if fx != "meeting_start":
 		return
 	# The bell: unhappy staff drop what they're doing (work, training, loafing) and attend.
@@ -734,7 +768,7 @@ func _call_meetings(fx: String) -> void:
 			continue
 		var b := ai.brain(c)
 		var jt := int(b["job"].get("type", -1))
-		if float(b["mood"]) < Defs.MEETING_MOOD and not b.has("assigned") \
+		if float(b["mood"]) < meeting_mood(c.faction) and not b.has("assigned") and _fit_for_meeting(c, b) \
 				and (jt == CreatureAI.Job.WORK or jt == CreatureAI.Job.TRAIN or jt == CreatureAI.Job.WANDER):
 			ai.drop_job(c, b)
 			if not c.is_moving(state.tick):
@@ -742,11 +776,68 @@ func _call_meetings(fx: String) -> void:
 			b["wait"] = 0
 
 
+## Needs come first: the tired, the hungry and the hurt skip meetings (and the chair himself).
+func _fit_for_meeting(c: Creature, b: Dictionary) -> bool:
+	return not b["quit"] and float(b["energy"]) >= Defs.ENERGY_LOW and float(b["food"]) >= Defs.FOOD_LOW \
+		and c.hp >= Defs.max_hp(c.kind, c.level) * Defs.HEAL_BELOW and String(Defs.cprop(c.kind, "output", "")) != "meeting" \
+		and not Defs.cprop(c.kind, "temp", false)
+
+
 ## CreatureAI._decide_needs: unhappy staff go to the meeting while one is on. True if it started.
 func meeting_job(c: Creature, b: Dictionary) -> bool:
-	if not meeting_on(state.tick) or float(b["mood"]) >= Defs.MEETING_MOOD or b["quit"] \
+	if not meeting_on(state.tick) or float(b["mood"]) >= meeting_mood(c.faction) or not _fit_for_meeting(c, b) \
 			or sim.rooms_of(c.faction, Defs.Room.CONFERENCE) == 0 or Defs.is_hero(c.kind):
 		return false
+	return _seat(c, b, -1)
+
+
+## A Middle Manager at work in the Conference Room calls a stand-up between company meetings: up to
+## MEETING_SEATS idle colleagues (not tired, hungry or hurt) sit in for MEETING_TICKS. Returns how
+## many he called.
+func call_standup(m: Creature) -> int:
+	if meeting_on(state.tick) or m.faction < 0 or m.faction >= state.factions.size():
+		return 0
+	var f := m.faction
+	var seated := 0
+	var picks: Array[Creature] = []
+	for o: Creature in state.creatures.values():
+		if o.faction != f or o.id == m.id:
+			continue
+		var ob: Dictionary = ai.brains.get(o.id, {})
+		if ob.is_empty():
+			continue
+		if int(ob["job"].get("type", -1)) == JOB_MEETING:
+			seated += 1
+			continue
+		if not Defs.creature_prop(o.kind, "needs") or Defs.is_hero(o.kind) or not _fit_for_meeting(o, ob) \
+				or float(ob["mood"]) >= 95.0 or ob.has("assigned") or not (o.state == Defs.CState.IDLE or o.state == Defs.CState.WALK) \
+				or CreatureAI.cheb(o.tile, m.tile) > 20 or sim.abilities.stunned(o):
+			continue
+		var jt: int = ob["job"].get("type", -1)
+		if jt >= 0 and jt != CreatureAI.Job.WANDER:
+			continue
+		picks.append(o)
+	picks.sort_custom(func(a: Creature, b: Creature) -> bool:
+		var da := CreatureAI.cheb(a.tile, m.tile)
+		var db := CreatureAI.cheb(b.tile, m.tile)
+		return da < db or (da == db and a.id < b.id))
+	var called := 0
+	for o in picks:
+		if seated + called >= Defs.MEETING_SEATS:
+			break
+		var ob := ai.brain(o)
+		ai.drop_job(o, ob)
+		if _seat(o, ob, state.tick + Defs.MEETING_TICKS):
+			ob["wait"] = 0
+			called += 1
+	if called > 0:
+		sim.emit({"t": GameState.Ev.FX, "fx": "meeting_call", "id": m.id, "p": m.tile, "n": called})
+	return called
+
+
+## Send c to a free seat in its keeper's Conference Room (round the table first, then along the
+## walls) for a meeting: until < 0 for the company meeting, else the end of a stand-up.
+func _seat(c: Creature, b: Dictionary, until: int) -> bool:
 	var f := c.faction
 	var g := state.grid
 	var free := func(i: int) -> bool:
@@ -776,10 +867,11 @@ func meeting_job(c: Creature, b: Dictionary) -> bool:
 		seat = ai._find(c, func(_p: Vector2i, i: int) -> bool: return inner.has(i))
 	if seat.is_empty():
 		seat = ai._find(c, func(_p: Vector2i, i: int) -> bool: return seats.has(i))
-	if seat.is_empty():
+	if seat.is_empty() or seat["path"].size() > 40:
 		return false
 	ai.work_reserved[state.grid.idx(seat["stand"])] = c.id
 	seat["type"] = JOB_MEETING
+	seat["until"] = until
 	ai._assign(b, seat)
 	return true
 
@@ -787,7 +879,9 @@ func meeting_job(c: Creature, b: Dictionary) -> bool:
 func _work_meeting(c: Creature, b: Dictionary, job: Dictionary) -> void:
 	var g := state.grid
 	var p: Vector2i = job["stand"]
-	if c.tile != p or g.get_room(p) != Defs.Room.CONFERENCE or not g.is_owned_by(p, c.faction) or not meeting_on(state.tick):
+	var until := int(job.get("until", -1))
+	var on := meeting_on(state.tick) if until < 0 else state.tick < until
+	if c.tile != p or g.get_room(p) != Defs.Room.CONFERENCE or not g.is_owned_by(p, c.faction) or not on:
 		ai._finish_job(c, b)
 		if c.state == Defs.CState.IDLE:
 			b["wait"] = 4
@@ -796,10 +890,18 @@ func _work_meeting(c: Creature, b: Dictionary, job: Dictionary) -> void:
 		ai._set_state(c, Defs.CState.IDLE, p)
 		b["work"] = 0
 	b["work"] += 1
+	# Stand-ups are always chaired (the Middle Manager called them).
+	var chair := until >= 0 or chaired(c.faction)
 	if b["work"] % Defs.TICK_RATE == 0:
-		ai.change_mood(c, Defs.MEETING_MOOD_PER_SEC)
+		ai.change_mood(c, Defs.MEETING_MOOD_PER_SEC * (Defs.MEETING_CHAIR_MOOD if chair else 1.0))
 		if (b["work"] / Defs.TICK_RATE + c.id) % 7 == 0:
 			sim.emit({"t": GameState.Ev.FX, "fx": "meeting_talk", "id": c.id, "p": p})
+	# The minutes: a chaired meeting's action items come out as research.
+	if chair and b["work"] % Defs.MEETING_MINUTES_TICKS == 0:
+		var fac := state.factions[c.faction]
+		sim.add_stock(c.faction, fac.research + 1, fac.craft)
+		if until < 0:
+			_minutes[c.faction] += 1
 
 
 ## The Rally Flag counts as a meeting: a new flag lifts the mood of every fighter of a keeper with

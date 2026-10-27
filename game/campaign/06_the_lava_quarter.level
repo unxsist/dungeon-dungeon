@@ -1,17 +1,19 @@
 ; Mission 6: The Lava Quarter
-; A race: mine 6,000 gold before Branch 404 (Normal) does. The richest seams are gems on an island
-; in the lava lake; the lava recedes at 6:00 and four bridges surface. At 10:00 the shore erupts
-; and pushes up fresh gem seams on both sides.
+; A race: mine 7,000 gold before Branch 404 (Normal) does. Each shore has one finite gold vein and a
+; Lost Property crate (an imp in a box). The real money is the gem island in the lava lake: gem
+; seams never run out. The lava recedes at 4:00 and four bridges surface, just as Head Office
+; declares Black Friday (mined gold counts double for 45 seconds). At 8:00 the shore erupts and
+; pushes up fresh gem seams on both sides. A soul vent on the island pays for more imps.
 
 [mission]
 id = the_lava_quarter
 title = The Lava Quarter
 region = The Lava Quarter
-pitch = Gems in the lava, a rival next door and a quota. First to 6,000 gold mined keeps the district.
-par = 1200
+pitch = Gems in the lava, a rival next door and a quota. First to 7,000 gold mined keeps the district.
+par = 840
 seed = 606
 start = {"gold": 2200, "souls": 300, "imps": 6, "research": 100}
-keeper = {"slot": 2, "name": "Branch 404", "ai": "normal", "gold": 2200, "imps": 4, "research": 60}
+keeper = {"slot": 2, "name": "Branch 404", "ai": "normal", "gold": 2000, "imps": 4, "research": 60}
 grants = {"rooms": ["SERVER"], "creatures": ["GREMLIN"]}
 say_brief = cmp_m6_brief
 say_won = cmp_m6_won
@@ -22,34 +24,36 @@ TO: Branch Manager, Branch 666
 FROM: Head Office, Department of Extraction and Regret
 RE: The Lava Quarter
 
-The Lava Quarter sits on the richest seams in Hell. Branch 404 sits on the other side of the lake. Branch 404 has been looking for the gems too. It has not found them, which is on brand.
+The Lava Quarter sits on the richest seams in Hell. Branch 404 sits on the other side of the lake. Branch 404 has been looking for the gems for years. It has not found them, which is on brand.
 
-Head Office will award the district to whichever branch mines six thousand gold first. The gems lie on an island in the middle of the lava. Geology says the lava recedes every few minutes. Geology is usually right.
+Head Office will award the district to whichever branch mines seven thousand gold first. Your shore has one gold vein, which will not last. The gems lie on an island in the middle of the lava, and gem seams never run out. Geology says the lava recedes at four minutes past. Geology is usually right.
 
 Summon more imps. Imps are cheap. Imps are also flammable, so mind the edges.
 
 [debrief_won]
-Six thousand gold, mined and counted. Branch 404 has been reassigned to the Department of Finding Things.
+Seven thousand gold, mined and counted. Branch 404 has been reassigned to the Department of Finding Things.
 
-You have been cleared for the Server Room and its IT Gremlins. Next: Greed Street, where two rival branches are about to merge, and would very much like to acquire you.
+You have been cleared for the Server Room, where IT Support Gremlins research for you and keep your traps working, provided the racks stay cool. Next: Greed Street, where two rival branches are about to merge, and would very much like to acquire you.
 
 [debrief_lost]
 Branch 404 hit the quota first. Head Office has awarded them the district, and you a very small plaque.
 
 [objectives]
-primary = {"id": "race", "kind": "race", "n": 6000, "stat": "gold", "text": "Mine 6,000 gold before Branch 404", "hint": "Gold mined in total, not gold in the bank", "fail_text": "{rival} mined 6,000 gold first. The district is theirs."}
-bonus = {"id": "fast", "kind": "time", "secs": 1200, "text": "Win the race within 20:00"}
-bonus = {"id": "staff", "kind": "lost", "n": 1, "text": "Lose at most 1 employee"}
+primary = {"id": "race", "kind": "race", "n": 7000, "stat": "gold", "text": "Mine 7,000 gold before Branch 404", "hint": "Gold mined in total, not gold in the bank. Gem seams never run out", "fail_text": "{rival} mined 7,000 gold first. The district is theirs."}
+bonus = {"id": "fast", "kind": "time", "secs": 840, "text": "Win the race within 14:00"}
+bonus = {"id": "vent", "kind": "sites", "site": "vent", "n": 1, "text": "Hold the island's soul vent", "hint": "Claim the floor around it"}
 
 [triggers]
-on = {"when": {"time": 20}, "do": [{"memo": "The gems are on the island in the lava lake. The lava recedes at 6:00. Until then: the shore seams, and more imps."}]}
-on = {"when": {"time": 345}, "do": [{"memo": "The lava is bubbling down. The bridges surface in a few seconds."}]}
-on = {"when": {"time": 360}, "do": [{"tiles": "b", "kind": "floor"}, {"say": "cmp_m6_bridges"}, {"memo": "The lava receded: four bridges to the gem island!", "at": "b"}]}
-on = {"when": {"time": 600}, "do": [{"tiles": "e", "kind": "gem", "fallback": "gold"}, {"say": "cmp_m6_eruption"}, {"memo": "Eruption! The shore pushed up fresh gem seams.", "at": "e"}]}
+on = {"when": {"time": 20}, "do": [{"memo": "Mine your shore's gold vein while it lasts and open the Lost Property crate. The lava recedes at 4:00: the gems are on the island."}]}
+on = {"when": {"time": 225}, "do": [{"memo": "The lava is bubbling down. The bridges surface in a few seconds. Mark the island's gems now.", "at": "b"}]}
+on = {"when": {"time": 240}, "do": [{"tiles": "b", "kind": "floor"}, {"memo": "The lava receded: four bridges to the gem island!", "at": "b"}, {"event": "black_friday", "lead": 5, "say": "cmp_m6_bridges"}]}
+on = {"when": {"time": 470}, "do": [{"memo": "Seismic memo: the shore is rumbling. Something shiny is on its way up."}]}
+on = {"when": {"time": 480}, "do": [{"tiles": "e", "kind": "gem", "fallback": "gold"}, {"say": "cmp_m6_eruption"}, {"memo": "Eruption! The shore pushed up fresh gem seams.", "at": "e"}]}
 
 [markers]
 b = {"tile": "lava"}
 e = {"tile": "rock"}
+c = {"tile": "crate", "loot": "IMP"}
 
 [map]
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -58,7 +62,7 @@ e = {"tile": "rock"}
 %%%%###%%%%%%%%%%%%%%%%%%%%%%%%###%%%%%%%%%%%%%%%%%%%%%%
 %%%#####%%%%%%%%%%%%%%%%%%%%%%%###%%%%%%%%%%%%%%%%%%%%%%
 %%%#####%%%%%%%%%%%%%%%%%%%%%%%###%%%%%%%%%%%%%%%%%%%%%%
-%%%#####%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%,,,,,%%%%%%%
+%%%#####%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%,,,,,%%%c%%%
 %%%%###%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%$$%%%,,,,,%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%$$%%%,,2,,%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%ee$$%%%,,,,,%%%%%%%
@@ -66,11 +70,11 @@ e = {"tile": "rock"}
 %%%%%%%%%%%%%%%%%%%%%%%%~~~~~~~~~%%%%eee%%,,,,,,,,,%%%%%
 %%%%%%%%%%%%%%%%%%%%%~~~~~~~b~~~~~~~%%%%%%,TTT,LLL,%%%%%
 %%%%%%%%%%eee%%%%%~~~~~~~~~~b~~~~~~~~~~%%%,TTT,LLL,%%%%%
-%%%%%%%%%%eee%%%%~~~~~~~~~~~b~~~~~~~~~~~**,TTT,LLL,,,%%%
-%%%%%%%%%%eee%%%~~~~~~~~~~~~b~~~~~~~~~~~**%%%%%%%%,,,%%%
+%%%%%%%%%%eee%%%%~~~~~~~~~~~b~~~~~~~~~~~%%,TTT,LLL,,,%%%
+%%%%%%%%%%eee%%%~~~~~~~~~~~~b~~~~~~~~~~~%%%%%%%%%%,,,%%%
 %%%%%%%%%%%%%%%~~~~~~~~~~~~~b~~~~~~~~~~~~~%%%%%%%%,,,,%%
 %%%%%%%%%%%%%%~~~~~~~~~~~~~~b~~~~~~~~~~~~~~%%%%%%%%,o,%%
-%%%%%%%%%%%%%%~~~~~~~~~~~~.....~~~~~~~~~~~~%%%%%%%%,,,%%
+%%%%%%%%%%%%%%~~~~~~~~~~~~..^..~~~~~~~~~~~~%%%%%%%%,,,%%
 %%%%%%%%%%%%%~~~~~~~~~~~..*****..~~~~~~~~~~~%%%%%%%%%%%%
 %%%%%%%%%%%%%~~~~~~~~~~..*******..~~~~~~~~~~%%%%%%%%%%%%
 %%%%%%%%%%%%%~bbbbbbbbb..*******..bbbbbbbbb~%%%%%%%%%%%%
@@ -78,11 +82,11 @@ e = {"tile": "rock"}
 %%%%%%%%%%%%%~~~~~~~~~~~..*****..~~~~~~~~~~~%%%%%%%%%%%%
 %%...%%%%%%%%%~~~~~~~~~~~~.....~~~~~~~~~~~~%%%%%%%%%%%%%
 %%.P.%%%%%%%%%~~~~~~~~~~~~~~b~~~~~~~~~~~~~~%%%%%%%%%%%%%
-%%...%%%%%%%%%**~~~~~~~~~~~~b~~~~~~~~~~~~~%%%%%%%%%%%%%%
-%%%%%%%%%%%%%%**~~~~~~~~~~~~b~~~~~~~~~~~~%%%eee%%%%%%%%%
+%%...%%%%%%%%%%%~~~~~~~~~~~~b~~~~~~~~~~~~~%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%~~~~~~~~~~~~b~~~~~~~~~~~~%%%eee%%%%%%%%%
 %%%%%,,,,,,,,,%%%~~~~~~~~~~~b~~~~~~~~~~~%%%%eee%%%%%%%%%
 %%%%%,TTT,LLL,%%%%~~~~~~~~~~b~~~~~~~~~~%%%%%eee%%%%%%%%%
-%%%%%,TTT,LLL,%%%%%%%~~~~~~~b~~~~~~~%%%%%%%%%%%%%%%%%%%%
+%%%c%,TTT,LLL,%%%%%%%~~~~~~~b~~~~~~~%%%%%%%%%%%%%%%%%%%%
 %%%%%,TTT,LLL,%%%eee%%%%~~~~~~~~~%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%,,,,,%%%%%eee%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%,,,,,%%%$$eee%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

@@ -5,11 +5,17 @@ extends RefCounted
 ##
 ## A level file has sections. "; " lines are comments (outside [map] and [elev]).
 ##   [mission]     key = value lines. Values starting with { [ " or a digit are JSON; repeated
-##                 keys (keeper = ...) collect into an array.
+##                 keys (keeper = ...) collect into an array. fog = true: fog of war; events = true
+##                 (or the seconds until the first one): random corporate events (scripted ones are
+##                 trigger actions, see Objectives).
 ##   [objectives]  primary = {...}, bonus = {...}, fail = {...} (see Objectives)
 ##   [triggers]    on = {"when": {...}, "do": [...]} (see Objectives)
 ##   [markers]     a = {"tile": "earth", "spawn": "HELLHOUND", "owner": 1, "claim": true, ...}: what a
-##                 marker letter is (its tile kind, creatures spawned there at the start, claimed or not)
+##                 marker letter is (its tile kind, creatures spawned there at the start, claimed or not).
+##                 Points of interest: "room": "HR_OFFICE" makes its tiles an abandoned office (unowned
+##                 room, a free room once claimed); "owner": "neutral" spawns sleeping unaffiliated
+##                 creatures (walk-in applicants; "hostile": true for unpaid ex-employees; hero kinds
+##                 guard an outpost); "tile": "crate" + "loot": "GOLD" (Defs.Loot) fills a crate.
 ##   [briefing], [debrief_won], [debrief_lost]   free text (blank lines split paragraphs; the lines of
 ##                 a paragraph stay separate, for memo headers like TO: / FROM: / RE:)
 ##   [map]         the ASCII tiles, one row per line (LEGEND); a 2-tile rock border is added around it
@@ -18,7 +24,8 @@ extends RefCounted
 ## Hearts are digits: 1 is the player's Boss, 2-4 rival keepers (Faction id = digit - 1). The 5x5
 ## office around a heart is made automatically. Claimed floor, room letters, claimed portals and
 ## reinforced walls belong to the keeper whose office they connect to (flood fill over claimed
-## tiles). Each Pearly Gate (G) is the gate of the nearest keeper. Tile kinds, rooms and creatures
+## tiles). Each Pearly Gate (G) is the gate of the nearest keeper. Points of interest: ^ a soul vent,
+## & a Lost Property crate (random loot), @ a Heavenly outpost with its sleeping guards, * a gem seam. Tile kinds, rooms and creatures
 ## from other branches are looked up by name and fall back gracefully (a gem is gold where
 ## Defs.Tile has no GEM).
 
@@ -28,7 +35,11 @@ const LEGEND := {
 	"#": ["ROCK", "ROCK"], "%": ["EARTH", "EARTH"], "$": ["GOLD", "GOLD"], "*": ["GEM", "GOLD"],
 	".": ["FLOOR", "FLOOR"], ",": ["FLOOR", "FLOOR"], "~": ["LAVA", "LAVA"], "P": ["PORTAL", "PORTAL"],
 	"G": ["GATE", "GATE"], "=": ["EARTH", "EARTH"], "o": ["PORTAL", "PORTAL"],
+	"^": ["VENT", "FLOOR"], "&": ["CRATE", "EARTH"], "@": ["OUTPOST", "FLOOR"],
 }
+## The guards an outpost (@) comes with (sleeping, neutral) and their level.
+const OUTPOST_GUARDS: Array[String] = ["ANGEL", "CHERUB", "CHERUB"]
+const OUTPOST_LEVEL := 2
 ## Room letters (claimed floor with a room on it). Rooms Defs doesn't know become plain claimed floor.
 const ROOM_CHARS := {
 	"T": "TREASURY", "L": "LAIR", "B": "BREAK_ROOM", "R": "LIBRARY", "W": "WORKSHOP", "X": "TRAINING",
@@ -322,9 +333,10 @@ static func build(lv: Dictionary) -> GameState:
 		for i in count:
 			_creature(s, Defs.Creature.IMP, f, hearts[f] + spots[i % spots.size()], 1)
 	var tiles := marker_tiles(lv)
+	_points_of_interest(s, lv, rows, tiles)
 	for ch: String in markers:
 		var spec: Dictionary = markers[ch]
-		if not spec.has("spawn") or spec.has("later"):
+		if not spec.has("spawn") or spec.has("later") or str(spec.get("owner", "")) == "neutral":
 			continue
 		var kl := creature_or_fallback(String(spec["spawn"]), String(spec.get("fallback", "")))
 		if kl[0] < 0:
@@ -340,7 +352,66 @@ static func build(lv: Dictionary) -> GameState:
 			continue
 		for i in count:
 			_creature(s, kl[0], owner, at[i % at.size()], int(spec.get("level", 1)) + int(kl[1]))
+	# Fog of war and corporate events, when the mission asks for them.
+	if bool(m.get("fog", false)):
+		Explore.init_fog(s)
+	var ev: Variant = m.get("events", false)
+	if (ev is bool and ev) or ((ev is int or ev is float) and float(ev) > 0.0):
+		s.corp_next = Defs.CORP_FIRST_TICKS if ev is bool else int(float(ev) * Defs.TICK_RATE)
 	return s
+
+
+## Points of interest from the map and the markers: abandoned offices (unowned room tiles), crate
+## loot, outpost guards and neutral creatures (asleep: Explore gives them their role).
+static func _points_of_interest(s: GameState, lv: Dictionary, rows: Array[String], tiles: Dictionary) -> void:
+	var g := s.grid
+	var markers: Dictionary = lv["markers"]
+	var errors: Array = lv["errors"]
+	for ch: String in markers:
+		var spec: Dictionary = markers[ch]
+		var at: Array = tiles.get(ch, [])
+		if spec.has("room"):
+			var r := room_id(String(spec["room"]))
+			if r <= 0:
+				errors.append("marker %s: unknown room %s" % [ch, spec["room"]])
+			else:
+				for p: Vector2i in at:
+					var i := g.idx(p)
+					if g.kind[i] == Defs.Tile.FLOOR and g.owner[i] == 0:
+						g.room[i] = r
+		if spec.has("loot"):
+			var loot := int(Defs.Loot.get(String(spec["loot"]).to_upper(), Defs.Loot.NONE))
+			for p: Vector2i in at:
+				if g.get_kind(p) == Defs.Tile.CRATE:
+					g.hp[g.idx(p)] = loot
+		if str(spec.get("owner", "")) == "neutral" and spec.has("spawn"):
+			var kl := creature_or_fallback(String(spec["spawn"]), String(spec.get("fallback", "")))
+			if kl[0] < 0 or at.is_empty():
+				continue
+			var mood := 5 if bool(spec.get("hostile", false)) else Defs.MOOD_START
+			for k in int(spec.get("count", at.size())):
+				MapGen._neutral(s, kl[0], at[k % at.size()], int(spec.get("level", 1)) + int(kl[1]), mood)
+	# Outposts: sleeping guards on the free tiles around (unless markers already posted some).
+	var guarded := {}
+	for c: Creature in s.creatures.values():
+		if c.faction == Defs.NEUTRAL and Defs.is_hero(c.kind):
+			guarded[c.tile] = true
+	for y in rows.size():
+		for x in rows[y].length():
+			if rows[y][x] != "@":
+				continue
+			var p := Vector2i(x, y)
+			var posted := false
+			for q: Vector2i in guarded:
+				posted = posted or CreatureAI.cheb(q, p) <= 2
+			if posted:
+				continue
+			var spots: Array[Vector2i] = []
+			for d in [Vector2i(-1, 1), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, -1), Vector2i(0, 1), Vector2i(1, 0)]:
+				if g.is_walkable(p + d):
+					spots.append(p + d)
+			for k in mini(OUTPOST_GUARDS.size(), spots.size()):
+				MapGen._neutral(s, creature_id(OUTPOST_GUARDS[k]), spots[k], OUTPOST_LEVEL, Defs.MOOD_START)
 
 
 static func _put(g: Grid, p: Vector2i, k: int, faction: int = Defs.NO_FACTION) -> void:

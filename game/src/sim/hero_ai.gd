@@ -110,7 +110,9 @@ func wave_kinds(n: int) -> Array[int]:
 	var angel_cost: int = Defs.cprop(Defs.Creature.ANGEL, "wave_cost", 2)
 	var seraph_cost: int = Defs.cprop(Defs.Creature.SERAPH, "wave_cost", 4)
 	# Late audits are led by the Regional Manager himself (on top of the budget).
-	if is_regional_wave(n):
+	# Campaign hook: a mission's audits only bring the heroes Heaven has escalated to (Campaign.heroes_for).
+	var seraphs := Objectives.allows(state, "heroes", Defs.Creature.SERAPH)
+	if is_regional_wave(n) and Objectives.allows(state, "heroes", Defs.Creature.ARCHANGEL):
 		out.append(Defs.Creature.ARCHANGEL)
 	# Every wave is led by one angel auditor.
 	out.append(Defs.Creature.ANGEL)
@@ -120,7 +122,7 @@ func wave_kinds(n: int) -> Array[int]:
 		if n >= Defs.PALADIN_FROM_WAVE and budget >= paladin_cost and r < 0.3:
 			out.append(Defs.Creature.PALADIN)
 			budget -= paladin_cost
-		elif n >= Defs.SERAPH_FROM_WAVE and budget >= seraph_cost and r < 0.45:
+		elif n >= Defs.SERAPH_FROM_WAVE and seraphs and budget >= seraph_cost and r < 0.45:
 			out.append(Defs.Creature.SERAPH)
 			budget -= seraph_cost
 		elif budget >= angel_cost and r < 0.7:
