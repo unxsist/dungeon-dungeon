@@ -162,6 +162,9 @@ func gain_xp(c: Creature, amount: int) -> void:
 	while lv < Defs.MAX_LEVEL and xp >= Defs.xp_to_next(lv):
 		xp -= Defs.xp_to_next(lv)
 		lv += 1
+	if sim.mutators and lv > sim.mutators.level_cap():  # REPLAY: Glass Ceiling
+		lv = maxi(c.level, sim.mutators.level_cap())
+		xp = 0
 	if lv >= Defs.MAX_LEVEL:
 		xp = 0
 	var old := c.level

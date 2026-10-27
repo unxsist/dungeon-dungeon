@@ -7,13 +7,16 @@ extends RefCounted
 ## --ai, --seed, --no-heroes, --no-fog, --no-events). Skirmish maps get points of interest (MapGen.place_pois).
 ## Campaign: {"mission": n} (1-based, Campaign.MISSIONS; --mission=N) plays that hand-made level
 ## (LevelLoader) instead of a generated map; its keepers, AI levels and audits come from the level.
+## Replayability: "layout": a MapGen.LAYOUTS id or "random" (--layout=ID), "mutators": Mutators ids
+## (--mutators=a,b), and {"challenge": id} (--challenge=ID) plays a challenge level (Challenges).
 
 const SIZES := {"small": 56, "medium": 72, "large": 96}
 const SIZE_TITLES := {"small": "Small", "medium": "Medium", "large": "Large"}
 
 
 static func defaults() -> Dictionary:
-	return {"size": "medium", "keepers": 2, "ai": "normal", "seed": -1, "heroes": true, "fog": true, "events": true}
+	return {"size": "medium", "keepers": 2, "ai": "normal", "seed": -1, "heroes": true, "fog": true, "events": true,
+		"layout": MapGen.CLASSIC, "mutators": []}
 
 
 ## Map edge in tiles for a size name or number.
@@ -42,6 +45,12 @@ static func from_args(args: Dictionary) -> Dictionary:
 		cfg["fog"] = false
 	if args.has("no-events"):
 		cfg["events"] = false
+	if args.has("layout"):
+		cfg["layout"] = String(args["layout"])
+	if args.has("mutators"):
+		cfg["mutators"] = Mutators.normalized(Array(String(args["mutators"]).split(",")))
+	if args.has("challenge"):
+		cfg["challenge"] = String(args["challenge"])
 	return cfg
 
 
@@ -54,6 +63,9 @@ static func normalized(d: Dictionary) -> Dictionary:
 	cfg["keepers"] = clampi(int(cfg["keepers"]), 1, Defs.MAX_FACTIONS)
 	if int(d.get("mission", 0)) > 0:
 		cfg["mission"] = int(d["mission"])
+	cfg["mutators"] = Mutators.normalized(cfg["mutators"])
+	if String(d.get("challenge", "")) != "":
+		cfg["challenge"] = String(d["challenge"])
 	return cfg
 
 
@@ -69,19 +81,32 @@ static func ai_level(cfg: Dictionary) -> int:
 
 
 ## Generate the map for a configuration and seed.
-static func generate(cfg: Dictionary, map_seed: int) -> GameState:
-	if int(cfg.get("mission", 0)) > 0:
-		return mission_state(int(cfg["mission"]))
-	var s := MapGen.generate(map_seed, map_size(cfg.get("size", "medium")), int(cfg.get("keepers", 2)))
+static func generate(cfg_in: Dictionary, map_seed: int) -> GameState:
+	if String(cfg_in.get("challenge", "")) != "":
+		return Challenges.state(String(cfg_in["challenge"]))
+	if int(cfg_in.get("mission", 0)) > 0:
+		return mission_state(int(cfg_in["mission"]))
+	# Mutators may change the settings themselves (a bigger site, fog, audits on).
+	var cfg := Mutators.adjust_config(cfg_in)
+	var layout := MapGen.pick_layout(String(cfg.get("layout", MapGen.CLASSIC)), map_seed)
+	var s := MapGen.generate(map_seed, map_size(cfg.get("size", "medium")), int(cfg.get("keepers", 2)), layout)
 	if not bool(cfg.get("heroes", true)):
 		s.next_wave = -1
 	# --- Explore: points of interest, fog of war, corporate events.
 	MapGen.place_pois(s)
+	if layout != MapGen.CLASSIC:
+		MapGen.link_up(s)
+	Mutators.shape_map(s, cfg.get("mutators", []))
 	if bool(cfg.get("fog", true)):
 		Explore.init_fog(s)
 	if bool(cfg.get("events", true)):
 		s.corp_next = Defs.CORP_FIRST_TICKS
 	return s
+
+
+## The layout a configuration builds with this seed ("random" resolved).
+static func layout_of(cfg: Dictionary, map_seed: int) -> String:
+	return MapGen.pick_layout(String(cfg.get("layout", MapGen.CLASSIC)), map_seed)
 
 
 ## A campaign mission's level (Campaign.MISSIONS, 1-based) as a fresh GameState, with its

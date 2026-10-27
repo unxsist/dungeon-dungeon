@@ -74,6 +74,8 @@ var corp_next := -1
 ## Remains of the dead, by the dead creature's id: {k: kind, f: its side, p: tile, u: tick it
 ## crumbles to dust, by: id of the imp carrying it (-1: lying on p)}. See RoomRules.
 var remains: Dictionary = {}
+# --- REPLAY: skirmish mutators of this match (Mutators ids, set by MatchConfig before it starts). ---
+var mutators: Array = []
 
 
 func apply(ev: Dictionary) -> void:
@@ -238,6 +240,7 @@ func to_dict() -> Dictionary:
 		"grid": grid.to_dict(), "factions": fs, "creatures": cs, "arsenal": arsenal.to_dict(),
 		"mission": mission,  # Campaign
 		"remains": _remains_list(),
+		"mutators": mutators.duplicate(),  # REPLAY
 	}
 
 
@@ -274,6 +277,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	s.corp_start = corp[1]
 	s.corp_until = corp[2]
 	s.corp_next = corp[3]
+	s.mutators = (d.get("mutators", []) as Array).duplicate()  # REPLAY
 	for r: Array in d.get("remains", []):
 		s.remains[r[0]] = {"k": r[1], "f": r[2], "p": r[3], "u": r[4], "by": r[5]}
 	return s

@@ -832,6 +832,8 @@ func _publish() -> void:
 ## Is this room / spell / trap / creature on offer in the running mission? Always true outside
 ## the campaign. cat: "rooms", "spells", "traps", "creatures".
 static func allows(st: GameState, cat: String, id: int) -> bool:
+	if not Mutators.allows(st, cat, id):  # REPLAY: skirmish mutators take things off the menu too
+		return false
 	if st == null or st.mission.is_empty():
 		return true
 	var rules: Dictionary = st.mission.get("rules", {})
