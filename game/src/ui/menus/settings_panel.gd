@@ -282,14 +282,14 @@ func _build_access(page: VBoxContainer) -> void:
 	var g := _grid(page, "Seeing")
 	_check(g, "Colourblind-safe keeper colours", GameSettings.colorblind, func(on: bool) -> void:
 		GameSettings.colorblind = on
-		_commit(), "Orange, blue, yellow and pink keepers instead of red and green. From the next match on.")
+		_commit(), "Orange, blue, yellow and pink keepers instead of red and green, on this computer. Walls and landmarks of a running match change next match.")
 	_slider(g, "Text size", 1.0, 1.4, 0.05, GameSettings.text_scale, _pct, func(v: float) -> void:
 		GameSettings.text_scale = v
 		_commit())
 	g = _grid(page, "Comfort")
 	_check(g, "Reduce screen shake", GameSettings.reduce_shake, func(on: bool) -> void:
 		GameSettings.reduce_shake = on
-		_commit(), "Nothing shakes the screen yet. This makes sure nothing ever will.")
+		_commit(), "Big hits (the Boss under attack, smites, broken doors) jolt the camera. Not any more.")
 	_check(g, "Reduce flashes", GameSettings.reduce_flashes, func(on: bool) -> void:
 		GameSettings.reduce_flashes = on
 		_commit(), "Dimmer lightning, smites and spell bursts.")
@@ -321,7 +321,9 @@ func _input(event: InputEvent) -> void:
 			_stop_listening()
 		return
 	get_viewport().set_input_as_handled()
-	var k := (event as InputEventKey).physical_keycode
+	if Keybinds.is_modifier((event as InputEventKey).physical_keycode):
+		return  # Shift on its own: wait for the key it goes with
+	var k := Keybinds.code_of(event as InputEventKey)
 	var action: StringName = _listening[0]
 	var slot: int = _listening[1]
 	if k == KEY_ESCAPE:

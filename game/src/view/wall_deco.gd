@@ -171,7 +171,7 @@ func _place(p: Vector2i, di: int, kind: String, owner: int) -> Dictionary:
 	node.scale = Vector3.ONE * SCALE
 	add_child(node)
 	if kind == "banner" and owner >= 0 and owner < factions.size():
-		Models.tint(node, "faction", factions[owner].color)
+		Models.tint(node, "faction", GameSettings.keeper_color(owner, null) if GameSettings.colorblind else factions[owner].color)
 	_set_flames(node)
 	var light_pos := Vector3.INF
 	if LIGHT_OFFSET.has(kind):

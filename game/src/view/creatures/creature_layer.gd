@@ -180,7 +180,7 @@ func _dress(cr: Creature, p: PaperPuppet) -> void:
 		p.set_paper_color(Color.WHITE)
 		p.set_tie(false)
 		return
-	var col: Color = client.state.factions[cr.faction].color
+	var col: Color = GameSettings.keeper_color(cr.faction, client.state)
 	var rival := cr.faction != client.faction
 	p.set_paper_color(col.lerp(Color.WHITE, 0.12) * 1.15 if rival else Color.WHITE)
 	p.set_tie(true, col)
@@ -190,7 +190,7 @@ func _dress(cr: Creature, p: PaperPuppet) -> void:
 
 ## A rival keeper's creature stands in a ring of its keeper's colour.
 func _team_ring(cr: Creature) -> MeshInstance3D:
-	var col: Color = client.state.factions[cr.faction].color
+	var col: Color = GameSettings.keeper_color(cr.faction, client.state)
 	var key := "ring:%s" % col.to_html()
 	if not _ring_mats.has(key):
 		var grad := Gradient.new()
@@ -417,7 +417,7 @@ func _update_tag(id: int, cr: Creature, p: PaperPuppet, basis: Basis, lean: Basi
 	var frac := clampf(float(cr.hp) / float(max_hp), 0.0, 1.0)
 	var hero := Defs.is_hero(cr.kind)
 	var side: Color = Defs.HERO_COLOR if hero or cr.faction < 0 or cr.faction >= client.state.factions.size() \
-		else client.state.factions[cr.faction].color
+		else GameSettings.keeper_color(cr.faction, client.state)
 	tag.set_badge(show_badge, cr.level, side)
 	var col := Color(0.35, 0.85, 1.0) if hero else Color(0.3, 0.9, 0.3).lerp(Color(1.0, 0.25, 0.15), 1.0 - frac)
 	tag.set_bar(show_bar, frac, col)

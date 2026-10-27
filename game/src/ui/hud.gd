@@ -149,7 +149,8 @@ func _ready() -> void:
 	add_child(notices)
 
 	commands = CommandPanel.new()
-	_place(commands, Control.PRESET_CENTER_BOTTOM, Vector2(0, -8), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BEGIN)
+	# A little left of centre: ten rooms and Sell fit between the site plan and the bottom-right card.
+	_place(commands, Control.PRESET_CENTER_BOTTOM, Vector2(-72, -8), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BEGIN)
 	add_child(commands)
 
 	# Right column: menu buttons, staff panel, creature / room card.
@@ -347,18 +348,20 @@ func _build_help() -> Control:
 	memo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	memo.stretch_mode = TextureRect.STRETCH_SCALE
 	memo.set_anchors_preset(Control.PRESET_CENTER)
-	memo.offset_left = -256
-	memo.offset_right = 256
-	memo.offset_top = -400
-	memo.offset_bottom = 328
+	# 512x668 art at 600 wide (same aspect), so every row fits beside its key.
+	memo.offset_left = -300
+	memo.offset_right = 300
+	memo.offset_top = -430
+	memo.offset_bottom = 353
 	memo.mouse_filter = Control.MOUSE_FILTER_STOP
+	memo.z_index = 1  # over the narrator's subtitles
 	memo.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed:
 			memo.visible = false)
 	var vb := VBoxContainer.new()
-	vb.position = Vector2(46, 124)
-	vb.size = Vector2(420, 480)
-	vb.add_theme_constant_override("separation", 9)
+	vb.position = Vector2(54, 166)
+	vb.size = Vector2(500, 540)
+	vb.add_theme_constant_override("separation", 6)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	memo.add_child(vb)
 	var title := Label.new()
@@ -371,17 +374,18 @@ func _build_help() -> Control:
 		["Left click", "pick up your creature / room info"],
 		["Right click", "drop / slap a creature"],
 		["Staff panel", "click: grab one, shift: grab many"],
-		["1", "Summon Imp"],
+		[Keybinds.label(&"tool_summon"), "Summon Imp"],
 		[_room_keys_text(), "build rooms (drag on floor)"],
-		[OS.get_keycode_string(HandController.SELL_KEY), "sell rooms"],
+		[_room_keys_text(true), "the office floor: HR to Servers"],
+		[Keybinds.label(&"tool_sell"), "sell rooms"],
 		["Spells / Traps tabs", "cast, order traps and doors"],
-		["Tab", "switch command tab"],
+		[_first_key(&"next_tab"), "switch command tab"],
 		["Memos, warnings", "click to go there"],
-		["WASD / middle drag", "move the camera"],
-		["Wheel / Q E", "zoom / rotate"],
-		["Space", "back to the Boss"],
+		["%s / middle drag" % _keys_of([&"cam_forward", &"cam_left", &"cam_back", &"cam_right"], ""), "move the camera"],
+		["Wheel / %s" % _keys_of([&"cam_rotate_left", &"cam_rotate_right"], " "), "zoom / rotate"],
+		[_first_key(&"cam_home"), "back to the Boss"],
 		["Esc", "cancel tool / coffee break"],
-		["F1  F3", "this memo / debug"],
+		["%s  %s" % [_first_key(&"handbook"), _first_key(&"debug")], "this memo / debug"],
 	]
 	for r: Array in rows:
 		var hb := HBoxContainer.new()
@@ -397,6 +401,8 @@ func _build_help() -> Control:
 		d.theme_type_variation = "Body"
 		d.text = r[1]
 		d.add_theme_font_size_override("font_size", 18)
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hb.add_child(d)
 		vb.add_child(hb)
 	var foot := Label.new()
@@ -408,9 +414,28 @@ func _build_help() -> Control:
 	return memo
 
 
-## The room hotkeys as compact ranges ("2 - 6, 8"), from HandController.ROOM_KEYS.
-static func _room_keys_text() -> String:
-	var keys: Array = HandController.ROOM_KEYS.keys()
+## The primary key of a Keybinds action ("—" when unbound).
+static func _first_key(action: StringName) -> String:
+	var ks := Keybinds.keys(action)
+	return Keybinds.key_name(ks[0] if not ks.is_empty() else KEY_NONE)
+
+
+## Several actions' primary keys joined ("WASD", "Q E").
+static func _keys_of(actions: Array, sep: String) -> String:
+	var names: Array[String] = []
+	for a: StringName in actions:
+		names.append(_first_key(a))
+	return sep.join(names)
+
+
+## The room hotkeys as the player has bound them, as compact ranges ("2 - 6, 8"); with shift,
+## the ones on Shift ("Shift+2 - 5").
+static func _room_keys_text(shift := false) -> String:
+	var keys: Array = []
+	for room: int in HandController.ROOM_ACTIONS:
+		var ks := Keybinds.keys(HandController.ROOM_ACTIONS[room])
+		if not ks.is_empty() and ((ks[0] & KEY_MASK_SHIFT) != 0) == shift:
+			keys.append(ks[0] & KEY_CODE_MASK)
 	keys.sort()
 	var parts: Array[String] = []
 	var i := 0
@@ -421,16 +446,27 @@ static func _room_keys_text() -> String:
 		var a := OS.get_keycode_string(keys[i])
 		parts.append(a if j == i else "%s - %s" % [a, OS.get_keycode_string(keys[j])])
 		i = j + 1
-	return ", ".join(parts)
+	return ("Shift+" if shift and not parts.is_empty() else "") + ", ".join(parts)
 
 
 func toggle_help() -> void:
+	if not _help.visible and _help.get_meta("keys_rev", -1) != Keybinds.revision:
+		# Rebuilt with the current key bindings (Settings > Controls).
+		var fresh := _build_help()
+		fresh.visible = false
+		fresh.set_meta("keys_rev", Keybinds.revision)
+		var at := _help.get_index()
+		_help.queue_free()
+		add_child(fresh)
+		move_child(fresh, at)
+		_help = fresh
 	_help.visible = not _help.visible
 
 
 func open_pause() -> void:
 	if pause_menu.visible:
 		return
+	_help.visible = false  # (the handbook draws over everything else)
 	pause_menu.open(Session.enet == null)
 
 

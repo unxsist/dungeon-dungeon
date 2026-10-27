@@ -10,6 +10,9 @@ extends Node3D
 ##   RMB on own creature ........ slap
 ##   1 / button ................. Summon Imp spell, then LMB on own territory
 ##   2 - 6 ...................... build Treasury / Lair / Break Room / Library / Workshop
+##   8 .......................... build Training Room
+##   Shift+2 - Shift+5 .......... build HR Office / Shredding & Recycling / Conference Room /
+##                                Server Room (the office floor, upstairs from 2 - 5)
 ##   7 .......................... sell rooms: drag over them
 ##   spell buttons .............. SPELL mode: LMB on a creature or a tile (area spells show
 ##                                their radius), per Defs.SPELL_PROPS "target"
@@ -26,6 +29,16 @@ enum Mode { HAND, SUMMON, BUILD, SELL, SPELL, TRAP, DISMANTLE }
 const ROOM_KEYS := {
 	KEY_2: Defs.Room.TREASURY, KEY_3: Defs.Room.LAIR, KEY_4: Defs.Room.BREAK_ROOM,
 	KEY_5: Defs.Room.LIBRARY, KEY_6: Defs.Room.WORKSHOP, KEY_8: Defs.Room.TRAINING,
+	# The office rooms: Shift + the classic room keys (Keybinds.code_of).
+	KEY_2 | KEY_MASK_SHIFT: Defs.Room.HR_OFFICE, KEY_3 | KEY_MASK_SHIFT: Defs.Room.RECYCLING,
+	KEY_4 | KEY_MASK_SHIFT: Defs.Room.CONFERENCE, KEY_5 | KEY_MASK_SHIFT: Defs.Room.SERVER,
+}
+## The Keybinds action of each room's key (Settings > Controls).
+const ROOM_ACTIONS := {
+	Defs.Room.TREASURY: &"build_treasury", Defs.Room.LAIR: &"build_lair", Defs.Room.BREAK_ROOM: &"build_break_room",
+	Defs.Room.LIBRARY: &"build_library", Defs.Room.WORKSHOP: &"build_workshop", Defs.Room.TRAINING: &"build_training",
+	Defs.Room.HR_OFFICE: &"build_hr_office", Defs.Room.RECYCLING: &"build_recycling",
+	Defs.Room.CONFERENCE: &"build_conference", Defs.Room.SERVER: &"build_server",
 }
 const SELL_KEY := KEY_7
 
@@ -223,7 +236,7 @@ func _process(delta: float) -> void:
 		elif mode == Mode.SPELL:
 			col = Color(0.85, 0.35, 1.0) if _can_cast_at(hover_tile) else Color(0.6, 0.6, 0.6, 0.6)
 		elif mode == Mode.TRAP:
-			col = Defs.side_color(client.faction) if _can_trap(hover_tile) else Color(0.6, 0.6, 0.6, 0.6)
+			col = GameSettings.keeper_color(client.faction, client.state) if _can_trap(hover_tile) else Color(0.6, 0.6, 0.6, 0.6)
 		elif mode == Mode.DISMANTLE:
 			col = Color(1.0, 0.3, 0.25) if _can_dismantle(hover_tile) else Color(0.6, 0.6, 0.6, 0.6)
 		elif not _can_dig(hover_tile):
@@ -349,6 +362,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	event = Keybinds.translate(event)  # rebound keys (Settings > Controls) arrive as their defaults
 	if event is InputEventKey and event.pressed and not event.echo:
+		var code := Keybinds.code_of(event as InputEventKey)
+		if ROOM_KEYS.has(code):
+			set_mode(Mode.BUILD, ROOM_KEYS[code])
+			return
 		match event.physical_keycode:
 			KEY_1:
 				set_mode(Mode.SUMMON)

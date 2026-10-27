@@ -303,6 +303,32 @@ func _run() -> void:
 	await _wait(0.3)
 	check(client.state.count_creatures(client.faction, Defs.Creature.IMP) == imps + 1, "LMB in summon mode summons an imp")
 
+	# The office rooms sit on Shift + the classic room keys, and follow rebinding.
+	var shift_key := InputEventKey.new()
+	shift_key.physical_keycode = KEY_2
+	shift_key.shift_pressed = true
+	shift_key.pressed = true
+	hand._unhandled_input(shift_key)
+	check(hand.mode == HandController.Mode.BUILD and hand.build_room == Defs.Room.HR_OFFICE, "Shift+2 enters HR Office build mode")
+	shift_key.physical_keycode = KEY_5
+	hand._unhandled_input(shift_key)
+	check(hand.build_room == Defs.Room.SERVER, "Shift+5 builds the Server Room")
+	hand.set_mode(HandController.Mode.HAND)
+	Keybinds.bind(&"build_conference", 0, KEY_H)
+	var h_key := InputEventKey.new()
+	h_key.physical_keycode = KEY_H
+	h_key.pressed = true
+	hand._unhandled_input(h_key)
+	check(hand.mode == HandController.Mode.BUILD and hand.build_room == Defs.Room.CONFERENCE, "a rebound key builds its room")
+	hand.set_mode(HandController.Mode.HAND)
+	shift_key.physical_keycode = KEY_4
+	hand._unhandled_input(shift_key)
+	check(hand.mode == HandController.Mode.HAND, "its old Shift+4 is free again")
+	check(UiCatalog.room_hotkey(Defs.Room.CONFERENCE) == Keybinds.key_name(KEY_H) and UiCatalog.room_hotkey(Defs.Room.HR_OFFICE) == "Shift+2",
+		"room hotkey labels follow the bindings (%s, %s)" % [UiCatalog.room_hotkey(Defs.Room.CONFERENCE), UiCatalog.room_hotkey(Defs.Room.HR_OFFICE)])
+	Keybinds.reset()
+	hand.set_mode(HandController.Mode.HAND)
+
 	# Build a Lair by dragging in build mode (claim the floor host-side first).
 	key.physical_keycode = KEY_ESCAPE
 	hand._unhandled_input(key)

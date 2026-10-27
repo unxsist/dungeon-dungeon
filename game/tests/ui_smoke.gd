@@ -163,6 +163,60 @@ func _hud_checks(hud: Node, client: Client) -> void:
 	check(slip.mouse_filter == Control.MOUSE_FILTER_STOP and jumped == [me.heart], "clicking a pinned memo jumps there")
 
 
+## Settings that act on the running match (Settings > Video / Accessibility), and the bottom
+## bar fitting between the site plan and the bottom-right card.
+func _settings_checks(main: Node, hud: Node, client: Client) -> void:
+	# Ten rooms and Sell fit between the minimap and the card.
+	var bar: Rect2 = hud.commands.get_global_rect()
+	var map: Rect2 = hud.minimap.get_parent().get_global_rect()
+	hud.card.visible = true
+	await process_frame
+	var card: Rect2 = hud.card.get_global_rect()
+	check(bar.position.x > map.end.x and bar.end.x < card.position.x,
+		"the rooms bar clears the site plan and the card (%d..%d between %d and %d)" % [bar.position.x, bar.end.x, map.end.x, card.position.x])
+	var world: WorldView = main.get_node("World")
+	# Colourblind keeper colours: one palette for every view, read live.
+	var was := GameSettings.colorblind
+	GameSettings.colorblind = true
+	check(GameSettings.keeper_color(1, client.state) == GameSettings.COLORBLIND_FACTIONS[1], "colourblind keepers get the safe palette")
+	GameSettings.colorblind = false
+	check(GameSettings.keeper_color(1, client.state) == client.state.factions[1].color, "otherwise the match's own colours")
+	check(GameSettings.keeper_color(Defs.HEROES, client.state) == Defs.side_color(Defs.HEROES), "heroes keep Heaven's colour")
+	GameSettings.colorblind = was
+	# Screen shake follows big hits, unless reduced.
+	var rig := world.rig
+	rig.focus(TerrainMesher.tile_center(client.state.grid, client.my_faction().heart), true)
+	GameSettings.reduce_shake = false
+	world.fx.on_event({"t": GameState.Ev.FX, "fx": "heart_hit", "p": client.my_faction().heart, "f": 1})
+	check(rig.shaking(), "a hit on your Boss shakes the camera")
+	await _wait(1.0)
+	check(not rig.shaking(), "the shake settles")
+	GameSettings.reduce_shake = true
+	rig.shake(1.0)
+	check(not rig.shaking(), "Reduce screen shake stops it")
+	GameSettings.reduce_shake = false
+	# Video details apply to the running world: outlines and particle density.
+	GameSettings.outlines = false
+	GameSettings.particles = 0.5
+	GameSettings.apply_view(null, world)
+	check(Models._outline == null or float(Models._outline.get_shader_parameter("width")) == 0.0, "ink outlines turn off")
+	var fx_parts := world.find_children("*", "CPUParticles3D", true, false)
+	var halved := true
+	for n: CPUParticles3D in fx_parts:
+		halved = halved and n.amount == maxi(1, roundi(int(n.get_meta("base_amount", n.amount)) * 0.5))
+	check(halved, "running particle emitters follow the density (%d)" % fx_parts.size())
+	GameSettings.set_quality("high")
+	GameSettings.apply_view(null, world)
+	# The handbook lists the office rooms' keys.
+	hud.toggle_help()
+	var help_text := ""
+	for l: Label in hud._help.find_children("*", "Label", true, false):
+		help_text += l.text + "\n"
+	check(hud._help.visible and help_text.contains("Shift+2 - 5"), "the handbook opens and lists the office room keys")
+	hud.toggle_help()
+	check(not hud._help.visible, "and closes again")
+
+
 func _run() -> void:
 	var session: Node = root.get_node("Session")
 
@@ -252,6 +306,7 @@ func _run() -> void:
 	check(hud.card.visible, "selected creature shows the card")
 
 	await _hud_checks(hud, client)
+	await _settings_checks(main, hud, client)
 
 	# Results: when your heart falls, the review shows after a moment and pauses the game.
 	session.host.sim.combat.defeat_keeper(client.faction, 1)

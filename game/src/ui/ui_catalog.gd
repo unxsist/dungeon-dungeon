@@ -121,11 +121,13 @@ static func room_blurb(room: int) -> String:
 
 
 ## Hotkey label for a room ("2"), from the hand's key table.
+## The room's build key as the player has bound it ("3", "Shift+2"; "" when unbound).
 static func room_hotkey(room: int) -> String:
-	for key: int in HandController.ROOM_KEYS:
-		if HandController.ROOM_KEYS[key] == room:
-			return OS.get_keycode_string(key)
-	return ""
+	var action: StringName = HandController.ROOM_ACTIONS.get(room, &"")
+	if action == &"":
+		return ""
+	var ks := Keybinds.keys(action)
+	return Keybinds.key_name(ks[0]) if not ks.is_empty() else ""
 
 
 ## Creature kinds a room helps attract, and kinds that work in it.

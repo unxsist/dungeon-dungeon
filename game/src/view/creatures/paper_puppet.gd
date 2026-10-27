@@ -621,7 +621,8 @@ func _process(delta: float) -> void:
 		if ko:
 			c = c.lerp(Color(0.62, 0.6, 0.66), 0.45)
 		if _hit_flash > 0.0:
-			c = c.lerp(Color(3.0, 3.0, 3.0), _hit_flash * 0.8)
+			# Settings > Accessibility "Reduce flashes" keeps the hit flash a soft glow.
+			c = c.lerp(Color(3.0, 3.0, 3.0), _hit_flash * (0.25 if GameSettings.reduce_flashes else 0.8))
 		c.a = 1.0
 		s.modulate = c
 

@@ -84,15 +84,15 @@ func _tile_color(g: Grid, i: int) -> Color:
 		Defs.Tile.PORTAL:
 			return Color("b45ae6")
 		Defs.Tile.HEART:
-			return Defs.FACTION_COLORS[maxi(owner, 0)].lightened(0.3)
+			return GameSettings.keeper_color(maxi(owner, 0), client.state).lightened(0.3)
 		Defs.Tile.EARTH:
 			if owner >= 0:  # reinforced wall
-				return Color("5b3a2e").lerp(Defs.FACTION_COLORS[owner], 0.35)
+				return Color("5b3a2e").lerp(GameSettings.keeper_color(owner, client.state), 0.35)
 			return Color("4a2f24") if g.marks[i] == 0 else Color("c9792e")
 	if room != Defs.Room.NONE and room != Defs.Room.HEART:
 		return Color(Defs.room_prop(room, "color")).darkened(0.05)
 	if owner >= 0:
-		return Color("a45a4a").lerp(Defs.FACTION_COLORS[owner], 0.45).lightened(0.1)
+		return Color("a45a4a").lerp(GameSettings.keeper_color(owner, client.state), 0.45).lightened(0.1)
 	return Color("8a6d58")
 
 
@@ -166,7 +166,7 @@ func _draw() -> void:
 		if f.heart.x >= 0 and _heart_icon and Explore.known(client.state, client.faction, g.idx(f.heart)):
 			var c := _tile_to_local(Vector2(f.heart) + Vector2(0.5, 0.5))
 			var s := px * 4.2
-			draw_circle(c, s * 0.5, Color(Defs.FACTION_COLORS[f.id], 0.35))
+			draw_circle(c, s * 0.5, Color(GameSettings.keeper_color(f.id, client.state), 0.35))
 			draw_texture_rect(_heart_icon, Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s)), false)
 	# Points of interest: their icon once charted, an inked "?" while uncharted.
 	for poi: Array in _pois:
@@ -182,7 +182,7 @@ func _draw() -> void:
 			continue
 		var p := _tile_to_local(Vector2(cr.tile) + Vector2(0.5, 0.5))
 		var mine := cr.faction == client.faction
-		var col: Color = Color("fff3dc") if mine else Defs.side_color(cr.faction)
+		var col: Color = Color("fff3dc") if mine else GameSettings.keeper_color(cr.faction, client.state)
 		if mine and Defs.creature_prop(cr.kind, "worker"):
 			col = Color("ff5a40")
 		var r := px * (0.62 if Defs.creature_prop(cr.kind, "worker") else 0.85)

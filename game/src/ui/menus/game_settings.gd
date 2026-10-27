@@ -202,7 +202,9 @@ static func apply_view(vp: Viewport, world: Node) -> void:
 			(sun as DirectionalLight3D).shadow_enabled = shadows
 	if Models._outline:
 		Models._outline.set_shader_parameter("width", 0.035 if outlines else 0.0)
-	_apply_text_scale(world.get_tree() if world and world.is_inside_tree() else null)
+	var tree := world.get_tree() if world and world.is_inside_tree() else null
+	_apply_text_scale(tree)
+	_apply_particles(tree)
 
 
 ## Particle density, reduced flashes and the text size for nodes added from now on.
@@ -243,6 +245,16 @@ static func _scale_text(n: Node) -> void:
 	c.add_theme_font_size_override(prop, want)
 
 
+## Particle density for the emitters already running (the setting changed mid-match).
+static func _apply_particles(tree: SceneTree) -> void:
+	if not tree:
+		return
+	for n in tree.root.find_children("*", "CPUParticles3D", true, false):
+		_scale_particles(n)
+	for n in tree.root.find_children("*", "GPUParticles3D", true, false):
+		_scale_particles(n)
+
+
 ## Re-scale every text node already in the tree (the setting changed).
 static func _apply_text_scale(tree: SceneTree) -> void:
 	if not tree:
@@ -251,6 +263,17 @@ static func _apply_text_scale(tree: SceneTree) -> void:
 		if n is Label or n is Button or n is RichTextLabel or n is LineEdit:
 			if n.has_meta("base_font_size") or text_scale > 1.001:
 				_scale_text(n)
+
+
+## A keeper's colour as this player sees it: the colourblind-safe set when that is on (read live,
+## so it holds on LAN clients too), else the match's own; heroes and unknown sides: Defs.side_color.
+## Every view and HUD element that paints a keeper's colour goes through here.
+static func keeper_color(f: int, state: GameState = null) -> Color:
+	if colorblind and f >= 0 and f < COLORBLIND_FACTIONS.size():
+		return COLORBLIND_FACTIONS[f]
+	if state and f >= 0 and f < state.factions.size():
+		return state.factions[f].color
+	return Defs.side_color(f)
 
 
 ## Keeper colours for a new match: the colourblind-safe set when that is on.

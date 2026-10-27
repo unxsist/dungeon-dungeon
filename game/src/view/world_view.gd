@@ -38,6 +38,7 @@ func _ready() -> void:
 	rig = CameraRig.new()
 	rig.name = "CameraRig"
 	add_child(rig)
+	fx.rig = rig  # big hits shake the camera
 	hand = HandController.new()
 	hand.name = "Hand"
 	add_child(hand)

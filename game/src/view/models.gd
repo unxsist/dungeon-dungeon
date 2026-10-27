@@ -61,6 +61,7 @@ static func _outline_mesh(mi: MeshInstance3D) -> void:
 	if not _outline:
 		_outline = ShaderMaterial.new()
 		_outline.shader = load("res://shaders/ink_outline.gdshader")
+		_outline.set_shader_parameter("width", 0.035 if GameSettings.outlines else 0.0)  # Settings > Video
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	for s in mi.mesh.get_surface_count():
 		var src := mi.get_active_material(s)

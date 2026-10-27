@@ -15,6 +15,7 @@ var _tabs: Array[Button] = []
 var _pages: Array[Control] = []
 var _room_btns: Dictionary = {}  # room (or -1 for sell) -> CommandButton
 var _spell_btns: Array[CommandButton] = []
+var _keys_rev := -1  # Keybinds.revision the hotkey badges show
 var _trap_btns: Dictionary = {}  # trap kind (or -1 for dismantle) -> CommandButton
 var _tab := Tab.ROOMS
 
@@ -150,7 +151,21 @@ func _divider() -> Control:
 
 
 func _sell_key() -> String:
-	return OS.get_keycode_string(HandController.SELL_KEY)
+	var ks := Keybinds.keys(&"tool_sell")
+	return Keybinds.key_name(ks[0]) if not ks.is_empty() else ""
+
+
+## Hotkey badges follow Settings > Controls (Keybinds.revision changes on every rebind).
+func _refresh_hotkeys() -> void:
+	if _keys_rev == Keybinds.revision:
+		return
+	_keys_rev = Keybinds.revision
+	for room: int in _room_btns:
+		(_room_btns[room] as CommandButton).set_hotkey(_sell_key() if room < 0 else UiCatalog.room_hotkey(room))
+	for b in _spell_btns:
+		if int(b.get_meta("spell")) == Defs.Spell.SUMMON_IMP:
+			var ks := Keybinds.keys(&"tool_summon")
+			(b as CommandButton).set_hotkey(Keybinds.key_name(ks[0]) if not ks.is_empty() else "")
 
 
 func _souls() -> int:
@@ -279,6 +294,7 @@ func _process(_delta: float) -> void:
 	if not me:
 		return
 	_campaign_filter()
+	_refresh_hotkeys()
 	for room: int in _room_btns:
 		if room < 0:
 			continue

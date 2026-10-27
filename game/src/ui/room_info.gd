@@ -418,7 +418,7 @@ static func _office_room(client: Client, d: Dictionary, room: int, tiles: Array[
 			var cooled := RoomRules.server_cooled(st, f)
 			var hot := racks.size() > cooled
 			d["bar"] = [minf(1.0, float(racks.size()) / cooled), UiTheme.BAD if hot else Color("4ce6ff"),
-				"%d / %d racks cooled" % [racks.size(), cooled]]
+				("%d racks, cooling for %d: running hot" if hot else "%d racks, cooling for %d") % [racks.size(), cooled]]
 			var per_min := roundi((racks.size() - burning) * Defs.SERVER_OUTPUT * 60.0)
 			lines.append(["research", "+%d research and +%d crafting a minute" % [per_min, per_min]])
 			if burning > 0:
