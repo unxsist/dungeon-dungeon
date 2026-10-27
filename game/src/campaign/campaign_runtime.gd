@@ -231,12 +231,16 @@ func _process(delta: float) -> void:
 
 
 func _record(st: Dictionary) -> void:
-	if _recorded or cmd_args().has("campaign-career"):
+	if _recorded:
 		return
 	_recorded = true
-	var career := Campaign.load_career()
+	var args := cmd_args()
+	# --campaign-career=N (screenshots): a pretend career, never saved.
+	var fake := args.has("campaign-career")
+	var career := _fake_career(int(args["campaign-career"])) if fake else Campaign.load_career()
 	var res := Campaign.record(career, number, st)
-	Campaign.save_career(career)
+	if not fake:
+		Campaign.save_career(career)
 	set_meta("record", res)
 	set_meta("career", career)
 
@@ -270,7 +274,10 @@ func _dev_end(res: String) -> void:
 				o["done"] = true
 		objectives._finish("won", "")
 	else:
-		objectives._finish("lost", "Head Office pulled the plug (dev flag).")
+		var why := "The Boss fell. Your branch has been closed."
+		if not objectives.fails.is_empty():
+			why = String(objectives.fails[0].get("text", why))
+		objectives._finish("lost", why)
 
 
 # --- The checklist ----------------------------------------------------------------

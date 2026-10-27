@@ -38,7 +38,7 @@ Head Office has approved an HR Office for your next posting. Unfortunately, your
 You went headhunting and lost your head.
 
 [objectives]
-primary = {"id": "poach", "kind": "headhunt", "n": 5, "text": "Headhunt 5 of Desire Dynamics' staff", "hint": "Knock them out; imps carry them to a free Lair bed"}
+primary = {"id": "poach", "kind": "headhunt", "n": 5, "text": "Headhunt 5 of Desire Dynamics' staff", "hint": "Knock them out; imps carry them to a free Lair bed", "fail_text": "You closed Desire Dynamics before poaching five of its staff. Head Office wanted talent, not rubble."}
 bonus = {"id": "succubus", "kind": "headhunt", "of": "SUCCUBUS", "n": 1, "text": "Poach a Succubus from HR"}
 bonus = {"id": "close", "kind": "close", "n": 1, "slot": 2, "text": "Close Desire Dynamics too"}
 

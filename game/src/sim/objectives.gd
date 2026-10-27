@@ -116,7 +116,7 @@ func setup() -> void:
 	sim.heroes.targets.clear()
 	sim.heroes.targets.append(f)
 	if int(_audits.get("count", 0)) > 0:
-		sim.emit({"t": GameState.Ev.WAVE, "n": 0, "next": int(float(_audits.get("first", 600)) * Defs.TICK_RATE)})
+		sim.emit({"t": GameState.Ev.WAVE, "n": 0, "next": state.tick + int(float(_audits.get("first", 600)) * Defs.TICK_RATE)})
 	else:
 		sim.emit({"t": GameState.Ev.WAVE, "n": 0, "next": -1})
 	for c: Creature in state.creatures.values():
@@ -343,9 +343,23 @@ func _evaluate() -> void:
 						if fac.id != f and _stat(fac.id, String(spec.get("stat", "gold"))) >= int(o["goal"]):
 							o["failed"] = true
 							o["rival"] = fac.display_name
+			"headhunt":
+				if v >= int(o["goal"]):
+					o["done"] = true
+				elif _rivals_alive() == 0:
+					# Nobody left to poach from.
+					o["failed"] = true
 			_:
 				if v >= int(o["goal"]):
 					o["done"] = true
+
+
+func _rivals_alive() -> int:
+	var n := 0
+	for fac in state.factions:
+		if fac.id != f and fac.alive:
+			n += 1
+	return n
 
 
 ## Win when every primary objective is done; lose when the Boss falls, a fail condition holds or
