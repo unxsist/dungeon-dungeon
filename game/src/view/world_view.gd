@@ -53,6 +53,7 @@ func bind(c: Client) -> void:
 func _on_snapshot() -> void:
 	var s := client.state
 	terrain.setup(s.grid, client.faction, s.factions)
+	terrain.bind_client(client)  # fog of war and points of interest (Explore)
 	props.setup(client)
 	room_decor.setup(client)
 	_room_cache = s.grid.room.duplicate()

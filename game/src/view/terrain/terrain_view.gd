@@ -18,6 +18,11 @@ var _mesher: TerrainMesher
 var _lava_lights: Array[OmniLight3D] = []
 var _skirt: MeshInstance3D
 var wall_deco: WallDeco
+## Points of interest, "?" marks over uncharted ones, and the fog's reveal flutter (Explore).
+var pois: PoiView
+var client: Client
+var _lava_dirty := false
+var _lava_t := 0.0
 
 
 func setup(g: Grid, faction: int, faction_list: Array[Faction]) -> void:
@@ -41,7 +46,56 @@ func setup(g: Grid, faction: int, faction_list: Array[Faction]) -> void:
 		wall_deco = WallDeco.new()
 		wall_deco.name = "WallDeco"
 		add_child(wall_deco)
+	wall_deco.fog_bit = (1 << local_faction) if local_faction >= 0 and local_faction < Defs.MAX_FACTIONS else 0
 	wall_deco.setup(grid, factions)
+	if not pois:
+		pois = PoiView.new()
+		pois.name = "Pois"
+		add_child(pois)
+
+
+## Follow the client's events for the fog of war (WorldView calls this after setup).
+func bind_client(c: Client) -> void:
+	client = c
+	if not client.events_applied.is_connected(_on_events):
+		client.events_applied.connect(_on_events)
+	pois.setup(client, self)
+
+
+func _on_events(events: Array) -> void:
+	for ev: Dictionary in events:
+		if ev["t"] == GameState.Ev.REVEAL:
+			on_reveal(ev)
+
+
+## Tiles were explored: rebuild their chunks (the fog lifts there).
+func on_reveal(ev: Dictionary) -> void:
+	var f: int = ev["f"]
+	if f < 0:
+		for key: Vector2i in _chunks:
+			_dirty[key] = true
+		_lava_dirty = true
+		if wall_deco:
+			wall_deco.mark_dirty()
+		if pois:
+			pois.refresh_all()
+		return
+	if f != local_faction:
+		return
+	var tiles: PackedInt32Array = ev["i"]
+	for i in tiles:
+		var p := grid.pos(i)
+		mark_dirty(p)
+		if grid.kind[i] == Defs.Tile.LAVA:
+			_lava_dirty = true
+	if pois:
+		pois.on_revealed(tiles)
+
+
+## Is tile index i explored by the local keeper (always without fog)?
+func known(i: int) -> bool:
+	var ex := grid.explored
+	return ex.is_empty() or local_faction < 0 or local_faction >= Defs.MAX_FACTIONS or (ex[i] & (1 << local_faction)) != 0
 
 
 ## Mark the chunk containing p (and neighbouring chunks when p is on an edge) dirty.
@@ -57,6 +111,11 @@ func mark_dirty(p: Vector2i) -> void:
 
 
 func _process(_delta: float) -> void:
+	_lava_t -= _delta
+	if _lava_dirty and _lava_t <= 0.0:
+		_lava_dirty = false
+		_lava_t = 1.0
+		_place_lava_lights()
 	var n := 0
 	for key in _dirty.keys():
 		_dirty.erase(key)
@@ -179,6 +238,22 @@ func _build_materials() -> void:
 	lava.set_shader_parameter("lava_normal", _tex("lava_n"))
 	_materials["lava"] = lava
 
+	# --- Explore: gem seams sparkle like gold, in magenta and cyan; uncharted tiles are fog.
+	var gem := _wall("gem_seam", "gem_seam", Color(1.0, 0.95, 1.0), Color(0.85, 0.78, 0.9))
+	gem.set_shader_parameter("top_repeat", 0.8)
+	gem.set_shader_parameter("block_seam", 1.0)
+	gem.set_shader_parameter("gem_amount", 1.0)
+	gem.set_shader_parameter("rim_color", Color(0.85, 0.6, 1.0))
+	_materials["gem"] = gem
+	var gem_marked: ShaderMaterial = gem.duplicate()
+	gem_marked.set_shader_parameter("mark_strength", 1.0)
+	_materials["gem_marked"] = gem_marked
+	var fog := ShaderMaterial.new()
+	fog.shader = load("res://shaders/terrain_fog.gdshader")
+	fog.set_shader_parameter("parchment", _tex("fog_parchment"))
+	fog.set_shader_parameter("parchment_normal", _tex("fog_parchment_n"))
+	_materials["fog"] = fog
+
 
 ## Reinforced walls: renovated office brick with the owner's colour on a trim band.
 func _reinforced_material(color: Color) -> ShaderMaterial:
@@ -259,7 +334,7 @@ func _place_lava_lights() -> void:
 	var seen := {}
 	var pools := []
 	for i in grid.kind.size():
-		if grid.kind[i] != Defs.Tile.LAVA or seen.has(i):
+		if grid.kind[i] != Defs.Tile.LAVA or seen.has(i) or not known(i):
 			continue
 		var tiles := []
 		var stack := [i]

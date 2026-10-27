@@ -46,6 +46,16 @@ PALETTE = {
     "bone": ((0.93, 0.88, 0.76), 0.6, 0.0),
     "teal": ((0.12, 0.62, 0.58), 0.55, 0.0),
     "faction": ((0.0, 1.0, 1.0), 0.7, 0.0),
+    # Points of interest (poi_*)
+    "cardboard": ((0.74, 0.54, 0.32), 0.9, 0.0),
+    "cardboard_dark": ((0.55, 0.38, 0.2), 0.9, 0.0),
+    "tape": ((0.62, 0.45, 0.24), 0.5, 0.0),
+    "white": ((0.97, 0.96, 0.93), 0.6, 0.0),
+    "cloud": ((0.92, 0.94, 1.0), 0.95, 0.0),
+    "sky": ((0.55, 0.76, 0.96), 0.6, 0.0),
+    "stone": ((0.42, 0.36, 0.38), 0.85, 0.0),
+    "stone_dark": ((0.28, 0.23, 0.26), 0.85, 0.0),
+    "chair_red": ((0.7, 0.14, 0.12), 0.6, 0.0),
 }
 EMISSIVE = {
     "flame": ((1.0, 0.42, 0.06), 5.0),
@@ -53,6 +63,14 @@ EMISSIVE = {
     "ember": ((1.0, 0.3, 0.05), 1.6),
     "lava_glass": ((0.95, 0.25, 0.4), 0.5),
     "lava_blob": ((1.0, 0.6, 0.1), 1.4),
+    # Points of interest (poi_*): soul fire is re-shaded green in game (PoiView)
+    "soulfire": ((0.35, 1.0, 0.45), 4.0),
+    "soulfire_core": ((0.85, 1.0, 0.6), 5.0),
+    "soul_glow": ((0.55, 1.0, 0.85), 1.2),
+    "halo": ((1.0, 0.85, 0.35), 2.5),
+    "crystal_pink": ((1.0, 0.3, 0.75), 0.9),
+    "crystal_cyan": ((0.25, 0.9, 1.0), 0.9),
+    "crystal_violet": ((0.65, 0.4, 1.0), 0.9),
 }
 
 _mats: dict = {}
@@ -327,6 +345,152 @@ def clock():
     ball(0.03, (0, -0.15, 0.1), "brass", seg=8)
     for sx in (-1, 1):
         cyl(0.07, 0.24, (sx * 0.22, -0.05, 0.47), "bone", verts=10, bevel=0, r2=0.0, rot=(0, sx * 0.55, 0))
+
+
+# --- Points of interest (floor props: origin on the floor at the tile centre, Z up) -----------
+# A tile is 4 x 4 units; an imp stands about 2.6 tall.
+
+def soul_flame(loc, s=1.0):
+    """Like flame(), in soul-fire materials (the game swaps them for a green flicker)."""
+    x, y, z = loc
+    first = len(_parts)
+    flame_tongue(0.16 * s, 0.55 * s, (x, y, z + 0.13 * s), "soulfire", lean=(0.03, 0), curl=0.06)
+    flame_tongue(0.1 * s, 0.36 * s, (x + 0.01 * s, y - 0.06 * s, z + 0.1 * s), "soulfire_core", lean=(0.02, 0), curl=0.03)
+    flame_tongue(0.08 * s, 0.32 * s, (x - 0.1 * s, y + 0.01 * s, z + 0.12 * s), "soulfire", lean=(-0.12, 0), curl=-0.05)
+    flame_tongue(0.07 * s, 0.26 * s, (x + 0.11 * s, y + 0.02 * s, z + 0.11 * s), "soulfire", lean=(0.12, 0), curl=0.04)
+    pieces = _parts[first:]
+    del _parts[first:]
+    for o in pieces:
+        bpy.context.view_layer.objects.active = o
+        for m in list(o.modifiers):
+            bpy.ops.object.modifier_apply(modifier=m.name)
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in pieces:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = pieces[0]
+    bpy.ops.object.join()
+    o = bpy.context.active_object
+    o.name = "soulfire"
+    bpy.context.scene.cursor.location = (x, y, z)
+    bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
+    _parts.append(o)
+
+
+def crystal(r, h, loc, material, tilt=(0.0, 0.0)):
+    """A hexagonal crystal prism with a pointed tip, standing on loc."""
+    x, y, z = loc
+    rot = (tilt[0], tilt[1], 0)
+    body = h * 0.72
+    dx = math.sin(tilt[1]) * body * 0.5
+    dy = -math.sin(tilt[0]) * body * 0.5
+    cyl(r, body, (x + dx, y + dy, z + body * 0.5 * math.cos(max(abs(tilt[0]), abs(tilt[1])))), material, verts=6,
+        bevel=0.01, rot=rot)
+    tip = h * 0.3
+    k = body + tip * 0.5
+    cyl(r, tip, (x + math.sin(tilt[1]) * k, y - math.sin(tilt[0]) * k, z + k * math.cos(max(abs(tilt[0]), abs(tilt[1])))),
+        material, verts=6, bevel=0.0, r2=0.0, rot=rot)
+
+
+@prop
+def poi_crate():
+    # Lost Property: a taped cardboard box, an umbrella and a single red shoe poking out.
+    box((1.7, 1.5, 1.25), (0, 0, 0.63), "cardboard", bevel=0.05)
+    box((1.74, 0.22, 1.27), (0, 0, 0.635), "tape", bevel=0.01)            # tape band
+    for sx in (-1, 1):                                                       # open flaps
+        box((0.8, 1.48, 0.05), (sx * 0.95, 0, 1.38), "cardboard_dark", bevel=0.01, rot=(0, sx * math.radians(-35), 0))
+    # Umbrella: shaft and crook handle.
+    cyl(0.05, 1.5, (0.35, 0.2, 1.45), "black", verts=8, bevel=0, rot=(math.radians(-12), math.radians(14), 0))
+    ring(0.16, 0.05, (0.53, 0.06, 2.22), "wood", rot=(math.radians(90), 0, 0))
+    cyl(0.2, 0.7, (0.3, 0.24, 1.25), "red", verts=8, bevel=0.01, r2=0.06, rot=(math.radians(-12), math.radians(14), 0))
+    # A red high-heel shoe.
+    ball(0.2, (-0.42, -0.1, 1.42), "red", scale=(1.6, 0.8, 0.7))
+    cyl(0.04, 0.3, (-0.7, -0.1, 1.32), "red", verts=8, bevel=0)
+    # A paper tag on a string, and a "LOST PROPERTY" label on the front.
+    box((0.34, 0.03, 0.22), (0.62, -0.78, 0.85), "paper", bevel=0.01, rot=(0, math.radians(12), 0))
+    box((1.2, 0.03, 0.34), (0, -0.765, 0.7), "paper_yellow", bevel=0.01)
+    text("LOST PROPERTY", 0.16, (0, -0.79, 0.7), "black")
+
+
+@prop
+def poi_vent():
+    # A soul vent: a cast-iron grate ring in the floor with green soul fire licking out.
+    cyl(1.25, 0.22, (0, 0, 0.11), "stone_dark", verts=24, bevel=0.04)
+    ring(1.05, 0.12, (0, 0, 0.24), "iron")
+    cyl(0.95, 0.06, (0, 0, 0.2), "black", verts=24, bevel=0)
+    for k in range(5):                                                       # grate bars
+        box((0.08, 1.9, 0.08), (-0.76 + k * 0.38, 0, 0.27), "iron", bevel=0.01)
+    box((1.9, 0.08, 0.08), (0, 0, 0.29), "iron", bevel=0.01)
+    for a in range(8):                                                       # rivets
+        t = a / 8 * math.tau
+        ball(0.06, (math.cos(t) * 1.05, math.sin(t) * 1.05, 0.36), "iron_light", seg=8)
+    soul_flame((0, 0, 0.25), 2.2)
+    soul_flame((0.45, 0.25, 0.25), 1.2)
+    soul_flame((-0.4, -0.3, 0.25), 1.3)
+    ball(0.6, (0, 0, 0.22), "soul_glow", scale=(1.4, 1.4, 0.15))
+
+
+@prop
+def poi_outpost():
+    # A Heavenly field office: a white pavilion on a cloud, gold trim, a floating halo.
+    for (bx, by, r) in ((0, 0, 1.2), (0.9, 0.5, 0.75), (-0.9, 0.4, 0.8), (0.6, -0.8, 0.7), (-0.7, -0.7, 0.75), (0, 0.95, 0.7)):
+        ball(r, (bx, by, 0.25), "cloud", scale=(1, 1, 0.45))
+    cyl(1.05, 1.3, (0, 0, 1.05), "white", verts=16, bevel=0.03)
+    ring(1.06, 0.06, (0, 0, 1.68), "gold_trim")
+    ring(1.06, 0.06, (0, 0, 0.42), "gold_trim")
+    cyl(1.3, 1.1, (0, 0, 2.25), "white", verts=16, bevel=0.03, r2=0.08)    # roof
+    for k in range(8):                                                       # roof stripes
+        t = k / 8 * math.tau
+        box((0.06, 0.06, 1.25), (math.cos(t) * 0.68, math.sin(t) * 0.68, 2.25), "gold_trim", bevel=0,
+            rot=(math.sin(t) * 0.86, -math.cos(t) * 0.86, 0))
+    cyl(0.04, 0.6, (0, 0, 3.05), "gold_trim", verts=8, bevel=0)              # flag pole
+    slab([(0.0, 0.0), (0.42, -0.08), (0.0, -0.22)], 0.03, 0.0, "sky", bevel=0.005)
+    _parts[-1].location = (0.02, 0, 3.32)
+    ring(0.45, 0.06, (0, 0, 3.6), "halo")                                    # the halo
+    # The door flap, a little "IN" tray and a blue sash.
+    box((0.62, 0.05, 0.95), (0, -1.04, 0.95), "sky", bevel=0.02)
+    box((0.5, 0.36, 0.08), (0.75, -1.25, 0.55), "gold_trim", bevel=0.01)
+    box((0.42, 0.3, 0.12), (0.75, -1.25, 0.64), "paper", bevel=0.01)
+
+
+@prop
+def poi_gem():
+    # A cluster of gem crystals growing out of the top of a gem seam.
+    ball(0.45, (0, 0, 0.05), "stone_dark", scale=(1.3, 1.1, 0.5), seg=10)
+    crystal(0.22, 1.35, (0, 0, 0.1), "crystal_pink", (0.1, 0.05))
+    crystal(0.17, 1.0, (0.35, 0.15, 0.05), "crystal_cyan", (0.25, 0.45))
+    crystal(0.15, 0.85, (-0.33, 0.1, 0.05), "crystal_violet", (0.2, -0.5))
+    crystal(0.12, 0.6, (0.1, -0.35, 0.05), "crystal_cyan", (-0.45, 0.1))
+    crystal(0.1, 0.5, (-0.2, -0.3, 0.05), "crystal_pink", (-0.4, -0.35))
+
+
+@prop
+def poi_rubble():
+    # The remains of an office: fallen stones, a toppled swivel chair and loose memos.
+    rnd = random.Random(7)
+    for k in range(7):
+        a = rnd.random() * math.tau
+        d = rnd.uniform(0.3, 1.2)
+        ball(rnd.uniform(0.18, 0.34), (math.cos(a) * d, math.sin(a) * d, 0.1), rnd.choice(["stone", "stone_dark"]),
+             scale=(1.2, 1.0, 0.7), seg=8)
+    # Toppled chair: seat, back and a five-star base on its side.
+    box((0.62, 0.6, 0.12), (0.2, 0.1, 0.36), "chair_red", bevel=0.04, rot=(math.radians(80), 0, math.radians(20)))
+    box((0.6, 0.12, 0.7), (0.25, -0.35, 0.33), "chair_red", bevel=0.04, rot=(0, math.radians(75), math.radians(20)))
+    cyl(0.05, 0.6, (0.62, 0.35, 0.3), "iron", verts=8, bevel=0, rot=(0, math.radians(90), math.radians(20)))
+    for k in range(4):
+        a = rnd.random() * math.tau
+        d = rnd.uniform(0.2, 1.0)
+        box((0.32, 0.42, 0.012), (math.cos(a) * d - 0.4, math.sin(a) * d, 0.02 + k * 0.01), "paper", bevel=0,
+            rot=(0, 0, rnd.random() * 3))
+
+
+@prop
+def poi_sign():
+    # "CLOSED" A-frame board in front of an abandoned branch office.
+    for sy in (-1, 1):
+        box((0.9, 0.06, 1.1), (0, sy * 0.22, 0.55), "wood", bevel=0.02, rot=(sy * math.radians(14), 0, 0))
+    box((0.78, 0.03, 0.5), (0, -0.27, 0.68), "paper_yellow", bevel=0.01, rot=(math.radians(-14), 0, 0))
+    text("CLOSED", 0.17, (0, -0.3, 0.74), "red", rot=(math.radians(76), 0, 0))
+    text("SINCE 1666", 0.08, (0, -0.31, 0.55), "black", rot=(math.radians(76), 0, 0))
 
 
 def reset() -> None:

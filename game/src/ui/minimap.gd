@@ -2,7 +2,9 @@ class_name Minimap
 extends Control
 ## Top-down map of the client mirror: terrain, ownership, rooms, creatures and the camera's
 ## view on the ground, with expanding pings where something happens (AlertLayer). Click or
-## drag to move the camera there.
+## drag to move the camera there. Fog of war (Explore): uncharted tiles are hatched dark
+## parchment with an inked "?" over each point of interest still out there; charted points of
+## interest get their icon; other sides' creatures only show inside your current sight.
 
 const REFRESH_SEC := 0.25
 const PING_SEC := 2.4
@@ -18,6 +20,9 @@ var _tex: ImageTexture
 var _timer := 0.0
 var _dragging := false
 var _heart_icon: Texture2D
+## Points of interest: [tile, icon name, known] (rebuilt with the map image).
+var _pois: Array = []
+var _poi_icons: Dictionary = {}
 ## {tile: Vector2i, color, born (sec)}
 var _pings: Array = []
 
@@ -53,6 +58,20 @@ func _process(delta: float) -> void:
 
 func _tile_color(g: Grid, i: int) -> Color:
 	var kind := g.kind[i]
+	if not Explore.known(client.state, client.faction, i):
+		# Uncharted: dark parchment with diagonal hatching.
+		var x := i % g.width
+		var y := i / g.width
+		return Color("2a1c1b") if (x + y) % 3 == 0 else Color("3a2824")
+	match kind:
+		Defs.Tile.GEM:
+			return Color("e04cc0")
+		Defs.Tile.VENT:
+			return Color("5ee08a")
+		Defs.Tile.CRATE:
+			return Color("c79a5a")
+		Defs.Tile.OUTPOST:
+			return Color("f4ecd0")
 	var owner := g.owner[i] - 1
 	var room := g.room[i]
 	match kind:
@@ -83,7 +102,9 @@ func _rebuild() -> void:
 		_img = Image.create(g.width, g.height, false, Image.FORMAT_RGB8)
 	var data := PackedByteArray()
 	data.resize(g.width * g.height * 3)
+	_pois.clear()
 	for i in g.width * g.height:
+		_note_poi(g, i)
 		var c := _tile_color(g, i)
 		data[i * 3] = c.r8
 		data[i * 3 + 1] = c.g8
@@ -93,6 +114,40 @@ func _rebuild() -> void:
 		_tex = ImageTexture.create_from_image(_img)
 	else:
 		_tex.update(_img)
+
+
+## Remember a point of interest for the icon layer (one per crate / vent / outpost, and the
+## first tile of a gem seam or an abandoned office).
+func _note_poi(g: Grid, i: int) -> void:
+	var k := g.kind[i]
+	var icon := ""
+	match k:
+		Defs.Tile.CRATE:
+			icon = "poi_crate"
+		Defs.Tile.VENT:
+			icon = "poi_vent"
+		Defs.Tile.OUTPOST:
+			icon = "poi_outpost"
+		Defs.Tile.GEM:
+			var x := i % g.width
+			if (x > 0 and g.kind[i - 1] == Defs.Tile.GEM) or (i >= g.width and g.kind[i - g.width] == Defs.Tile.GEM):
+				return
+			icon = "poi_gem"
+		_:
+			if not Explore.is_ruin(g, i):
+				return
+			var x := i % g.width
+			if (x > 0 and g.room[i - 1] == g.room[i] and g.owner[i - 1] == 0) \
+					or (i >= g.width and g.room[i - g.width] == g.room[i] and g.owner[i - g.width] == 0):
+				return
+			icon = "poi_ruin"
+	_pois.append([g.pos(i), icon, Explore.known(client.state, client.faction, i)])
+
+
+func _poi_icon(icon_name: String) -> Texture2D:
+	if not _poi_icons.has(icon_name):
+		_poi_icons[icon_name] = UiTheme.icon(icon_name)
+	return _poi_icons[icon_name]
 
 
 func _tile_to_local(p: Vector2) -> Vector2:
@@ -113,8 +168,18 @@ func _draw() -> void:
 			var s := px * 4.2
 			draw_circle(c, s * 0.5, Color(Defs.FACTION_COLORS[f.id], 0.35))
 			draw_texture_rect(_heart_icon, Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s)), false)
+	# Points of interest: their icon once charted, an inked "?" while uncharted.
+	for poi: Array in _pois:
+		var tex := _poi_icon(String(poi[1]) if poi[2] else "poi_unknown")
+		if tex:
+			var s := px * (3.4 if poi[2] else 3.0)
+			var c := _tile_to_local(Vector2(poi[0]) + Vector2(0.5, 0.5))
+			draw_texture_rect(tex, Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s)), false, Color(1, 1, 1, 1.0 if poi[2] else 0.8))
 	# Creatures
+	var sight: FogSight = hand.creatures.fog if hand and hand.creatures else null
 	for cr: Creature in client.state.creatures.values():
+		if sight and not sight.shows(cr):
+			continue
 		var p := _tile_to_local(Vector2(cr.tile) + Vector2(0.5, 0.5))
 		var mine := cr.faction == client.faction
 		var col: Color = Color("fff3dc") if mine else Defs.side_color(cr.faction)

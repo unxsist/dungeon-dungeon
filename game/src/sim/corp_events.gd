@@ -294,7 +294,7 @@ func _end(e: String) -> void:
 			for id in _hounds:
 				var c := state.get_creature(id)
 				if c and c.state != Defs.CState.HELD:
-					sim.despawn_creature(c, "hero_leave")
+					sim.despawn_creature(c, "home")
 			_hounds.clear()
 		"team_retreat":
 			_retreat.clear()

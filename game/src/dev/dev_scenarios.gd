@@ -5,6 +5,9 @@ extends RefCounted
 
 
 static func apply(scenario: String, sim: Simulation, f: int) -> void:
+	# --- Explore: its own scenarios; the older ones play without fog of war.
+	if _explore_scenarios(scenario, sim, f):
+		return
 	match scenario:
 		"rooms":
 			_rooms(sim, f)
@@ -618,3 +621,105 @@ static func _rally(sim: Simulation, f: int) -> void:
 	sim.queue_command(f, {"c": Simulation.Cmd.CAST, "s": Defs.Spell.MEETING, "p": flag})
 	_say_focus("rally (flag)", flag)
 	_say_focus("rally (fighters)", line[mini(line.size() - 1, 12)])
+
+
+
+# --- Explore: fog of war, points of interest, corporate events -------------------------------
+
+## explore       a furnished base in fresh fog, with a crate, a soul vent and a gem seam already
+##               found next to it and an abandoned office and a Heavenly outpost still uncharted
+## explore_all   the same with the fog lifted (prop and effect review)
+## corp_event=E  a staffed base, corporate event E (CorpEvents) announced at once (no fog)
+## Any other scenario lifts the fog. Returns true when it handled the scenario.
+static func _explore_scenarios(scenario: String, sim: Simulation, f: int) -> bool:
+	if scenario == "explore" or scenario == "explore_all":
+		_explore(sim, f, scenario == "explore_all")
+		return true
+	lift_fog(sim)
+	if scenario.begins_with("corp_event"):
+		var e := scenario.trim_prefix("corp_event").trim_prefix("=")
+		if not Defs.CORP_EVENT_PROPS.has(e):
+			e = "fire_drill"
+		_staffed_base(sim, f)
+		sim.corp.announce(e, 3 * Defs.TICK_RATE)
+		return true
+	return false
+
+
+## No fog of war for anyone (screenshots of older scenarios, the menu's attract mode).
+static func lift_fog(sim: Simulation) -> void:
+	if Explore.fog_on(sim.state):
+		sim.emit({"t": GameState.Ev.REVEAL, "f": -1, "i": PackedInt32Array()})
+
+
+static func _staffed_base(sim: Simulation, f: int) -> void:
+	_rooms(sim, f)
+	var h := sim.state.factions[f].heart
+	var dir := _toward_centre(sim.state.grid, h)
+	var kinds := [Defs.Creature.TROLL, Defs.Creature.SUCCUBUS, Defs.Creature.GOBLIN, Defs.Creature.HELLHOUND, Defs.Creature.TROLL]
+	for n in kinds.size():
+		var c := sim.spawn_creature(kinds[n], f, h + Vector2i((4 + n) * dir.x, 2 * dir.y), 2)
+		sim.emit({"t": GameState.Ev.FX, "fx": "portal_spawn", "id": c.id, "p": c.tile})
+
+
+static func _explore(sim: Simulation, f: int, reveal: bool) -> void:
+	var s := sim.state
+	var g := s.grid
+	var h := s.factions[f].heart
+	var dir := _toward_centre(g, h)
+	_rooms(sim, f)
+	var o := func(dx: int, dy: int) -> Vector2i: return h + Vector2i(dx * dir.x, dy * dir.y)
+	var level := g.get_elev(h)
+	var crate: Vector2i = o.call(13, 1)
+	_poi_pocket(sim, crate, 1, level)
+	sim.emit({"t": GameState.Ev.TILE, "p": crate, "k": Defs.Tile.CRATE, "o": -1, "h": Defs.Loot.IMP, "e": level})
+	var vent: Vector2i = o.call(4, 13)
+	_poi_pocket(sim, vent, 1, level)
+	sim.emit({"t": GameState.Ev.TILE, "p": vent, "k": Defs.Tile.VENT, "o": -1, "h": 0, "e": level})
+	var gem: Vector2i = o.call(-4, 6)
+	for q: Vector2i in [gem, gem + Vector2i(dir.x, 0), gem + Vector2i(0, dir.y)]:
+		sim.emit({"t": GameState.Ev.TILE, "p": q, "k": Defs.Tile.GEM, "o": -1, "h": Defs.tile_prop(Defs.Tile.GEM, "dig_hp"), "e": level})
+	var ruin: Vector2i = o.call(14, 10)
+	_poi_pocket(sim, ruin, 2, level)
+	for dy in range(-1, 2):
+		for dx in range(-2, 3):
+			sim.emit({"t": GameState.Ev.ROOM, "p": ruin + Vector2i(dx, dy), "r": Defs.Room.LIBRARY, "v": 0})
+	for n in 2:
+		var c := sim.spawn_creature([Defs.Creature.SUCCUBUS, Defs.Creature.GOBLIN][n], Defs.NEUTRAL, ruin + Vector2i(-1 + 2 * n, 0))
+		sim.emit({"t": GameState.Ev.STATE, "id": c.id, "s": Defs.CState.SLEEP, "tg": Vector2i(-1, -1)})
+	var post: Vector2i = o.call(5, 20)
+	if g.in_bounds(post + Vector2i(3, 3)) and g.in_bounds(post - Vector2i(3, 3)):
+		_poi_pocket(sim, post, 2, level)
+		sim.emit({"t": GameState.Ev.TILE, "p": post, "k": Defs.Tile.OUTPOST, "o": -1, "h": 0, "e": level})
+		for n in 3:
+			var c := sim.spawn_creature([Defs.Creature.ANGEL, Defs.Creature.CHERUB, Defs.Creature.CHERUB][n], Defs.NEUTRAL,
+				post + [Vector2i(-1, 1), Vector2i(1, 1), Vector2i(1, -1)][n], 2)
+			sim.emit({"t": GameState.Ev.STATE, "id": c.id, "s": Defs.CState.SLEEP, "tg": Vector2i(-1, -1)})
+	sim.explore.rescan()
+	if reveal:
+		lift_fog(sim)
+	else:
+		# Already found: the crate, the vent and the gem seam (the imps dug a peephole).
+		var seen := PackedInt32Array()
+		for c: Vector2i in [crate, vent, gem]:
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					var q := c + Vector2i(dx, dy)
+					if g.in_bounds(q):
+						seen.append(g.idx(q))
+		sim.emit({"t": GameState.Ev.REVEAL, "f": f, "i": seen})
+	# Dig towards the crate so the imps open it soon.
+	sim.queue_command(f, {"c": Simulation.Cmd.MARK_DIG, "a": o.call(11, 1), "b": o.call(12, 1), "on": true})
+	_say_focus("crate", crate)
+	_say_focus("ruin", ruin)
+	_say_focus("outpost", post)
+
+
+## A pocket of unowned floor (Chebyshev radius r) at one level.
+static func _poi_pocket(sim: Simulation, p: Vector2i, r: int, level: int) -> void:
+	var g := sim.state.grid
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var q := p + Vector2i(dx, dy)
+			if g.in_bounds(q) and g.owner[g.idx(q)] == 0 and g.get_kind(q) != Defs.Tile.PORTAL:
+				sim.emit({"t": GameState.Ev.TILE, "p": q, "k": Defs.Tile.FLOOR, "o": -1, "h": 0, "e": level})

@@ -34,6 +34,8 @@ const LIGHT_COLOR := {
 
 var grid: Grid
 var factions: Array[Faction] = []
+## Fog of war: the local keeper's bit in grid.explored (0: everything shows). Set by TerrainView.
+var fog_bit := 0
 
 ## "x,y,di" -> {node, kind, owner, light_pos}
 var _items: Dictionary = {}
@@ -128,6 +130,8 @@ func _desired() -> Dictionary:
 				var qk := g.kind[qi]
 				if g.owner[qi] <= 0 or not (qk == Defs.Tile.FLOOR or qk == Defs.Tile.PORTAL):
 					continue
+				if fog_bit != 0 and not g.explored.is_empty() and (g.explored[qi] & fog_bit) == 0:
+					continue  # uncharted: nobody has seen this wall yet
 				if g.room[qi] in BUSY_ROOMS:
 					continue
 				if TerrainMesher.base_y(g, p) - TerrainMesher.base_y(g, q) < Defs.WALL_HEIGHT - 0.5:
