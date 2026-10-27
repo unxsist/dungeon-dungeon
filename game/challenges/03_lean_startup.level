@@ -12,8 +12,6 @@ par = 260
 start = {"gold": 2000, "souls": 200, "imps": 4}
 medals = {"by": "time", "gold": 215, "silver": 270}
 say_brief = chl_intro
-say_won = chl_won
-say_lost = chl_failed
 
 [briefing]
 Congratulations on your new start-up. Head Office has invested 2,000 gold, a portal and a floor plan. That is the entire seed round.

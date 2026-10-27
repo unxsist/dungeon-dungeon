@@ -15,8 +15,6 @@ par = 90
 start = {"gold": 0, "souls": 250, "imps": 5}
 medals = {"by": "time", "gold": 40, "silver": 55}
 say_brief = chl_intro
-say_won = chl_won
-say_lost = chl_failed
 
 [briefing]
 Your staff missed three paydays and walked out. They are standing around the office with placards. The placards are also unpaid.

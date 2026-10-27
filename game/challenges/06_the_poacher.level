@@ -14,8 +14,6 @@ start = {"gold": 1500, "souls": 300, "imps": 6}
 keeper = {"slot": 2, "name": "Branch 13", "ai": "off", "gold": 800, "imps": 3, "boss": 2.0}
 medals = {"by": "time", "gold": 80, "silver": 140}
 say_brief = chl_intro
-say_won = chl_won
-say_lost = chl_failed
 
 [briefing]
 Branch 13 has a Library full of Succubi and a Break Room full of Goblins. You have an HR Office with empty booths and a recruitment strategy: violence.

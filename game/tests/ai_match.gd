@@ -37,6 +37,8 @@ func _initialize() -> void:
 	cfg["heroes"] = not args.has("no-heroes")
 	cfg["fog"] = not args.has("no-fog")
 	cfg["events"] = not args.has("no-events")
+	cfg["layout"] = String(args.get("layout", MapGen.CLASSIC))  # REPLAY: --layout=ID
+	cfg["mutators"] = Mutators.normalized(Array(String(args.get("mutators", "")).split(",")))  # REPLAY: --mutators=a,b
 	var s := MatchConfig.generate(cfg, seed)
 	var host: Host = null
 	var client: Client = null

@@ -12,8 +12,6 @@ start = {"gold": 600, "souls": 300, "imps": 5}
 keeper = {"slot": 2, "name": "Branch 13", "ai": "easy", "gold": 600, "souls": 300, "imps": 5}
 medals = {"by": "time", "gold": 130, "silver": 170}
 say_brief = chl_intro
-say_won = chl_won
-say_lost = chl_failed
 
 [briefing]
 Quarter end. Head Office has set you and Branch 13 the same target: 4,000 gold mined. The first branch to hit it gets the bonus. The other one gets a performance review.

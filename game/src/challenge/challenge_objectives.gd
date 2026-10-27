@@ -9,6 +9,13 @@ extends Objectives
 ##   action     research: n     n research points (spells clear as usual)
 
 
+## The replicated status keeps the challenge mark (ChallengeRuntime and loading a save look for it).
+func status() -> Dictionary:
+	var st := super()
+	st["challenge"] = String(lv["mission"].get("id", ""))
+	return st
+
+
 func _value(o: Dictionary) -> int:
 	match String(o["kind"]):
 		"paid_up":

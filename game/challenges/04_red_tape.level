@@ -14,8 +14,6 @@ start = {"gold": 1500, "souls": 150, "imps": 6}
 audits = {"first": 75, "every": 100, "count": 2, "teams": {"1": ["CHERUB", "CHERUB", "ANGEL", "ANGEL", "ANGEL"], "2": ["ANGEL", "ANGEL", "ANGEL", "PALADIN", "PALADIN"]}, "extra": {"1": [{"spawn": "ANGEL", "level": 3, "count": 2}], "2": [{"spawn": "PALADIN", "level": 4}]}}
 medals = {"by": "boss", "gold": 95, "silver": 70}
 say_brief = chl_intro
-say_won = chl_won
-say_lost = chl_failed
 
 [briefing]
 Your fighters have been seconded to another branch. Your Trolls have not: they are in the Workshop, and the Workshop has a stockpile of crafting points nobody has signed for.

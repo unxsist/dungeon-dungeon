@@ -91,6 +91,9 @@ func _owned(s: GameState, f: int) -> int:
 
 func _challenges(with_ai: bool) -> void:
 	print("--- challenges")
+	_save_load("strike_breaker", 300, 600)
+	_save_load("quarterly_targets", 1200, 1200)
+	_save_load("skeleton_crew", 1000, 1200)
 	for id in Challenges.ids():
 		check(Challenges.validate(id).is_empty(), "%s validates %s" % [id, Challenges.validate(id)])
 		var r := play(id, "script")
@@ -103,6 +106,42 @@ func _challenges(with_ai: bool) -> void:
 			var a := play(id, "ai")
 			check(String(a["result"]) != "", "%s: KeeperAI reaches a result: %s in %d:%02d, %s" % [id, a["result"],
 				int(a["secs"]) / 60, int(a["secs"]) % 60, Challenges.value_text(id, int(a["value"]))])
+
+
+## A challenge saved mid-way and loaded again carries on exactly like the original (the save's
+## extras hold its ChallengeObjectives, ChallengeRuntime.SAVE_KEY).
+func _save_load(id: String, before: int, after: int) -> void:
+	var lv := Challenges.level(id)
+	var host := Host.new()
+	host.auto_tick = false
+	root.add_child(host)
+	host.setup(Challenges.state(id), [0] as Array[int], KeeperAI.Level.NORMAL)
+	var obj := ChallengeObjectives.new(host.sim, lv, 0, 0)
+	obj.setup()
+	host.ticked.connect(obj.on_ticked)
+	host.sim.set_keeper_ai(0, KeeperAI.Level.NORMAL)
+	for i in before:
+		host.step_once()
+	var data := SaveGame.capture(host.sim, {"slots": [0], "ai": host.ai_level, "faction": 0},
+		{"challenge": id, "seed_used": host.sim.state.map_seed}, Challenges.boot(id))
+	data["extra"][ChallengeRuntime.SAVE_KEY] = obj.save_data()
+	data = bytes_to_var(var_to_bytes(data))
+	var fresh := Host.new()
+	fresh.auto_tick = false
+	root.add_child(fresh)
+	SaveGame.restore_host(fresh, data)
+	var again := ChallengeObjectives.new(fresh.sim, lv, 0, 0)
+	again.load_data(data["extra"][ChallengeRuntime.SAVE_KEY])
+	fresh.ticked.connect(again.on_ticked)
+	check(String(fresh.sim.state.mission.get("challenge", "")) == id, "%s: the save is still a challenge" % id)
+	for i in after:
+		host.step_once()
+		fresh.step_once()
+	check(fresh.sim.state.compute_hash() == host.sim.state.compute_hash() and again.result == obj.result
+			and var_to_bytes(again.status()) == var_to_bytes(obj.status()),
+		"%s: saved at %d s and loaded, it carries on the same (%s)" % [id, before / Defs.TICK_RATE, obj.result if obj.result != "" else "running"])
+	host.queue_free()
+	fresh.queue_free()
 
 
 ## Play a challenge headless: mode "script" (the stand-in below) or "ai" (KeeperAI runs the

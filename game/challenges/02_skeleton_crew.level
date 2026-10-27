@@ -14,8 +14,6 @@ start = {"gold": 800, "souls": 700, "imps": 3, "research": 200}
 audits = {"first": 40, "every": 85, "count": 2, "teams": {"1": ["CHERUB", "CHERUB", "ANGEL"], "2": ["ANGEL", "CHERUB", "ANGEL", "CHERUB", "ANGEL"]}}
 medals = {"by": "boss", "gold": 90, "silver": 60}
 say_brief = chl_intro
-say_won = chl_won
-say_lost = chl_failed
 
 [briefing]
 The staff are on a team-building weekend. Heaven's auditors are not. Two audits are on their way down the corridor from the Pearly Gate, and all you have is three imps and a full soul jar.

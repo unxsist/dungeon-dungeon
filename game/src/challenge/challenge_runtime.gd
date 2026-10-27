@@ -128,7 +128,7 @@ func _process(delta: float) -> void:
 		if (st.get("obj", []) as Array).is_empty():
 			st = st.duplicate()
 			st["obj"] = Objectives.preview(Challenges.level(id))
-		panel.set_items(CampaignRuntime.objective_rows(st, client.state.tick))
+		panel.set_items(CampaignRuntime.objective_rows(_shown_as_campaign(st), client.state.tick))
 		panel.set_header(String(st.get("title", "")), ChallengeCard.medal_icon(_best_medal), _clock(st))
 	if String(st.get("result", "")) != "" and not _ended:
 		_ended = true
@@ -137,6 +137,19 @@ func _process(delta: float) -> void:
 		_end_at -= delta
 		if _end_at < 0.0:
 			_show_result()
+
+
+## The status with challenge-only objective kinds shown like their campaign cousins ("3 / 5").
+static func _shown_as_campaign(st: Dictionary) -> Dictionary:
+	var out := st.duplicate()
+	var obj: Array = []
+	for o: Dictionary in st.get("obj", []):
+		var row := o.duplicate()
+		if String(row.get("kind", "")) == "paid_up":
+			row["kind"] = "staff"
+		obj.append(row)
+	out["obj"] = obj
+	return out
 
 
 ## The header's right side: the clock (counting up; the medal targets are in the card).
