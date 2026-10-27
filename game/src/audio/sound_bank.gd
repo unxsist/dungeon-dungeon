@@ -140,6 +140,11 @@ const SOUNDS := {
 	"ui_punch_clock": {"vol": -6.0, "pitch": 0.0, "cd": 0.5, "max": 1, "bus": "UI"},
 	"ui_drawer": {"vol": -8.0, "pitch": 0.04, "cd": 0.3, "max": 1, "bus": "UI"},
 	"ui_speed": {"vol": -12.0, "pitch": 0.0, "cd": 0.15, "max": 1, "bus": "UI"},
+	# The career map's elevator (TowerView plays these itself).
+	"elevator_ding": {"vol": -7.0, "pitch": 0.0, "cd": 0.2, "max": 1, "bus": "UI"},
+	"elevator_gate": {"vol": -9.0, "pitch": 0.06, "cd": 0.15, "max": 2, "bus": "UI"},
+	"elevator_hum": {"vol": -13.0, "pitch": 0.0, "cd": 0.2, "max": 1, "bus": "UI"},
+	"elevator_click": {"vol": -8.0, "pitch": 0.05, "cd": 0.05, "max": 2, "bus": "UI"},
 	# --- Explore: points of interest (PoiView) and corporate events ---
 	"poi_found": {"vol": -4.0, "pitch": 0.0, "cd": 1.5, "max": 1, "bus": "UI"},
 	"crate_open": {"vol": -3.0, "pitch": 0.04, "cd": 0.5, "max": 1, "dist": 90.0},
