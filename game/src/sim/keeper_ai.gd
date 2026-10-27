@@ -624,6 +624,9 @@ func _build() -> void:
 	for entry: Array in tune["order"]:
 		var room: int = entry[0]
 		var want: int = entry[1]
+		# Campaign hook: only the rooms the mission offers.
+		if not Objectives.allows(state, "rooms", room):
+			continue
 		if room == Defs.Room.TREASURY and full:
 			want = maxi(want, sim.rooms_of(f, room) + 6)
 		elif room == Defs.Room.LAIR and want > 10:

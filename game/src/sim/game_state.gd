@@ -38,6 +38,8 @@ enum Ev {
 	GAME_OVER, ## {w, at} the match is decided: w is the winning keeper (-1: nobody)
 	OWNER,     ## {id, f} a creature changes employer (headhunted by keeper f)
 	RECRUIT,   ## {f, n, b} portal status: tick of the next recruit (-1: none) and why not (Faction.recruit_block)
+	# Campaign: a mission's objectives, unlocks and result (Objectives); absolute, like the others.
+	MISSION,   ## {m} the whole mission status (GameState.mission)
 }
 
 var tick := 0
@@ -55,6 +57,9 @@ var arsenal := Arsenal.new()
 ## The match result: the winning keeper and the tick it was decided (-1 while running).
 var winner := Defs.NO_FACTION
 var ended_at := -1
+# Campaign: the running mission (Objectives.status()): objectives, unlock "rules", result. Empty
+# in skirmish matches.
+var mission: Dictionary = {}
 
 
 func apply(ev: Dictionary) -> void:
@@ -155,6 +160,9 @@ func apply(ev: Dictionary) -> void:
 			var fac := factions[ev["f"]]
 			fac.next_recruit_tick = ev["n"]
 			fac.recruit_block = ev["b"]
+		# Campaign
+		Ev.MISSION:
+			mission = (ev["m"] as Dictionary).duplicate(true)
 		Ev.FX:
 			pass
 
@@ -184,6 +192,7 @@ func to_dict() -> Dictionary:
 		"tick": tick, "seed": map_seed, "next_id": next_id, "wave": wave, "next_wave": next_wave,
 		"winner": winner, "ended_at": ended_at,
 		"grid": grid.to_dict(), "factions": fs, "creatures": cs, "arsenal": arsenal.to_dict(),
+		"mission": mission,  # Campaign
 	}
 
 
@@ -203,6 +212,7 @@ static func from_dict(d: Dictionary) -> GameState:
 		var c := Creature.from_dict(cd)
 		s.creatures[c.id] = c
 	s.arsenal = Arsenal.from_dict(d.get("arsenal", {}))
+	s.mission = (d.get("mission", {}) as Dictionary).duplicate(true)  # Campaign
 	return s
 
 
