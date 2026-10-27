@@ -667,8 +667,18 @@ func test_replication_enet() -> bool:
 	check(remote.state.compute_hash() == host.sim.state.compute_hash(), "remote mirror matches host over ENet")
 	check(_count_kind(host.sim.state, Defs.Tile.FLOOR) - floors_before >= 20, "remote dig command reached host and was executed")
 	check(remote.desync_count == 0, "no desyncs over ENet")
-	link.close()
+	# QA: the host goes away: the client says so once and stops polling (Session goes to the menu).
+	var lost: Array[String] = []
+	link.connection_lost.connect(func(why: String) -> void: lost.append(why))
 	server.close()
+	for i in 300:
+		link.poll()
+		if not lost.is_empty():
+			break
+		OS.delay_msec(5)
+	link.poll()
+	check(lost.size() == 1 and lost[0].begins_with("Lost"), "the client notices the host leaving (%s)" % [lost])
+	link.close()
 	for n in [host, local, remote, link, server]:
 		n.free()
 	return true
