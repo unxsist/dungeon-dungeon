@@ -12,7 +12,7 @@ extends RefCounted
 ##            Toast, Avatar (round; set clip_children to crop a picture), Kbd (a key cap),
 ##            Ribbon (an accent banner), Tooltip, DialogRetro / DialogRetroTitle (Hell 95)
 ##   labels   Title, TitleLight, Heading, Value, Caption (tracked caps), Small, Body, Bold, Mono,
-##            KbdText, TextGood / TextWarn / TextBad / TextAccent / TextMuted, RetroText
+##            KbdText, PillText, TextGood / TextWarn / TextBad / TextAccent / TextMuted, RetroText
 ##   buttons  Button (secondary), BigButton / PrimaryButton (lava), GhostButton, DangerButton,
 ##            RowButton (flat list rows), TabButton (underlined tabs), ConsoleTab (app nav),
 ##            NavButton (sidebar entries), ButtonRetro
@@ -139,6 +139,23 @@ static func icon(icon_name: String) -> Texture2D:
 ## HellOS art by name (res://assets/ui/hellos/<name>.png: the assistant, avatars, the spinner...).
 static func hellos(art_name: String) -> Texture2D:
 	return _tex("res://assets/ui/hellos/%s.png" % art_name)
+
+
+## A round avatar: a disc in a colour with a flat icon on it (chat senders, profile pictures).
+static func avatar(tex: Texture2D, color: Color, px := 32.0) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.theme_type_variation = "Avatar"
+	p.add_theme_stylebox_override("panel", flat(color, Color(0, 0, 0, 0), 0, 999, Vector4(px * 0.16, px * 0.16, px * 0.16, px * 0.16)))
+	p.custom_minimum_size = Vector2(px, px)
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ic := TextureRect.new()
+	ic.texture = tex
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(ic)
+	return p
 
 
 ## Round badge portrait for a creature kind.
@@ -332,6 +349,13 @@ static func svg_icon(svg: String) -> Texture2D:
 	return it
 
 
+## A checklist box: ticked (lava, with a tick) or open.
+static func check(done: bool) -> Texture2D:
+	if done:
+		return svg_icon(_SVG_BOX.replace("CHECK", _SVG_TICK).replace("FILL", "#3ecf8e").replace("RIM", "#3ecf8e"))
+	return svg_icon(_SVG_BOX.replace("CHECK", "").replace("FILL", "#231a1b").replace("RIM", "#6a5250"))
+
+
 ## Text colour for a state: "good", "warn", "bad", "accent", else TEXT.
 static func state_color(state: String) -> Color:
 	match state:
@@ -375,6 +399,7 @@ static func _build() -> Theme:
 	_label(t, "TextBad", font(600), 16, BAD)
 	_label(t, "TextAccent", font(600), 16, LAVA_HI)
 	_label(t, "TextMuted", font(500), 15, TEXT_3)
+	_label(t, "PillText", font(600), 12, TEXT_2)
 	_label(t, "RetroText", font("retro"), 15, Color("1a1010"))
 
 	# Panels
@@ -393,6 +418,8 @@ static func _build() -> Theme:
 	t.set_stylebox("panel", "Ribbon", ribbon)
 	_variation(t, "Chip", "PanelContainer")
 	t.set_stylebox("panel", "Chip", flat(SURFACE_2, LINE, 1, 999, Vector4(10, 4, 12, 4)))
+	_variation(t, "Kpi", "PanelContainer")
+	t.set_stylebox("panel", "Kpi", flat(SURFACE, LINE, 1, 10, Vector4(8, 3, 12, 3)))
 	_variation(t, "Pill", "PanelContainer")
 	t.set_stylebox("panel", "Pill", flat(SURFACE_3, Color(0, 0, 0, 0), 0, 999, Vector4(10, 3, 10, 4)))
 	for p: Array in [["PillGood", GOOD], ["PillWarn", WARN], ["PillBad", BAD], ["PillAccent", LAVA_HI], ["PillInfo", INFO]]:
@@ -499,6 +526,31 @@ static func _build() -> Theme:
 		t.set_font("font", v, font(650))
 	t.set_font_size("font_size", "TabButton", 19)
 	t.set_font_size("font_size", "ConsoleTab", 16)
+	# Tool cards (the console's tray, the staff tiles): a card that takes the lava accent when on.
+	_variation(t, "ToolCard", "Button")
+	var tc_on := flat(Color(LAVA, 0.16), LAVA, 2, 12, Vector4(6, 6, 6, 6))
+	tc_on.shadow_color = Color(LAVA, 0.3)
+	tc_on.shadow_size = 10
+	_buttons(t, "ToolCard", flat(SURFACE_2, LINE, 1, 12, Vector4(6, 6, 6, 6)), flat(SURFACE_3, Color("6a5250"), 1, 12, Vector4(6, 6, 6, 6)),
+		tc_on, flat(Color(SURFACE_2, 0.6), Color(LINE, 0.6), 1, 12, Vector4(6, 6, 6, 6)), TEXT, TEXT_3)
+	# Segmented controls (game speed, small choices): the active segment is a raised chip.
+	_variation(t, "Segment", "Button")
+	var seg_on := flat(SURFACE_3, Color(LAVA, 0.8), 1, 8, Vector4(6, 2, 6, 3))
+	_buttons(t, "Segment", flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 8, Vector4(6, 2, 6, 3)),
+		flat(Color(TEXT, 0.07), Color(0, 0, 0, 0), 0, 8, Vector4(6, 2, 6, 3)), seg_on,
+		flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 8, Vector4(6, 2, 6, 3)), TEXT_3, Color(TEXT_3, 0.5))
+	t.set_color("font_hover_color", "Segment", TEXT)
+	t.set_color("font_pressed_color", "Segment", TEXT)
+	t.set_color("font_hover_pressed_color", "Segment", TEXT)
+	t.set_font("font", "Segment", font("tnum"))
+	t.set_font_size("font_size", "Segment", 14)
+	# Icon buttons in the header (help, pause).
+	_variation(t, "IconButton", "Button")
+	_buttons(t, "IconButton", flat(SURFACE, LINE, 1, 10, Vector4(4, 2, 4, 2)), flat(SURFACE_3, LINE_2, 1, 10, Vector4(4, 2, 4, 2)),
+		flat(Color(LAVA, 0.2), LAVA, 1, 10, Vector4(4, 2, 4, 2)), flat(SURFACE, LINE, 1, 10, Vector4(4, 2, 4, 2)), TEXT_2, TEXT_3)
+	t.set_color("font_hover_color", "IconButton", TEXT)
+	t.set_font("font", "IconButton", font(700))
+	t.set_font_size("font_size", "IconButton", 17)
 	# Hell 95 buttons.
 	_variation(t, "ButtonRetro", "Button")
 	_buttons(t, "ButtonRetro", retro_box(Color("c3bcb4"), Vector4(16, 4, 16, 5)), retro_box(Color("cfc8c0"), Vector4(16, 4, 16, 5)),

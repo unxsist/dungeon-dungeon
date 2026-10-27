@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dpo6wyv7oxaay"
-path="res://.godot/imported/head_office.png-53d5686f8fcb54e042a6992a34a664a0.ctex"
+uid="uid://c3va0tacqmhgd"
+path="res://.godot/imported/uptime.png-711b830821fc01a2032cf24021dd453d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/hellos/head_office.png"
-dest_files=["res://.godot/imported/head_office.png-53d5686f8fcb54e042a6992a34a664a0.ctex"]
+source_file="res://assets/ui/hellos/uptime.png"
+dest_files=["res://.godot/imported/uptime.png-711b830821fc01a2032cf24021dd453d.ctex"]
 
 [params]
 

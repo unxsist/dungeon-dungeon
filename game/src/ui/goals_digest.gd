@@ -93,8 +93,8 @@ func _header(p: ObjectivesPanel, first: bool) -> Control:
 	hb.add_theme_constant_override("separation", 6)
 	hb.add_child(_pic(p.icon, 24))
 	var t := Label.new()
-	t.theme_type_variation = "Title"
-	t.add_theme_font_size_override("font_size", 18)
+	t.theme_type_variation = "Heading"
+	t.add_theme_font_size_override("font_size", 17)
 	t.text = p.title
 	t.clip_text = true
 	t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -102,9 +102,9 @@ func _header(p: ObjectivesPanel, first: bool) -> Control:
 	hb.add_child(t)
 	if p.count != "":
 		var c := Label.new()
-		c.theme_type_variation = "Small"
-		c.add_theme_font_override("font", UiTheme.font(600))
-		c.add_theme_font_size_override("font_size", 14)
+		c.theme_type_variation = "PillText"
+		c.add_theme_stylebox_override("normal", UiTheme.pill(UiTheme.TEXT_2, Vector4(8, 0, 8, 1)))
+		c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		c.text = p.count
 		hb.add_child(c)
 	if first:
@@ -112,9 +112,9 @@ func _header(p: ObjectivesPanel, first: bool) -> Control:
 		all.name = "AllGoals"
 		all.theme_type_variation = "RowButton"
 		all.focus_mode = Control.FOCUS_NONE
-		all.text = "All goals ▸"
-		all.add_theme_font_size_override("font_size", 14)
-		all.add_theme_color_override("font_color", UiTheme.DEEP_RED)
+		all.text = "All goals →"
+		all.add_theme_font_size_override("font_size", 13)
+		all.add_theme_color_override("font_color", UiTheme.LAVA_HI)
 		all.pressed.connect(func() -> void: open_goals.emit())
 		hb.add_child(all)
 	return hb
@@ -126,7 +126,7 @@ func _row(p: ObjectivesPanel, r: Dictionary, with_hint: bool) -> Control:
 	var tex: Texture2D = r.get("icon", null)
 	if tex == null:
 		tex = ObjectivesPanel.art("check_done" if r.get("done", false) else "check_empty")
-	var check := _pic(tex, 20)
+	var check := _pic(tex, 18)
 	check.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	hb.add_child(check)
 	var vb := VBoxContainer.new()
@@ -138,7 +138,7 @@ func _row(p: ObjectivesPanel, r: Dictionary, with_hint: bool) -> Control:
 	t.theme_type_variation = "Bold"
 	t.add_theme_font_size_override("font_size", 15)
 	if r.get("title", false):
-		t.add_theme_color_override("font_color", UiTheme.DEEP_RED)
+		t.add_theme_color_override("font_color", UiTheme.LAVA_HI)
 	t.text = String(r.get("text", ""))
 	t.clip_text = true
 	t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -147,7 +147,7 @@ func _row(p: ObjectivesPanel, r: Dictionary, with_hint: bool) -> Control:
 	var hint := String(r.get("hint", ""))
 	if with_hint and hint != "":
 		var h := Label.new()
-		h.theme_type_variation = "Small"
+		h.theme_type_variation = "TextMuted"
 		h.add_theme_font_size_override("font_size", 13)
 		h.text = hint
 		h.clip_text = true
@@ -173,12 +173,14 @@ func _actions(p: ObjectivesPanel) -> Control:
 		var b := Button.new()
 		b.text = a[1]
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", 14)
-		b.custom_minimum_size = Vector2(0, 28)
-		var sb_normal := UiTheme.frame("button", Vector4(24, 20, 24, 26), Vector4(12, 3, 12, 8))
-		b.add_theme_stylebox_override("normal", sb_normal)
-		b.add_theme_stylebox_override("hover", UiTheme.frame("button", Vector4(24, 20, 24, 26), Vector4(12, 3, 12, 8), Color(1.0, 0.94, 0.84)))
-		b.add_theme_stylebox_override("pressed", UiTheme.frame("button", Vector4(24, 20, 24, 26), Vector4(12, 5, 12, 6), Color(1.0, 0.8, 0.55)))
+		b.theme_type_variation = "GhostButton"
+		b.add_theme_font_size_override("font_size", 13)
+		b.custom_minimum_size = Vector2(0, 26)
+		for st in ["normal", "hover", "pressed", "hover_pressed"]:
+			var sb := (b.get_theme_stylebox(st, "GhostButton") as StyleBoxFlat).duplicate() as StyleBoxFlat
+			sb.content_margin_top = 2
+			sb.content_margin_bottom = 3
+			b.add_theme_stylebox_override(st, sb)
 		var id: String = a[0]
 		b.pressed.connect(func() -> void: p.action.emit(id))
 		hb.add_child(b)

@@ -55,13 +55,45 @@ HELLOS_ICONS = ["hellos_kpi", "hellos_rooms", "hellos_spells", "hellos_traps", "
 HELLOS_ART = ["hellos_apps", "hellos_specials", "hellos_extra"]
 
 
+# The generator's transparency sometimes punches holes into solid shapes (a blotch of alpha in a disc):
+# these sources get their enclosed holes filled with the shape's colour.
+FILL_HOLES = {
+    "head_office": "#F5B82E", "avatar_facilities": "#9C8B82", "avatar_rnd": "#62C8EA", "avatar_payroll": "#FF8A3D",
+    "avatar_hr": "#E8452C", "avatar_compliance": "#F3E9DC", "spell_heal": "#3ECF8E", "app_career": "#9C8B82",
+}
+
+
+def source(f: pathlib.Path) -> pathlib.Path:
+    """The file to cut: f, or a copy with its enclosed transparent holes filled (FILL_HOLES)."""
+    color = FILL_HOLES.get(f.stem)
+    if not color:
+        return f
+    tmp = pathlib.Path("/tmp") / f"ui_assets_{f.parent.name}_{f.name}"
+    work = pathlib.Path("/tmp") / f"ui_assets_holes_{f.stem}"
+    # Holes: transparent pixels the outside can't reach (flood the outside from a corner of a
+    # bordered copy, so shapes touching the canvas edge don't split the outside up).
+    magick(str(f), "-alpha", "extract", "-threshold", "50%", "-bordercolor", "black", "-border", "4",
+           "-fill", "gray50", "-draw", "color 0,0 floodfill", "-shave", "4x4",
+           "-fill", "red", "-opaque", "white", "-fill", "white", "-opaque", "black", "-fill", "black", "+opaque", "white",
+           f"{work}_h.png")
+    # Around the holes, the half-transparent dark fringe gets the colour too.
+    magick(f"{work}_h.png", "-morphology", "Dilate", "Disk:12", "(", str(f), "-alpha", "extract", "-threshold", "96%", "-negate", ")",
+           "-compose", "multiply", "-composite", f"{work}_r.png")
+    magick(str(f), "(", "-clone", "0", "-alpha", "off", "-fill", color, "-colorize", "100", f"{work}_h.png",
+           "-morphology", "Dilate", "Disk:12", "-alpha", "off", "-compose", "copy_opacity", "-composite", ")",
+           "+swap", "-compose", "over", "-composite",
+           "(", "-clone", "0", "-alpha", "off", "-fill", color, "-colorize", "100", f"{work}_r.png", "-alpha", "off",
+           "-compose", "copy_opacity", "-composite", ")", "-compose", "over", "-composite", str(tmp))
+    return tmp
+
+
 def icons(groups: list[str] | None = None) -> None:
     (OUT / "icons").mkdir(parents=True, exist_ok=True)
     # The old sticker groups first; the HellOS groups overwrite the names they redraw.
     for group in groups or ["resources", "status", "rooms", "rooms2", "rooms3", "spells", "spells2", "traps", "conflict", "hud",
                             "hud2", "explore", "events"] + HELLOS_ICONS:
         for f in sorted((SRC / group).glob("*.png")):
-            magick(*cut(f), "-resize", "240x240", "-gravity", "center",
+            magick(*cut(source(f)), "-resize", "240x240", "-gravity", "center",
                    "-background", "none", "-extent", "256x256", str(OUT / "icons" / f.name))
 
 
@@ -71,7 +103,7 @@ def hellos() -> None:
     for group in HELLOS_ART:
         for f in sorted((SRC / group).glob("*.png")):
             size = "768x768" if f.stem == "signature" else "512x512"
-            magick(*cut(f), "-resize", size, str(OUT / "hellos" / f.name))
+            magick(*cut(source(f)), "-resize", size, str(OUT / "hellos" / f.name))
 
 
 def frames() -> None:

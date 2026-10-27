@@ -1,18 +1,23 @@
 class_name CommandButton
 extends Button
-## Illustrated tool tile for the console's icon grid: icon, name, cost and a hotkey badge.
-## A selected (toggled) button gets a glowing red and gold rim; an unaffordable one dims.
-## Spells: a dark shutter with the seconds left covers the card while it recharges
-## (cooldown), and a padlock marks one still locked (show_lock).
+## A tool card in the console's tray (HellOS): icon, name, cost and a keyboard-shortcut badge
+## (a key cap). Two layouts: wide (icon on the left, name and cost beside it) when the tray has
+## room, compact (icon on top) when it hasn't; CommandPanel picks with set_wide(). A toggled card
+## takes the lava accent; an unaffordable one shows its cost in red. Spells: a shutter with the
+## seconds left covers the card while it recharges (cooldown), and a padlock marks one still
+## locked (show_lock).
 
-## Tile size in the console grid (two rows fit the console).
+## The compact card's size (the tray never makes cards smaller).
 const SIZE := Vector2(102, 80)
+## Cards at least this wide use the wide layout.
+const WIDE_MIN := 150.0
 
 var icon_rect: TextureRect
 var name_label: Label
 var cost_label: Label
 var cost_icon: TextureRect
-var badge: Label
+## The key cap ("3", "⇧2") in the card's corner.
+var badge: PanelContainer
 var affordable := true:
 	set(v):
 		if v != affordable:
@@ -29,8 +34,13 @@ var cooldown := 0.0:
 			cooldown = v
 			_shutter.queue_redraw()
 var cooldown_text := ""
+var wide := false
 var _shutter: Control
 var _lock_icon: TextureRect
+var _badge_label: Label
+var _cost_row: HBoxContainer
+var _text: VBoxContainer
+var _box: BoxContainer
 
 
 func _init(title: String, tex: Texture2D, hotkey: String = "", cost_icon_name: String = "gold") -> void:
@@ -38,59 +48,53 @@ func _init(title: String, tex: Texture2D, hotkey: String = "", cost_icon_name: S
 	focus_mode = Control.FOCUS_NONE
 	custom_minimum_size = SIZE
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	theme_type_variation = "ToolCard"
 
-	var vb := VBoxContainer.new()
-	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	vb.offset_top = 4
-	vb.offset_bottom = -8
-	vb.add_theme_constant_override("separation", 0)
-	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(vb)
 	icon_rect = TextureRect.new()
 	icon_rect.texture = tex
-	icon_rect.custom_minimum_size = Vector2(0, 32)
-	icon_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(icon_rect)
 	name_label = Label.new()
 	name_label.text = title
 	name_label.theme_type_variation = "Bold"
 	name_label.add_theme_font_size_override("font_size", 14)
-	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_label.clip_text = true
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.set_meta("fit_width", 94.0)  # Settings > Text size grows it only while it fits
-	vb.add_child(name_label)
-	var cost_row := HBoxContainer.new()
-	cost_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	cost_row.add_theme_constant_override("separation", 3)
-	cost_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(cost_row)
+	_cost_row = HBoxContainer.new()
+	_cost_row.add_theme_constant_override("separation", 4)
+	_cost_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cost_icon = TextureRect.new()
 	cost_icon.texture = UiTheme.icon(cost_icon_name)
-	cost_icon.custom_minimum_size = Vector2(17, 17)
+	cost_icon.custom_minimum_size = Vector2(16, 16)
 	cost_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	cost_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	cost_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	cost_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cost_row.add_child(cost_icon)
+	_cost_row.add_child(cost_icon)
 	cost_label = Label.new()
 	cost_label.theme_type_variation = "Small"
 	cost_label.add_theme_font_size_override("font_size", 13)
-	cost_label.add_theme_font_override("font", UiTheme.font(600))
+	cost_label.add_theme_font_override("font", UiTheme.font("tnum"))
 	cost_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cost_label.set_meta("fit_width", 72.0)
-	cost_row.add_child(cost_label)
+	_cost_row.add_child(cost_label)
+	_text = VBoxContainer.new()
+	_text.add_theme_constant_override("separation", 1)
+	_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_text.add_child(name_label)
+	_text.add_child(_cost_row)
+	_layout(false)
 
-	badge = Label.new()
-	badge.add_theme_font_override("font", UiTheme.font("title"))
-	badge.add_theme_font_size_override("font_size", 14)
-	badge.add_theme_color_override("font_color", UiTheme.CREAM)
-	badge.position = Vector2(6, 4)
+	badge = PanelContainer.new()
+	badge.theme_type_variation = "Kbd"
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	badge.draw.connect(_draw_shift)
+	_badge_label = Label.new()
+	_badge_label.theme_type_variation = "KbdText"
+	_badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(_badge_label)
 	add_child(badge)
 	set_hotkey(hotkey)
 	_shutter = Control.new()
@@ -98,37 +102,81 @@ func _init(title: String, tex: Texture2D, hotkey: String = "", cost_icon_name: S
 	_shutter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_shutter.draw.connect(_draw_shutter)
 	add_child(_shutter)
-	# Paper pop on hover.
-	mouse_entered.connect(func() -> void: _pop(1.15, -0.06))
-	mouse_exited.connect(func() -> void: _pop(1.0, 0.0))
+	mouse_entered.connect(func() -> void: _pop(1.1))
+	mouse_exited.connect(func() -> void: _pop(1.0))
+	resized.connect(_place_corners)
 
 
-## The hotkey badge: "3", or "Shift+2" drawn as a little shift arrow and the 2 (the fonts have
-## no arrow glyphs).
+## Wide cards put the icon left of the name and cost; compact ones stack them.
+func set_wide(on: bool) -> void:
+	if on != wide:
+		_layout(on)
+
+
+func _layout(on: bool) -> void:
+	wide = on
+	if _box:
+		for ch in [icon_rect, _text]:
+			_box.remove_child(ch)
+		_box.queue_free()
+	_box = HBoxContainer.new() if on else VBoxContainer.new()
+	_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_box.add_theme_constant_override("separation", 8 if on else 2)
+	if on:
+		_box.offset_left = 10
+		_box.offset_right = -6
+		_box.offset_top = 6
+		_box.offset_bottom = -6
+		icon_rect.custom_minimum_size = Vector2(36, 36)
+		icon_rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_text.alignment = BoxContainer.ALIGNMENT_CENTER
+		_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		name_label.add_theme_font_size_override("font_size", 14)
+		_cost_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	else:
+		_box.offset_left = 4
+		_box.offset_right = -4
+		_box.offset_top = 8
+		_box.offset_bottom = -7
+		icon_rect.custom_minimum_size = Vector2(0, 30)
+		icon_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_text.alignment = BoxContainer.ALIGNMENT_END
+		_text.size_flags_horizontal = Control.SIZE_FILL
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_label.add_theme_font_size_override("font_size", 14)
+		_cost_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_box.add_child(icon_rect)
+	_box.add_child(_text)
+	add_child(_box)
+	move_child(_box, 0)
+	_place_corners()
+
+
+## The hotkey badge: "3", or "Shift+2" as "⇧2".
 func set_hotkey(hotkey: String) -> void:
-	var shift := hotkey.begins_with("Shift+")
-	badge.text = hotkey.trim_prefix("Shift+")
+	_badge_label.text = hotkey.replace("Shift+", "⇧")
 	badge.visible = hotkey != ""
-	badge.set_meta("shift", shift)
-	badge.add_theme_stylebox_override("normal", UiTheme.flat(UiTheme.INK, UiTheme.CREAM, 2, 8, Vector4(21 if shift else 7, 0, 7, 1)))
 	badge.reset_size()
-	badge.queue_redraw()
+	_place_corners()
 
 
-func _draw_shift() -> void:
-	if not badge.get_meta("shift", false):
+## The key cap sits in the bottom-right corner of wide cards (clear of the name), the top-left of
+## compact ones; the padlock in the top-right corner.
+func _place_corners() -> void:
+	if not badge:
 		return
-	var c := Vector2(12, badge.size.y * 0.5 + 0.5)
-	var pts := PackedVector2Array([c + Vector2(0, -7), c + Vector2(6.5, 0), c + Vector2(3, 0), c + Vector2(3, 6),
-		c + Vector2(-3, 6), c + Vector2(-3, 0), c + Vector2(-6.5, 0)])
-	badge.draw_colored_polygon(pts, UiTheme.CREAM)
+	var bs := badge.get_combined_minimum_size()
+	badge.size = bs
+	badge.position = Vector2(size.x - bs.x - 6, size.y - bs.y - 6) if wide else Vector2(6, 6)
+	if _lock_icon:
+		_lock_icon.position = Vector2(size.x - 27, 5)
 
 
-func _pop(k: float, tilt: float) -> void:
-	icon_rect.pivot_offset = icon_rect.size * Vector2(0.5, 0.8)
-	var tw := icon_rect.create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(icon_rect, "scale", Vector2(k, k), 0.16)
-	tw.tween_property(icon_rect, "rotation", tilt, 0.16)
+func _pop(k: float) -> void:
+	icon_rect.pivot_offset = icon_rect.size * Vector2(0.5, 0.5)
+	icon_rect.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).tween_property(icon_rect, "scale", Vector2(k, k), 0.14)
 
 
 func set_cost(text: String, ok: bool = true) -> void:
@@ -144,10 +192,10 @@ func show_lock(on: bool) -> void:
 		_lock_icon.texture = UiTheme.icon("spell_locked")
 		_lock_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_lock_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		_lock_icon.size = Vector2(28, 28)
-		_lock_icon.position = Vector2(SIZE.x - 32, 3)
+		_lock_icon.size = Vector2(22, 22)
 		_lock_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_lock_icon)
+		_place_corners()
 	if _lock_icon:
 		_lock_icon.visible = on
 
@@ -155,40 +203,27 @@ func show_lock(on: bool) -> void:
 func _draw_shutter() -> void:
 	if cooldown <= 0.0:
 		return
-	var r := Rect2(Vector2(5, 4), Vector2(size.x - 10, (size.y - 12) * cooldown))
+	var r := Rect2(Vector2(1, 1), Vector2(size.x - 2, (size.y - 2) * cooldown))
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.16, 0.05, 0.1, 0.62)
+	sb.bg_color = Color(UiTheme.BG, 0.72)
 	sb.set_corner_radius_all(12)
+	if cooldown < 0.97:
+		sb.corner_radius_bottom_left = 0
+		sb.corner_radius_bottom_right = 0
 	_shutter.draw_style_box(sb, r)
-	_shutter.draw_line(Vector2(10, r.end.y), Vector2(size.x - 10, r.end.y), Color(UiTheme.GOLD, 0.9), 3.0)
+	_shutter.draw_line(Vector2(8, r.end.y), Vector2(size.x - 8, r.end.y), Color(UiTheme.LAVA_HI, 0.9), 2.0)
 	if cooldown_text != "":
 		var font := UiTheme.font("title")
-		var fs := 28
-		var w := font.get_string_size(cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var at := Vector2((size.x - w) * 0.5, size.y * 0.55)
-		_shutter.draw_string_outline(font, at, cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, UiTheme.INK)
-		_shutter.draw_string(font, at, cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.CREAM)
+		var fs := 26
+		var w := font.get_string_size(cooldown_text + "s", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var at := Vector2((size.x - w) * 0.5, size.y * 0.5 + fs * 0.35)
+		_shutter.draw_string(font, at, cooldown_text + "s", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
 
 
 func _restyle() -> void:
-	var dim := locked or not affordable
-	icon_rect.modulate = Color(0.55, 0.5, 0.5, 0.9) if locked else Color.WHITE
-	cost_label.add_theme_color_override("font_color", UiTheme.BAD if not affordable and not locked else UiTheme.INK.lightened(0.2))
-	name_label.modulate = Color(1, 1, 1, 0.6) if dim and locked else Color.WHITE
-
-
-func _draw() -> void:
-	if button_pressed:
-		# Selected tool: a red rim with a soft gold glow around the card.
-		var r := Rect2(Vector2(1, 0), size - Vector2(2, 5))
-		var glow := StyleBoxFlat.new()
-		glow.bg_color = Color(0, 0, 0, 0)
-		glow.border_color = UiTheme.RED
-		glow.set_border_width_all(4)
-		glow.set_corner_radius_all(16)
-		glow.shadow_color = Color(UiTheme.GOLD, 0.75)
-		glow.shadow_size = 8
-		draw_style_box(glow, r)
+	icon_rect.modulate = Color(0.6, 0.55, 0.55, 0.7) if locked else Color.WHITE
+	cost_label.add_theme_color_override("font_color", UiTheme.BAD if not affordable and not locked else UiTheme.TEXT_2)
+	name_label.modulate = Color(1, 1, 1, 0.55) if locked else Color.WHITE
 
 
 func _toggled(_on: bool) -> void:

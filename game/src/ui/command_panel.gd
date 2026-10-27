@@ -1,38 +1,49 @@
 class_name CommandPanel
 extends VBoxContainer
-## The centre of the HUD's bottom console: tab plates on the console's top edge over one page
-## at a time. Rooms (data-driven from Defs, plus Sell), Spells (Defs.SPELL_PROPS: cost, cooldown
-## shutter, padlock until researched) and Traps (Defs.TRAP_PROPS: crafting cost, plus Dismantle)
-## are grids of CommandButton tiles, two rows high; Staff holds the RosterPanel and Goals the
+## The centre of the HUD's bottom console, the HellOS workspace: an app-nav sidebar (Rooms, Spells,
+## Traps, Staff, Goals) beside one page at a time. Rooms (data-driven from Defs, plus Sell), Spells
+## (Defs.SPELL_PROPS: cost, cooldown shutter, padlock until researched) and Traps (Defs.TRAP_PROPS:
+## crafting cost, plus Dismantle) are grids of CommandButton cards, two rows high, as many columns
+## as the width allows (wide cards when there's room); Staff holds the RosterPanel and Goals the
 ## objectives slot (mission checklist, Orientation Day, "What now?"), both given by the Hud
-## (set_page). Texts and icons come from UiCatalog; the tile names show in the tooltips and the
-## Hud's info line.
+## (set_page). A strip of TAB_H stays free over the console's edge (the Hud puts the hand there).
+## Texts and icons come from UiCatalog; the card names show in the tooltips and the info line.
 
 enum Tab { ROOMS, SPELLS, TRAPS, STAFF, GOALS }
 
-## Tab plates: [title, icon, name for Hud.console_tab()].
+## Nav entries: [title, icon, name for Hud.console_tab()].
 const TABS := [["Rooms", "room_workshop", "rooms"], ["Spells", "spell_summon_imp", "spells"],
 	["Traps", "trap_shredder", "traps"], ["Staff", "staff", "staff"], ["Goals", "trophy", "goals"]]
-## Tiles per row on the grid pages.
+## The fewest columns the grid pages lay out (the narrowest console fits these at SIZE.x).
 const COLUMNS := 6
+## The strip over the console's top edge (the memo toasts and the hand sit in it).
 const TAB_H := 40.0
-## The tray's inner padding; the tray is as wide as COLUMNS tiles.
-const TRAY_PAD := 16.0
+## The sidebar's width and its entries' height.
+const NAV_W := 148.0
+const NAV_H := 32.0
+## Space between cards; the widest a card grows.
+const GAP := 6.0
+const CARD_MAX_W := 206.0
 
 var client: Client
 var hand: HandController
 var tooltip: UiTooltip
-## The row of tab plates.
-var tab_row: HBoxContainer
+## The sidebar of nav entries.
+var tab_row: VBoxContainer
+## Columns and card size the grids use now (RosterPanel follows them).
+var columns := COLUMNS
+var card_size := CommandButton.SIZE
 
 var _tabs: Array[Button] = []
 var _pages: Array[Control] = []
 var _grids: Array[GridContainer] = []
+var _body: Control
 var _room_btns: Dictionary = {}  # room (or -1 for sell) -> CommandButton
 var _spell_btns: Array[CommandButton] = []
 var _keys_rev := -1  # Keybinds.revision the hotkey badges show
 var _trap_btns: Dictionary = {}  # trap kind (or -1 for dismantle) -> CommandButton
 var _tab := Tab.ROOMS
+var _fit_key := ""
 
 
 func setup(c: Client, h: HandController, tip: UiTooltip) -> void:
@@ -45,64 +56,117 @@ func setup(c: Client, h: HandController, tip: UiTooltip) -> void:
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_constant_override("separation", 0)
-	tab_row = HBoxContainer.new()
+	var strip := Control.new()
+	strip.custom_minimum_size = Vector2(0, TAB_H)
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(strip)
+	var row := HBoxContainer.new()
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 14)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(row)
+	tab_row = VBoxContainer.new()
 	tab_row.add_theme_constant_override("separation", 2)
 	tab_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	tab_row.custom_minimum_size = Vector2(0, TAB_H)
+	tab_row.custom_minimum_size = Vector2(NAV_W, 0)
 	tab_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(tab_row)
+	row.add_child(tab_row)
 	var group := ButtonGroup.new()
 	for entry: Array in TABS:
 		var b := Button.new()
 		b.name = "Tab_" + String(entry[2])
 		b.text = entry[0]
 		b.icon = UiTheme.icon(entry[1])
-		b.add_theme_constant_override("icon_max_width", 24)
-		b.add_theme_constant_override("h_separation", 5)
-		b.add_theme_font_size_override("font_size", 18)
-		b.theme_type_variation = "ConsoleTab"
+		b.expand_icon = true
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_constant_override("icon_max_width", 22)
+		b.add_theme_constant_override("h_separation", 10)
+		b.add_theme_font_size_override("font_size", 16)
+		b.theme_type_variation = "NavButton"
 		b.toggle_mode = true
 		b.button_group = group
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(100, TAB_H)
+		b.custom_minimum_size = Vector2(NAV_W, NAV_H)
 		var idx := _tabs.size()
 		b.pressed.connect(func() -> void: show_tab(idx))
 		tab_row.add_child(b)
 		_tabs.append(b)
-	var body := Control.new()
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.custom_minimum_size.x = COLUMNS * CommandButton.SIZE.x + (COLUMNS - 1) * 6 + TRAY_PAD * 2.0
-	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(body)
-	# The pages sit in a brass-rimmed tray sunk into the console's leather.
-	var tray := Panel.new()
-	tray.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	tray.offset_top = 6
-	tray.add_theme_stylebox_override("panel", UiTheme.well_panel(0))
-	tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	body.add_child(tray)
+	var rule := ColorRect.new()
+	rule.color = UiTheme.LINE
+	rule.custom_minimum_size = Vector2(1, 0)
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(rule)
+	_body = Control.new()
+	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_body.custom_minimum_size.x = COLUMNS * CommandButton.SIZE.x + (COLUMNS - 1) * GAP
+	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_body.resized.connect(_fit)
+	row.add_child(_body)
 	for i in Tab.size():
 		var page := MarginContainer.new()
 		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		for side in ["left", "right"]:
-			page.add_theme_constant_override("margin_" + side, int(TRAY_PAD))
-		# Grid tiles may reach onto the tray's rim with their lip; scrolling pages stay inside it.
-		page.add_theme_constant_override("margin_top", 15 if i <= Tab.TRAPS else 14)
-		page.add_theme_constant_override("margin_bottom", 9 if i <= Tab.TRAPS else 16)
+		page.add_theme_constant_override("margin_top", 0)
+		page.add_theme_constant_override("margin_bottom", 0)
 		page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_pages.append(page)
-		body.add_child(page)
+		_body.add_child(page)
 		if i <= Tab.TRAPS:
 			var grid := GridContainer.new()
 			grid.columns = COLUMNS
-			grid.add_theme_constant_override("h_separation", 6)
-			grid.add_theme_constant_override("v_separation", 4)
+			grid.add_theme_constant_override("h_separation", int(GAP))
+			grid.add_theme_constant_override("v_separation", int(GAP))
 			grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			grid.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			grid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			page.add_child(grid)
 			_grids.append(grid)
 	show_tab(Tab.ROOMS)
+
+
+## Lay the grids out for the body's width: two rows of cards, as wide as fits (wide layout from
+## CommandButton.WIDE_MIN), centred.
+func _fit() -> void:
+	var avail := _body.size.x
+	var key := "%d:%s" % [int(avail), str(_visible_counts())]
+	if key == _fit_key:
+		return
+	_fit_key = key
+	var most := 0
+	for n: int in _visible_counts():
+		most = maxi(most, n)
+	var fit_cols := maxi(1, int((avail + GAP) / (CommandButton.SIZE.x + GAP)))
+	columns = clampi(maxi(COLUMNS, ceili(most / 2.0)), 1, fit_cols)
+	var w := clampf((avail - (columns - 1) * GAP) / columns, CommandButton.SIZE.x, CARD_MAX_W)
+	card_size = Vector2(floorf(w), CommandButton.SIZE.y)
+	for grid in _grids:
+		grid.columns = columns
+		for b in grid.get_children():
+			(b as Control).custom_minimum_size = card_size
+			if b is CommandButton:
+				(b as CommandButton).set_wide(card_size.x >= CommandButton.WIDE_MIN)
+
+
+func _visible_counts() -> Array:
+	var out := []
+	for grid in _grids:
+		var n := 0
+		for b in grid.get_children():
+			if (b as Control).visible:
+				n += 1
+		out.append(n)
+	return out
+
+
+## Fold the nav to its icons (narrow screens) or unfold it.
+func set_nav_folded(on: bool) -> void:
+	if on == (tab_row.custom_minimum_size.x < NAV_W):
+		return
+	tab_row.custom_minimum_size.x = 46.0 if on else NAV_W
+	for i in _tabs.size():
+		_tabs[i].text = "" if on else String(TABS[i][0])
+		_tabs[i].custom_minimum_size.x = 46.0 if on else NAV_W
+		_tabs[i].icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if on else HORIZONTAL_ALIGNMENT_LEFT
 
 
 ## The Staff and Goals pages are given by the Hud (the roster, the objectives slot).
@@ -170,6 +234,8 @@ func _build() -> void:
 	_grids[Tab.TRAPS].add_child(dismantle)
 	_trap_btns[-1] = dismantle
 	hand.mode_changed.connect(_on_mode_changed)
+	_fit_key = ""
+	_fit()
 
 
 func show_tab(i: int) -> void:
@@ -333,6 +399,7 @@ func _process(_delta: float) -> void:
 		return
 	_campaign_filter()
 	_refresh_hotkeys()
+	_fit()
 	for room: int in _room_btns:
 		if room < 0:
 			continue

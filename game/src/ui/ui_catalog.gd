@@ -291,10 +291,10 @@ static func mood_word(mood: float) -> String:
 
 static func mood_color(mood: float) -> Color:
 	if mood >= Defs.MOOD_COMPLAIN:
-		return Color("4fae3f")
+		return UiTheme.GOOD
 	if mood >= Defs.MOOD_FIGHT:
-		return Color("f0a020")
-	return Color("d8342a")
+		return UiTheme.WARN
+	return UiTheme.BAD
 
 
 ## Icon for a notice, guessed from its text (notices are plain strings from the host).

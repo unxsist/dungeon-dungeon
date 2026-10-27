@@ -1,7 +1,7 @@
 class_name Subtitles
 extends Control
-## Captions for Head Office (the Narrator): a dark strip at the bottom centre with the intercom
-## portrait, "Head Office:" and the line, shown for every line the narrator speaks (also when the
+## Captions for Head Office (the Narrator), as a HellOS huddle: a dark glass card at the bottom
+## centre with @HeadOffice's avatar, a speaking indicator and the line, shown for every line the narrator speaks (also when the
 ## Voice bus is muted, or a line has no voice take). Toggle: Subtitles.set_enabled() (saved in
 ## user://subtitles.cfg).
 
@@ -27,6 +27,7 @@ var _now := 0.0
 var _talking := false
 var _tex_idle: Texture2D
 var _tex_talk: Texture2D
+var _eq: Control
 
 
 static func load_settings() -> void:
@@ -58,8 +59,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_tex_idle = _art("head_office")
-	_tex_talk = _art("head_office_talk")
+	_tex_idle = UiTheme.hellos("hellos_mark")
+	_tex_talk = null
 	_panel = PanelContainer.new()
 	_panel.theme_type_variation = "PanelDark"
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -75,7 +76,7 @@ func _ready() -> void:
 	_panel.add_child(hb)
 	_portrait = TextureRect.new()
 	_portrait.texture = _tex_idle
-	_portrait.custom_minimum_size = Vector2(64, 64)
+	_portrait.custom_minimum_size = Vector2(44, 44)
 	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -87,19 +88,38 @@ func _ready() -> void:
 	vb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(vb)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(head)
 	var who := Label.new()
-	who.text = "HEAD OFFICE"
+	who.text = "@HeadOffice"
 	who.add_theme_font_override("font", UiTheme.font(700))
 	who.add_theme_font_size_override("font_size", 15)
 	who.add_theme_color_override("font_color", UiTheme.GOLD)
 	who.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(who)
+	head.add_child(who)
+	var huddle := Label.new()
+	huddle.text = "in a huddle with you"
+	huddle.theme_type_variation = "TextMuted"
+	huddle.add_theme_font_size_override("font_size", 13)
+	huddle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	huddle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(huddle)
+	# The speaking indicator: three bars bouncing while he talks.
+	_eq = Control.new()
+	_eq.custom_minimum_size = Vector2(16, 14)
+	_eq.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_eq.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_eq.draw.connect(func() -> void:
+		for i in 3:
+			var h := 3.0 + (8.0 * absf(sin(_now * 9.0 + i * 1.7)) if _talking else 0.0)
+			_eq.draw_rect(Rect2(i * 5.0, 14.0 - h, 3.0, h), UiTheme.GOOD))
+	head.add_child(_eq)
 	_text = Label.new()
-	_text.add_theme_font_override("font", UiTheme.font(600))
-	_text.add_theme_font_size_override("font_size", 23)
-	_text.add_theme_color_override("font_color", UiTheme.CREAM)
-	_text.add_theme_color_override("font_outline_color", UiTheme.INK)
-	_text.add_theme_constant_override("outline_size", 4)
+	_text.add_theme_font_override("font", UiTheme.font(550))
+	_text.add_theme_font_size_override("font_size", 22)
+	_text.add_theme_color_override("font_color", UiTheme.TEXT)
 	_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(_text)
 	_panel.modulate.a = 0.0
@@ -124,7 +144,7 @@ func show_line(_key: String, text: String, seconds: float) -> void:
 
 func _set_speaker_text(text: String) -> void:
 	_plain = "Head Office: " + text
-	_text.text = wrap_text(text, UiTheme.font(600), 23, WIDTH)
+	_text.text = wrap_text(text, UiTheme.font(550), 22, WIDTH)
 
 
 ## Greedy word wrap at a pixel width (the panel then sizes exactly to its lines).
@@ -164,6 +184,8 @@ func _process(delta: float) -> void:
 	var show := enabled and _until > _now
 	_panel.modulate.a = move_toward(_panel.modulate.a, 1.0 if show else 0.0, delta / FADE)
 	_panel.visible = _panel.modulate.a > 0.01
+	if _panel.visible:
+		_eq.queue_redraw()
 	if _portrait.visible and _tex_talk:
 		# The intercom lamp flickers while Head Office talks.
 		_portrait.texture = _tex_talk if _talking and fmod(_now, 0.5) < 0.3 else _tex_idle

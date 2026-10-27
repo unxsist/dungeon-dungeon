@@ -1,9 +1,10 @@
 class_name WarningsStrip
 extends HBoxContainer
-## Round badges on the console's top edge for the problems going on right now (the Boss under
-## attack, intruders, a full Lair, no snacks, not enough gold for payday, strikes, knocked-out
-## staff, a full treasury): a sticker icon with a count, red-rimmed when urgent; the tooltip
-## says what's wrong, a click jumps there. compute() is static for tests.
+## Notification badges on the console's edge (HellOS) for the problems going on right now (the
+## Boss under attack, intruders, a full Lair, no snacks, not enough gold for payday, strikes,
+## knocked-out staff, a full treasury): a round icon button with a red count bubble, ringed red
+## when urgent and amber otherwise; the tooltip says what's wrong, a click jumps there.
+## compute() is static for tests.
 
 signal jump(tile: Vector2i)
 
@@ -26,7 +27,7 @@ func setup(c: Client, tip: UiTooltip) -> void:
 	tooltip = tip
 
 
-const BADGE := 40.0
+const BADGE := 38.0
 ## Badges shown at most (the most urgent; the console has room for these).
 const MAX_BADGES := 4
 
@@ -77,29 +78,29 @@ func _make_chip(key: String) -> Button:
 	b.custom_minimum_size = Vector2(BADGE, BADGE)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var bad := key in ["boss", "intruders"]
-	var rim := UiTheme.BAD if bad else Color("e08a1e")
+	var rim := UiTheme.BAD if bad else UiTheme.WARN
 	for state in ["normal", "hover", "pressed"]:
-		var sb := UiTheme.flat(UiTheme.CREAM if state == "hover" else UiTheme.PAPER, rim, 3, int(BADGE / 2.0), Vector4.ZERO)
-		sb.shadow_color = Color(0, 0, 0, 0.35)
-		sb.shadow_size = 3
-		sb.shadow_offset = Vector2(1, 2)
+		var sb := UiTheme.flat(UiTheme.SURFACE_3 if state == "hover" else UiTheme.SURFACE_2, rim, 2, int(BADGE / 2.0), Vector4.ZERO)
+		sb.shadow_color = Color(rim, 0.35) if bad else Color(0, 0, 0, 0.35)
+		sb.shadow_size = 8 if bad else 4
+		sb.shadow_offset = Vector2(0, 1)
 		b.add_theme_stylebox_override(state, sb)
 	var pic := TextureRect.new()
 	pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	pic.offset_left = 5
-	pic.offset_top = 5
-	pic.offset_right = -5
-	pic.offset_bottom = -5
+	pic.offset_left = 7
+	pic.offset_top = 7
+	pic.offset_right = -7
+	pic.offset_bottom = -7
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(pic)
 	var count := Label.new()
-	count.add_theme_font_override("font", UiTheme.font("title"))
-	count.add_theme_font_size_override("font_size", 13)
-	count.add_theme_color_override("font_color", UiTheme.CREAM)
-	count.add_theme_stylebox_override("normal", UiTheme.flat(rim, UiTheme.INK, 2, 8, Vector4(5, -1, 5, 0)))
-	count.position = Vector2(BADGE - 16, -6)
+	count.theme_type_variation = "KbdText"
+	count.add_theme_font_size_override("font_size", 11)
+	count.add_theme_color_override("font_color", Color.WHITE)
+	count.add_theme_stylebox_override("normal", UiTheme.flat(UiTheme.BAD, UiTheme.BG, 2, 999, Vector4(5, 0, 5, 1)))
+	count.position = Vector2(BADGE - 14, -6)
 	count.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(count)
 	b.set_meta("pic", pic)

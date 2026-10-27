@@ -1,8 +1,10 @@
 class_name NoticeLog
 extends HBoxContainer
-## Memo ticker on the console's top edge: the newest notice from head office as a paper slip
-## (two lines at most, the full text in its tooltip) that fades after a while, and a "Memos"
-## button that opens the history above the console. A memo that happened somewhere
+## The memo toasts on the console's edge (HellOS): the newest notice as a chat message from the
+## department that sent it (@HeadOffice, @Payroll, @HR, @Security, @R&D: sender()), one line with
+## the full text in its tooltip, fading after a while; and the fax machine, the inbox button that
+## opens the "#memos" channel above the console with the history. New memos come off the fax
+## (it shudders and prints); bad news makes it screech. A memo that happened somewhere
 ## (Client.alert) has a pin: click it to go there.
 
 signal jump(tile: Vector2i)
@@ -10,7 +12,9 @@ signal jump(tile: Vector2i)
 const SHOW_SEC := 9.0
 const FADE_SEC := 1.2
 const MAX_HISTORY := 40
-const HISTORY_SIZE := Vector2(470, 380)
+const HISTORY_SIZE := Vector2(470, 400)
+## Seconds between two fax screeches.
+const FAX_GAP_SEC := 25.0
 
 ## The HUD's tooltip (full text of a slip).
 var tooltip: UiTooltip
@@ -23,6 +27,11 @@ var _history_panel: PanelContainer
 var _history: VBoxContainer
 var _entries: Array = []  # {text, icon, bad, time, count, at: Vector2i}
 var _expanded := false
+var _unread := 0
+var _unread_badge: Label
+var _paper: Control
+var _fax_t := -100.0
+var _print_t := 1.0
 
 
 func _ready() -> void:
@@ -32,44 +41,71 @@ func _ready() -> void:
 	_recent.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_recent.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_recent)
+	# The fax machine: the inbox.
 	_header = Button.new()
-	_header.theme_type_variation = "ConsoleTab"
+	_header.name = "Memos"
+	_header.theme_type_variation = "IconButton"
 	_header.focus_mode = Control.FOCUS_NONE
-	_header.icon = UiTheme.icon("warning")
+	_header.icon = UiTheme.hellos("fax")
 	_header.expand_icon = true
-	_header.add_theme_constant_override("icon_max_width", 24)
-	_header.add_theme_constant_override("h_separation", 5)
-	_header.add_theme_font_size_override("font_size", 17)
-	_header.size_flags_vertical = Control.SIZE_SHRINK_END
-	_header.custom_minimum_size = Vector2(0, CommandPanel.TAB_H)
+	_header.add_theme_constant_override("icon_max_width", 28)
+	_header.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_header.custom_minimum_size = Vector2(46, 38)
 	_header.toggle_mode = true
 	_header.toggled.connect(func(on: bool) -> void: set_expanded(on))
 	add_child(_header)
+	_paper = Control.new()
+	_paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_paper.draw.connect(_draw_paper)
+	_header.add_child(_paper)
+	_unread_badge = Label.new()
+	_unread_badge.theme_type_variation = "KbdText"
+	_unread_badge.add_theme_color_override("font_color", Color.WHITE)
+	_unread_badge.add_theme_font_size_override("font_size", 11)
+	_unread_badge.add_theme_stylebox_override("normal", UiTheme.flat(UiTheme.LAVA, UiTheme.BG, 2, 999, Vector4(5, 0, 5, 1)))
+	_unread_badge.position = Vector2(30, -7)
+	_unread_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_header.add_child(_unread_badge)
 	# The history opens upwards from the button, over the dungeon.
 	_history_anchor = Control.new()
 	_history_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_history_anchor)
 	_history_panel = PanelContainer.new()
+	_history_panel.theme_type_variation = "CardRaised"
 	_history_panel.visible = false
 	_history_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_history_panel.size = HISTORY_SIZE
 	_history_panel.position = Vector2(-HISTORY_SIZE.x, -HISTORY_SIZE.y - 8)
 	_history_anchor.add_child(_history_panel)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
+	vb.add_theme_constant_override("separation", 8)
 	_history_panel.add_child(vb)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	vb.add_child(head)
 	var title := Label.new()
-	title.theme_type_variation = "Title"
-	title.text = "Memos from Head Office"
-	title.add_theme_font_size_override("font_size", 22)
-	vb.add_child(title)
+	title.theme_type_variation = "Heading"
+	title.text = "# memos"
+	title.add_theme_font_size_override("font_size", 20)
+	head.add_child(title)
+	var sub := Label.new()
+	sub.theme_type_variation = "TextMuted"
+	sub.text = "Head Office broadcasts · via fax"
+	sub.add_theme_font_size_override("font_size", 13)
+	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(sub)
+	var rule := ColorRect.new()
+	rule.color = UiTheme.LINE
+	rule.custom_minimum_size = Vector2(0, 1)
+	vb.add_child(rule)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(scroll)
 	_history = VBoxContainer.new()
 	_history.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_history.add_theme_constant_override("separation", 5)
+	_history.add_theme_constant_override("separation", 2)
 	scroll.add_child(_history)
 	_update_header()
 
@@ -79,6 +115,8 @@ func set_expanded(on: bool) -> void:
 	_header.set_pressed_no_signal(on)
 	_history_panel.visible = on
 	if on:
+		_unread = 0
+		_update_header()
 		for ch in _history.get_children():
 			ch.queue_free()
 		for e: Dictionary in _entries:
@@ -88,9 +126,9 @@ func set_expanded(on: bool) -> void:
 
 ## The history is as tall as its memos, up to HISTORY_SIZE.
 func _fit_history() -> void:
-	var h := minf(HISTORY_SIZE.y, 64.0 + _history.get_combined_minimum_size().y)
+	var h := minf(HISTORY_SIZE.y, 80.0 + _history.get_combined_minimum_size().y)
 	_history_panel.size = Vector2(HISTORY_SIZE.x, h)
-	_history_panel.position = Vector2(-HISTORY_SIZE.x, -h - 8)
+	_history_panel.position = Vector2(-HISTORY_SIZE.x, -h - 10)
 
 
 func push(text: String) -> void:
@@ -107,16 +145,20 @@ func push(text: String) -> void:
 	if _entries.size() > MAX_HISTORY:
 		_entries.pop_back()
 	var slip := _show(e)
-	# Slide in.
+	# Slide up into place.
 	slip.modulate.a = 0.0
-	slip.position.y = 10.0
-	var tw := slip.create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	slip.position.y = 12.0
+	var tw := slip.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(slip, "modulate:a", 1.0, 0.18)
 	tw.tween_property(slip, "position:y", 0.0, 0.25)
+	if not _expanded:
+		_unread += 1
 	_update_header()
-	_header.pivot_offset = _header.size / 2.0
-	_header.scale = Vector2(1.12, 1.12)
-	_header.create_tween().tween_property(_header, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK)
+	# The fax prints it.
+	_print_t = 0.0
+	if e["bad"] and now - _fax_t > FAX_GAP_SEC:
+		_fax_t = now
+		MenuFx.sfx(self, "ui_fax")
 	if _expanded:
 		var h := _slip(e, false)
 		_history.add_child(h)
@@ -148,18 +190,47 @@ func _show(e: Dictionary) -> Control:
 
 
 func _update_header() -> void:
-	_header.text = "Memos %d" % _entries.size() if not _entries.is_empty() else "Memos"
+	_unread_badge.text = str(_unread) if _unread < 100 else "99+"
+	_unread_badge.visible = _unread > 0
+	_unread_badge.reset_size()
+
+
+## The department a memo comes from, by its icon: [handle, avatar icon, avatar colour, name colour].
+static func sender(icon_name: String) -> Array:
+	match icon_name:
+		"gold", "broke", "clock", "soul":
+			return ["Payroll", "gold", Color("5a3a12"), Color("ffb36b")]
+		"staff", "imp", "exit", "strike", "hand", "bed_full", "no_snacks":
+			return ["HR", "staff", Color("4a1d24"), UiTheme.LAVA_HI]
+		"fight", "foe", "raid", "audit", "boss_hit", "halo_broken":
+			return ["Security", "audit", Color("4a3a14"), UiTheme.WARN]
+		"research", "craft":
+			return ["R&D", "research", Color("173a48"), UiTheme.INFO]
+		"dig":
+			return ["Facilities", "dig", Color("3a3030"), UiTheme.TEXT_2]
+	return ["HeadOffice", "", Color("4a1612"), UiTheme.GOLD]
+
+
+## A sender's round avatar (HeadOffice wears the HellOS mark).
+static func sender_avatar(who: Array, px: float) -> PanelContainer:
+	var tex := UiTheme.icon(String(who[1])) if String(who[1]) != "" else UiTheme.hellos("hellos_mark")
+	return UiTheme.avatar(tex, who[2], px)
 
 
 func _slip(e: Dictionary, timed: bool) -> PanelContainer:
 	var at: Vector2i = e["at"]
+	var who := sender(String(e["icon"]))
 	var p := PanelContainer.new()
-	var sb := UiTheme.flat(UiTheme.PAPER, UiTheme.INK, 2, 8, Vector4(6, 2, 8, 3))
-	sb.border_width_left = 6
-	sb.border_color = UiTheme.BAD if e["bad"] else UiTheme.INK
-	sb.shadow_color = Color(0, 0, 0, 0.3)
-	sb.shadow_size = 3
-	sb.shadow_offset = Vector2(1, 2)
+	var sb: StyleBoxFlat
+	if timed:
+		sb = UiTheme.flat(Color(UiTheme.SURFACE_2, 0.97), UiTheme.BAD if e["bad"] else UiTheme.LINE_2, 1, 12, Vector4(6, 3, 10, 3))
+		sb.shadow_color = Color(0, 0, 0, 0.35)
+		sb.shadow_size = 8
+		sb.shadow_offset = Vector2(0, 2)
+	else:
+		sb = UiTheme.flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 10, Vector4(6, 6, 6, 6))
+		if e["bad"]:
+			sb.bg_color = Color(UiTheme.BAD, 0.07)
 	p.add_theme_stylebox_override("panel", sb)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p.size_flags_vertical = Control.SIZE_SHRINK_END if timed else Control.SIZE_FILL
@@ -175,32 +246,61 @@ func _slip(e: Dictionary, timed: bool) -> PanelContainer:
 	if timed:
 		p.set_meta("born", float(e["time"]))
 		if tooltip:
-			tooltip.attach(p, func() -> Dictionary: return {"title": "Memo", "icon": UiTheme.icon(e["icon"]), "body": text,
+			tooltip.attach(p, func() -> Dictionary: return {"title": "@" + String(who[0]), "icon": UiTheme.icon(String(e["icon"])), "body": text,
 				"hint": "Click to go there." if at.x >= 0 else ""})
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 6)
+	hb.add_theme_constant_override("separation", 8)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(hb)
-	hb.add_child(_icon(UiTheme.icon(e["icon"]), 26 if timed else 30))
+	hb.add_child(sender_avatar(who, 26 if timed else 32))
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", -3 if timed else 0)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(col)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 6)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(line)
+	var handle := Label.new()
+	handle.theme_type_variation = "Bold"
+	handle.text = "@" + String(who[0])
+	handle.add_theme_font_size_override("font_size", 12 if timed else 14)
+	handle.add_theme_color_override("font_color", who[3])
+	handle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_child(handle)
+	var when := Label.new()
+	when.theme_type_variation = "TextMuted"
+	when.text = "now" if timed else _ago(float(e["time"]))
+	when.add_theme_font_size_override("font_size", 11 if timed else 12)
+	when.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_child(when)
 	var l := Label.new()
 	l.theme_type_variation = "Body"
 	l.add_theme_font_size_override("font_size", 14 if timed else 15)
-	l.add_theme_constant_override("line_spacing", -3)
 	l.text = text
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	l.custom_minimum_size = Vector2(60, 0)
 	if timed:
-		l.custom_minimum_size.y = 34
-		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		l.max_lines_visible = 2
+		l.clip_text = true
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	else:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(l)
+	col.add_child(l)
 	if at.x >= 0:
-		hb.add_child(_icon(UiTheme.icon("ping"), 22))
+		hb.add_child(_icon(UiTheme.icon("ping"), 20))
 	return p
+
+
+static func _ago(t: float) -> String:
+	var s := int(Time.get_ticks_msec() / 1000.0 - t)
+	if s < 60:
+		return "just now"
+	if s < 3600:
+		return "%d min ago" % (s / 60)
+	return "%d h ago" % (s / 3600)
 
 
 func _icon(tex: Texture2D, px: float) -> TextureRect:
@@ -214,8 +314,26 @@ func _icon(tex: Texture2D, px: float) -> TextureRect:
 	return ic
 
 
-func _process(_delta: float) -> void:
+## A sheet of paper sliding out of the fax's top while it prints.
+func _draw_paper() -> void:
+	if _print_t >= 1.0:
+		return
+	var k := clampf(_print_t / 0.6, 0.0, 1.0)
+	var w := 14.0
+	var h := 12.0 * k
+	var x := (_header.size.x - w) * 0.5
+	_paper.draw_rect(Rect2(x, 6.0 - h, w, h), UiTheme.TEXT)
+	for i in int(h / 3.0):
+		_paper.draw_line(Vector2(x + 3, 6.0 - h + 2 + i * 3), Vector2(x + w - 3, 6.0 - h + 2 + i * 3), UiTheme.TEXT_3, 1.0)
+
+
+func _process(delta: float) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
+	if _print_t < 1.0:
+		_print_t = minf(1.0, _print_t + delta)
+		_header.pivot_offset = _header.size * 0.5
+		_header.rotation = sin(_print_t * 70.0) * 0.05 * (1.0 - _print_t)
+		_paper.queue_redraw()
 	for ch in _recent.get_children():
 		if not ch.has_meta("born"):
 			continue
