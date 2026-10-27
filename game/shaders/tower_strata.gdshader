@@ -160,7 +160,7 @@ void fragment() {
 		float e = cells(cq);
 		float w = max(fwidth(e), 0.001);
 		float deep = smoothstep(-72.0, -88.0, y);
-		float cw = max(0.012 + 0.025 * deep, w * 0.8);
+		float cw = max(0.008 + 0.016 * deep, w * 0.8);
 		float crack = 1.0 - smoothstep(cw, cw + w * 1.5, e);
 		// Not every plate edge is open.
 		crack *= smoothstep(0.3, 0.5, vnoise(cq * 1.7 + 2.0) + 0.35 * deep);

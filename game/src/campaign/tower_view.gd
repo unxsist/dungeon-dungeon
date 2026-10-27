@@ -18,7 +18,8 @@ extends Node3D
 ## The player's paper imp rides an open brass elevator car down the shaft on the left: ride_to(n)
 ## closes the scissor gate, rides (the dial's needle and the camera follow), dings and opens the
 ## gate at level n, then emits `arrived`. Level 0 is the street, Campaign.count() + 1 the core.
-## --campaign-no-haze turns the heat haze off (screenshot comparisons).
+## --campaign-no-haze turns the heat haze off (screenshot comparisons); --campaign-draws prints the
+## map's draw calls every two seconds.
 
 signal arrived(n: int)
 ## A level passed (or reached) on the way: the level indicator follows it.
@@ -138,6 +139,7 @@ var _heat_mats: Dictionary = {}   # "seam" / "magma" / "fall" -> ShaderMaterial 
 var _fans: Array[Node3D] = []
 var _readout: Label3D
 var _haze: MeshInstance3D
+var _draws := -1.0
 
 
 ## The theme of mission n: its `theme` key, else a word of its region, else the campaign order.
@@ -238,6 +240,8 @@ func setup(c: Dictionary, at: int, veil := 0, stamp := 0) -> void:
 	_build_floor(top_floor())
 	_build_car()
 	_build_heat()
+	if CampaignRuntime.cmd_args().has("campaign-draws"):
+		_draws = 0.0
 	car_floor = clampi(at, 0, top_floor())
 	target_floor = car_floor
 	car.position.y = floor_y(car_floor)
@@ -442,7 +446,7 @@ func _warm_lights(lights: Array[OmniLight3D], h: float) -> Array[OmniLight3D]:
 
 
 ## The heat's materials: pulsing seams and flowing lava (tower_heat.gdshader) for the models'
-## "seam" and "magma" surfaces; the lava fall pours.
+## "seam", "magma" and "molten" surfaces; the lava fall pours.
 func _heat_materials(node: Node3D) -> void:
 	for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 		for s in mi.mesh.get_surface_count():
@@ -452,7 +456,7 @@ func _heat_materials(node: Node3D) -> void:
 			var key := m.resource_name
 			if key == "magma" and mi.name == "Fall":
 				key = "fall"
-			if key == "seam" or key == "magma" or key == "fall":
+			if key == "seam" or key == "magma" or key == "fall" or key == "molten":
 				mi.set_surface_override_material(s, _heat_material(key))
 
 
@@ -469,6 +473,11 @@ func _heat_material(key: String) -> ShaderMaterial:
 				m.set_shader_parameter("lava", 1.0)
 				m.set_shader_parameter("energy", 1.5)
 				m.set_shader_parameter("pulse", 0.15)
+			"molten":
+				m.set_shader_parameter("lava", 1.0)
+				m.set_shader_parameter("flecks", 0.0)
+				m.set_shader_parameter("energy", 1.25)
+				m.set_shader_parameter("pulse", 0.1)
 			"fall":
 				m.set_shader_parameter("lava", 1.0)
 				m.set_shader_parameter("flow", 3.2)
@@ -976,6 +985,12 @@ func _process(delta: float) -> void:
 		_cable.scale.y = maxf(0.01, _cable_top - bottom)
 	_hum_heat(delta)
 	_warm(heat_at(_look))
+	if _draws >= 0.0:
+		_draws += delta
+		if _draws > 2.0:
+			_draws = 0.0
+			print("TowerView draw calls: %d (level %.1f)" % [get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,
+				Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME), level_at(_look)])
 	for f in _fans:
 		f.rotation.z += delta * 11.0
 	# Lamps flicker a little; the hovered open level brightens.

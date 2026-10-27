@@ -13,6 +13,8 @@ uniform float energy = 2.4;
 uniform float pulse = 0.35;
 uniform float flow = 0.0;
 uniform float lava = 0.0;
+// Dark crust flecks on still lava (0: none, the view out of the Executive Suite's windows).
+uniform float flecks = 1.0;
 
 varying vec3 wp;
 
@@ -44,8 +46,8 @@ void fragment() {
 		}
 		float n = vnoise(p) * 0.6 + vnoise(p * 2.4 + vec2(7.3, 1.1) - vec2(0.0, TIME * 0.2)) * 0.4;
 		c = mix(vec3(0.85, 0.16, 0.02), bright, smoothstep(0.45, 0.85, n));
-		float flecks = flow > 0.0 ? 0.0 : smoothstep(0.7, 0.78, vnoise(p * 1.7 + vec2(3.0, 9.0)));
-		c = mix(c, vec3(0.12, 0.04, 0.03), flecks * 0.85);
+		float fl = flow > 0.0 ? 0.0 : smoothstep(0.7, 0.78, vnoise(p * 1.7 + vec2(3.0, 9.0)));
+		c = mix(c, vec3(0.12, 0.04, 0.03), fl * flecks * 0.85);
 		e *= 0.75 + 0.5 * n;
 	}
 	e *= 1.0 - pulse * 0.5 + pulse * 0.5 * sin(TIME * 0.8 + wp.x * 0.31 + wp.y * 0.23);

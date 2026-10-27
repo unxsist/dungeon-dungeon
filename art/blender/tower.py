@@ -1850,7 +1850,7 @@ def core():
     # Floor-to-ceiling windows on the back wall: the molten core beyond.
     for k in range(5):
         x = -8.0 + k * 4.0
-        slab(x - 1.6, x + 1.6, DD - 0.08, DD - 0.02, 1.0, 4.7, "magma", bevel=0.0)
+        slab(x - 1.6, x + 1.6, DD - 0.08, DD - 0.02, 1.0, 4.7, "molten", bevel=0.0)
         slab(x - 1.75, x + 1.75, DD - 0.14, DD - 0.04, 0.85, 1.0, "gold", bevel=0.02)
         slab(x - 1.75, x + 1.75, DD - 0.14, DD - 0.04, 4.7, 4.85, "gold", bevel=0.02)
         for s in (-1, 1):
@@ -1897,7 +1897,7 @@ def _chairman():
     # (a smooth curve through a few points, so the outline doesn't step).
     key = [(0.0, -1.6), (11.6, -1.6), (12.9, -1.0), (14.1, 0.7), (15.3, -0.4), (16.0, -2.6), (15.7, -4.9),
            (14.6, -7.0), (12.7, -8.8), (10.2, -10.3), (7.4, -11.4), (4.6, -12.1), (2.2, -12.45), (0.0, -12.55)]
-    half = _smooth(key, 5)
+    half = [(x, _hz(z)) for x, z in _smooth(key, 5)]
     head = [(hc + x, z) for x, z in half] + [(hc - x, z) for x, z in reversed(half[1:-1])]
     plate(list(reversed(head)), y - 0.03, 0.05, "obsidian", bevel=0.0)
     # Glowing cracks in the crust.
@@ -1905,19 +1905,19 @@ def _chairman():
     for (x, z, steps, seed) in ((-11.5, -5.6, 4, 121), (11.0, -5.0, 4, 122), (-6.4, -9.4, 3, 123), (6.8, -9.8, 3, 124),
                                 (-13.2, -1.2, 3, 125), (12.4, -1.0, 3, 126)):
         rnd = random.Random(seed)
-        q = (hc + x, z)
+        q = (hc + x, _hz(z))
         for k in range(steps):
             n = (q[0] + rnd.uniform(-0.7, 0.7), q[1] - rnd.uniform(0.4, 0.8))
             rod((q[0], y - 0.06, q[1]), (n[0], y - 0.06, n[1]), 0.07 * (1.0 - 0.4 * k / steps), "seam", verts=6)
             q = n
     # Heavy brows and a long, unimpressed mouth, glowing from inside.
-    mouth = [(hc + x, -9.1 - 0.025 * x * x) for x in (-5.0, -3.3, -1.6, 0.0, 1.6, 3.3, 5.0)]
+    mouth = [(hc + x, _hz(-9.1 - 0.025 * x * x)) for x in (-5.0, -3.3, -1.6, 0.0, 1.6, 3.3, 5.0)]
     for (x0, z0), (x1, z1) in zip(mouth, mouth[1:]):
         rod((x0, y - 0.07, z0), (x1, y - 0.07, z1), 0.13, "magma", verts=8)
     # His eyes, under the suite's floor: two white-hot slits, frowning, under brows of crust.
     for s in (-1, 1):
-        box((2.9, 0.12, 0.5), (hc + s * 3.7, y - 0.07, -4.7), "eye_hot", bevel=0.06, rot=(0, s * math.radians(13), 0))
-        box((3.6, 0.3, 0.6), (hc + s * 3.6, y - 0.2, -3.75), "basalt_rock", bevel=0.1, rot=(0, s * math.radians(19), 0))
+        box((2.9, 0.12, 0.5), (hc + s * 3.7, y - 0.07, _hz(-4.7)), "eye_hot", bevel=0.06, rot=(0, s * math.radians(13), 0))
+        box((3.6, 0.3, 0.6), (hc + s * 3.6, y - 0.2, _hz(-3.75)), "basalt_rock", bevel=0.1, rot=(0, s * math.radians(19), 0))
     # The horns: black, ringed with glowing bands, curving up and in on both sides of the suite.
     for s in (-1, 1):
         base = Vector((hc + s * 14.6, y - 0.4, -0.6))
@@ -1935,6 +1935,11 @@ def _chairman():
                      rot=(0, s * -0.25 * (1 - k / 12), 0), seg=16)
     marker("light_molten_1", (-2.5, -1.0, 2.5))
     marker("light_molten_2", (hc, y - 1.6, -4.0))
+
+
+def _hz(z: float) -> float:
+    """The Chairman's face is a little shorter than drawn, so his chin clears the bottom of the view."""
+    return -1.6 + (z + 1.6) * 0.86
 
 
 def _smooth(pts: list, steps: int) -> list:
