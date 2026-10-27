@@ -43,6 +43,7 @@ func hit(attacker: Creature, victim: Creature, ranged := false) -> void:
 	if victim.state == Defs.CState.HELD or victim.state == Defs.CState.CARRIED:
 		return
 	var dmg := modified_damage(attacker.kind, attacker.level, victim)
+	dmg = sim.drama.hit_damage(attacker, dmg)  # DRAMA: hotheads, team players
 	sim.emit({"t": GameState.Ev.FX, "fx": "strike", "id": attacker.id, "victim": victim.id, "p": victim.tile, "dmg": dmg,
 		"ranged": ranged})
 	_fight_notice(attacker, victim)
@@ -171,7 +172,7 @@ func gain_xp(c: Creature, amount: int) -> void:
 	if c.hp > 0:
 		sim.emit({"t": GameState.Ev.HP, "id": c.id, "hp": c.hp + Defs.max_hp(c.kind, lv) - Defs.max_hp(c.kind, old)})
 	sim.emit({"t": GameState.Ev.FX, "fx": "level_up", "id": c.id, "p": c.tile, "lv": lv})
-	sim.notice(c.faction, "Your %s reached level %d!" % [Defs.creature_title(c.kind), lv], "", "", state.grid.idx(c.tile))
+	sim.drama.on_level_up(c, lv)  # DRAMA: the level memo, as a promotion
 
 
 ## A hero, or an enemy keeper's creature, hits a keeper's Heart (the Boss). The first hit after a

@@ -750,3 +750,133 @@ static func hr_interview_souls(kind: int) -> int:
 ## Chance that a recycled body comes back as a Temp Worker: bigger plants recycle better.
 static func recycle_temp_chance(tiles: int) -> float:
 	return minf(0.6, 0.1 + 0.02 * tiles)
+
+
+# --- DRAMA: office drama (OfficeDrama) and Head Office requests (HeadOffice) ---------------------
+
+## Personality traits: every hire gets one or two (OfficeDrama, when GameState.drama is on). name, icon
+## (UiTheme.icon) and text (the personnel file's one-liner); for: who can have it ("any", "work": has a
+## work room with an output, "craft": researches or crafts, "fighter": brave staff, "trains": can train,
+## "wage": is paid); never: traits it can't be combined with. The other numbers are read where the effect
+## hooks in (OfficeDrama: work_rate, mood_delta, decide, hit_damage, ...).
+const TRAIT_PROPS := {
+	"workaholic": {"name": "Workaholic", "icon": "trait_workaholic", "for": "work", "never": ["lazy_genius", "insomniac"],
+		"text": "Works 25% faster and skips breaks. Burns out.", "work": 1.25, "tire": 1.4, "burnout": 1.8,
+		"energy": 8.0, "food": 12.0},
+	"gossip": {"name": "Gossip", "icon": "trait_gossip", "for": "any", "never": [],
+		"text": "Coworkers nearby catch their mood. Good or bad.", "radius": 2, "good": 0.5, "bad": -0.6},
+	"brown_noser": {"name": "Brown-noser", "icon": "trait_brown_noser", "for": "work", "never": [],
+		"text": "Works 30% faster near the Boss, 20% slower anywhere else.", "near": 1.3, "far": 0.8, "radius": 10},
+	"arsonist": {"name": "Arsonist", "icon": "trait_arsonist", "for": "work", "never": [],
+		"text": "Now and then sets their room on fire. Imps put it out.", "chance": 0.006},
+	"union_rep": {"name": "Union Rep", "icon": "trait_union_rep", "for": "wage", "never": ["loyal"],
+		"text": "Strikes when owed, and owed coworkers nearby join in.", "radius": 4},
+	"lazy_genius": {"name": "Lazy Genius", "icon": "trait_lazy_genius", "for": "craft", "never": ["workaholic"],
+		"text": "Works 40% slower, but now and then has a 6x breakthrough.", "work": 0.6, "crit": 0.06, "crit_mult": 6},
+	"kleptomaniac": {"name": "Kleptomaniac", "icon": "trait_kleptomaniac", "for": "any", "never": [],
+		"text": "Pockets your gold now and then. A slap shakes it loose.", "every": 40 * TICK_RATE, "share": 0.02,
+		"min": 10, "max": 60},
+	"team_player": {"name": "Team Player", "icon": "trait_team_player", "for": "fighter", "never": ["coward"],
+		"text": "Colleagues fighting near them hit 20% harder.", "radius": 2, "damage": 1.2},
+	"coward": {"name": "Coward", "icon": "trait_coward", "for": "fighter", "never": ["team_player", "hothead"],
+		"text": "Runs from a fight once below 60% health.", "flee": 0.6},
+	"hothead": {"name": "Hothead", "icon": "trait_hothead", "for": "fighter", "never": ["coward"],
+		"text": "Hits 30% harder. Picks brawls when merely annoyed.", "damage": 1.3, "brawl_mood": 45, "brawl_chance": 0.12},
+	"overachiever": {"name": "Overachiever", "icon": "trait_overachiever", "for": "trains", "never": [],
+		"text": "Trains 50% faster. Sulks after 4 minutes without a promotion.", "xp": 1.5, "patience": 4 * 60 * TICK_RATE,
+		"sulk": -0.3},
+	"penny_pincher": {"name": "Penny Pincher", "icon": "trait_penny_pincher", "for": "wage", "never": [],
+		"text": "Asks half the wage. Sulks twice as hard when unpaid.", "wage": 0.5, "unpaid": 2.0},
+	"drama_queen": {"name": "Drama Queen", "icon": "trait_drama_queen", "for": "any", "never": [],
+		"text": "Every mood swing hits 60% harder. Both ways.", "swing": 1.6},
+	"loyal": {"name": "Loyal", "icon": "trait_loyal", "for": "any", "never": ["union_rep"],
+		"text": "Takes three times as long to quit. Shrugs off slaps.", "patience": 3.0, "slap": 0.5},
+	"insomniac": {"name": "Insomniac", "icon": "trait_insomniac", "for": "any", "never": ["workaholic"],
+		"text": "Needs half the sleep. Grumbles in bed.", "sleep": 2.0, "bed_mood": -0.2},
+}
+## Chance that a hire gets a second trait.
+const TRAIT_SECOND := 0.45
+## Career events. A month is a payday cycle: Employee of the Month is named EOTM_DELAY_TICKS after
+## payday (the best score: seconds at work or training, plus EOTM_LEVEL_SCORE per level gained),
+## gets EOTM_MOOD and everyone else EOTM_ENVY. BURNOUT_SECS seconds of work without sleep (workaholics
+## count Defs.TRAIT_PROPS burnout x) burn a creature out: a sick day of SICK_TICKS in bed.
+const EOTM_DELAY_TICKS := 30 * TICK_RATE
+const EOTM_MOOD := 15.0
+const EOTM_ENVY := -3.0
+const EOTM_LEVEL_SCORE := 40
+const EOTM_MIN_SCORE := 30
+const BURNOUT_SECS := 300
+const SICK_TICKS := 40 * TICK_RATE
+## A resignation letter: withdrawn when its writer is slapped, paid or dropped on its work room, Break
+## Room or Lair: rage gone and mood up to at least LETTER_FIXED_MOOD.
+const LETTER_FIXED_MOOD := 32.0
+## Drama memos: at most one per DRAMA_MEMO_GAP_MIN..MAX ticks per keeper (letters skip the queue but
+## wait DRAMA_URGENT_GAP); a memo nobody had room for goes stale after DRAMA_MEMO_STALE.
+const DRAMA_MEMO_GAP_MIN := 30 * TICK_RATE
+const DRAMA_MEMO_GAP_MAX := 45 * TICK_RATE
+const DRAMA_URGENT_GAP := 8 * TICK_RATE
+const DRAMA_MEMO_STALE := 25 * TICK_RATE
+## Office fires (the Arsonist): the tile stops working, creatures within OFFICE_FIRE_RADIUS lose
+## OFFICE_FIRE_MOOD a second; after OFFICE_FIRE_SPREAD_TICKS it spreads to a neighbouring tile of the
+## room, after OFFICE_FIRE_RUIN_TICKS the tile loses its room. At most OFFICE_FIRES_MAX per keeper.
+const OFFICE_FIRE_RADIUS := 2
+const OFFICE_FIRE_MOOD := -0.4
+const OFFICE_FIRE_SPREAD_TICKS := 25 * TICK_RATE
+const OFFICE_FIRE_RUIN_TICKS := 50 * TICK_RATE
+const OFFICE_FIRES_MAX := 3
+
+## Head Office requests (HeadOffice): every HO_GAP_MIN..MAX ticks (the first after HO_FIRST_TICKS) each
+## keeper without one is offered a request; it stands for HO_OFFER_TICKS, then counts as declined. An
+## accepted request runs "secs" seconds; success pays the reward, failure costs the penalty. The result
+## stays on the card for HO_SHOW_TICKS.
+const HO_FIRST_TICKS := 3 * 60 * TICK_RATE
+const HO_GAP_MIN := 3 * 60 * TICK_RATE
+const HO_GAP_MAX := 5 * 60 * TICK_RATE
+const HO_OFFER_TICKS := 30 * TICK_RATE
+const HO_SHOW_TICKS := 6 * TICK_RATE
+## check: how HeadOffice measures it (see HeadOffice._progress). goal: the number to reach (some are
+## worked out when offered). needs: what the keeper must have for it to be offered. ai: computer keepers
+## may accept it. reward / penalty: [kind, amount] (HeadOffice.REWARDS / PENALTIES).
+const REQUEST_PROPS := {
+	"q3_gold": {"title": "Hit %s gold by Q3", "text": "Shareholders want to see a number. This number.",
+		"check": "gold", "secs": 180, "needs": "", "ai": true, "reward": ["souls", 150], "penalty": ["pay_cut", 15]},
+	"fire_anyone": {"title": "Fire someone. Anyone.",
+		"text": "Head Office needs to see decisive leadership. Drop an employee on your portal to let them go.",
+		"check": "fired", "goal": 1, "secs": 120, "needs": "staff3", "ai": false, "reward": ["gold", 600],
+		"penalty": ["mood_hit", 10]},
+	"nephew": {"title": "Host the Regional Manager's nephew",
+		"text": "He's 'between opportunities'. Keep him on staff and in one piece for 3 minutes. Don't let him touch anything.",
+		"check": "intern", "goal": 1, "secs": 180, "needs": "bed", "ai": false, "reward": ["audit_delay", 180],
+		"penalty": ["surprise_audit", 60]},
+	"no_strikes": {"title": "Zero strikes for 4 minutes", "text": "The board has heard the word 'union'. They'd like to stop hearing it.",
+		"check": "no_strike", "goal": 1, "secs": 240, "needs": "staff2", "ai": true, "reward": ["gold", 500],
+		"penalty": ["restructuring", 1]},
+	"beat_rival": {"title": "Win a fight against %s", "text": "Knock out %d of their staff. Make it look like an accident.",
+		"check": "ko_rival", "goal": 2, "secs": 240, "needs": "rival", "ai": false, "reward": ["free_hire", 1],
+		"penalty": ["mood_hit", 8]},
+	"meeting": {"title": "Have %d staff attend a meeting", "text": "Nothing says productivity like a calendar invite. They must all be in the Conference Room at once.",
+		"check": "meeting", "goal": 3, "secs": 200, "needs": "conference", "ai": false, "reward": ["research", 60],
+		"penalty": ["mood_hit", 8]},
+	"build_room": {"title": "Build a %s by Friday", "text": "Head Office saw one in a brochure. %d more tiles of it, please.",
+		"check": "room", "goal": 9, "secs": 180, "needs": "", "ai": true, "reward": ["gold", 0], "penalty": ["pay_cut", 10]},
+	"audit_clean": {"title": "Survive the audit without losing anyone",
+		"text": "The auditors arrive soon. Head Office wants a clean report: nobody killed, poached or walking out.",
+		"check": "no_loss", "goal": 1, "secs": 0, "needs": "audit", "ai": false, "reward": ["souls", 300],
+		"penalty": ["restructuring", 1]},
+	"soul_drive": {"title": "Soul drive: bank %s souls", "text": "Give generously to the quarterly soul drive. Give everything.",
+		"check": "souls", "secs": 180, "needs": "", "ai": true, "reward": ["gold", 700], "penalty": ["pay_cut", 10]},
+	"expansion": {"title": "Claim %d more tiles", "text": "Growth! Growth is good. Head Office would like more floor, and would like it now.",
+		"check": "tiles", "goal": 30, "secs": 180, "needs": "", "ai": true, "reward": ["souls", 120], "penalty": ["pay_cut", 10]},
+	"slap_quota": {"title": "Morale is too high", "text": "Engagement scores are suspiciously high. Slap %d employees back down to industry standard.",
+		"check": "slaps", "goal": 8, "secs": 120, "needs": "", "ai": false, "reward": ["gold", 400], "penalty": ["mood_hit", 6]},
+	"no_slaps": {"title": "HR complaint pending", "text": "Somebody filed a complaint about 'the hand'. No slapping anyone for 3 minutes.",
+		"check": "no_slap", "goal": 1, "secs": 180, "needs": "", "ai": true, "reward": ["souls", 150], "penalty": ["pay_cut", 10]},
+	"headcount": {"title": "Grow the headcount", "text": "Hire %d new employees. Interns count. Interns always count.",
+		"check": "hired", "goal": 2, "secs": 240, "needs": "portal", "ai": true, "reward": ["gold", 500], "penalty": ["mood_hit", 6]},
+	"white_paper": {"title": "Publish a white paper", "text": "Bank %d research. Nobody will read it, but it must exist.",
+		"check": "research", "goal": 80, "secs": 200, "needs": "research", "ai": true, "reward": ["souls", 150],
+		"penalty": ["pay_cut", 10]},
+	"engagement": {"title": "Engagement survey", "text": "Average staff mood must be 70 or better when the survey closes. Smile, everyone.",
+		"check": "mood", "goal": 70, "secs": 150, "needs": "staff3", "ai": true, "reward": ["gold", 600],
+		"penalty": ["mood_hit", 8]},
+}

@@ -42,6 +42,8 @@ static func from_args(args: Dictionary) -> Dictionary:
 		cfg["fog"] = false
 	if args.has("no-events"):
 		cfg["events"] = false
+	if args.has("no-drama") or args.has("no-requests"):
+		cfg["drama" if args.has("no-drama") else "requests"] = false  # DRAMA
 	return cfg
 
 
@@ -54,6 +56,9 @@ static func normalized(d: Dictionary) -> Dictionary:
 	cfg["keepers"] = clampi(int(cfg["keepers"]), 1, Defs.MAX_FACTIONS)
 	if int(d.get("mission", 0)) > 0:
 		cfg["mission"] = int(d["mission"])
+	for k in ["drama", "requests"]:  # DRAMA: office drama and Head Office requests (on unless false)
+		if d.has(k):
+			cfg[k] = bool(d[k])
 	return cfg
 
 
@@ -81,6 +86,7 @@ static func generate(cfg: Dictionary, map_seed: int) -> GameState:
 		Explore.init_fog(s)
 	if bool(cfg.get("events", true)):
 		s.corp_next = Defs.CORP_FIRST_TICKS
+	HeadOffice.setup(s, bool(cfg.get("drama", true)), bool(cfg.get("requests", true)))  # DRAMA
 	return s
 
 
@@ -94,4 +100,5 @@ static func mission_state(n: int) -> GameState:
 		push_warning("Level %s: %s" % [Campaign.path(n_ok), e])
 	s.next_wave = -1
 	s.mission = Objectives.initial_status(lv, n_ok, Campaign.unlocks_for(n_ok))
+	HeadOffice.setup(s, true, Campaign.mechanic_from(n_ok, "requests"))  # DRAMA
 	return s

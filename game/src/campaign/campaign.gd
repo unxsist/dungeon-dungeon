@@ -73,6 +73,8 @@ const MECHANICS := {
 	"events": {"name": "Corporate events", "icon": "ev_office_party", "blurb": "Head Office's whims: parties, drills, crashes."},
 	"ruins": {"name": "Abandoned offices", "icon": "poi_ruin", "blurb": "Claim a dead branch's rooms, and wake its old staff."},
 	"heat": {"name": "Server heat", "icon": "warning", "blurb": "Racks run hot. IT Support keeps them cool; imps put fires out."},
+	# DRAMA: Head Office requests (HeadOffice).
+	"requests": {"name": "Head Office requests", "icon": "drama_request", "blurb": "Now and then Head Office asks for something. Accept: a reward if you deliver, a penalty if not."},
 }
 
 ## Rank by missions completed: [missions, title, badge].
@@ -277,6 +279,14 @@ static func display_name(cat: String, name: String) -> String:
 		"traps":
 			return String(Defs.trap_prop(id, "name"))
 	return Defs.creature_title(id)
+
+
+## DRAMA: is a mechanic introduced by mission n or one before it?
+static func mechanic_from(n: int, mechanic: String) -> bool:
+	for i in range(1, mini(n, count()) + 1):
+		if mechanic in introduced(i).get("mechanics", []):
+			return true
+	return false
 
 
 ## Defs id of a level-file name (-1 when unknown or a mechanic).

@@ -58,6 +58,7 @@ func sync() -> void:
 func on_creature_beaten(victim: Creature, by: Creature) -> void:
 	if Defs.is_hero(victim.kind) or not by:
 		return
+	sim.head_office.on_beaten(victim, by)  # DRAMA: "Win a fight against Branch 999"
 	if not Defs.is_hero(by.kind) and by.faction != victim.faction:
 		add(by.faction, "foes")
 	add(victim.faction, "lost")

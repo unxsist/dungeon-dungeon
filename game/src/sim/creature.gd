@@ -26,6 +26,13 @@ var food := 100
 var mood := Defs.MOOD_START
 ## Wages owed (unpaid payday)
 var owed := 0
+# --- DRAMA: the personnel file (OfficeDrama, Ev.PROFILE): name, job title, traits (Defs.TRAIT_PROPS
+# keys) and career status: {"letter": tick a handed-in resignation takes effect, "sick": tick a sick day
+# ends, "eotm": months won as Employee of the Month, "intern": the Regional Manager's nephew}.
+var pname := ""
+var ptitle := ""
+var traits: Array = []
+var career: Dictionary = {}
 
 
 func is_moving(tick: int) -> bool:
@@ -39,6 +46,7 @@ func to_dict() -> Dictionary:
 		"state": state, "target": target, "level": level, "xp": xp, "hp": hp,
 		"carry": carry, "slapped": slapped_until, "energy": energy, "food": food,
 		"mood": mood, "owed": owed,
+		"pn": pname, "pt": ptitle, "tr": traits.duplicate(), "cr": career.duplicate(),  # DRAMA
 	}
 
 
@@ -62,4 +70,9 @@ static func from_dict(d: Dictionary) -> Creature:
 	c.food = d["food"]
 	c.mood = d["mood"]
 	c.owed = d["owed"]
+	# DRAMA: the personnel file.
+	c.pname = d.get("pn", "")
+	c.ptitle = d.get("pt", "")
+	c.traits = (d.get("tr", []) as Array).duplicate()
+	c.career = (d.get("cr", {}) as Dictionary).duplicate()
 	return c
