@@ -8,6 +8,9 @@ extends Control
 ## Head Office has cleared you for, Main menu, Reset career); on the right the mission card
 ## (pitch, objectives, bonus, rewards, best grade, Start/Replay); at the top the floor indicator.
 ##
+## Dev flags (read here): --campaign-overview stays on the whole tower, --campaign-themes=a,b,...
+## dresses floors 1, 2, ... in those themes (art review), --campaign-photos runs TowerPhotos.
+##
 ## Lays itself out in its parent's rect (a UiRoot, 1920x1080 design units). Emits start_mission
 ## with the boot dictionary of the chosen mission, or closed (Main menu).
 
@@ -52,6 +55,9 @@ var _last_click := -10.0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	if CampaignRuntime.cmd_args().has("campaign-photos"):
+		add_child(TowerPhotos.new())
+		return
 	if career.is_empty():
 		career = Campaign.load_career()
 	var next := mini(Campaign.next_mission(career), Campaign.count())
@@ -59,11 +65,22 @@ func _ready() -> void:
 	# The car starts where the player was: on the mission just done when coming back from a
 	# win (it then rides up), in the lobby on a new career, else at the picked floor.
 	var start := selected
-	if focus_mission > 1 and (career["completed"] as Dictionary).has(focus_mission - 1):
+	var veil := 0
+	var last := Campaign.count()
+	var all_done := Campaign.next_mission(career) > last
+	if focus_mission == last and all_done:
+		# Back from the last mission: up to the Executive Suite, whose lights come on.
+		start = last
+		selected = last + 1
+		veil = last + 1
+	elif focus_mission > 1 and (career["completed"] as Dictionary).has(focus_mission - 1):
 		start = focus_mission - 1
+		# Back from a win: the next floor's renovation comes down when the car gets there.
+		if not (career["completed"] as Dictionary).has(focus_mission):
+			veil = focus_mission
 	elif Campaign.completed_count(career) == 0 and focus_mission <= 1:
 		start = 0
-	_build_view(start)
+	_build_view(start, veil, start if veil > 0 else 0)
 	_build_ui()
 	resized.connect(_layout)
 	_layout.call_deferred()
@@ -75,6 +92,11 @@ func _ready() -> void:
 	elif not args.has("campaign-hover"):
 		tower.glide_in(0.2, GLIDE)
 		ride_at = GLIDE + 0.3
+	if veil > 0:
+		get_tree().create_timer(ride_at).timeout.connect(func() -> void:
+			if is_instance_valid(tower):
+				tower.stamp_plaque(start))
+		ride_at += 0.6
 	if start != selected:
 		get_tree().create_timer(ride_at).timeout.connect(func() -> void:
 			if is_instance_valid(tower):
@@ -83,7 +105,7 @@ func _ready() -> void:
 
 # --- The tower ------------------------------------------------------------------------
 
-func _build_view(start: int) -> void:
+func _build_view(start: int, veil: int, stamp: int) -> void:
 	_vp = SubViewport.new()
 	_vp.own_world_3d = true
 	_vp.msaa_3d = Viewport.MSAA_4X
@@ -91,9 +113,15 @@ func _build_view(start: int) -> void:
 	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_vp)
 	tower = TowerView.new()
+	var args := CampaignRuntime.cmd_args()
+	if args.has("campaign-themes"):
+		tower.themes = String(args["campaign-themes"]).split(",")
 	_vp.add_child(tower)
-	tower.setup(career, start)
+	tower.setup(career, start, veil, stamp)
 	tower.passing.connect(_on_passing)
+	tower.arrived.connect(func(n: int) -> void:
+		if n == tower.veiled:
+			tower.unveil(n))
 	_view = TextureRect.new()
 	_view.name = "Tower"
 	_view.texture = _vp.get_texture()
@@ -132,6 +160,9 @@ func _on_view_input(e: InputEvent) -> void:
 				_step(-1)
 			MOUSE_BUTTON_LEFT:
 				var n := tower.floor_at(_view_point(e.position))
+				if n == tower.top_floor() and _rideable(n):
+					select(n)
+					return
 				if n < 1 or n > Campaign.count():
 					return
 				if (e.double_click or (n == selected and Time.get_ticks_msec() / 1000.0 - _last_click < 0.4)) and Campaign.is_open(career, n):
@@ -148,10 +179,17 @@ func _step(dir: int) -> void:
 	var n := selected + dir
 	if n < 1:
 		return
-	if n > Campaign.count() or not Campaign.is_open(career, n):
+	if not _rideable(n):
 		tower.refuse()
 		return
 	select(n)
+
+
+## The car stops at open floors, and at the Executive Suite once every floor is cleared.
+func _rideable(n: int) -> bool:
+	if n == Campaign.count() + 1:
+		return Campaign.next_mission(career) > Campaign.count()
+	return n >= 1 and n <= Campaign.count() and Campaign.is_open(career, n)
 
 
 # --- The UI around it -----------------------------------------------------------------
@@ -457,14 +495,19 @@ func hover(n: int) -> void:
 	hovered = n
 	if tower:
 		tower.set_hovered(n)
+	if _view:
+		var open := _rideable(n)
+		_view.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if open else Control.CURSOR_ARROW
 	_show_card(n if n > 0 else selected)
 
 
 func select(n: int) -> void:
-	if n < 1 or n > Campaign.count():
+	if n < 1 or n > Campaign.count() + 1:
+		return
+	if n > Campaign.count() and not _rideable(n):
 		return
 	selected = n
-	if Campaign.is_open(career, n):
+	if _rideable(n):
 		if n != tower.target_floor:
 			tower.sfx("elevator_click", -4.0)
 		tower.ride_to(n)
@@ -472,7 +515,7 @@ func select(n: int) -> void:
 
 
 func _start(n: int) -> void:
-	if Campaign.is_open(career, n):
+	if n >= 1 and n <= Campaign.count() and Campaign.is_open(career, n):
 		start_mission.emit(Campaign.boot(n))
 
 
@@ -610,6 +653,8 @@ func _goal_row(icon: Texture2D, text: String, bonus: bool) -> Control:
 # --- Every frame and the keyboard ------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	if not _vp:
+		return
 	# (The main menu keeps this screen around hidden: don't render the tower then.)
 	var mode := SubViewport.UPDATE_ALWAYS if is_visible_in_tree() else SubViewport.UPDATE_DISABLED
 	if _vp.render_target_update_mode != mode:
@@ -627,7 +672,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not visible or not (event is InputEventKey and event.pressed):
+	if not tower or not visible or not (event is InputEventKey and event.pressed):
 		return
 	match event.keycode:
 		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:

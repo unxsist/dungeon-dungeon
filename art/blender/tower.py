@@ -177,7 +177,7 @@ PALETTE = {
 }
 EMISSIVE = {
     "lamp": ((1.0, 0.8, 0.45), 4.0),
-    "window": ((1.0, 0.6, 0.26), 0.9),
+    "window": ((1.0, 0.58, 0.24), 0.45),
     "screen": ((0.35, 0.95, 0.6), 2.0),
     "screen_blue": ((0.45, 0.65, 1.0), 2.0),
     "led": ((1.0, 0.25, 0.2), 3.0),
@@ -1005,10 +1005,11 @@ def envy():
     # The bullpen: two tiny desks, a partition and a periscope peeking over it.
     desk(-7.0, 5.4, top="beige", legs="grey", w=1.8)
     desk(-2.6, 5.4, top="beige", legs="grey", w=1.8)
-    slab(-9.6, 1.8, 3.4, 3.6, 0, 1.9, "fabric_grey", bevel=0.05)
-    rod((-0.6, 3.5, 1.2), (-0.6, 3.5, 2.7), 0.09, "grey_dark")
-    box((0.5, 0.25, 0.3), (-0.6, 3.4, 2.8), "grey_dark", bevel=0.04)
-    box((0.3, 0.04, 0.16), (-0.6, 3.27, 2.82), "mirror", bevel=0.0)
+    slab(-9.6, -0.2, 3.0, 3.2, 0, 1.2, "fabric_grey", bevel=0.05)
+    slab(-9.62, -0.18, 2.98, 3.22, 1.2, 1.28, "chrome", bevel=0.02)
+    rod((0.6, 3.6, 0.0), (0.6, 3.6, 2.9), 0.09, "grey_dark")                 # the periscope
+    box((0.25, 0.7, 0.3), (0.6, 3.4, 3.0), "grey_dark", bevel=0.04)
+    box((0.22, 0.04, 0.2), (0.6, 3.04, 3.0), "mirror", bevel=0.0)
     # Employee of the Month: four frames, one gold.
     for k in range(4):
         frame(-8.2 + k * 2.2, 3.9, 1.1, 1.3, "cream" if k else "yellow", border="gold" if k == 0 else "wood_dark")
@@ -1037,9 +1038,6 @@ def wrath():
         chair((6.6 + math.cos(a) * 1.9, 3.4 + math.sin(a) * 1.5, 0), math.degrees(a) + 90, color="red_dark")
     box((0.4, 0.3, 0.25), (6.6, 3.4, 0.13), "white", bevel=0.04)
     poster(4.8, 4.0, 1.4, 1.1, "cream", stripe="red")
-    # Cracks in the wall.
-    for (x, z, a) in ((-4.0, 4.6, 0.7), (-3.6, 4.1, -0.5), (8.4, 3.0, 1.0)):
-        box((0.9, 0.04, 0.08), (x, DD - 0.05, z), "black", bevel=0.0, rot=(0, a, 0))
 
 
 @floor
@@ -1067,8 +1065,12 @@ def lava():
             q = r * rnd.uniform(0.75, 1.15)
             pts.append((x + math.cos(a) * q * 1.3, z + math.sin(a) * q * 0.8))
         plate(list(reversed(pts)), DD - 0.35, 0.3, "rock" if r > 1.0 else "rock_dark", bevel=0.05)
-        rod((x - r * 0.9, DD - 0.38, z - r * 0.2), (x + r * 0.1, DD - 0.38, z + r * 0.25), 0.05, "coals")
-        rod((x + r * 0.1, DD - 0.38, z + r * 0.25), (x + r * 0.8, DD - 0.38, z - r * 0.1), 0.05, "coals")
+    for (x, z) in ((-3.2, 4.6), (3.6, 4.8), (-7.0, 3.2)):                     # glowing cracks running down
+        q = (x, z)
+        for k in range(4):
+            n = (q[0] + rnd.uniform(-0.45, 0.45), q[1] - rnd.uniform(0.5, 0.8))
+            rod((q[0], DD - 0.12, q[1]), (n[0], DD - 0.12, n[1]), 0.045, "coals")
+            q = n
     put("deco_poi_gem", (-7.0, 6.8, 0))
     put("deco_poi_gem", (-8.8, 5.4, 0), rot=50, s=0.7)
     # Rails and the mine cart.

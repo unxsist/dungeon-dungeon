@@ -155,6 +155,19 @@ func _screen() -> void:
 		"the second click shreds the career (and locks the floors again)")
 	ui.queue_free()
 	await _wait(0.2)
+	# Back from the last mission: the car rides up to the Executive Suite and its lights come on.
+	var ui2 := UiRoot.new()
+	root.add_child(ui2)
+	var fin := CampaignScreen.new()
+	fin.career = CampaignRuntime._fake_career(Campaign.count())
+	fin.focus_mission = Campaign.count()
+	ui2.add_child(fin)
+	await _wait(CampaignScreen.GLIDE + 1.2)
+	await _wait_ride(fin)
+	check(fin.car_floor == fin.tower.top_floor() and fin.tower.veiled == 0 and _has_text(fin._card, "Executive Suite"),
+		"a finished career rides up to the Executive Suite")
+	ui2.queue_free()
+	await _wait(0.2)
 
 
 func _wait_ride(screen: CampaignScreen, limit := 5.0) -> void:
@@ -267,3 +280,8 @@ func _mission_flow() -> void:
 		await _wait(CampaignScreen.GLIDE + 0.5)
 		await _wait_ride(rt2.screen)
 		check(rt2.screen.car_floor == 2, "and the elevator rode up from floor 1")
+		var t2: TowerView = rt2.screen.tower
+		await _wait(1.0)
+		check(t2.veiled == 0 and not t2._floors[2].has("tape") and float(t2._floors[2]["glow"]) > 0.99
+			and (t2._floors[1]["plaque"] as Node3D).scale.is_equal_approx(Vector3.ONE),
+			"floor 1 got its plaque, and floor 2's renovation came down")

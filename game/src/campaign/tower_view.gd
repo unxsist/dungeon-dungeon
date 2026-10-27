@@ -42,6 +42,16 @@ const LIGHTS := {
 	"red": [Color(1.0, 0.4, 0.3), 1.5], "lava": [Color(1.0, 0.42, 0.12), 2.0], "spot": [Color(1.0, 0.92, 0.72), 1.6],
 	"beacon": [Color(1.0, 0.2, 0.1), 3.0], "car": [Color(1.0, 0.85, 0.6), 1.0],
 }
+## Render layers: each floor's lamps light only that floor (three layers in turn, so a lamp
+## never reaches through the slab into the next one); the lobby and the car have their own.
+const LAYER_LOBBY := 1 << 5
+const LAYER_CAR := 1 << 6
+
+
+static func floor_layer(n: int) -> int:
+	return 1 << (2 + posmod(n, 3))
+
+
 ## The camera's view height in world units (about four floors) and its tilt.
 const VIEW_H := 31.0
 const FOV := 30.0
@@ -60,6 +70,12 @@ var hovered := -1
 ## 1: the camera frames the whole tower; 0: it follows the car. The screen glides from 1 to 0
 ## when it opens (glide_in()).
 var overview := 0.0
+## A floor built still under renovation although it is open (unveil() reveals it), and a
+## completed floor whose plaque isn't up yet (stamp_plaque()): the return from a won mission.
+var veiled := 0
+var stamped := 0
+## Dev/art review: floor n wears themes[n - 1] instead of its mission's (--campaign-themes).
+var themes: Array = []
 
 var _floors: Dictionary = {}      # n -> {node, lights: [OmniLight3D], label: Label3D, state}
 var _gate: Node3D
@@ -113,8 +129,10 @@ func top_floor() -> int:
 # --- Building -------------------------------------------------------------------------
 
 ## Build the tower for a career with the car stopped at floor `at`.
-func setup(c: Dictionary, at: int) -> void:
+func setup(c: Dictionary, at: int, veil := 0, stamp := 0) -> void:
 	career = c
+	veiled = veil
+	stamped = stamp
 	_bank = SoundBank.new()
 	_dim = ShaderMaterial.new()
 	_dim.shader = load("res://shaders/tower_dim.gdshader")
@@ -124,7 +142,8 @@ func setup(c: Dictionary, at: int) -> void:
 	lobby.name = "Lobby"
 	add_child(lobby)
 	_marquee(lobby)
-	_add_lights(lobby, 0, true)
+	_set_layers(lobby, LAYER_LOBBY)
+	_add_lights(lobby, 0, true, LAYER_LOBBY)
 	for n in range(1, Campaign.count() + 1):
 		_build_floor(n)
 	_build_floor(top_floor())
@@ -137,6 +156,21 @@ func setup(c: Dictionary, at: int) -> void:
 	_set_needle(float(car_floor))
 	_set_gate(1.0)
 	_shown_floor = car_floor
+
+
+## A single floor of a theme, lit, with a close camera (TowerPhotos).
+func setup_photo(theme: String) -> void:
+	career = {"completed": {}, "grades": {}, "stars": {}, "times": {}, "last": 1}
+	_dim = ShaderMaterial.new()
+	_dim.shader = load("res://shaders/tower_dim.gdshader")
+	_build_environment()
+	var node := Models.instance("tower_floor_" + theme if Models.exists("tower_floor_" + theme) else "tower_floor_office")
+	add_child(node)
+	_set_layers(node, floor_layer(1))
+	_add_lights(node, 1, true, floor_layer(1))
+	camera.fov = 46.0
+	camera.position = Vector3(0.4, ROOM_H * 0.62, 3.6)
+	camera.look_at(Vector3(0.4, ROOM_H * 0.42, -ROOM_D * 0.55))
 
 
 ## Rebuild the floors' states (after the career changed, e.g. a reset).
@@ -235,7 +269,8 @@ func _build_backdrop() -> void:
 
 func _build_floor(n: int) -> void:
 	var top := n > Campaign.count()
-	var model := "tower_penthouse" if top else "tower_floor_" + theme_of(n)
+	var theme := String(themes[n - 1]) if n - 1 < themes.size() else theme_of(n)
+	var model := "tower_penthouse" if top else "tower_floor_" + theme
 	if not Models.exists(model):
 		model = "tower_floor_office"
 	var node := Models.instance(model)
@@ -243,9 +278,10 @@ func _build_floor(n: int) -> void:
 	node.position.y = floor_y(n)
 	add_child(node)
 	var state := state_of(n)
-	var info := {"node": node, "state": state, "lights": [] as Array[OmniLight3D]}
+	var look := "locked" if n == veiled else state
+	var info := {"node": node, "state": state, "lights": [] as Array[OmniLight3D], "glow": 0.0 if n == veiled else 1.0}
 	_floors[n] = info
-	if state == "locked" and not top:
+	if look == "locked" and not top:
 		for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 			if not mi.name.begins_with("flame"):
 				mi.material_overlay = _dim
@@ -256,11 +292,20 @@ func _build_floor(n: int) -> void:
 			tape.name = "Tape"
 			node.add_child(tape)
 			_sheets(tape)
-			node.add_child(_label("UNDER\nRENOVATION", Vector3(0, 1.85, 0.12), 0.0052, Color(UiTheme.DEEP_RED), 0))
-	info["lights"] = _add_lights(node, n, state != "locked")
+			var sign := _label("UNDER\nRENOVATION", Vector3(0, 1.85, 0.12), 0.0052, Color(UiTheme.DEEP_RED), 0)
+			tape.add_child(sign)
+			info["tape"] = tape
+	_set_layers(node, floor_layer(n))
+	info["lights"] = _add_lights(node, n, state != "locked", floor_layer(n))
 	if top:
 		_wheel = node.find_child("Wheel", true, false) as Node3D
-	_band(node, n, state)
+	_band(node, n, look)
+
+
+## Put every mesh of a model on these render layers (its lamps light only them).
+func _set_layers(node: Node3D, bits: int) -> void:
+	for vi: VisualInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		vi.layers = bits
 
 
 ## Dust sheets are see-through.
@@ -279,7 +324,7 @@ func _sheets(tape: Node3D) -> void:
 
 
 ## OmniLights at the model's light_<kind>_<n> markers (the beacon burns even when locked).
-func _add_lights(node: Node3D, _n: int, lit: bool) -> Array[OmniLight3D]:
+func _add_lights(node: Node3D, _n: int, lit: bool, mask: int) -> Array[OmniLight3D]:
 	var out: Array[OmniLight3D] = []
 	for m: Node in node.find_children("light_*", "", true, false):
 		var kind := String(m.name).split("_")[1] if String(m.name).split("_").size() > 1 else "warm"
@@ -291,6 +336,7 @@ func _add_lights(node: Node3D, _n: int, lit: bool) -> Array[OmniLight3D]:
 		l.light_energy = float(spec[1])
 		l.omni_range = 9.0 if kind != "beacon" else 16.0
 		l.omni_attenuation = 1.3
+		l.light_cull_mask = mask if kind != "beacon" else 0xFFFFF
 		l.set_meta("energy", float(spec[1]))
 		(m as Node3D).add_child(l)
 		out.append(l)
@@ -305,6 +351,7 @@ func _band(node: Node3D, n: int, state: String) -> void:
 	var gold := Color(1.0, 0.8, 0.36) if not locked else Color(0.5, 0.4, 0.32)
 	var num := _label(str(n) if not top else "PH", Vector3(SHAFT_X1 + 0.9, y, 0.1), 0.0085, gold, 0)
 	node.add_child(num)
+	_floors[n]["num"] = num
 	var text := "EXECUTIVE SUITE" if top else String(Campaign.level(n)["mission"].get("region", "")).to_upper()
 	var name := _label(text, Vector3((SHAFT_X1 + RIGHT) / 2.0 - 0.6, y, 0.1), 0.0068,
 		Color(0.98, 0.9, 0.74) if not locked else Color(0.46, 0.38, 0.36), 0)
@@ -315,6 +362,9 @@ func _band(node: Node3D, n: int, state: String) -> void:
 		var plaque := Models.instance("tower_plaque")
 		plaque.position = Vector3(RIGHT - 2.1, y, 0.0)
 		node.add_child(plaque)
+		_floors[n]["plaque"] = plaque
+		if n == stamped:
+			plaque.scale = Vector3.ONE * 0.01
 		var g := String(career["grades"].get(n, ""))
 		plaque.add_child(_label(g, Vector3(-0.75, 0.0, 0.14), 0.0075, Color(1.0, 0.32, 0.22), 0))
 		var stars := int(career["stars"].get(n, 1))
@@ -361,7 +411,8 @@ func _build_car() -> void:
 	car.add_child(body)
 	_gate = body.find_child("Gate", true, false) as Node3D
 	_needle = body.find_child("Needle", true, false) as Node3D
-	_add_lights(body, 0, true)
+	_set_layers(body, LAYER_CAR)
+	_add_lights(body, 0, true, LAYER_CAR)
 	imp = PaperPuppet.new(Defs.Creature.IMP)
 	imp.position = Vector3(0.2, 0.05, -1.8)
 	car.add_child(imp)
@@ -416,6 +467,42 @@ func _arrive(n: int) -> void:
 	_shown_floor = n
 	passing.emit(n)
 	arrived.emit(n)
+
+
+## The renovation of a veiled floor comes down: the tape drops away, the dimming lifts and the
+## lamps fade up.
+func unveil(n: int) -> void:
+	if not _floors.has(n) or n != veiled:
+		return
+	veiled = 0
+	var info: Dictionary = _floors[n]
+	var node: Node3D = info["node"]
+	sfx("spell_unlocked")
+	var tape: Node3D = info.get("tape")
+	if tape:
+		info.erase("tape")
+		var tw := create_tween()
+		tw.tween_property(tape, "position:y", -ROOM_H, 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+		tw.tween_callback(tape.queue_free)
+	for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		mi.material_overlay = null
+		mi.visible = true
+	var lit := create_tween()
+	lit.tween_method(func(v: float) -> void: info["glow"] = v, 0.0, 1.0, 0.9).set_delay(0.25)
+	(info["num"] as Label3D).modulate = Color(1.0, 0.8, 0.36)
+	(info["label"] as Label3D).modulate = Color(0.98, 0.9, 0.74)
+
+
+## The grade plaque of a just-completed floor is stamped onto its band.
+func stamp_plaque(n: int) -> void:
+	if not _floors.has(n) or not _floors[n].has("plaque"):
+		return
+	stamped = 0
+	var plaque: Node3D = _floors[n]["plaque"]
+	sfx("ui_stamp")
+	plaque.scale = Vector3.ONE * 1.6
+	var tw := create_tween()
+	tw.tween_property(plaque, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 ## Jump there at once (no ride).
@@ -499,7 +586,7 @@ func set_hovered(n: int) -> void:
 	hovered = n
 	for k: int in _floors:
 		var l: Label3D = _floors[k].get("label")
-		if l and _floors[k]["state"] != "locked":
+		if l and _floors[k]["state"] != "locked" and k != veiled:
 			l.modulate = Color(1.0, 0.82, 0.36) if k == n else Color(0.98, 0.9, 0.74)
 
 
@@ -528,7 +615,7 @@ func band_point(n: int) -> Vector2:
 
 
 func _process(delta: float) -> void:
-	if not camera:
+	if not camera or not car:
 		return
 	_t += delta
 	var k := 1.0 - exp(-delta * (5.0 if riding else 3.5))
@@ -544,7 +631,7 @@ func _process(delta: float) -> void:
 		_cable.scale.y = maxf(0.01, top - bottom)
 	# Lamps flicker a little; the hovered open floor brightens.
 	for n: int in _floors:
-		var boost := 1.3 if n == hovered else 1.0
+		var boost := (1.3 if n == hovered else 1.0) * float(_floors[n].get("glow", 1.0))
 		for l: OmniLight3D in _floors[n]["lights"]:
 			var e := float(l.get_meta("energy", 1.0))
 			l.light_energy = e * boost * (1.0 + 0.04 * sin(_t * 7.0 + n * 1.7))
