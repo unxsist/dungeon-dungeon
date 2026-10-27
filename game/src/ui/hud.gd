@@ -43,6 +43,7 @@ var alerts: AlertLayer
 var room_card: RoomCard
 ## Empty column under the warnings for the tutorial's objectives panel (TUTORIAL fills it).
 var objectives_slot: VBoxContainer
+var _left_col: Control
 ## Room card pinned by clicking a room ((-1, -1): none).
 var pinned_room := Vector2i(-1, -1)
 var _room_hover := Vector2i(-1, -1)
@@ -119,6 +120,7 @@ func _ready() -> void:
 
 	# Left column under the status: what's wrong right now, then the tutorial's objectives.
 	var left := VBoxContainer.new()
+	_left_col = left
 	left.position = Vector2(16, 166)
 	left.add_theme_constant_override("separation", 10)
 	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -713,6 +715,7 @@ func _process(delta: float) -> void:
 		room_card.show_info(room, room["pinned"])
 		_hug_corner(room_card)
 	_hug_corner(notices)
+	notices.top_limit = _left_col.get_global_rect().end.y + 8.0 if _left_col else -INF
 	_hug_corner(roster)
 	if _debug.visible:
 		_debug.text = "FPS %d\ntick %d (render %.1f)\nfaction %d  creatures %d\ndesyncs %d" % [

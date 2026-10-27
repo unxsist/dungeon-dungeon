@@ -13,6 +13,10 @@ const MAX_VISIBLE := 3
 const MAX_HISTORY := 40
 const SLIP_WIDTH := 380.0
 
+## Global y the memo stack may not grow above (the HUD sets it under its left column, so memos
+## never cover the mission checklist or the advisor); older memos make room first.
+var top_limit := -INF
+
 var _header: Button
 var _recent: VBoxContainer
 var _history_panel: PanelContainer
@@ -173,6 +177,10 @@ func _icon(tex: Texture2D, px: float) -> TextureRect:
 
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
+	if not _expanded and _recent.get_child_count() > 1 and get_global_rect().position.y < top_limit:
+		var oldest := _recent.get_child(0)
+		_recent.remove_child(oldest)
+		oldest.queue_free()
 	for ch in _recent.get_children():
 		if not ch.has_meta("born"):
 			continue
