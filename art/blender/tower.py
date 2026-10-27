@@ -1,29 +1,34 @@
-"""Hell, Inc.'s headquarters tower for the career map (src/campaign/tower_view.gd), modelled
-procedurally.
+"""Hell, Inc.'s headquarters for the career map (src/campaign/tower_view.gd), modelled
+procedurally. In Hell, promotion means going down: HQ is a drab office block on a city street,
+and the lift under it goes down through the earth, one basement level per mission, to the core.
 
   blender -b --factory-startup --python art/blender/tower.py -- [--only NAME,...] [--preview]
 
 Exports game/assets/models/tower_*.glb and, with --preview, renders art/work/tower/<name>.png.
 
-The tower is a cutaway: every floor is open at the front like a doll's house. One model per
-floor theme (tower_floor_<theme>: limbo, sloth, gluttony, lust, heresy, envy, wrath, lava, greed,
-pride, fraud, frozen, and office as the fallback); the game stacks one per campaign mission on
-tower_lobby and caps the stack with tower_penthouse (the Executive Suite and the crown).
-tower_car is the elevator car, tower_tape the "under renovation" dressing of a locked floor,
-tower_plaque the grade plaque of a completed one, tower_skyline the distant silhouettes.
+The map is a cross-section of the ground: every level is a room dug into the rock, open at the
+front like a doll's house. One model per level theme (tower_floor_<theme>: limbo, sloth,
+gluttony, lust, heresy, envy, wrath, lava, greed, pride, fraud, frozen, and office as the
+fallback); the game hangs one per campaign mission under tower_surface (the street and the
+building) and ends the stack with tower_core (the Executive Suite in the frozen Chairman's head).
+tower_strata is the cut face of the ground around them (bands of rock, the shaft, the dressing),
+tower_car the elevator car, tower_tape the "under excavation" dressing of a locked level,
+tower_plaque the grade plaque of a completed one, tower_skyline the city on the horizon.
 
 Same conventions as props.py / landmarks.py (1 unit = 1 game unit, the imp is 2.6 tall, FRONT
-faces -Y = +Z in Godot), with this floor frame:
-  - the room's floor is z = 0, its ceiling z = ROOM_H; the floor slab under it is z in [-SLAB, 0]
-    and the next floor stands at z = FLOOR_H;
-  - the room spans x in [-ROOM_W, ROOM_W] and y in [0 (the cut, facing the camera), ROOM_D];
+faces -Y = +Z in Godot), with this level frame:
+  - the room's floor is z = 0, its ceiling z = ROOM_H; the rock slab under it is z in [-SLAB, 0]
+    and the next level down stands at z = -FLOOR_H (level_z() places them under the street);
+  - the room spans x in [-ROOM_W, ROOM_W] and y in [0 (its open front), ROOM_D]; the ground is
+    cut at y = -FACE, so each room sits FACE deep in the rock;
   - the elevator shaft is the column x in [SHAFT_X0, SHAFT_X1] on the left (no slabs: the car
     rides through it), its car centred on x = CAR_X.
 Plain colours are baked into vertex colours on three shared materials (paint, gloss, metal), as
-in props.py, so a whole floor is one mesh with a handful of surfaces. Prop GLBs from
-game/assets/models/ are imported and baked into the floors where they fit (`put()`).
+in props.py, so a whole level is one mesh with a handful of surfaces. Prop GLBs from
+game/assets/models/ are imported and baked into the levels where they fit (`put()`).
 Parts created inside `with group(name, pivot):` become separate nodes the game moves (the car's
-Gate and Needle, flames); empties `light_<kind>_<n>` mark the floor's lamps.
+Gate and Needle, the Wheel, flames) or lights apart (the strata's bands); empties
+`light_<kind>_<n>` mark lamps and `sign_1` the street sign.
 """
 import math
 import os
@@ -50,20 +55,40 @@ DO_PREVIEW = "--preview" in argv
 ROOM_W = 8.5           # half width of a room
 ROOM_D = 7.0           # depth of a room
 ROOM_H = 5.2           # floor to ceiling
-SLAB = 0.9             # the floor slab (its front face is the floor's name band)
+SLAB = 1.5             # the rock between two levels (its face carries the level's nameplate)
 FLOOR_H = ROOM_H + SLAB
 WALL = 0.6
 SHAFT_X1 = -ROOM_W - 0.6
 SHAFT_X0 = SHAFT_X1 - 5.4
 CAR_X = (SHAFT_X0 + SHAFT_X1) / 2
-LEFT = SHAFT_X0 - 0.8  # the tower's outer faces
+LEFT = SHAFT_X0 - 0.8  # the old tower's outer faces (the band labels still use RIGHT)
 RIGHT = ROOM_W + 0.8
 BACK = ROOM_D + WALL
 MID_X = (LEFT + RIGHT) / 2
+# The cutaway: the ground is cut at y = -FACE (in front of the rooms, which keep y = 0 as their
+# open front), so every level sits FACE deep in the rock. Levels go down from the street (z = 0):
+# B1's ceiling is TOPSOIL under it, the core (the Executive Suite) CORE_GAP below B12's slab.
+FACE = 1.6
+TOPSOIL = 4.0
+CORE_GAP = 3.0
+COUNT = 12             # Campaign.count(): the strata are laid out for twelve levels
+EARTH_W = 140.0        # the cross-section's half width
+BOTTOM = -125.0        # ...and how deep it goes
 # The theme layouts are written for a 20 x 8 design room (DW, DD): positions (not sizes) map
 # onto the real room, so furniture keeps its size (see _p() and _a()).
 DW = 10.0
 DD = 8.0
+
+
+def level_z(n: int) -> float:
+    """The floor of level n (B1..B12; COUNT + 1 is the core; 0 the street)."""
+    if n <= 0:
+        return 0.0
+    z = -(TOPSOIL + ROOM_H) - (min(n, COUNT) - 1) * FLOOR_H
+    if n > COUNT:
+        z -= FLOOR_H + CORE_GAP
+    return z
+
 
 # --- palette (sRGB as picked by eye; baked raw into vertex colours) -----------------------
 
@@ -174,6 +199,30 @@ PALETTE = {
     "exec_low": ((0.2, 0.06, 0.05), 0.5, 0.0),
     "exec_floor": ((0.1, 0.07, 0.08), 0.3, 0.0),
     "lobby_wall": ((0.62, 0.22, 0.16), 0.7, 0.0),
+    # the descent: the street, the building, the rock (chunks match the strata in tower_strata)
+    "strata": ((1.0, 1.0, 1.0), 0.95, 0.0),
+    "strata_dark": ((0.5, 0.5, 0.55), 0.95, 0.0),
+    "concrete": ((0.5, 0.5, 0.5), 0.9, 0.0),
+    "concrete_light": ((0.64, 0.63, 0.6), 0.9, 0.0),
+    "concrete_dark": ((0.34, 0.34, 0.36), 0.9, 0.0),
+    "asphalt": ((0.13, 0.13, 0.15), 0.95, 0.0),
+    "paving": ((0.46, 0.46, 0.48), 0.9, 0.0),
+    "glass_dark": ((0.09, 0.11, 0.17), 0.3, 0.0),
+    "timber": ((0.52, 0.35, 0.2), 0.85, 0.0),
+    "timber_dark": ((0.32, 0.21, 0.13), 0.85, 0.0),
+    "root": ((0.33, 0.23, 0.15), 0.9, 0.0),
+    "leaf_night": ((0.13, 0.24, 0.15), 0.9, 0.0),
+    "bone": ((0.88, 0.84, 0.72), 0.7, 0.0),
+    "soil_rock": ((0.3, 0.21, 0.15), 0.95, 0.0),
+    "clay_rock": ((0.5, 0.37, 0.25), 0.95, 0.0),
+    "grey_rock": ((0.44, 0.43, 0.47), 0.95, 0.0),
+    "grey_rock_dark": ((0.32, 0.31, 0.35), 0.95, 0.0),
+    "warm_rock": ((0.52, 0.3, 0.21), 0.95, 0.0),
+    "red_rock": ((0.5, 0.17, 0.13), 0.95, 0.0),
+    "lava_rock": ((0.2, 0.11, 0.1), 0.95, 0.0),
+    "ice_rock": ((0.38, 0.47, 0.6), 0.9, 0.0),
+    "frost": ((0.86, 0.93, 1.0), 0.6, 0.0),
+    "ice_shadow": ((0.2, 0.3, 0.42), 0.6, 0.0),
 }
 EMISSIVE = {
     "lamp": ((1.0, 0.8, 0.45), 4.0),
@@ -192,9 +241,15 @@ EMISSIVE = {
     "flame": ((1.0, 0.62, 0.18), 6.0),
     "snack_window": ((0.75, 0.92, 1.0), 1.6),
     "holy_glow": ((0.55, 0.8, 1.0), 0.9),
+    "window_cool": ((0.7, 0.84, 1.0), 0.5),
+    "streetlamp": ((1.0, 0.72, 0.38), 5.0),
+    "eye": ((1.0, 0.08, 0.03), 1.1),
 }
 # Kept as their own materials in the game (animated, recoloured or see-through).
-KEEP = set(EMISSIVE) | {"gold", "sheet"}
+KEEP = set(EMISSIVE) | {"gold", "sheet", "strata"}
+# Colours that share another's material (their colour stays in the vertex colours): the strata
+# shader multiplies its bands by them.
+SHARE = {"strata_dark": "strata"}
 
 _mats: dict = {}
 
@@ -242,6 +297,8 @@ def mat(name: str) -> bpy.types.Material:
 
 
 def _merged_name(name: str) -> str:
+    if name in SHARE:
+        return SHARE[name]
     if name in KEEP:
         return name
     _, rough, metal = PALETTE[name]
@@ -328,6 +385,7 @@ def _raw():
 # --- primitives ---------------------------------------------------------------------------
 
 def _finish(obj, material: str, bevel: float, segments: int = 2, smooth: bool = True):
+    smooth = smooth and not material.startswith("strata")    # the cut face: flat, its shader reads the normal
     obj.data.materials.append(mat(material))
     if bevel > 0:
         mod = obj.modifiers.new("bevel", "BEVEL")
@@ -716,35 +774,32 @@ def shell(theme: str, lamps: str = "pendant", light: str = "warm", shade: str = 
 
 def _shell(theme, lamps, light, shade):
     wall, low, floor = theme + "_wall", theme + "_low", theme + "_floor"
-    # The slab under the room (its front face is the name band) and the room's floor finish.
-    slab(SHAFT_X1, RIGHT, 0, BACK, -SLAB, 0, "basalt", bevel=0.03)
+    # The slab under the room and the room's floor finish. (The rock around the room, its cut
+    # face and the shaft's walls are tower_strata's; the shell is only what's dug out.)
+    slab(SHAFT_X1, ROOM_W, 0.02, BACK, -SLAB, 0, "concrete_dark", bevel=0.0)
     slab(-ROOM_W, ROOM_W, 0.02, ROOM_D, -0.06, 0.02, floor, bevel=0.0)
-    for z in (-0.09, -SLAB + 0.09):     # brass trim along the band
-        slab(SHAFT_X1, RIGHT, -0.06, 0.02, z - 0.05, z + 0.05, "brass", bevel=0.01)
     # Back wall: wallpaper, a wainscot and a rail.
-    slab(SHAFT_X1, RIGHT, ROOM_D, BACK, 0, ROOM_H, "basalt", bevel=0.0)
+    slab(SHAFT_X1, ROOM_W, ROOM_D, BACK, 0, ROOM_H, "concrete_dark", bevel=0.0)
     slab(-ROOM_W, ROOM_W, ROOM_D - 0.04, ROOM_D, 0.0, ROOM_H, wall, bevel=0.0)
     slab(-ROOM_W, ROOM_W, ROOM_D - 0.1, ROOM_D, 0.0, 1.6, low, bevel=0.0)
     slab(-ROOM_W, ROOM_W, ROOM_D - 0.16, ROOM_D, 1.6, 1.72, "wood_dark", bevel=0.02)
     slab(-ROOM_W, ROOM_W, ROOM_D - 0.14, ROOM_D, ROOM_H - 0.22, ROOM_H, "cream", bevel=0.0)   # cornice
-    # Right wall (the outer face shows a little in perspective).
-    slab(ROOM_W, RIGHT, 0, BACK, 0, ROOM_H, "basalt", bevel=0.03)
+    # Right wall.
     slab(ROOM_W - 0.04, ROOM_W, 0.3, ROOM_D, 0.0, ROOM_H, wall, bevel=0.0)
     slab(ROOM_W - 0.1, ROOM_W, 0.3, ROOM_D, 0.0, 1.6, low, bevel=0.0)
     slab(ROOM_W - 0.16, ROOM_W, 0.3, ROOM_D, 1.6, 1.72, "wood_dark", bevel=0.02)
-    for y in (0.35, ROOM_D * 0.5, BACK - 0.35):   # pilasters on the outside
-        slab(RIGHT, RIGHT + 0.35, y - 0.35, y + 0.35, -SLAB, ROOM_H, "basalt_light", bevel=0.05)
     # Left wall between the room and the shaft, with the landing doorway.
     x0, x1 = SHAFT_X1, -ROOM_W
-    slab(x0, x1, 0, 1.0, 0, ROOM_H, "basalt", bevel=0.03)
-    slab(x0, x1, 3.8, BACK, 0, ROOM_H, "basalt", bevel=0.03)
-    slab(x0, x1, 1.0, 3.8, 4.4, ROOM_H, "basalt", bevel=0.03)
+    slab(x0, x1, 0, 1.0, 0, ROOM_H, "concrete_dark", bevel=0.03)
+    slab(x0, x1, 3.8, BACK, 0, ROOM_H, "concrete_dark", bevel=0.03)
+    slab(x0, x1, 1.0, 3.8, 4.4, ROOM_H, "concrete_dark", bevel=0.03)
     slab(x1, x1 + 0.04, 3.8, ROOM_D, 0.0, ROOM_H, wall, bevel=0.0)
     slab(x1, x1 + 0.1, 3.8, ROOM_D, 0.0, 1.6, low, bevel=0.0)
     for y in (1.0, 3.8):                       # the doorway's brass jambs
         slab(x1 - 0.05, x1 + 0.12, y - 0.1, y + 0.1, 0, 4.5, "brass", bevel=0.02)
     slab(x1 - 0.05, x1 + 0.12, 0.9, 3.9, 4.4, 4.6, "brass", bevel=0.02)
     shaft()
+    nameplate()
     # Lamps.
     if lamps == "pendant":
         for x in (-4.2, 4.2):
@@ -756,19 +811,24 @@ def _shell(theme, lamps, light, shade):
     marker("light_%s_2" % light, (3.8, 3.2, ROOM_H - 1.2))
 
 
-def shaft(z0=-SLAB, z1=ROOM_H) -> None:
-    """One floor's piece of the elevator shaft: the outer wall, the back wall, guide rails and a
-    crossbeam at the landing."""
-    slab(LEFT, SHAFT_X0, 0, BACK, z0, z1, "basalt", bevel=0.03)
-    slab(LEFT - 0.35, LEFT, 0.0, 0.7, z0, z1, "basalt_light", bevel=0.05)
-    slab(LEFT - 0.35, LEFT, BACK - 0.7, BACK, z0, z1, "basalt_light", bevel=0.05)
-    slab(SHAFT_X0, SHAFT_X1, ROOM_D + 0.2, BACK, z0, z1, "shaft_brick", bevel=0.0)
-    for x in (SHAFT_X0 + 0.25, SHAFT_X1 - 0.25):
-        slab(x - 0.12, x + 0.12, 2.0, 2.3, z0, z1, "iron", bevel=0.0)
-        slab(x - 0.06, x + 0.06, 2.3, ROOM_D + 0.2, z0 + 0.1, z0 + 0.3, "iron_dark", bevel=0.0)
-    slab(SHAFT_X0, SHAFT_X1, ROOM_D - 0.1, ROOM_D + 0.2, -0.7, -0.3, "iron_dark", bevel=0.02)
-    # Under the band: the shaft has no slab, only the sill of the landing.
+def shaft() -> None:
+    """One level's landing in the shaft (the shaft's rock, rails and ties are tower_strata's): a
+    brass sill, a steel crossbeam at the back and a caged lamp."""
     slab(SHAFT_X0, SHAFT_X1, -0.02, 0.25, -0.35, 0.0, "brass", bevel=0.02)
+    slab(SHAFT_X0, SHAFT_X1, -0.02, 0.6, -0.9, -0.35, "iron_dark", bevel=0.02)
+    slab(SHAFT_X0, SHAFT_X1, ROOM_D - 0.1, ROOM_D + 0.2, -0.7, -0.3, "iron_dark", bevel=0.02)
+
+
+def nameplate() -> None:
+    """The level's nameplates on the cut face under the room: a long enamel plate for the region
+    (the game writes it) and a small one for the level number at the shaft's corner."""
+    y = -FACE
+    z = -SLAB / 2
+    for (x0, x1) in ((-6.4, 5.4), (-9.25, -7.15)):
+        slab(x0 - 0.1, x1 + 0.1, y - 0.1, y + 0.05, z - 0.42, z + 0.42, "brass", bevel=0.04)
+        slab(x0, x1, y - 0.14, y - 0.06, z - 0.33, z + 0.33, "black", bevel=0.02)
+        for x in (x0 + 0.18, x1 - 0.18):
+            ball(0.06, (x, y - 0.14, z), "brass", seg=8)
 
 
 # --- floors -------------------------------------------------------------------------------
@@ -776,7 +836,7 @@ def shaft(z0=-SLAB, z1=ROOM_H) -> None:
 FLOORS = {}
 
 
-PIECES = {"lobby", "penthouse", "car", "tape", "plaque", "skyline"}
+PIECES = {"surface", "strata", "core", "car", "tape", "plaque", "skyline"}
 
 
 def floor(fn):
@@ -1216,7 +1276,7 @@ def frozen():
     plant(9.0, 4.4, s=0.9, leaf="ice_deep")
 
 
-# --- the lobby, the penthouse, the crown ----------------------------------------------------
+# --- the surface, the strata, the core ----------------------------------------------------
 
 def _windows(x0, x1, z0, z1, y, cols, rows, material="window", w=0.5, h=0.9):
     for i in range(cols):
@@ -1226,89 +1286,482 @@ def _windows(x0, x1, z0, z1, y, cols, rows, material="window", w=0.5, h=0.9):
             box((w, 0.08, h), (x, y, z), material, bevel=0.0)
 
 
+# The street building: a drab three-storey office over the shaft, with the lift's motor room on
+# the roof. Its front is at y = 0 (the rooms' front line), the pavement runs out to the cut.
+BX0 = SHAFT_X0 - 2.6
+BX1 = 1.8
+BD = 11.0
+GF = 5.6               # the ground floor
+STOREY = 3.5
+ROOF = GF + 2 * STOREY
+LOBBY = (SHAFT_X0 - 0.3, SHAFT_X1 + 0.3, 6.0)   # the lift lobby behind its window: x0, x1, depth
+
+
 @floor
-def lobby():
-    """The ground floor seen from outside (not cut away): a wide basalt podium with a brass
-    revolving door under a marquee, braziers and steps, all on a rock outcrop over the lava.
-    The game puts the HELL, INC. sign on the marquee."""
-    wide0, wide1 = LEFT - 3.0, RIGHT + 3.0
-    top = ROOM_H - 0.05                       # just under floor 1's name band
-    slab(wide0, wide1, -0.6, BACK + 1.0, -SLAB - 0.4, top - 0.6, "basalt", bevel=0.05)
-    slab(wide0 - 0.4, wide1 + 0.4, -1.0, BACK + 1.4, top - 0.6, top - 0.12, "basalt_light", bevel=0.06)
-    slab(wide0 - 0.45, wide1 + 0.45, -1.05, BACK + 1.45, top - 0.12, top, "brass", bevel=0.02)
-    for x in range(int(wide0) + 1, int(wide1), 3):                           # pilasters
-        slab(x - 0.3, x + 0.3, -0.95, -0.6, -SLAB - 0.4, top - 0.6, "basalt_light", bevel=0.05)
-    # Windows: warm and lit (the lobby never closes).
-    cx = MID_X
-    _windows(wide0 + 1.0, cx - 5.0, 1.2, 4.6, -0.62, 3, 2, w=1.2, h=1.3)
-    _windows(cx + 5.0, wide1 - 1.0, 1.2, 4.6, -0.62, 3, 2, w=1.2, h=1.3)
-    # The entrance: an arch, a brass revolving door, the marquee.
-    slab(cx - 3.4, cx + 3.4, -0.8, -0.6, 0, 4.0, "basalt_red", bevel=0.04)
-    slab(cx - 2.6, cx + 2.6, -0.82, -0.6, 0, 3.6, "window", bevel=0.0)
-    cyl(1.9, 3.6, (cx, -1.0, 0.05), "brass", verts=24, bevel=0.03)
-    cyl(1.75, 3.5, (cx, -1.0, 0.1), "window", verts=24, bevel=0.0)
-    for a in (0, 90):
-        box((3.4, 0.08, 3.3), (cx, -1.0, 1.8), "brass", bevel=0.0, rot=(0, 0, math.radians(a + 30)))
-    cyl(2.0, 0.25, (cx, -1.0, 3.6), "brass", verts=24, bevel=0.03)
-    slab(cx - 4.2, cx + 4.2, -3.4, -0.6, 4.0, 4.9, "red_dark", bevel=0.08)    # the marquee
-    slab(cx - 4.3, cx + 4.3, -3.5, -0.6, 3.9, 4.02, "brass", bevel=0.02)
-    slab(cx - 4.3, cx + 4.3, -3.5, -0.6, 4.9, 5.02, "brass", bevel=0.02)
-    for k in range(14):                                                       # marquee bulbs
-        ball(0.09, (cx - 3.9 + k * 0.6, -3.52, 3.96), "lamp", seg=8)
-    for s in (-1, 1):
-        rod((cx + s * 4.0, -3.3, 0), (cx + s * 4.0, -3.3, 3.9), 0.08, "brass")
-    # Steps and a red carpet down to the plaza.
-    for k in range(3):
-        slab(cx - 5.0 - k * 0.6, cx + 5.0 + k * 0.6, -1.2 - k * 0.7, -0.6 - k * 0.7, -0.35 * (k + 1), -0.35 * k, "basalt_light", bevel=0.03)
-    slab(cx - 1.2, cx + 1.2, -3.4, -0.6, 0.0, 0.03, "red", bevel=0.0)
-    # Braziers flanking the steps.
-    for s, tag in ((-1, "l"), (1, "r")):
-        x = cx + s * 6.0
-        cyl(0.4, 1.4, (x, -1.8, -0.7), "iron_dark", verts=12, r2=0.25)
-        cyl(0.7, 0.4, (x, -1.8, 0.7), "iron_dark", verts=14, r2=0.85)
-        slab(x - 0.5, x + 0.5, -2.3, -1.3, 1.0, 1.08, "coals", bevel=0.0)
-        flame((x, -1.8, 1.0), s=2.2, tag="lobby_" + tag)
-    # The plaza and the rock outcrop it stands on: faceted strata, smaller towards the front,
-    # with a few glowing seams near the lava.
-    slab(wide0 - 4.0, wide1 + 4.0, -6.5, BACK + 2.0, -2.4, -1.4, "basalt_light", bevel=0.08)
-    rnd = random.Random(11)
-    x0, x1 = wide0 - 4.0, wide1 + 4.0
-    for (y, thick, material, inset, k_depth, top) in ((-6.4, 9.0, "rock", 0.0, 1.0, -2.4),
-                                                      (-6.8, 0.5, "rock_dark", 2.5, 0.8, -3.3),
-                                                      (-7.2, 0.5, "basalt_red", 6.0, 0.55, -4.6)):
-        a0, a1 = x0 + inset, x1 - inset
-        n = 9
-        outline = [(a0, top)]
-        for k in range(1, n):
-            x = a0 + (a1 - a0) * k / n + rnd.uniform(-0.8, 0.8)
-            depth = (7.0 + 6.0 * math.sin(k / n * math.pi)) * k_depth + rnd.uniform(-1.2, 1.2)
-            outline.append((x, top - depth))
-        outline.append((a1, top))
-        plate(list(reversed(outline)), y, thick, material, bevel=0.0)
-    for (x, z) in ((MID_X - 7.0, -9.5), (MID_X + 5.5, -10.5), (MID_X - 1.0, -12.5)):
-        pts = [(x, z)]
+def surface():
+    """Street level, seen from outside: the pavement (cut at the front), a grey 1970s office
+    block with ribbon windows (a few still lit), a lit lift lobby behind a tall window (the car
+    waits there), a revolving door under a canopy and a modest sign board (the game writes
+    HELL, INC. on it at the `sign_1` marker), the motor room on the roof with the winding wheel
+    (Wheel) behind its window, a TV aerial with a red light. On the pavement: a street lamp, a
+    tree, a bin and a fire hydrant. Unremarkable on purpose."""
+    # The pavement and its bed (their cut faces top the cross-section), asphalt far behind.
+    slab(-EARTH_W, EARTH_W, -FACE - 0.08, 16.0, -0.22, 0.0, "paving", bevel=0.0)
+    slab(-EARTH_W, EARTH_W, -FACE - 0.07, 16.0, -0.5, -0.22, "concrete_dark", bevel=0.0)
+    slab(-EARTH_W, EARTH_W, 16.0, 90.0, -0.5, -0.02, "asphalt", bevel=0.0)
+    for k in range(-26, 22):                                                   # paving joints
+        x = k * 1.6 + 0.3
+        slab(x - 0.03, x + 0.03, -FACE - 0.02, 0.0 if BX0 < x < BX1 else 4.0, 0.0, 0.006, "concrete_dark", bevel=0.0)
+    slab(-EARTH_W, EARTH_W, -FACE - 0.08, -FACE + 0.12, 0.0, 0.03, "concrete_light", bevel=0.0)  # the edge
+    # The block: solid around the lift lobby (x0..x1, 0..depth, under GF), which is open.
+    lx0, lx1, ld = LOBBY
+    slab(BX0, lx0, 0.3, BD, 0.0, ROOF, "concrete", bevel=0.05)
+    slab(lx1, BX1, 0.3, BD, 0.0, ROOF, "concrete", bevel=0.05)
+    slab(lx0, lx1, 0.3, BD, GF, ROOF, "concrete", bevel=0.0)
+    slab(lx0, lx1, ld, BD, 0.0, GF, "concrete", bevel=0.0)
+    # Inside the lobby: cream walls, a terrazzo floor, a ceiling light, a call button panel.
+    slab(lx0, lx1, ld - 0.06, ld, 0.0, GF, "cream", bevel=0.0)
+    slab(lx0, lx0 + 0.06, 0.3, ld, 0.0, GF, "cream", bevel=0.0)
+    slab(lx1 - 0.06, lx1, 0.3, ld, 0.0, GF, "cream", bevel=0.0)
+    slab(lx0, lx1, 0.0, ld, 0.0, 0.03, "beige", bevel=0.0)
+    slab(lx0, lx1, 0.3, ld, GF - 0.04, GF, "grey_light", bevel=0.0)
+    box((2.2, 0.6, 0.06), (CAR_X, 4.6, GF - 0.07), "lamp", bevel=0.0)
+    box((0.3, 0.06, 0.5), (lx1 - 0.6, 0.6, 1.6), "brass", bevel=0.01)
+    ball(0.06, (lx1 - 0.6, 0.56, 1.72), "led", seg=8)
+    # The facade: concrete with ribbon windows over a glassy ground floor.
+    y = 0.0
+    slab(BX0, BX1, y, 0.3, GF - 0.6, GF + 1.0, "concrete_light", bevel=0.04)   # first spandrel
+    for k in range(2):
+        z0 = GF + k * STOREY
+        slab(BX0, BX1, y, 0.3, z0 + STOREY - 0.35, z0 + STOREY + (0.55 if k == 0 else 0.4), "concrete_light", bevel=0.04)
+        n = 10
+        lit = ({1: "window", 4: "window_cool", 7: "window"}, {3: "window", 8: "window_cool"})[k]
+        for i in range(n):
+            x0 = BX0 + 0.5 + i * (BX1 - BX0 - 1.0) / n
+            x1 = x0 + (BX1 - BX0 - 1.0) / n - 0.22
+            slab(x0, x1, y - 0.02, 0.3, z0 + 1.0, z0 + STOREY - 0.35, lit.get(i, "glass_dark"), bevel=0.0)
+            slab(x1, x1 + 0.22, y - 0.06, 0.3, z0 + 1.0, z0 + STOREY - 0.35, "concrete_dark", bevel=0.02)
+            if lit.get(i) == "window_cool" and k == 0:
+                # Someone working late: a head and a monitor against the glow.
+                ball(0.24, ((x0 + x1) / 2 - 0.25, y - 0.05, z0 + 1.6), "black", scale=(1, 0.3, 1.15), seg=10)
+                slab((x0 + x1) / 2 - 0.4, (x0 + x1) / 2 - 0.1, y - 0.06, y - 0.02, z0 + 1.0, z0 + 1.42, "black", bevel=0.0)
+                slab((x0 + x1) / 2 + 0.05, (x0 + x1) / 2 + 0.55, y - 0.06, y - 0.02, z0 + 1.15, z0 + 1.5, "black", bevel=0.0)
+        slab(BX0, BX0 + 0.5, y - 0.06, 0.3, z0 + 1.0, z0 + STOREY - 0.35, "concrete_dark", bevel=0.02)
+    # The roof: a parapet with a coping.
+    slab(BX0, BX1, -0.05, BD, ROOF, ROOF + 0.55, "concrete", bevel=0.04)
+    slab(BX0 - 0.1, BX1 + 0.1, -0.12, BD + 0.1, ROOF + 0.55, ROOF + 0.7, "concrete_light", bevel=0.03)
+    # Ground floor: the lift window, a pier, the entrance, a lit reception window, a service door.
+    gx0, gx1 = SHAFT_X0, SHAFT_X1
+    slab(BX0, gx0, y, 0.3, 0.0, GF - 0.6, "concrete", bevel=0.03)
+    slab(gx0, gx1, y, 0.3, 5.1, GF - 0.6, "concrete", bevel=0.0)
+    for x in (gx0, gx1):
+        slab(x - 0.12, x + 0.12, y - 0.08, 0.3, 0.0, 5.1, "steel", bevel=0.02)
+    slab(gx0 - 0.12, gx1 + 0.12, y - 0.08, 0.3, 5.0, 5.18, "steel", bevel=0.02)
+    slab(gx1, -7.2, y, 0.3, 0.0, GF - 0.6, "concrete", bevel=0.03)
+    slab(-1.8, BX1, y, 0.3, 0.0, 0.6, "concrete", bevel=0.03)
+    slab(-1.8, BX1, y, 0.3, 4.4, GF - 0.6, "concrete", bevel=0.03)
+    slab(-1.6, BX1 - 0.2, y + 0.02, 0.3, 0.6, 4.4, "window", bevel=0.0)          # reception, lit
+    for x in (-0.2, 1.0):
+        slab(x - 0.07, x + 0.07, y - 0.06, 0.3, 0.6, 4.4, "steel", bevel=0.01)
+    slab(-1.0, 0.3, y - 0.04, y, 1.4, 2.1, "black", bevel=0.0)                   # a receptionist's head and desk
+    ball(0.26, (-0.45, y - 0.05, 2.45), "black", scale=(1, 0.3, 1.15), seg=10)
+    slab(BX0 + 0.5, BX0 + 1.9, y - 0.05, y, 0.0, 2.6, "iron_dark", bevel=0.02)    # service door
+    box((0.5, 0.04, 0.12), (BX0 + 1.2, y - 0.08, 2.75), "cream", bevel=0.0)
+    # The entrance: a revolving door under a canopy, the sign board over it.
+    ex = -4.5
+    slab(-7.2, -1.8, y, 0.3, 4.2, GF - 0.6, "concrete", bevel=0.0)
+    slab(-7.2, -1.8, y + 0.04, 0.3, 0.0, 4.2, "window", bevel=0.0)
+    cyl(1.66, 0.18, (ex, -0.2, 3.5), "steel", verts=24, bevel=0.02)
+    cyl(1.66, 0.08, (ex, -0.2, 0.0), "steel", verts=24, bevel=0.0)
+    for a in (20, 110):
+        box((3.1, 0.07, 3.3), (ex, -0.2, 1.75), "steel", bevel=0.0, rot=(0, 0, math.radians(a)))
+        box((2.9, 0.04, 3.1), (ex, -0.2, 1.75), "glass_dark", bevel=0.0, rot=(0, 0, math.radians(a)))
+    for a in (200, 250, 290, 340):
+        rod((ex + math.cos(math.radians(a)) * 1.62, -0.2 + math.sin(math.radians(a)) * 1.62, 0.0),
+            (ex + math.cos(math.radians(a)) * 1.62, -0.2 + math.sin(math.radians(a)) * 1.62, 3.5), 0.05, "steel")
+    rod((ex, -0.2, 0.0), (ex, -0.2, 3.5), 0.09, "steel")
+    slab(-7.6, -1.4, -1.3, 0.3, 3.9, 4.2, "concrete_light", bevel=0.04)          # canopy
+    slab(-6.9, -2.1, -0.16, 0.0, 4.35, 5.05, "black", bevel=0.03)                 # the sign board
+    slab(-7.0, -2.0, -0.12, 0.02, 4.28, 5.12, "steel", bevel=0.02)
+    marker("sign_1", (ex, -0.2, 4.7))
+    # The motor room on the roof, over the shaft: open at the front so the wheel shows.
+    mx0, mx1 = SHAFT_X0 - 0.4, SHAFT_X1 + 0.4
+    mz = ROOF + 0.55
+    slab(mx0, mx1, 3.4, 6.5, mz, mz + 4.0, "concrete", bevel=0.04)
+    for x in (mx0, mx1 - 0.4):
+        slab(x, x + 0.4, 0.4, 3.4, mz, mz + 4.0, "concrete", bevel=0.04)
+    slab(mx0, mx1, 0.4, 3.4, mz + 3.3, mz + 4.0, "concrete", bevel=0.04)
+    slab(mx0 - 0.1, mx1 + 0.1, 0.3, 6.6, mz + 4.0, mz + 4.15, "concrete_light", bevel=0.03)
+    slab(mx0 + 0.4, mx1 - 0.4, 3.3, 3.4, mz, mz + 3.3, "grey_dark", bevel=0.0)
+    box((1.6, 1.2, 0.9), (CAR_X + 1.2, 2.6, mz + 0.45), "green_dark", bevel=0.08)  # the motor
+    cyl(0.25, 1.1, (CAR_X + 0.4, 2.6, mz + 0.9), "iron", verts=12, rot=(0, math.radians(90), 0))
+    box((0.5, 0.06, 0.7), (mx1 - 1.0, 3.25, mz + 1.6), "hazard", bevel=0.0)        # DANGER sign
+    wz = mz + 2.0
+    with group("Wheel", (CAR_X, 1.6, wz)):
+        ring(1.1, 0.12, (CAR_X, 1.6, wz), "brass", rot=(math.radians(90), 0, 0), seg=24)
         for k in range(4):
-            pts.append((pts[-1][0] + rnd.uniform(0.6, 1.2) * (1 if k % 2 else -1) * 0.8 + 0.7, pts[-1][1] - rnd.uniform(0.6, 1.0)))
-        for p0, p1 in zip(pts, pts[1:]):
-            rod((p0[0], -7.25, p0[1]), (p1[0], -7.25, p1[1]), 0.07, "coals")
-    shaft(z0=-SLAB, z1=ROOM_H)
-    marker("light_warm_1", (cx, -3.0, 3.0))
+            a = k * math.pi / 4
+            rod((CAR_X + math.cos(a) * 1.1, 1.6, wz + math.sin(a) * 1.1),
+                (CAR_X - math.cos(a) * 1.1, 1.6, wz - math.sin(a) * 1.1), 0.06, "brass")
+        cyl(0.25, 0.4, (CAR_X, 1.4, wz), "iron_dark", verts=12, rot=(math.radians(90), 0, 0))
+    rod((CAR_X, 1.6, wz), (CAR_X, 3.3, wz), 0.12, "iron")
+    marker("light_dim_1", (CAR_X, 1.2, mz + 3.0))
+    # Rooftop clutter: an air-conditioning box and a TV aerial with a red light.
+    slab(-4.6, -1.6, 4.0, 7.0, ROOF + 0.55, ROOF + 1.9, "grey_light", bevel=0.06)
+    cyl(0.9, 0.05, (-3.1, 3.98, ROOF + 1.2), "grey_dark", verts=16, rot=(math.radians(90), 0, 0))
+    rod((0.4, 5.0, ROOF + 0.55), (0.4, 5.0, ROOF + 5.6), 0.06, "iron_dark")
+    for k, w in enumerate((1.6, 1.2, 0.8)):
+        rod((0.4 - w / 2, 5.0, ROOF + 4.2 + k * 0.5), (0.4 + w / 2, 5.0, ROOF + 4.2 + k * 0.5), 0.035, "iron_dark")
+    ball(0.12, (0.4, 5.0, ROOF + 5.7), "led", seg=8)
+    # The pavement: a street lamp, a tree in its grate, a bin, a fire hydrant.
+    lx = 5.6
+    cyl(0.26, 0.6, (lx, -0.8, 0.0), "iron_dark", verts=12, r2=0.16)
+    rod((lx, -0.8, 0.5), (lx, -0.8, 6.9), 0.1, "iron_dark")
+    rod((lx, -0.8, 6.9), (lx - 1.3, -0.8, 7.2), 0.07, "iron_dark")
+    cyl(0.5, 0.35, (lx - 1.5, -0.8, 6.85), "iron_dark", verts=14, r2=0.2)
+    cyl(0.36, 0.08, (lx - 1.5, -0.8, 6.8), "streetlamp", verts=14)
+    marker("light_street_1", (lx - 1.5, -1.0, 6.0))
+    tx = 13.2
+    slab(tx - 0.8, tx + 0.8, -1.4, 0.2, 0.0, 0.03, "iron_dark", bevel=0.0)
+    cyl(0.24, 3.2, (tx, -0.6, 0.0), "root", verts=10, r2=0.16)
+    rod((tx, -0.6, 2.4), (tx + 0.9, -0.6, 3.4), 0.1, "root")
+    rod((tx, -0.6, 2.7), (tx - 0.8, -0.6, 3.6), 0.09, "root")
+    for (dx, dz, r) in ((0.0, 4.4, 1.5), (-1.1, 3.8, 1.1), (1.2, 3.9, 1.15), (0.3, 5.3, 1.0)):
+        ball(r, (tx + dx, -0.6, dz), "leaf_night", scale=(1, 0.85, 0.85), seg=12)
+    cyl(0.36, 1.0, (8.4, -0.8, 0.0), "grey_dark", verts=14, r2=0.32)
+    cyl(0.4, 0.1, (8.4, -0.8, 1.0), "grey", verts=14)
+    hx = BX0 - 2.4
+    cyl(0.24, 0.75, (hx, -0.8, 0.0), "red", verts=12)
+    ball(0.24, (hx, -0.8, 0.75), "red", seg=10)
+    cyl(0.32, 0.1, (hx, -0.8, 0.5), "red_dark", verts=12)
+    for s in (-1, 1):
+        rod((hx, -0.8, 0.45), (hx + s * 0.38, -0.8, 0.45), 0.09, "red")
+    marker("light_warm_1", (CAR_X, 2.2, 4.2))
+    marker("light_warm_2", (ex, -0.3, 3.0))
+
+
+# --- the strata ----
+
+# The bands of rock, top down: [name, top z, chunk colour]. The strata shader
+# (game/shaders/tower_strata.gdshader) draws the same bands on the cut face (keep in step).
+BANDS = [
+    ("soil", 0.0, "soil_rock"),
+    ("clay", -2.6, "clay_rock"),
+    ("grey", -6.0, "grey_rock"),
+    ("warm", -23.4, "warm_rock"),
+    ("red", -41.0, "red_rock"),
+    ("lava", -50.2, "lava_rock"),
+    ("ice", -77.0, "ice_rock"),
+]
+
+
+def band_rock(z: float) -> str:
+    rock = BANDS[0][2]
+    for _, top, c in BANDS:
+        if z <= top:
+            rock = c
+    return rock
+
+
+def _group_of(z: float) -> str:
+    """The node a row of rock goes in (each lights only what's near it)."""
+    if z > level_z(3) - SLAB - 0.01:
+        return "Upper"
+    if z > level_z(7) - SLAB - 0.01:
+        return "Warm"
+    if z > level_z(11) - SLAB - 0.01:
+        return "Lava"
+    return "Ice"
+
+
+def chunk(x, z, r, material=None, seed=1, sx=1.3, sz=0.8, out=0.32):
+    """A rough rock jutting out of the cut face (an irregular beveled slab)."""
+    rnd = random.Random(seed)
+    pts = []
+    n = 7
+    for k in range(n):
+        a = k * math.tau / n + rnd.uniform(-0.25, 0.25)
+        q = r * rnd.uniform(0.78, 1.12)
+        pts.append((x + math.cos(a) * q * sx, z + math.sin(a) * q * sz))
+    plate(list(reversed(pts)), -FACE - out, out + 0.2, material or band_rock(z), bevel=min(0.12, r * 0.12))
+
+
+def crack(x, z, steps, seed, down=True, r=0.05):
+    """A glowing seam on the cut face."""
+    rnd = random.Random(seed)
+    q = (x, z)
+    for k in range(steps):
+        n = (q[0] + rnd.uniform(-0.9, 0.9), q[1] + (-1 if down else 1) * rnd.uniform(0.35, 0.8))
+        rod((q[0], -FACE - 0.03, q[1]), (n[0], -FACE - 0.03, n[1]), r * (1.0 - 0.5 * k / steps), "coals", verts=6)
+        if rnd.random() < 0.3:
+            m = (n[0] + rnd.uniform(-0.8, 0.8), n[1] - rnd.uniform(0.2, 0.5))
+            rod((n[0], -FACE - 0.03, n[1]), (m[0], -FACE - 0.03, m[1]), r * 0.5, "coals", verts=6)
+        q = n
+
+
+def pipe_end(x, z, r, rim, inner="black"):
+    """A pipe or cable cut across: a rim and a dark bore, flush with the face."""
+    ring(r, min(0.16, r * 0.22), (x, -FACE - 0.04, z), rim, rot=(math.radians(90), 0, 0), seg=20)
+    cyl(r, 0.1, (x, -FACE + 0.02, z), inner, verts=20, bevel=0.0, rot=(math.radians(90), 0, 0))
+
+
+def level_frame(n: int) -> None:
+    """The lining of level n's opening, by depth: mine timbers near the top, then a concrete
+    bunker frame, riveted iron in the lava, frosted steel with icicles at the bottom."""
+    z0 = level_z(n)
+    z1 = z0 + ROOM_H
+    y = -FACE
+    w = ROOM_W
+    if n <= 3:
+        for s in (-1, 1):
+            slab(s * w - 0.38, s * w + 0.18, y - 0.36, y + 0.3, z0, z1 - 0.2, "timber", bevel=0.07)
+            rod((s * (w - 0.05), y - 0.2, z1 - 1.5), (s * (w - 1.3), y - 0.2, z1 - 0.25), 0.13, "timber_dark", verts=8)
+        slab(-w - 0.7, w + 0.7, y - 0.42, y + 0.3, z1 - 0.38, z1 + 0.22, "timber", bevel=0.08)
+        for x in (-w * 0.5, w * 0.5):
+            rod((x, y - 0.3, z1 - 0.38), (x, y - 0.3, z1 - 0.8), 0.02, "black", verts=6)
+            ball(0.13, (x, y - 0.3, z1 - 0.88), "lamp", seg=10)
+    elif n <= 7:
+        for s in (-1, 1):
+            slab(s * w - 0.5, s * w + 0.14, y - 0.32, y + 0.25, z0 - 0.05, z1, "concrete", bevel=0.12)
+            slab(s * w - 0.42, s * w + 0.06, y - 0.36, y - 0.3, z0 + 0.4, z0 + 1.6, "hazard", bevel=0.0)
+            for k in range(3):
+                slab(s * w - 0.42, s * w + 0.06, y - 0.37, y - 0.3, z0 + 0.55 + k * 0.4, z0 + 0.72 + k * 0.4, "black",
+                     bevel=0.0)
+        slab(-w - 0.5, w + 0.5, y - 0.36, y + 0.25, z1 - 0.3, z1 + 0.5, "concrete", bevel=0.12)
+        slab(-w - 0.4, w + 0.4, y - 0.4, y - 0.34, z1 + 0.32, z1 + 0.4, "concrete_dark", bevel=0.0)
+        rod((-w - 0.3, y - 0.42, z1 + 0.3), (w + 0.3, y - 0.42, z1 + 0.3), 0.06, "iron_dark", verts=8)
+        for x in (-5.2, 5.2):
+            rod((x, y - 0.42, z1 + 0.3), (x, y - 0.42, z1 - 0.38), 0.035, "iron_dark", verts=6)
+            ball(0.11, (x, y - 0.42, z1 - 0.5), "lamp", seg=10)
+            ring(0.13, 0.022, (x, y - 0.42, z1 - 0.5), "iron_dark", seg=10)
+            ring(0.13, 0.022, (x, y - 0.42, z1 - 0.5), "iron_dark", rot=(math.radians(90), 0, 0), seg=10)
+    elif n <= 11:
+        for s in (-1, 1):
+            x = s * w - s * 0.08
+            slab(x - 0.34, x + 0.34, y - 0.34, y - 0.2, z0, z1, "iron_dark", bevel=0.03)
+            slab(x - 0.09, x + 0.09, y - 0.2, y + 0.3, z0, z1, "iron_dark", bevel=0.0)
+            for k in range(8):
+                ball(0.06, (x + 0.2 * s * -1, y - 0.36, z0 + 0.35 + k * 0.65), "iron", seg=8)
+                ball(0.06, (x - 0.2 * s * -1, y - 0.36, z0 + 0.35 + k * 0.65), "iron", seg=8)
+        slab(-w - 0.45, w + 0.45, y - 0.36, y - 0.22, z1 - 0.3, z1 + 0.45, "iron_dark", bevel=0.03)
+        slab(-w - 0.45, w + 0.45, y - 0.22, y + 0.3, z1 - 0.3, z1 - 0.15, "iron_dark", bevel=0.0)
+        for k in range(14):
+            ball(0.06, (-w + 0.2 + k * (2 * w - 0.4) / 13, y - 0.38, z1 + 0.25), "iron", seg=8)
+        box((1.6, 0.06, 0.32), (w - 1.6, y - 0.38, z1 + 0.07), "hazard", bevel=0.0)
+    else:
+        for s in (-1, 1):
+            slab(s * w - 0.36, s * w + 0.16, y - 0.3, y + 0.25, z0, z1, "steel", bevel=0.05)
+            ball(0.7, (s * (w + 0.1), y - 0.2, z0 + 0.05), "snow", scale=(1.3, 0.8, 0.5), seg=12)
+        slab(-w - 0.5, w + 0.5, y - 0.34, y + 0.25, z1 - 0.28, z1 + 0.35, "steel", bevel=0.05)
+        for k in range(7):
+            ball(0.55, (-w + 0.3 + k * (2 * w - 0.6) / 6, y - 0.08, z1 + 0.35), "snow", scale=(1.6, 0.8, 0.45), seg=12)
+        rnd = random.Random(n)
+        for k in range(22):
+            x = -w + 0.2 + k * (2 * w - 0.4) / 21
+            h = rnd.uniform(0.25, 0.8)
+            cyl(0.09, h, (x, y - 0.18, z1 - 0.28 - h), "ice", verts=6, r2=0.0, bevel=0.0, rot=(math.pi, 0, 0))
+
+
+def _cavity(x0, x1, z0, z1, depth, rim, seed):
+    """Dress the mouth of a hole in the face with rough rocks."""
+    rnd = random.Random(seed)
+    k = 0
+    for x in [x0 + (x1 - x0) * (i + 0.5) / 6 for i in range(6)]:
+        chunk(x + rnd.uniform(-0.6, 0.6), z1 + rnd.uniform(-0.1, 0.25), rnd.uniform(0.55, 0.85), rim, seed=seed + k)
+        k += 1
+    for z in (z0 + 0.8, (z0 + z1) / 2 + 0.4):
+        chunk(x0 + rnd.uniform(-0.1, 0.2), z, rnd.uniform(0.5, 0.7), rim, seed=seed + k, sx=0.8, sz=1.2)
+        chunk(x1 + rnd.uniform(-0.2, 0.1), z, rnd.uniform(0.5, 0.7), rim, seed=seed + k + 1, sx=0.8, sz=1.2)
+        k += 2
 
 
 @floor
-def penthouse():
-    """The Executive Suite (the CEO's penthouse) and the crown of the tower above it: stepped
-    art-deco setbacks with gold fins, two horns and a spire with a red beacon. The shaft ends in
-    a winding room with the elevator's pulley wheel."""
+def strata():
+    """The ground under the street, cut open: the face of every band of rock from the paving
+    down past the core, with holes for the shaft and the levels (laid out for COUNT levels, see
+    level_z()). The face uses the "strata" material (the game draws the bands with
+    tower_strata.gdshader; vertex colours darken parts like the shaft's back wall). Dressed by
+    depth: pipes and cables cut across, a tree's roots and a sewer under the street; a buried
+    filing cabinet and an ammonite in the grey rock; a fossilised employee and glowing seams in
+    the red; a lava river in a cave beside the shaft and magma pockets in the lava band; ice
+    crystals and frost at the bottom. Each level's opening is lined for its depth (level_frame).
+    Four nodes by depth (Upper, Warm, Lava, Ice) so lamps only reach their part."""
+    core = COUNT + 1
+    rows = [("top", level_z(1) + ROOM_H, -0.2)]
+    for n in range(1, COUNT + 1):
+        rows.append((n, level_z(n) - SLAB, level_z(n) + ROOM_H))
+    rows.append(("gap", level_z(core) + ROOM_H, level_z(COUNT) - SLAB))
+    rows.append((core, level_z(core) - SLAB, level_z(core) + ROOM_H))
+    rows.append(("bottom", BOTTOM, level_z(core) - SLAB))
+    back = BACK + 2.0
+    river = 9
+    cx0, cx1 = -34.0, -19.5
+    for key, z0, z1 in rows:
+        with group(_group_of((z0 + z1) / 2)):
+            if key == river:
+                cz0, cz1 = level_z(river) + 0.2, level_z(river) + 4.6
+                slab(-EARTH_W, cx0, -FACE, back, z0, z1, "strata", bevel=0.0)
+                slab(cx1, SHAFT_X0, -FACE, back, z0, z1, "strata", bevel=0.0)
+                slab(cx0, cx1, -FACE, back, z0, cz0, "strata", bevel=0.0)
+                slab(cx0, cx1, -FACE, back, cz1, z1, "strata", bevel=0.0)
+                slab(cx0, cx1, 3.0, back, cz0, cz1, "strata_dark", bevel=0.0)
+            else:
+                slab(-EARTH_W, SHAFT_X0, -FACE, back, z0, z1, "strata", bevel=0.0)
+            slab(ROOM_W, EARTH_W, -FACE, back, z0, z1, "strata", bevel=0.0)
+            if isinstance(key, int):
+                lz = level_z(key)
+                slab(SHAFT_X1 - 0.02, -ROOM_W + 0.02, -FACE, 0.0, lz, z1, "strata", bevel=0.0)
+                slab(SHAFT_X1 - 0.02, ROOM_W, -FACE, 0.02, z0, lz, "strata", bevel=0.0)
+            else:
+                slab(SHAFT_X1 - 0.02, ROOM_W, -FACE, back, z0, z1, "strata", bevel=0.0)
+            if key == "bottom":
+                slab(SHAFT_X0, SHAFT_X1, -FACE, back, z0, z1, "strata", bevel=0.0)
+                continue
+            # The shaft: its back wall, two guide rails and a tie at every slab, steel edges.
+            slab(SHAFT_X0, SHAFT_X1, ROOM_D + 0.2, back, z0, z1, "strata_dark", bevel=0.0)
+            for x in (SHAFT_X0 + 0.5, SHAFT_X1 - 0.5):
+                slab(x - 0.12, x + 0.12, ROOM_D - 0.1, ROOM_D + 0.2, z0, z1, "iron", bevel=0.0)
+            slab(SHAFT_X0, SHAFT_X1, ROOM_D, ROOM_D + 0.2, z0 + 0.4, z0 + 0.6, "iron_dark", bevel=0.0)
+            for x in (SHAFT_X0, SHAFT_X1):
+                slab(x - 0.16, x + 0.16, -FACE - 0.1, -FACE + 0.25, z0, z1, "iron_dark", bevel=0.0)
+            if isinstance(key, int) and key <= COUNT:
+                level_frame(key)
+    # The river cave beside the shaft: lava in a channel, crust floating on it, stalactites and
+    # a lava fall from a crack in the cave roof.
+    with group("Lava"):
+        cz0, cz1 = level_z(river) + 0.2, level_z(river) + 4.6
+        slab(cx0, cx1, -FACE + 0.1, 3.0, cz0, cz0 + 0.6, "coals", bevel=0.0)
+        rnd = random.Random(31)
+        for k in range(6):
+            x = cx0 + 1.2 + k * (cx1 - cx0 - 2.4) / 5 + rnd.uniform(-0.5, 0.5)
+            slab(x - rnd.uniform(0.4, 0.9), x + rnd.uniform(0.4, 0.9), rnd.uniform(-1.0, 0.6), rnd.uniform(1.4, 2.6),
+                 cz0 + 0.6, cz0 + 0.68, "lava_rock", bevel=0.03)
+        for k in range(9):
+            x = cx0 + 0.8 + k * (cx1 - cx0 - 1.6) / 8 + rnd.uniform(-0.3, 0.3)
+            h = rnd.uniform(0.5, 1.5)
+            cyl(rnd.uniform(0.2, 0.35), h, (x, rnd.uniform(0.0, 2.4), cz1 - h), "lava_rock", verts=7, r2=0.02, bevel=0.0,
+                rot=(math.pi, 0, 0))
+        fx = cx1 - 3.2
+        slab(fx - 0.35, fx + 0.35, 2.3, 2.9, cz0 + 0.5, cz1, "coals", bevel=0.1)
+        ball(0.7, (fx, 2.3, cz0 + 0.6), "coals", scale=(1.4, 1.0, 0.3), seg=12)
+        _cavity(cx0, cx1, cz0, cz1, 3.0, "lava_rock", 70)
+        marker("light_lava_9", ((cx0 + cx1) / 2, 0.0, cz0 + 1.6))
+        # Magma pockets on the right, rimmed with dark rock.
+        for (x, z, r, seed) in ((22.0, level_z(10) + 2.4, 1.7, 3), (33.0, level_z(11) + 4.8, 1.1, 5), (17.0, level_z(8) + 0.5, 0.9, 9)):
+            ball(r, (x, -FACE + 0.05, z), "coals", scale=(1.3, 0.35, 0.8), seg=16)
+            rnd = random.Random(seed)
+            for k in range(7):
+                a = k * math.tau / 7 + rnd.uniform(-0.2, 0.2)
+                chunk(x + math.cos(a) * r * 1.45, z + math.sin(a) * r * 0.95, r * 0.42, "lava_rock", seed=seed * 10 + k)
+        for (x, z, steps, seed) in ((-26.0, level_z(8) + 4.0, 7, 41), (14.5, level_z(9) + 5.0, 6, 42),
+                                    (-38.0, level_z(10) + 3.0, 8, 43), (28.0, level_z(11) + 1.0, 5, 44),
+                                    (-22.0, level_z(11) + 5.5, 6, 45)):
+            crack(x, z, steps, seed, r=0.07)
+        for (x, z, r, seed) in ((-18.0, level_z(8) + 1.2, 0.9, 51), (12.0, level_z(10) + 4.6, 0.8, 52),
+                                (-30.0, level_z(11) + 0.8, 1.1, 53)):
+            chunk(x, z, r, seed=seed)
+    # Warm: a few seams, a fossilised employee (tie and briefcase), rocks.
+    with group("Warm"):
+        for (x, z, steps, seed) in ((19.0, level_z(5) + 4.0, 4, 21), (-24.0, level_z(6) + 1.4, 5, 22),
+                                    (-36.0, level_z(7) + 4.5, 6, 23), (24.0, level_z(7) + 2.0, 5, 24)):
+            crack(x, z, steps, seed, r=0.05)
+        sx, sz = 24.0, level_z(4) + 2.2
+        y = -FACE - 0.1
+        ball(0.38, (sx - 2.0, y, sz + 0.1), "bone", scale=(1.0, 0.5, 0.9), seg=12)
+        ball(0.09, (sx - 2.12, y - 0.16, sz + 0.14), "black", seg=6)
+        rod((sx - 1.6, y, sz), (sx + 0.4, y, sz - 0.05), 0.07, "bone", verts=6)
+        for k in range(5):
+            x = sx - 1.3 + k * 0.32
+            ring(0.28, 0.035, (x, y, sz - 0.05), "bone", rot=(0, math.radians(90), 0), seg=10)
+        box((0.5, 0.16, 0.36), (sx + 0.55, y, sz - 0.05), "bone", bevel=0.05)
+        rod((sx + 0.75, y, sz - 0.1), (sx + 1.9, y, sz + 0.3), 0.07, "bone", verts=6)
+        rod((sx + 1.9, y, sz + 0.3), (sx + 2.8, y, sz - 0.2), 0.06, "bone", verts=6)
+        rod((sx + 0.75, y, sz - 0.2), (sx + 1.8, y, sz - 0.55), 0.07, "bone", verts=6)
+        rod((sx + 1.8, y, sz - 0.55), (sx + 2.9, y, sz - 0.6), 0.06, "bone", verts=6)
+        rod((sx - 1.2, y, sz + 0.05), (sx - 0.6, y, sz + 0.75), 0.06, "bone", verts=6)
+        rod((sx - 0.6, y, sz + 0.75), (sx - 0.2, y, sz + 1.3), 0.05, "bone", verts=6)
+        box((0.16, 0.08, 0.7), (sx - 1.55, y - 0.12, sz - 0.3), "red", bevel=0.02, rot=(0, math.radians(-20), 0))
+        box((1.0, 0.3, 0.7), (sx - 0.1, y, sz + 1.6), "leather", bevel=0.06, rot=(0, math.radians(14), 0))
+        box((0.4, 0.08, 0.12), (sx - 0.1, y - 0.14, sz + 2.0), "brass", bevel=0.02, rot=(0, math.radians(14), 0))
+        for (x, z, r, seed) in ((-17.5, level_z(4) + 3.2, 0.8, 61), (13.0, level_z(5) + 0.8, 0.9, 62),
+                                (-28.0, level_z(5) + 3.6, 1.1, 63), (31.0, level_z(6) + 4.4, 1.0, 64),
+                                (-19.0, level_z(7) + 0.6, 0.85, 65), (16.0, level_z(7) + 4.2, 0.7, 66)):
+            chunk(x, z, r, seed=seed)
+    # Upper: utilities and roots under the street, a sewer, a buried filing cabinet, an ammonite.
+    with group("Upper"):
+        pipe_end(-27.0, -2.4, 1.05, "concrete_light")
+        ball(0.55, (-27.0, -FACE - 0.03, -3.25), "green_dark", scale=(1.3, 0.2, 0.3), seg=10)
+        pipe_end(BX0 - 2.4, -1.75, 0.38, "blue")
+        rod((BX0 - 2.4, -FACE - 0.06, -0.5), (BX0 - 2.4, -FACE - 0.06, -1.4), 0.09, "blue", verts=8)
+        for (x, z, r, rim) in ((20.0, -1.2, 0.18, "orange"), (21.6, -1.55, 0.44, "blue"), (23.4, -1.25, 0.3, "yellow"),
+                               (25.0, -1.05, 0.17, "red"), (25.45, -1.05, 0.17, "red"), (25.22, -1.42, 0.17, "red")):
+            pipe_end(x, z, r, rim)
+        rnd = random.Random(12)
+        tx = 13.2
+        for (ex, ez) in ((-1.8, -2.4), (-0.6, -3.3), (0.7, -3.0), (1.9, -2.1), (0.1, -2.0)):
+            p0 = (tx, -FACE - 0.05, -0.3)
+            mid = (tx + ex * 0.5 + rnd.uniform(-0.3, 0.3), -FACE - 0.05, -0.3 + ez * 0.5)
+            p1 = (tx + ex, -FACE - 0.05, -0.3 + ez)
+            rod(p0, mid, 0.13, "root", verts=6, r2=0.08)
+            rod(mid, p1, 0.08, "root", verts=6, r2=0.02)
+            rod(mid, (mid[0] + rnd.uniform(-0.7, 0.7), -FACE - 0.05, mid[2] - rnd.uniform(0.4, 0.8)), 0.04, "root", verts=6)
+        # The filing cabinet, tipped over in the grey rock, drawers to the front.
+        fx, fz = 26.0, level_z(2) + 2.6
+        a = math.radians(-24)
+        rot = (0, a, 0)
+        box((1.1, 0.9, 2.0), (fx, -FACE + 0.12, fz), "grey", bevel=0.05, rot=rot)
+        for k in range(3):
+            dz = (k - 1) * 0.62
+            box((0.95, 0.05, 0.52), (fx - math.sin(a) * dz, -FACE - 0.36, fz + math.cos(a) * dz), "grey_light", bevel=0.02, rot=rot)
+            box((0.36, 0.06, 0.08), (fx - math.sin(a) * (dz + 0.12), -FACE - 0.4, fz + math.cos(a) * (dz + 0.12)), "chrome", bevel=0.01, rot=rot)
+        # The ammonite: a spiral of ribs.
+        ax, az = -29.0, level_z(3) + 2.4
+        pts = []
+        for k in range(40):
+            t = k / 39 * math.tau * 2.2
+            r = 0.12 + 0.17 * t
+            pts.append((ax + math.cos(t) * r, -FACE - 0.06, az + math.sin(t) * r))
+        for p0, p1 in zip(pts, pts[1:]):
+            rod(p0, p1, 0.07, "stone_light", verts=6)
+        for k in range(8, 40, 2):
+            t = k / 39 * math.tau * 2.2
+            r = 0.12 + 0.17 * t
+            rod((ax + math.cos(t) * r, -FACE - 0.06, az + math.sin(t) * r),
+                (ax + math.cos(t) * (r - 0.3), -FACE - 0.06, az + math.sin(t) * (r - 0.3)), 0.035, "stone_light", verts=5)
+        for (x, z, r, seed) in ((-18.0, level_z(1) + 1.0, 0.9, 81), (14.5, level_z(2) + 4.2, 0.8, 82),
+                                (-35.0, level_z(2) + 2.0, 1.2, 83), (36.0, level_z(3) + 1.5, 1.0, 84),
+                                (-20.0, level_z(3) + 4.6, 0.7, 85)):
+            chunk(x, z, r, seed=seed)
+    # Ice: crystal clusters and frosted rocks.
+    with group("Ice"):
+        for (x, z, s, seed) in ((-27.0, level_z(12) + 1.0, 1.0, 91), (20.0, level_z(12) + 3.5, 0.8, 92),
+                                (31.0, level_z(core) - 4.0, 1.2, 93), (-36.0, level_z(core) + 1.0, 0.9, 94)):
+            rnd = random.Random(seed)
+            for k in range(5):
+                h = s * rnd.uniform(1.2, 2.6)
+                tilt = rnd.uniform(-0.6, 0.6)
+                cx = x + rnd.uniform(-0.8, 0.8) * s
+                cyl(0.3 * s, h, (cx, -FACE - 0.1, z), "ice" if k % 2 else "ice_deep", verts=6, r2=0.05 * s, bevel=0.02,
+                    rot=(0, tilt, 0))
+        for (x, z, r, seed) in ((-18.5, level_z(12) + 4.0, 0.9, 95), (14.0, level_z(12) + 0.6, 0.8, 96)):
+            chunk(x, z, r, seed=seed)
+
+
+@floor
+def core():
+    """The core, under the last level: the Executive Suite (the CEO's office: a throne with
+    horns, a globe, a bar cart, windows onto the ice) set in the head of the Chairman of the
+    Board, frozen here since the Fall: his horns rise out of the ice on both sides of the suite
+    and his eyes glow red under its floor. A gilt frame lines the opening."""
     shell("exec", lamps="none", light="warm")
-    # Panoramic windows on the back wall: the red sky beyond.
+    # Floor-to-ceiling windows on the back wall: the ice beyond.
     for k in range(5):
         x = -8.0 + k * 4.0
-        slab(x - 1.6, x + 1.6, DD - 0.08, DD - 0.02, 1.8, 4.6, "window", bevel=0.0)
-        slab(x - 1.75, x + 1.75, DD - 0.14, DD - 0.04, 1.65, 1.8, "gold", bevel=0.02)
-        slab(x - 1.75, x + 1.75, DD - 0.14, DD - 0.04, 4.6, 4.75, "gold", bevel=0.02)
+        slab(x - 1.6, x + 1.6, DD - 0.08, DD - 0.02, 1.0, 4.7, "holy_glow", bevel=0.0)
+        slab(x - 1.75, x + 1.75, DD - 0.14, DD - 0.04, 0.85, 1.0, "gold", bevel=0.02)
+        slab(x - 1.75, x + 1.75, DD - 0.14, DD - 0.04, 4.7, 4.85, "gold", bevel=0.02)
         for s in (-1, 1):
-            slab(x + s * 1.7 - 0.08, x + s * 1.7 + 0.08, DD - 0.14, DD - 0.04, 1.8, 4.6, "gold", bevel=0.01)
+            slab(x + s * 1.7 - 0.08, x + s * 1.7 + 0.08, DD - 0.14, DD - 0.04, 1.0, 4.7, "gold", bevel=0.01)
     rug(-6.5, 6.5, 1.0, 7.4, "red_dark", border="gold")
     # The CEO's desk and throne.
     slab(-3.0, 3.0, 4.4, 5.8, 0, 1.25, "mahogany", bevel=0.08)
@@ -1333,57 +1786,55 @@ def penthouse():
         cyl(0.25, 0.9, (x, DD - 0.3, 3.6), "gold", verts=4, r2=0.45, bevel=0.0)
         ball(0.2, (x, DD - 0.3, 4.2), "lamp", seg=8)
     with _raw():
-        _crown()
+        _chairman()
 
 
-def _crown():
-    top = ROOM_H
-    slab(SHAFT_X1, RIGHT, 0, BACK, top, top + 1.0, "basalt", bevel=0.04)       # the roof slab
-    slab(SHAFT_X1, RIGHT, -0.06, 0.02, top + 0.85, top + 0.95, "brass", bevel=0.01)
-    slab(LEFT, SHAFT_X1, 0, BACK, top, top + 1.0, "basalt", bevel=0.04)
-    steps = [(LEFT + 1.0, RIGHT - 1.0, 4.0), (LEFT + 3.2, RIGHT - 3.2, 3.6), (LEFT + 5.6, RIGHT - 5.6, 3.2)]
-    z = top + 1.0
-    for i, (a, b, h) in enumerate(steps):
-        slab(a, b, 0.6 + i * 0.6, BACK - 0.6 - i * 0.6, z, z + h, "basalt", bevel=0.06)
-        slab(a - 0.1, b + 0.1, 0.5 + i * 0.6, BACK - 0.5 - i * 0.6, z + h - 0.15, z + h, "brass", bevel=0.02)
-        # Gold fins and lit window slits on the front of each setback.
-        n = int((b - a) / 1.6)
-        for k in range(n):
-            x = a + (b - a) * (k + 0.5) / n
-            slab(x - 0.12, x + 0.12, 0.4 + i * 0.6, 0.62 + i * 0.6, z + 0.2, z + h - 0.3, "gold", bevel=0.02)
-            if k < n - 1:
-                xm = a + (b - a) * (k + 1) / n
-                slab(xm - 0.18, xm + 0.18, 0.55 + i * 0.6, 0.62 + i * 0.6, z + 0.6, z + h - 0.7, "window", bevel=0.0)
-        z += h
-    # The shaft's winding room in the first setback, with the pulley wheel.
-    with group("Wheel", (CAR_X, 1.2, top + 2.6)):
-        ring(1.1, 0.12, (CAR_X, 1.2, top + 2.6), "brass", rot=(math.radians(90), 0, 0), seg=24)
-        for k in range(4):
-            a = k * math.pi / 4
-            rod((CAR_X + math.cos(a) * 1.1, 1.2, top + 2.6 + math.sin(a) * 1.1),
-                (CAR_X - math.cos(a) * 1.1, 1.2, top + 2.6 - math.sin(a) * 1.1), 0.06, "brass")
-        cyl(0.25, 0.4, (CAR_X, 1.0, top + 2.6), "iron_dark", verts=12, rot=(math.radians(90), 0, 0))
-    # Horns on the shoulders of the crown and the spire.
-    cx = (LEFT + RIGHT) / 2
+def _chairman():
+    y = -FACE
+    w = ROOM_W
+    # The gilt frame of the opening.
     for s in (-1, 1):
-        base = Vector((cx + s * ((RIGHT - LEFT) / 2 - 3.2), BACK / 2, top + 4.6))
+        slab(s * w - 0.42, s * w + 0.16, y - 0.34, y + 0.25, 0.0, ROOM_H, "gold", bevel=0.06)
+        cyl(0.36, 0.5, (s * (w - 0.13), y - 0.1, ROOM_H - 0.05), "gold", verts=8, r2=0.2)
+    slab(-w - 0.6, w + 0.6, y - 0.4, y + 0.25, ROOM_H - 0.3, ROOM_H + 0.45, "gold", bevel=0.06)
+    slab(-2.4, 2.4, y - 0.46, y - 0.38, ROOM_H - 0.18, ROOM_H + 0.33, "red_dark", bevel=0.03)
+    # The horns: out of the ice beside the suite, curving up and in.
+    hc = -2.5
+    for s in (-1, 1):
+        base = Vector((hc + s * 14.2, y - 0.4, -4.0))
         pts = []
-        for k in range(11):
-            t = k / 10
-            pts.append(base + Vector((s * (math.sin(t * 2.0) * 3.4 - t * t * 1.2), 0, t * 7.0)))
-        for k in range(10):
-            rod(pts[k], pts[k + 1], 1.05 * (1 - k / 10) + 0.08, "cream", r2=1.05 * (1 - (k + 1) / 10) + 0.08, verts=14)
-            ball(1.05 * (1 - (k + 1) / 10) + 0.08, tuple(pts[k + 1]), "cream", seg=12)
-    sz = z
-    cyl(1.6, 1.2, (cx, BACK / 2, sz), "basalt", verts=8, r2=1.2)
-    cyl(1.25, 0.2, (cx, BACK / 2, sz + 1.2), "gold", verts=8)
-    cyl(1.0, 7.5, (cx, BACK / 2, sz + 1.4), "basalt", verts=8, r2=0.12, bevel=0.02)
-    for k in range(4):
-        a = k * math.pi / 2 + math.pi / 4
-        rod((cx + math.cos(a) * 0.9, BACK / 2 + math.sin(a) * 0.9, sz + 1.4),
-            (cx + math.cos(a) * 0.15, BACK / 2 + math.sin(a) * 0.15, sz + 7.0), 0.1, "gold")
-    ball(0.45, (cx, BACK / 2, sz + 9.2), "beacon", seg=12)
-    marker("light_beacon_9", (cx, BACK / 2 - 1.0, sz + 9.2))
+        for k in range(13):
+            t = k / 12
+            pts.append(base + Vector((s * (math.sin(t * 2.2) * 2.4 - t * t * 3.4), -t * 0.5, t * 12.0)))
+        for k in range(12):
+            r0 = 1.3 * (1 - k / 12) + 0.08
+            r1 = 1.3 * (1 - (k + 1) / 12) + 0.08
+            rod(pts[k], pts[k + 1], r0, "bone", r2=r1, verts=14)
+            ball(r1, tuple(pts[k + 1]), "bone", seg=12)
+            if k % 2 == 0 and k < 10:
+                ring(r0 * 1.02, 0.07, tuple((pts[k] + pts[k + 1]) / 2), "cream",
+                     rot=(0, s * -0.25 * (1 - k / 12), 0), seg=16)
+        # Ice crusted round the root of each horn.
+        rnd = random.Random(7 + s)
+        for k in range(6):
+            cx = base.x + rnd.uniform(-2.2, 2.2)
+            h = rnd.uniform(1.4, 3.2)
+            cyl(rnd.uniform(0.35, 0.6), h, (cx, y - 0.2, -5.2 + rnd.uniform(-0.4, 0.6)), "ice" if k % 2 else "ice_deep",
+                verts=6, r2=0.06, bevel=0.02, rot=(0, rnd.uniform(-0.5, 0.5), 0))
+    # His head, a darker shape deep in the ice under the suite: broad, with cheekbones and a jaw.
+    half = [(15.4, -1.9), (15.9, -3.6), (14.9, -6.2), (12.6, -8.6), (8.6, -10.9), (4.2, -12.3), (0.0, -13.0)]
+    head = [(hc + x, z) for x, z in half] + [(hc - x, z) for x, z in reversed(half[:-1])]
+    plate(list(reversed(head)), y - 0.03, 0.05, "ice_shadow", bevel=0.0)
+    # A long, unimpressed mouth.
+    mouth = [(hc + x, -9.0 - 0.03 * x * x) for x in (-5.0, -2.5, 0.0, 2.5, 5.0)]
+    for (x0, z0), (x1, z1) in zip(mouth, mouth[1:]):
+        rod((x0, y - 0.06, z0), (x1, y - 0.06, z1), 0.09, "ice_rock", verts=6)
+    # His eyes, under the suite's floor: two red slits in the ice, frowning.
+    for s in (-1, 1):
+        box((2.2, 0.12, 0.34), (hc + s * 3.6, y - 0.06, -4.6), "eye", bevel=0.05, rot=(0, s * math.radians(12), 0))
+        box((2.6, 0.1, 0.22), (hc + s * 3.6, y - 0.07, -3.85), "ice_rock", bevel=0.05, rot=(0, s * math.radians(18), 0))
+    marker("light_ice_1", (-2.5, -1.0, 2.5))
+    marker("light_ice_2", (hc, y - 1.6, -4.0))
 
 
 # --- the car, the dressing, the plaque, the skyline ----------------------------------------
@@ -1439,8 +1890,9 @@ def car():
 
 @floor
 def tape():
-    """Dressing for a locked floor, "under renovation": dust sheets hanging in the cut, hazard
-    tape across it, a sawhorse barricade with a sign (the game writes on it) and a ladder."""
+    """Dressing for a locked level, "under excavation": dust sheets hanging in the cut, hazard
+    tape across it, a sawhorse barricade with a sign (the game writes on it), a ladder with a
+    hard hat on it, and a pile of rubble with a pickaxe."""
     e = ROOM_W - 0.2
     # Two strips of hazard tape in a shallow X across the cut, pinned to the walls.
     for (p0, p1) in (((-e, 0.0, 3.3), (e, 0.0, 1.9)), ((-e, 0.0, 1.7), (e, 0.0, 3.1))):
@@ -1473,6 +1925,18 @@ def tape():
         rod((-6.6 + z / 5, 2.0, z), (-5.4 - z / 5, 2.0, z), 0.04, "wood_light")
     cyl(0.32, 0.5, (-4.6, 1.2, 0), "white", verts=12)
     cyl(0.3, 0.04, (-4.6, 1.2, 0.5), "red", verts=12)
+    # A hard hat on the ladder, a pile of rubble and a pickaxe left in it.
+    ball(0.38, (-6.0, 2.0, 3.12), "yellow", scale=(1.0, 1.0, 0.75), seg=14)
+    cyl(0.5, 0.05, (-6.0, 2.0, 3.08), "yellow", verts=16, bevel=0.0)
+    rnd = random.Random(4)
+    for k in range(9):
+        x = 4.6 + rnd.uniform(-1.4, 1.4)
+        y = 1.3 + rnd.uniform(-0.6, 0.6)
+        r = rnd.uniform(0.3, 0.6) * (1.0 - abs(x - 4.6) / 3.0)
+        ball(r + 0.15, (x, y, r * 0.5), "stone" if k % 3 else "stone_dark", scale=(1.2, 1.0, 0.75), seg=7)
+    rod((4.0, 1.2, 0.5), (5.4, 1.0, 2.1), 0.06, "wood_light")
+    rod((4.9, 1.0, 2.25), (5.95, 1.05, 1.75), 0.07, "iron_dark", r2=0.02)
+    rod((4.9, 1.0, 2.25), (4.95, 0.95, 1.45), 0.07, "iron_dark", r2=0.02)
 
 
 @floor
@@ -1488,48 +1952,55 @@ def plaque():
 
 @floor
 def skyline():
-    """Distant silhouettes for the backdrop, in three flat groups the game colours by depth:
-    Far (jagged mountains), Mid (rival towers and a smokestack), Near (rock spires)."""
+    """The city on the horizon behind the street, in flat groups the game colours by depth:
+    Far (low hills), Mid (plain office blocks, water tanks, an aerial or two, a crane) and
+    Windows (a scatter of lit ones). Nothing hellish about it: that's all underneath."""
     rnd = random.Random(21)
     with group("Far", (0, 0, 0)):
-        pts = [(-160.0, -10.0)]
-        x = -160.0
-        while x < 160.0:
-            x += rnd.uniform(6.0, 14.0)
-            pts.append((x, rnd.uniform(12.0, 34.0) if rnd.random() > 0.3 else rnd.uniform(4.0, 12.0)))
-        pts.append((160.0, -10.0))
+        pts = [(-170.0, -10.0)]
+        x = -170.0
+        while x < 170.0:
+            x += rnd.uniform(14.0, 26.0)
+            pts.append((x, rnd.uniform(4.0, 11.0)))
+        pts.append((170.0, -10.0))
         plate(list(reversed(pts)), 0.0, 1.0, "rock_dark", bevel=0.0)
+    tops = []
     with group("Mid", (0, 0, 0)):
-        x = -110.0
-        while x < 110.0:
-            w = rnd.uniform(5.0, 10.0)
-            h = rnd.uniform(14.0, 42.0)
-            if abs(x + w / 2) > 26.0:
-                plate([(x, -10.0), (x + w, -10.0), (x + w, h), (x + w * 0.5 + rnd.uniform(-1, 1), h + rnd.uniform(3.0, 10.0)), (x, h)][::-1],
+        x = -120.0
+        while x < 120.0:
+            w = rnd.uniform(6.0, 13.0)
+            h = rnd.uniform(6.0, 22.0) if abs(x) > 18.0 else rnd.uniform(3.0, 8.0)
+            plate([(x, -10.0), (x + w, -10.0), (x + w, h), (x, h)][::-1], 0.0, 1.0, "rock_dark", bevel=0.0)
+            r = rnd.random()
+            if r < 0.25:                                                    # a water tank on legs
+                tx = x + w * rnd.uniform(0.25, 0.75)
+                plate([(tx - 0.9, h), (tx + 0.9, h), (tx + 0.9, h + 1.2), (tx + 1.2, h + 1.2), (tx + 1.2, h + 3.4),
+                       (tx, h + 4.2), (tx - 1.2, h + 3.4), (tx - 1.2, h + 1.2), (tx - 0.9, h + 1.2)][::-1],
                       0.0, 1.0, "rock_dark", bevel=0.0)
-                if rnd.random() > 0.5:                                     # a horned top
-                    for s in (0.15, 0.85):
-                        plate([(x + w * s - 0.6, h - 0.5), (x + w * s + 0.6, h - 0.5), (x + w * s + (1.6 if s > 0.5 else -1.6), h + 3.5)][::-1],
-                              0.0, 1.0, "rock_dark", bevel=0.0)
-            x += w + rnd.uniform(2.0, 8.0)
+            elif r < 0.45:                                                  # an aerial
+                ax = x + w * rnd.uniform(0.2, 0.8)
+                plate([(ax - 0.15, h), (ax + 0.15, h), (ax + 0.05, h + 6.0), (ax - 0.05, h + 6.0)][::-1], 0.0, 1.0,
+                      "rock_dark", bevel=0.0)
+                tops.append((ax, h + 6.1))
+            elif r < 0.6:                                                   # a stepped top
+                plate([(x + w * 0.2, h), (x + w * 0.8, h), (x + w * 0.8, h + 2.5), (x + w * 0.2, h + 2.5)][::-1],
+                      0.0, 1.0, "rock_dark", bevel=0.0)
+            x += w + rnd.uniform(0.5, 4.0)
+        # A tower crane over a building site on the right.
+        cx = 64.0
+        plate([(cx - 0.6, -10.0), (cx + 0.6, -10.0), (cx + 0.6, 34.0), (cx - 0.6, 34.0)][::-1], 0.0, 1.0, "rock_dark", bevel=0.0)
+        plate([(cx - 8.0, 33.0), (cx + 22.0, 33.0), (cx + 22.0, 34.2), (cx - 8.0, 34.2)][::-1], 0.0, 1.0, "rock_dark", bevel=0.0)
+        plate([(cx - 8.0, 30.6), (cx - 4.0, 30.6), (cx - 4.0, 33.0), (cx - 8.0, 33.0)][::-1], 0.0, 1.0, "rock_dark", bevel=0.0)
+        plate([(cx + 16.0, 26.0), (cx + 16.3, 26.0), (cx + 16.3, 33.0), (cx + 16.0, 33.0)][::-1], 0.0, 1.0, "rock_dark", bevel=0.0)
     with group("Windows", (0, 0, 0)):
         rnd2 = random.Random(5)
-        for k in range(70):
-            x = rnd2.uniform(-110.0, 110.0)
-            if abs(x) < 28.0:
+        for k in range(90):
+            x = rnd2.uniform(-115.0, 115.0)
+            if abs(x) < 22.0:
                 continue
-            box((0.8, 0.2, 1.2), (x, -0.2, rnd2.uniform(-4.0, 30.0)), "window", bevel=0.0)
-    with group("Near", (0, 0, 0)):
-        for (x, w, h) in ((-70.0, 8.0, 40.0), (-52.0, 5.0, 26.0), (58.0, 7.0, 34.0), (76.0, 10.0, 48.0)):
-            pts = [(x - w, -10.0), (x + w, -10.0)]
-            for k in range(1, 6):
-                t = k / 6
-                pts.append((x + w * (1 - t) + rnd.uniform(-1, 1), h * t))
-            pts.append((x + rnd.uniform(-1, 1), h))
-            for k in range(5, 0, -1):
-                t = k / 6
-                pts.append((x - w * (1 - t) + rnd.uniform(-1, 1), h * t))
-            plate(list(reversed(pts)), 0.0, 1.0, "rock_dark", bevel=0.0)
+            box((0.9, 0.2, 0.8), (x, -0.2, rnd2.uniform(-6.0, 18.0)), "window", bevel=0.0)
+        for (x, z) in tops:
+            box((0.5, 0.2, 0.5), (x, -0.25, z), "beacon", bevel=0.0)
 
 
 # --- build / export / preview -------------------------------------------------------------
@@ -1636,7 +2107,7 @@ def main() -> None:
     names = [n for n in FLOORS if not ONLY or n in ONLY or n.replace("tower_floor_", "").replace("tower_", "") in ONLY]
     for n in names:
         reset()
-        theme = n.startswith("tower_floor_") or n == "tower_penthouse"
+        theme = n.startswith("tower_floor_") or n == "tower_core"
         _XF[0] = (ROOM_W / DW, ROOM_D / DD) if theme else None
         FLOORS[n]()
         _XF[0] = None

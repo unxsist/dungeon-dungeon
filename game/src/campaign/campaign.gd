@@ -2,8 +2,8 @@ class_name Campaign
 extends RefCounted
 ## "The Corporate Ladder": the career campaign. Static data and the saved career.
 ##
-## Twelve missions (level files in res://campaign/), played in order, one floor of Hell, Inc.'s HQ
-## each (`theme`). Every mission introduces one to three new things in its [mission] `new` key
+## Twelve missions (level files in res://campaign/), played in order, one basement level of
+## Hell, Inc.'s HQ each (`theme`): in Hell, promotion means going down. Every mission introduces one to three new things in its [mission] `new` key
 ## (rooms, creatures, spells, traps, the heroes Heaven sends, and mechanics: see MECHANICS), so
 ## what a mission offers is BASE plus everything introduced up to and including it. The briefing
 ## names what is new ("New this posting"), the HUD badges the new buttons (MissionIntro), and the
@@ -16,11 +16,11 @@ const SAVE_PATH := "user://campaign.cfg"
 ## Where the career is saved (tests point it elsewhere).
 static var save_path := SAVE_PATH
 const LEVEL_DIR := "res://campaign/"
-## Career file version: 1 = the eight-mission ladder (no version key), 2 = twelve floors.
+## Career file version: 1 = the eight-mission ladder (no version key), 2 = twelve levels.
 const CAREER_VERSION := 2
 
-## Mission files, in order: the HQ floor's theme (one of THEMES, the TOWER dresses a floor per
-## theme), the vignette (assets/ui/campaign/<art>.jpg).
+## Mission files, in order: the HQ level's theme (one of THEMES, the career map dresses a level
+## per theme), the vignette (assets/ui/campaign/<art>.jpg).
 const MISSIONS: Array[Dictionary] = [
 	{"file": "01_first_day.level", "theme": "limbo", "art": "m1"},
 	{"file": "02_rise_and_grind.level", "theme": "sloth", "art": "m9"},
@@ -35,7 +35,7 @@ const MISSIONS: Array[Dictionary] = [
 	{"file": "11_creative_accounting.level", "theme": "fraud", "art": "m12"},
 	{"file": "12_regional_manager.level", "theme": "frozen", "art": "m8"},
 ]
-## The HQ floors, bottom to top (the shared contract with the TOWER map).
+## The HQ levels, B1 down to B12 (the shared contract with the career map, TowerView).
 const THEMES: Array[String] = ["limbo", "sloth", "gluttony", "lust", "heresy", "envy", "wrath", "lava",
 	"greed", "pride", "fraud", "frozen"]
 
@@ -85,7 +85,7 @@ const RANKS: Array = [
 	[12, "Chief Executive Overlord", "rank_6"],
 ]
 const GRADES: Array[String] = ["A", "B", "C", "D", "F"]
-## The eight-mission ladder's missions on the twelve floors (old number -> new number).
+## The eight-mission ladder's missions on the twelve levels (old number -> new number).
 const OLD_TO_NEW := {1: 1, 2: 6, 3: 5, 4: 7, 5: 3, 6: 8, 7: 9, 8: 12}
 
 static var _levels: Dictionary = {}
@@ -114,7 +114,7 @@ static func level(n: int) -> Dictionary:
 
 
 ## The mission whose level has this id ("compliance_week"), or 0. Saves made before the ladder was
-## restructured carry the old number; the id finds the mission's new floor.
+## restructured carry the old number; the id finds the mission's new level.
 static func number_of(id: String) -> int:
 	for n in range(1, count() + 1):
 		if String(level(n)["mission"].get("id", "")) == id:
@@ -362,9 +362,9 @@ static func save_career(c: Dictionary) -> void:
 	cfg.save(save_path)
 
 
-## An eight-mission career on the twelve floors: K missions done in a row on the old ladder count as
-## the same share of the new one (floors 1 to K * 12 / 8), and the old missions keep their grades,
-## stars and times on their new floors (OLD_TO_NEW) when those are among them. A one-off note says so.
+## An eight-mission career on the twelve levels: K missions done in a row on the old ladder count as
+## the same share of the new one (levels 1 to K * 12 / 8), and the old missions keep their grades,
+## stars and times on their new levels (OLD_TO_NEW) when those are among them. A one-off note says so.
 static func migrate(c: Dictionary) -> void:
 	var old: Dictionary = c.duplicate(true)
 	var done: Dictionary = old["completed"]
@@ -389,10 +389,10 @@ static func migrate(c: Dictionary) -> void:
 	if done.is_empty():
 		c["note"] = ""
 	elif top > 0:
-		c["note"] = ("Head Office has restructured the Corporate Ladder: twelve floors now, one new thing at a time. " +
-			"Your record was transferred: floors 1 to %d are on file, and your next posting is floor %d.") % [top, mini(top + 1, count())]
+		c["note"] = ("Head Office has restructured the Corporate Ladder: it now goes down twelve levels, one new thing at a time. " +
+			"Your record was transferred: levels B1 to B%d are on file, and your next posting is level B%d.") % [top, mini(top + 1, count())]
 	else:
-		c["note"] = "Head Office has restructured the Corporate Ladder: twelve floors now, one new thing at a time. Your record starts on floor 1."
+		c["note"] = "Head Office has restructured the Corporate Ladder: it now goes down twelve levels, one new thing at a time. Your record starts on level B1."
 
 
 ## The career's one-off message (after a migration), cleared once read.

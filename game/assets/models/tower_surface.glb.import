@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://c1mf8yq3sw8tc"
-path="res://.godot/imported/tower_lobby.glb-c61a5e3fb52e361fbcbf37877beb1fd8.scn"
+uid="uid://cpfri0yey5nsb"
+path="res://.godot/imported/tower_surface.glb-299a173cf9f93c7fef1694d713cb1aba.scn"
 
 [deps]
 
-source_file="res://assets/models/tower_lobby.glb"
-dest_files=["res://.godot/imported/tower_lobby.glb-c61a5e3fb52e361fbcbf37877beb1fd8.scn"]
+source_file="res://assets/models/tower_surface.glb"
+dest_files=["res://.godot/imported/tower_surface.glb-299a173cf9f93c7fef1694d713cb1aba.scn"]
 
 [params]
 

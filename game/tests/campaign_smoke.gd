@@ -3,8 +3,10 @@ extends SceneTree
 ##  1. every level loads and is valid (reachable gold and portal, rivals and auditors can reach the
 ##     player's Boss), and runs for two minutes with every keeper on AI: no refused commands, the
 ##     mission status replicates, nothing breaks;
-##  2. the career map (the HQ tower): a floor per mission with its state, theme, tape or plaque, the
-##     mission card, picking floors, the elevator ride, starting, resetting the career;
+##  2. the career map (HQ, going underground): the street on top, a basement level per mission below
+##     it and the core under the last, each level with its state, theme, tape or plaque, the mission
+##     card, picking levels, the elevator ride down (wheel and arrows: down = deeper), starting,
+##     resetting the career;
 ##  3. a mission booted like the menu does: the briefing pauses the match, the checklist fills,
 ##     locked rooms are hidden, a win shows the Performance Review, records the career, and
 ##     "Next posting" returns to the map with the next mission picked.
@@ -83,10 +85,21 @@ func _levels() -> void:
 		host.queue_free()
 
 
-# --- 2. The campaign map: the HQ tower ------------------------------------------------
+# --- 2. The campaign map: HQ, going underground ----------------------------------------
 
 func _screen() -> void:
-	print("--- campaign tower")
+	print("--- campaign map (the descent)")
+	var below := TowerView.floor_y(1) + TowerView.ROOM_H < TowerView.floor_y(0)
+	for n in range(2, Campaign.count() + 2):
+		below = below and TowerView.floor_y(n) + TowerView.ROOM_H + TowerView.SLAB <= TowerView.floor_y(n - 1) + 0.001
+	check(below, "every level is under the street and under the one before")
+	check(TowerView.floor_y(Campaign.count() + 1) < TowerView.floor_y(Campaign.count()) - TowerView.FLOOR_H,
+		"the core is below the last level")
+	check(TowerView.STRATA_LEVELS == Campaign.count(), "the strata are laid out for the campaign's %d levels" % Campaign.count())
+	check(TowerView.level_name(0) == "G" and TowerView.level_name(3) == "B3" and TowerView.level_name(Campaign.count() + 1) == "HQ",
+		"the lift calls them G, B1.. and HQ")
+	check(is_equal_approx(TowerView.level_at(TowerView.floor_y(5)), 5.0) and is_equal_approx(TowerView.level_at(TowerView.floor_y(Campaign.count() + 1)), Campaign.count() + 1.0),
+		"heights map back to levels")
 	var ui := UiRoot.new()
 	root.add_child(ui)
 	var screen := CampaignScreen.new()
@@ -94,18 +107,22 @@ func _screen() -> void:
 	ui.add_child(screen)
 	await _wait(0.3)
 	var tower := screen.tower
-	check(tower != null and tower._floors.size() == Campaign.count() + 1, "a floor per mission, plus the Executive Suite")
+	check(tower != null and tower._floors.size() == Campaign.count() + 1, "a level per mission, plus the Executive Suite")
+	check(tower.find_child("Surface", false, false) != null and tower.find_child("Strata", false, false) != null,
+		"the street building on top, the cut-open ground around the levels")
+	check(tower.descent > 0.5 and tower.camera.position.y > TowerView.floor_y(1), "the map opens at the street")
 	check(screen.selected == 3, "the next mission (3) is picked")
 	check(tower.state_of(1) == "done" and tower.state_of(3) == "open" and tower.state_of(4) == "locked"
-		and tower.state_of(tower.top_floor()) == "locked", "floor states: done, open, locked; the suite waits for the end")
+		and tower.state_of(tower.top_floor()) == "locked", "level states: done, open, locked; the suite waits for the end")
 	var f1: Node = tower._floors[1]["node"]
 	var f3: Node = tower._floors[3]["node"]
 	var f4: Node = tower._floors[4]["node"]
-	check(f4.find_child("Tape", true, false) != null and f3.find_child("Tape", true, false) == null,
-		"locked floors are under renovation, open ones aren't")
+	check(f4.find_child("Tape", true, false) != null and f3.find_child("Tape", true, false) == null and _has_label(f4, "UNDER\nEXCAVATION"),
+		"locked levels are under excavation, open ones aren't")
 	check((tower._floors[4]["lights"] as Array).is_empty() and not (tower._floors[3]["lights"] as Array).is_empty(),
-		"locked floors are dark, open ones lit")
-	check(_has_label(f1, "A") and not _has_label(f3, "A"), "a completed floor's plaque shows its grade")
+		"locked levels are dark, open ones lit")
+	check(_has_label(f1, "A") and not _has_label(f3, "A"), "a completed level's plaque shows its grade")
+	check(_has_label(f3, "B3") and _has_label(tower._floors[tower.top_floor()]["node"], "HQ"), "the nameplates say B3 and HQ")
 	var themes_ok := true
 	for t: String in TowerView.THEMES + ["office"]:
 		if not Models.exists("tower_floor_" + t):
@@ -114,36 +131,49 @@ func _screen() -> void:
 	for n in range(1, Campaign.count() + 1):
 		if not (TowerView.theme_of(n) in TowerView.THEMES or TowerView.theme_of(n) == "office"):
 			themes_ok = false
-	check(themes_ok, "every theme has a floor model, every mission a theme")
+	check(themes_ok, "every theme has a level model, every mission a theme")
 	check(TowerView.theme_of(3) == "gluttony" and TowerView.theme_of(1) == "limbo", "themes follow the mission (key, region or order)")
 	check(screen._card.visible and _has_text(screen._card, Campaign.title(3)), "the card shows the picked mission")
 	screen.hover(5)
-	check(_has_text(screen._card, "Locked"), "hovering a locked floor says so")
+	check(_has_text(screen._card, "Locked") and _has_text(screen._card, "Level B5"), "hovering a locked level says so")
 	screen.hover(0)
 	var at := tower.camera.unproject_position(Vector3(0.0, TowerView.floor_y(3) + 2.5, 0.0))
-	check(tower.floor_at(at) == 3, "the mouse picks the floor it points at")
+	check(tower.floor_at(at) == 3, "the mouse picks the level it points at")
 	var got: Array = []
 	screen.start_mission.connect(func(b: Dictionary) -> void: got.append(b))
 	screen._start(5)
 	check(got.is_empty(), "a locked mission doesn't start")
 	screen._start(3)
 	check(got.size() == 1 and int(got[0].get("mission", 0)) == 3 and String(got[0].get("mode", "")) == "single", "Start mission boots mission 3")
-	# The elevator: wait out the opening glide, then ride down to floor 1.
+	# The elevator: wait out the opening glide (down from the street), then ride back up to B1.
 	await _wait(CampaignScreen.GLIDE + 0.5)
+	check(tower.descent == 0.0 and absf(tower.camera.position.y - tower.car.position.y) < TowerView.VIEW_H,
+		"the camera glided down to the car")
 	screen.select(1)
 	await _wait(0.5)
-	check(tower.riding and tower.target_floor == 1, "picking a floor sends the car")
+	check(tower.riding and tower.target_floor == 1, "picking a level sends the car")
 	await _wait_ride(screen)
-	check(screen.car_floor == 1 and not tower.riding, "the elevator rode down to floor 1")
-	check(screen._ind_num.text == "1", "the floor indicator says 1")
-	screen._step(1)
-	check(screen.selected == 2, "up a floor")
+	check(screen.car_floor == 1 and not tower.riding, "the elevator rode up to B1")
+	check(screen._ind_num.text == "B1", "the level indicator says B1")
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	screen._on_view_input(wheel)
+	check(screen.selected == 2, "the wheel down goes a level deeper")
 	await _wait_ride(screen)
+	check(screen.car_floor == 2 and tower.car.position.y < TowerView.floor_y(1), "...and the car went down")
+	var key := InputEventKey.new()
+	key.keycode = KEY_DOWN
+	key.pressed = true
+	screen._unhandled_input(key)
 	screen._step(1)
-	screen._step(1)
-	check(screen.selected == 3, "...but not into a locked floor")
+	check(screen.selected == 3, "the down arrow goes deeper too, but not into a locked level")
 	await _wait_ride(screen)
-	check(screen.car_floor == 3, "the car stopped at floor 3")
+	check(screen.car_floor == 3, "the car stopped at B3")
+	key.keycode = KEY_UP
+	screen._unhandled_input(key)
+	check(screen.selected == 2, "the up arrow goes back up")
+	await _wait_ride(screen)
 	# Reset: the button wants a second click.
 	Campaign.save_career(CampaignRuntime._fake_career(4))
 	screen.career = Campaign.load_career()
@@ -152,10 +182,11 @@ func _screen() -> void:
 	screen._on_reset()
 	await _wait(0.1)
 	check(Campaign.completed_count(Campaign.load_career()) == 0 and screen.selected == 1 and tower.state_of(2) == "locked",
-		"the second click shreds the career (and locks the floors again)")
+		"the second click shreds the career (and locks the levels again)")
 	ui.queue_free()
 	await _wait(0.2)
-	# Back from the last mission: the car rides up to the Executive Suite and its lights come on.
+	# Back from the last mission: the car rides down to the Executive Suite at the core and its
+	# lights come on.
 	var ui2 := UiRoot.new()
 	root.add_child(ui2)
 	var fin := CampaignScreen.new()
@@ -165,7 +196,8 @@ func _screen() -> void:
 	await _wait(CampaignScreen.GLIDE + 1.2)
 	await _wait_ride(fin)
 	check(fin.car_floor == fin.tower.top_floor() and fin.tower.veiled == 0 and _has_text(fin._card, "Executive Suite"),
-		"a finished career rides up to the Executive Suite")
+		"a finished career rides down to the Executive Suite at the core")
+	check(fin._ind_num.text == "HQ" and fin.tower.car.position.y < TowerView.floor_y(Campaign.count()), "...at the very bottom")
 	ui2.queue_free()
 	await _wait(0.2)
 
@@ -291,9 +323,9 @@ func _mission_flow() -> void:
 		check(rt2.screen.selected == 2, "with mission 2 picked")
 		await _wait(CampaignScreen.GLIDE + 0.5)
 		await _wait_ride(rt2.screen)
-		check(rt2.screen.car_floor == 2, "and the elevator rode up from floor 1")
+		check(rt2.screen.car_floor == 2, "and the elevator rode down from B1")
 		var t2: TowerView = rt2.screen.tower
 		await _wait(1.0)
 		check(t2.veiled == 0 and not t2._floors[2].has("tape") and float(t2._floors[2]["glow"]) > 0.99
 			and (t2._floors[1]["plaque"] as Node3D).scale.is_equal_approx(Vector3.ONE),
-			"floor 1 got its plaque, and floor 2's renovation came down")
+			"B1 got its plaque, and B2's excavation is done")

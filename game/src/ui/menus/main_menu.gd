@@ -117,7 +117,7 @@ func _ready() -> void:
 	add_child(_menu)
 	var cont := _button("Continue", "menu_continue", _continue, "", "Continue")
 	cont.visible = not SaveSlots.latest().is_empty()
-	_button("Career", "menu_career", _open_career, "Climb the corporate ladder", "Career")
+	_button("Career", "menu_career", _open_career, "Work your way down the corporate ladder", "Career")
 	_button("Skirmish", "menu_skirmish", func() -> void: _open(_new_dialog), "You vs. AI rival branches", "Skirmish")
 	_button("Orientation Day", "", func() -> void: _go({"mode": "tutorial"}), "Tutorial: your first day on the job",
 		"Tutorial", UiTheme.texture("res://assets/ui/tutorial/orientation.png"))

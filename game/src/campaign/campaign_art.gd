@@ -1,7 +1,7 @@
 class_name CampaignArt
 extends RefCounted
 ## The campaign's art (res://assets/ui/campaign/: generated, plus
-## the HQ tower's floor photos from TowerPhotos) and a few shared bits of its look: the grade
+## HQ's level photos from TowerPhotos) and a few shared bits of its look: the grade
 ## stamp, stars, the polaroid.
 
 const DIR := "res://assets/ui/campaign/"
@@ -18,7 +18,7 @@ static func tex(name: String) -> Texture2D:
 
 
 ## The vignette of mission n: its painting (Campaign.MISSIONS "art": m1..m12), else a photo of its
-## floor of the HQ tower (floor_<theme>.jpg, made by TowerPhotos).
+## level of HQ (floor_<theme>.jpg, made by TowerPhotos).
 static func vignette(n: int) -> Texture2D:
 	var t: Texture2D = null
 	if n >= 1 and n <= Campaign.count():

@@ -1,15 +1,18 @@
 class_name CampaignScreen
 extends Control
-## The career map: "the corporate ladder", literally. Hell, Inc.'s headquarters tower in 3D
-## (TowerView, rendered into a SubViewport with its own world), one floor per campaign mission,
-## with the player's paper imp riding the elevator car up the shaft. Pick a floor with the mouse
-## (hover shows its card, click rides there, double-click starts), the wheel, or the arrow keys;
-## Enter starts the mission the car stopped at. On the left the Personnel File (rank, stars, what
-## Head Office has cleared you for, Main menu, Reset career); on the right the mission card
-## (pitch, objectives, bonus, rewards, best grade, Start/Replay); at the top the floor indicator.
+## The career map: "the corporate ladder", and in Hell, promotion means going down. Hell, Inc.'s
+## headquarters as a 3D cross-section of the ground (TowerView, rendered into a SubViewport with
+## its own world): a drab office block on the street, and under it one basement level per campaign
+## mission, B1 to B12, down to the Executive Suite at the core, with the player's paper imp riding
+## the elevator car down the shaft. Pick a level with the mouse (hover shows its card, click rides
+## there, double-click starts), the wheel (down = deeper) or the arrow keys; Enter starts the
+## mission the car stopped at. On the left the Personnel File (rank, stars, what Head Office has
+## cleared you for, Main menu, Reset career); on the right the mission card (pitch, objectives,
+## bonus, rewards, best grade, Start/Replay); at the top the level indicator.
 ##
-## Dev flags (read here): --campaign-overview stays on the whole tower, --campaign-themes=a,b,...
-## dresses floors 1, 2, ... in those themes (art review), --campaign-photos runs TowerPhotos.
+## Dev flags (read here): --campaign-overview stays on the whole cross-section,
+## --campaign-themes=a,b,... dresses levels 1, 2, ... in those themes (art review),
+## --campaign-photos runs TowerPhotos.
 ##
 ## Lays itself out in its parent's rect (a UiRoot, 1920x1080 design units). Emits start_mission
 ## with the boot dictionary of the chosen mission, or closed (Main menu).
@@ -19,8 +22,8 @@ signal closed
 
 const SIDE_W := 452.0
 const MARGIN := 30.0
-## The opening glide from the whole tower down to the car (seconds).
-const GLIDE := 1.4
+## The opening glide from the street down to the car (seconds).
+const GLIDE := 1.6
 
 ## The career shown (Campaign.load_career() unless set before _ready).
 var career: Dictionary = {}
@@ -28,9 +31,9 @@ var career: Dictionary = {}
 var focus_mission := 0
 ## The mission picked: where the car is (or is riding to).
 var selected := 1
-## The floor under the mouse (0: none).
+## The level under the mouse (0: none).
 var hovered := 0
-## The floor the car stopped at last (it may be riding away from it).
+## The level the car stopped at last (it may be riding away from it).
 var car_floor: int:
 	get:
 		return tower.car_floor if tower else 0
@@ -63,19 +66,19 @@ func _ready() -> void:
 	var next := mini(Campaign.next_mission(career), Campaign.count())
 	selected = focus_mission if focus_mission > 0 and Campaign.is_open(career, focus_mission) else next
 	# The car starts where the player was: on the mission just done when coming back from a
-	# win (it then rides up), in the lobby on a new career, else at the picked floor.
+	# win (it then rides down), at the street on a new career, else at the picked level.
 	var start := selected
 	var veil := 0
 	var last := Campaign.count()
 	var all_done := Campaign.next_mission(career) > last
 	if focus_mission == last and all_done:
-		# Back from the last mission: up to the Executive Suite, whose lights come on.
+		# Back from the last mission: down to the Executive Suite, whose lights come on.
 		start = last
 		selected = last + 1
 		veil = last + 1
 	elif focus_mission > 1 and (career["completed"] as Dictionary).has(focus_mission - 1):
 		start = focus_mission - 1
-		# Back from a win: the next floor's renovation comes down when the car gets there.
+		# Back from a win: the next level's excavation is done when the car gets there.
 		if not (career["completed"] as Dictionary).has(focus_mission):
 			veil = focus_mission
 	elif Campaign.completed_count(career) == 0 and focus_mission <= 1:
@@ -84,7 +87,7 @@ func _ready() -> void:
 	_build_ui()
 	resized.connect(_layout)
 	_layout.call_deferred()
-	# Open on the whole tower and glide to the car (--campaign-overview: stay on the tower).
+	# Open at the street and glide down to the car (--campaign-overview: stay on the whole thing).
 	var args := CampaignRuntime.cmd_args()
 	var ride_at := 0.9
 	if args.has("campaign-overview"):
@@ -103,7 +106,7 @@ func _ready() -> void:
 				tower.ride_to(selected))
 
 
-# --- The tower ------------------------------------------------------------------------
+# --- The cross-section ------------------------------------------------------------------------
 
 func _build_view(start: int, veil: int, stamp: int) -> void:
 	_vp = SubViewport.new()
@@ -134,7 +137,7 @@ func _build_view(start: int, veil: int, stamp: int) -> void:
 	add_child(_view)
 
 
-## Render the tower at the rect's real pixel size (sharp at any window or --shot-size).
+## Render the map at the rect's real pixel size (sharp at any window or --shot-size).
 func _fit_viewport() -> void:
 	if not _vp or not is_inside_tree():
 		return
@@ -154,9 +157,9 @@ func _on_view_input(e: InputEvent) -> void:
 		hover(n if n >= 1 and n <= tower.top_floor() else 0)
 	elif e is InputEventMouseButton and e.pressed:
 		match e.button_index:
-			MOUSE_BUTTON_WHEEL_UP:
-				_step(1)
 			MOUSE_BUTTON_WHEEL_DOWN:
+				_step(1)
+			MOUSE_BUTTON_WHEEL_UP:
 				_step(-1)
 			MOUSE_BUTTON_LEFT:
 				var n := tower.floor_at(_view_point(e.position))
@@ -174,7 +177,8 @@ func _on_view_input(e: InputEvent) -> void:
 				_last_click = Time.get_ticks_msec() / 1000.0
 
 
-## One floor up (+1) or down (-1) from the picked one; a locked floor makes the car shake.
+## One level deeper (+1: the next mission) or back up (-1) from the picked one; a locked level
+## makes the car shake.
 func _step(dir: int) -> void:
 	var n := selected + dir
 	if n < 1:
@@ -185,7 +189,7 @@ func _step(dir: int) -> void:
 	select(n)
 
 
-## The car stops at open floors, and at the Executive Suite once every floor is cleared.
+## The car stops at open levels, and at the Executive Suite once every level is cleared.
 func _rideable(n: int) -> bool:
 	if n == Campaign.count() + 1:
 		return Campaign.next_mission(career) > Campaign.count()
@@ -235,7 +239,7 @@ func _build_ui() -> void:
 	_hint.name = "Hint"
 	_hint.add_theme_stylebox_override("panel", UiTheme.flat(Color(0.08, 0.02, 0.02, 0.78), Color(0.79, 0.59, 0.23, 0.5), 2, 18, Vector4(18, 4, 18, 5)))
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hint.add_child(CampaignArt.label("↑ ↓ or the wheel: ride the elevator  ·  click a floor  ·  Enter: start  ·  Esc: main menu",
+	_hint.add_child(CampaignArt.label("↓ ↑ or the wheel: ride the elevator down  ·  click a level  ·  Enter: start  ·  Esc: main menu",
 		"Small", 16, Color(UiTheme.CREAM, 0.88)))
 	add_child(_hint)
 	_update_indicator(tower.car_floor)
@@ -253,11 +257,15 @@ func _title() -> Control:
 	sub.add_theme_constant_override("outline_size", 6)
 	sub.add_theme_color_override("font_outline_color", UiTheme.OXBLOOD)
 	vb.add_child(sub)
+	var motto := CampaignArt.label("In Hell, promotion means going down.", "Small", 15, Color(UiTheme.CREAM, 0.85))
+	motto.add_theme_constant_override("outline_size", 6)
+	motto.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.03))
+	vb.add_child(motto)
 	return vb
 
 
-## The elevator's floor indicator: a dark brass-rimmed box with the floor in amber and arrows
-## that light while the car rides.
+## The elevator's level indicator: a dark brass-rimmed box with the level in amber (G, B1..B12,
+## HQ) and arrows that light while the car rides.
 func _floor_indicator() -> PanelContainer:
 	var p := PanelContainer.new()
 	p.name = "Indicator"
@@ -276,7 +284,7 @@ func _floor_indicator() -> PanelContainer:
 	var mid := VBoxContainer.new()
 	mid.add_theme_constant_override("separation", -10)
 	mid.alignment = BoxContainer.ALIGNMENT_CENTER
-	var cap := CampaignArt.label("FLOOR", "Small", 13, Color("c9963a"))
+	var cap := CampaignArt.label("LEVEL", "Small", 13, Color("c9963a"))
 	cap.add_theme_font_override("font", UiTheme.font(700))
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mid.add_child(cap)
@@ -300,10 +308,10 @@ func _on_passing(n: int) -> void:
 func _update_indicator(n: int) -> void:
 	if not _ind_num:
 		return
-	_ind_num.text = "L" if n == 0 else ("PH" if n > Campaign.count() else str(n))
+	_ind_num.text = TowerView.level_name(n)
 	var going := tower.target_floor - n if tower.riding else 0
-	_ind_up.add_theme_color_override("font_color", Color(1, 0.6, 0.2, 1.0 if going > 0 else 0.2))
-	_ind_down.add_theme_color_override("font_color", Color(1, 0.6, 0.2, 1.0 if going < 0 else 0.2))
+	_ind_down.add_theme_color_override("font_color", Color(1, 0.6, 0.2, 1.0 if going > 0 else 0.2))
+	_ind_up.add_theme_color_override("font_color", Color(1, 0.6, 0.2, 1.0 if going < 0 else 0.2))
 
 
 # --- The Personnel File -------------------------------------------------------------
@@ -350,7 +358,7 @@ func _personnel_file() -> PanelContainer:
 		var need := int(Campaign.RANKS[ri + 1][0]) - done
 		next_rank = "Next: %s, %d mission%s away" % [Campaign.RANKS[ri + 1][1], need, "" if need == 1 else "s"]
 	else:
-		next_rank = "The top of the ladder. Try not to look down."
+		next_rank = "Rock bottom. Congratulations."
 	var nr := CampaignArt.label(next_rank, "Small", 14, UiTheme.MUTED)
 	nr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	nr.custom_minimum_size = Vector2(250, 0)
@@ -370,7 +378,7 @@ func _personnel_file() -> PanelContainer:
 	stats.add_theme_constant_override("h_separation", 12)
 	stats.add_theme_constant_override("v_separation", 0)
 	vb.add_child(stats)
-	for r: Array in [["Floors cleared", "%d / %d" % [done, Campaign.count()]],
+	for r: Array in [["Levels cleared", "%d / %d" % [done, Campaign.count()]],
 			["Stars earned", "%d / %d" % [Campaign.total_stars(career), Campaign.count() * 3]]]:
 		var l := CampaignArt.label(r[0], "Body", 16)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -546,7 +554,7 @@ func _fill_card(n: int) -> void:
 	var m: Dictionary = lv["mission"]
 	var open := Campaign.is_open(career, n)
 	var done := (career["completed"] as Dictionary).has(n)
-	vb.add_child(CampaignArt.label("Floor %d  ·  %s" % [n, String(m.get("region", ""))], "Small", 15, UiTheme.MUTED))
+	vb.add_child(CampaignArt.label("Level B%d  ·  %s" % [n, String(m.get("region", ""))], "Small", 15, UiTheme.MUTED))
 	var t := CampaignArt.label(String(m.get("title", "")), "Title", 30, UiTheme.DEEP_RED)
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.custom_minimum_size = Vector2(SIDE_W - 50, 0)
@@ -568,7 +576,7 @@ func _fill_card(n: int) -> void:
 		var lock := HBoxContainer.new()
 		lock.add_theme_constant_override("separation", 10)
 		lock.add_child(CampaignArt.picture(CampaignArt.tex("lock_chain"), Vector2(44, 44)))
-		var l := CampaignArt.label("Locked: under renovation until \"%s\" is done." % Campaign.title(n - 1), "Bold", 17, UiTheme.MUTED)
+		var l := CampaignArt.label("Locked: under excavation until \"%s\" is done." % Campaign.title(n - 1), "Bold", 17, UiTheme.MUTED)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size = Vector2(SIDE_W - 110, 0)
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -621,19 +629,19 @@ func _fill_card(n: int) -> void:
 	vb.add_child(go)
 
 
-## The Executive Suite's card: where the ladder ends.
+## The Executive Suite's card: where the ladder ends, at the bottom.
 func _fill_suite(vb: VBoxContainer) -> void:
 	var done := Campaign.next_mission(career) > Campaign.count()
-	vb.add_child(CampaignArt.label("Penthouse  ·  Head Office", "Small", 15, UiTheme.MUTED))
+	vb.add_child(CampaignArt.label("The Core  ·  Head Office", "Small", 15, UiTheme.MUTED))
 	vb.add_child(CampaignArt.label("The Executive Suite", "Title", 30, UiTheme.DEEP_RED))
-	var l := CampaignArt.label("The corner office of the Chief Executive Overlord. Panoramic views of the lava, a throne with horns and a globe nobody spins.",
+	var l := CampaignArt.label("The corner office of the Chief Executive Overlord, at the bottom of everything. Floor-to-ceiling views of the ice, a throne with horns and a globe nobody spins. The Chairman of the Board is right underneath. Avoid eye contact.",
 		"Body", 17)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(SIDE_W - 50, 0)
 	vb.add_child(l)
 	vb.add_child(_rule())
 	var s := CampaignArt.label("The key is yours. Mind the horns on the chair." if done
-		else "Clear every floor below to be invited up.", "Bold", 17, UiTheme.INK if done else UiTheme.MUTED)
+		else "Clear every level above it to be invited down.", "Bold", 17, UiTheme.INK if done else UiTheme.MUTED)
 	s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	s.custom_minimum_size = Vector2(SIDE_W - 50, 0)
 	vb.add_child(s)
@@ -661,7 +669,7 @@ func _process(delta: float) -> void:
 		_vp.render_target_update_mode = mode
 	_fit_viewport()
 	if tower and tower.riding:
-		_update_indicator(int(roundf(tower.car.position.y / TowerView.FLOOR_H)))
+		_update_indicator(roundi(TowerView.level_at(tower.car.position.y)))
 	if _indicator:
 		_place_indicator()
 	if _reset_armed > 0.0:
@@ -677,9 +685,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	match event.keycode:
 		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
 			_start(selected)
-		KEY_UP, KEY_W, KEY_RIGHT, KEY_D, KEY_PAGEUP:
+		KEY_DOWN, KEY_S, KEY_RIGHT, KEY_D, KEY_PAGEDOWN:
 			_step(1)
-		KEY_DOWN, KEY_S, KEY_LEFT, KEY_A, KEY_PAGEDOWN:
+		KEY_UP, KEY_W, KEY_LEFT, KEY_A, KEY_PAGEUP:
 			_step(-1)
 		KEY_ESCAPE:
 			closed.emit()
