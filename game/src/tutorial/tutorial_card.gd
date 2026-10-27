@@ -33,10 +33,11 @@ func _ready() -> void:
 	_mascot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_mascot)
 	_bubble = PanelContainer.new()
-	var sb := UiTheme.flat(Color("fffaf0"), UiTheme.INK, 4, 22, Vector4(22, 12, 22, 14))
-	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_size = 6
-	sb.shadow_offset = Vector2(3, 5)
+	var sb := UiTheme.raised(18, 16)
+	sb.content_margin_left = 22
+	sb.content_margin_right = 26
+	sb.border_color = Color(UiTheme.LAVA, 0.55)
+	sb.border_width_left = 4
 	_bubble.add_theme_stylebox_override("panel", sb)
 	_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_bubble)
@@ -45,14 +46,13 @@ func _ready() -> void:
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bubble.add_child(vb)
 	_sub = Label.new()
-	_sub.theme_type_variation = "Small"
-	_sub.add_theme_font_override("font", UiTheme.font(700))
-	_sub.add_theme_font_size_override("font_size", 16)
-	_sub.add_theme_color_override("font_color", UiTheme.DEEP_RED)
+	_sub.theme_type_variation = "Caption"
+	_sub.add_theme_font_size_override("font_size", 12)
+	_sub.add_theme_color_override("font_color", UiTheme.LAVA_HI)
 	vb.add_child(_sub)
 	_title = Label.new()
 	_title.theme_type_variation = "Title"
-	_title.add_theme_font_size_override("font_size", 28)
+	_title.add_theme_font_size_override("font_size", 26)
 	vb.add_child(_title)
 	visible = false
 
@@ -61,7 +61,7 @@ func _ready() -> void:
 func show_card(pose: String, title: String, sub: String, hold := false) -> void:
 	_mascot.texture = _poses.get(pose, null)
 	_title.text = title
-	_sub.text = sub
+	_sub.text = sub.to_upper()
 	_hold = hold
 	_left = SHOW_SEC
 	visible = true
