@@ -650,29 +650,40 @@ static func _rally(sim: Simulation, f: int) -> void:
 
 # --- Rooms: HR Office, Shredding & Recycling, Conference Room, Server Room -----------------
 
-## The four newer rooms beside the furnished base (call _furnish first), on claimed floor east of
-## it: HR Office 3x3, Shredding & Recycling 4x3, Conference Room 4x4 and a Server Room of
-## server x server tiles (4x4 overheats without IT Support). Built at once.
+## The four newer rooms beside the furnished base (call _furnish first), east of it, walled in
+## earth with corridors (x 11 and 21) and a lobby (y 5-10) on claimed floor: HR Office 3x3,
+## Shredding & Recycling 5x3, Conference Room 4x4 and a Server Room of server x server tiles
+## (4x4 overheats without IT Support). Built at once.
 static func _office_rooms(sim: Simulation, f: int, server: int = 4) -> void:
 	var s := sim.state
 	var g := s.grid
 	var h := s.factions[f].heart
 	var level := g.get_elev(h)
-	var a := _off(g, h, 11, -3)
-	var b := _off(g, h, 21, 10)
-	for y in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
-		for x in range(mini(a.x, b.x), maxi(a.x, b.x) + 1):
-			var p := Vector2i(x, y)
-			if not g.in_bounds(p) or g.kind[g.idx(p)] == Defs.Tile.HEART or g.kind[g.idx(p)] == Defs.Tile.PORTAL:
-				continue
-			sim.emit({"t": GameState.Ev.TILE, "p": p, "k": Defs.Tile.FLOOR, "o": f, "h": 0, "e": level})
-	sim.set_resources(f, s.factions[f].gold + 12000, s.factions[f].souls)
 	var plan := [
 		[Defs.Room.HR_OFFICE, Vector2i(12, -3), Vector2i(14, -1)],
-		[Defs.Room.RECYCLING, Vector2i(16, -3), Vector2i(19, -1)],
+		[Defs.Room.RECYCLING, Vector2i(16, -3), Vector2i(20, -1)],
 		[Defs.Room.CONFERENCE, Vector2i(12, 1), Vector2i(15, 4)],
 		[Defs.Room.SERVER, Vector2i(17, 1), Vector2i(16 + server, server)],
 	]
+	var open := [[Vector2i(11, -3), Vector2i(11, 4)], [Vector2i(21, -3), Vector2i(21, 4)], [Vector2i(11, 5), Vector2i(21, 10)]]
+	for r in plan:
+		open.append([r[1], r[2]])
+	var is_open := func(q: Vector2i) -> bool:
+		for o: Array in open:
+			if q.x >= o[0].x and q.x <= o[1].x and q.y >= o[0].y and q.y <= o[1].y:
+				return true
+		return false
+	for y in range(-4, 11):
+		for x in range(11, 22):
+			var p := _off(g, h, x, y)
+			if not g.in_bounds(p) or g.kind[g.idx(p)] == Defs.Tile.HEART or g.kind[g.idx(p)] == Defs.Tile.PORTAL:
+				continue
+			if is_open.call(Vector2i(x, y)):
+				sim.emit({"t": GameState.Ev.TILE, "p": p, "k": Defs.Tile.FLOOR, "o": f, "h": 0, "e": level})
+			else:
+				sim.emit({"t": GameState.Ev.TILE, "p": p, "k": Defs.Tile.EARTH, "o": Defs.NO_FACTION,
+					"h": int(Defs.tile_prop(Defs.Tile.EARTH, "dig_hp")), "e": level})
+	sim.set_resources(f, s.factions[f].gold + 12000, s.factions[f].souls)
 	for r in plan:
 		sim._run_command(f, {"c": Simulation.Cmd.BUILD_ROOM, "a": _off(g, h, r[1].x, r[1].y), "b": _off(g, h, r[2].x, r[2].y), "r": r[0]})
 
@@ -700,6 +711,7 @@ static func _office(sim: Simulation, f: int) -> void:
 	for n in 3:
 		var kind: int = [Defs.Creature.TROLL, Defs.Creature.GOBLIN, Defs.Creature.HELLHOUND][n]
 		var c := _fresh(sim, kind, f, _off(g, h, 12 + n, 8), 2)
-		sim.ai.brain(c)["mood"] = 30.0
-	sim.room_rules._heat[f] = Defs.SERVER_HEAT_MAX * 0.9
+		sim.ai.brain(c)["mood"] = 21.0
+	sim.room_rules._heat[f] = Defs.SERVER_HEAT_MAX * 0.5
+	sim.room_rules._ignite(g.idx(_off(g, h, 19, 3)), true)
 	_say_focus("office", _off(g, h, 16, 1))

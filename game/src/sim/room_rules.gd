@@ -295,7 +295,7 @@ func finish_captive(c: Creature, b: Dictionary) -> bool:
 
 
 ## A rival's employee signs with keeper f at its HR booth: new employer, in a great mood, owed
-## nothing, back on its feet.
+## nothing, a Lair bed of its own to recover in.
 func _sign(c: Creature, f: int, cell: Vector2i) -> void:
 	var old := c.faction
 	var b := ai.brain(c)
@@ -315,7 +315,8 @@ func _sign(c: Creature, f: int, cell: Vector2i) -> void:
 	b["no_bed"] = 0
 	b["down_until"] = 0
 	b["wait"] = Defs.DAZED_TICKS
-	sim.emit({"t": GameState.Ev.HP, "id": c.id, "hp": maxi(c.hp, maxi(1, Defs.max_hp(c.kind, c.level) / 2))})
+	# Still hurt: it goes to its new bed to recover first (CreatureAI sends the wounded to bed).
+	sim.emit({"t": GameState.Ev.HP, "id": c.id, "hp": maxi(c.hp, maxi(1, Defs.max_hp(c.kind, c.level) / 4))})
 	ai._set_state(c, Defs.CState.DAZED)
 	ai._sync_needs(c, b)
 	sim.rules.add(f, "hired")
@@ -725,15 +726,15 @@ func _call_meetings(fx: String) -> void:
 		return
 	# The bell: unhappy staff drop what they're doing (work, training, loafing) and attend.
 	for c: Creature in state.creatures.values():
-		if not done.has(c.faction) or not Defs.creature_prop(c.kind, "needs") or Defs.is_hero(c.kind) \
-				or c.is_moving(state.tick):
+		if not done.has(c.faction) or not Defs.creature_prop(c.kind, "needs") or Defs.is_hero(c.kind):
 			continue
 		var b := ai.brain(c)
 		var jt := int(b["job"].get("type", -1))
 		if float(b["mood"]) < Defs.MEETING_MOOD and not b.has("assigned") \
 				and (jt == CreatureAI.Job.WORK or jt == CreatureAI.Job.TRAIN or jt == CreatureAI.Job.WANDER):
 			ai.drop_job(c, b)
-			ai._set_state(c, Defs.CState.IDLE)
+			if not c.is_moving(state.tick):
+				ai._set_state(c, Defs.CState.IDLE)
 			b["wait"] = 0
 
 
@@ -743,9 +744,20 @@ func meeting_job(c: Creature, b: Dictionary) -> bool:
 			or sim.rooms_of(c.faction, Defs.Room.CONFERENCE) == 0 or Defs.is_hero(c.kind):
 		return false
 	var f := c.faction
-	var seat := ai._find(c, func(_p: Vector2i, i: int) -> bool:
-		var g := state.grid
-		return g.room[i] == Defs.Room.CONFERENCE and g.owner[i] == f + 1 and not ai.work_reserved.has(i))
+	var g := state.grid
+	var free := func(i: int) -> bool:
+		return g.room[i] == Defs.Room.CONFERENCE and g.owner[i] == f + 1 and not ai.work_reserved.has(i)
+	# Seats round the table (inner tiles) first, then along the walls.
+	var seat := ai._find(c, func(p: Vector2i, i: int) -> bool:
+		if not free.call(i):
+			return false
+		for d in Grid.DIRS4:
+			var q := p + d
+			if not g.in_bounds(q) or g.room[g.idx(q)] != Defs.Room.CONFERENCE:
+				return false
+		return true)
+	if seat.is_empty():
+		seat = ai._find(c, func(_p: Vector2i, i: int) -> bool: return free.call(i))
 	if seat.is_empty():
 		return false
 	ai.work_reserved[state.grid.idx(seat["stand"])] = c.id

@@ -2272,7 +2272,7 @@ func test_new_rooms_build() -> bool:
 	var sim := _office_base(201)
 	var s := sim.state
 	check(_room_tiles(s, 0, Defs.Room.HR_OFFICE) == 9, "a 3x3 HR Office")
-	check(_room_tiles(s, 0, Defs.Room.RECYCLING) == 12, "a 4x3 Shredding & Recycling")
+	check(_room_tiles(s, 0, Defs.Room.RECYCLING) == 15, "a 5x3 Shredding & Recycling")
 	check(_room_tiles(s, 0, Defs.Room.CONFERENCE) == 16, "a 4x4 Conference Room")
 	check(_room_tiles(s, 0, Defs.Room.SERVER) == 16, "a 4x4 Server Room")
 	var gold := s.factions[0].gold
@@ -2461,7 +2461,7 @@ func test_conference_meetings() -> bool:
 	check(RoomRules.meeting_on(s.tick), "a meeting is on")
 	var attending := 0
 	for c in grumpy:
-		if g.get_room(c.tile) == Defs.Room.CONFERENCE and c.state == Defs.CState.IDLE:
+		if g.get_room(c.tile) == Defs.Room.CONFERENCE and int(sim.ai.brain(c)["job"].get("type", -1)) == RoomRules.JOB_MEETING:
 			attending += 1
 	check(attending == grumpy.size(), "unhappy staff sit in the meeting (%d/%d)" % [attending, grumpy.size()])
 	check(g.get_room(happy.tile) != Defs.Room.CONFERENCE, "happy staff skip it")
@@ -2579,7 +2579,7 @@ func test_hr_beds_and_locks() -> bool:
 			break
 	check(sim.ai.brain(hound).get("hr_f", -1) == 0, "the rival is in your HR")
 	for n in 3:
-		sim.spawn_creature(Defs.Creature.IMP, 1, _office_at(sim, 13 + n, -4 + 0))
+		sim.spawn_creature(Defs.Creature.IMP, 1, _office_at(sim, 17 + n, 9))
 	for i in Defs.HR_ONBOARD_TICKS + 40:
 		sim.step()
 		if hound.faction == 0:

@@ -71,11 +71,13 @@ const TUNING := {
 }
 
 ## Rooms part: the newer rooms each level builds after its usual order, as [room, tiles].
-## Server Rooms stay small enough to run cool (Defs.SERVER_COOLED) without IT Support.
+## Server Rooms stay small enough to run cool (Defs.SERVER_COOLED) without IT Support. Hard plays
+## to close branches fast and skips the HR Office: two HR Offices turn a war into a long trade of
+## poached fighters.
 const OFFICE_ORDER := {
 	Level.EASY: [[Defs.Room.CONFERENCE, 4]],
 	Level.NORMAL: [[Defs.Room.HR_OFFICE, 5], [Defs.Room.CONFERENCE, 6], [Defs.Room.RECYCLING, 4]],
-	Level.HARD: [[Defs.Room.HR_OFFICE, 6], [Defs.Room.CONFERENCE, 8], [Defs.Room.RECYCLING, 5], [Defs.Room.SERVER, 6]],
+	Level.HARD: [[Defs.Room.CONFERENCE, 8], [Defs.Room.RECYCLING, 5], [Defs.Room.SERVER, 5]],
 }
 
 const IMP_TILES := 40
