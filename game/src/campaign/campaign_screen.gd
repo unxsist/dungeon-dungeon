@@ -1,12 +1,12 @@
 class_name CampaignScreen
 extends Control
-## "Hell, Inc.: Regional Operations": the career map. A painted paper diorama of Hell's districts
-## (GPT image, assets/ui/campaign/map.jpg) pinned to Head Office's desk, with a pin per mission
-## (locked, open or done, with stars and the best grade), a dotted trail between them, the
-## player's paper demon hopping from pin to pin, a bat courier flying memos across and the mail
-## cart doing its rounds. Hover or click a pin for its mission card (pitch, objectives, rewards,
-## best grade; Start mission). On the left, the Personnel File: rank, stars, what Head Office has
-## cleared you for, and "Reset career".
+## The career map: "the corporate ladder", literally. Hell, Inc.'s headquarters tower in 3D
+## (TowerView, rendered into a SubViewport with its own world), one floor per campaign mission,
+## with the player's paper imp riding the elevator car up the shaft. Pick a floor with the mouse
+## (hover shows its card, click rides there, double-click starts), the wheel, or the arrow keys;
+## Enter starts the mission the car stopped at. On the left the Personnel File (rank, stars, what
+## Head Office has cleared you for, Main menu, Reset career); on the right the mission card
+## (pitch, objectives, bonus, rewards, best grade, Start/Replay); at the top the floor indicator.
 ##
 ## Lays itself out in its parent's rect (a UiRoot, 1920x1080 design units). Emits start_mission
 ## with the boot dictionary of the chosen mission, or closed (Main menu).
@@ -14,39 +14,39 @@ extends Control
 signal start_mission(boot: Dictionary)
 signal closed
 
-const MAP_SIZE := Vector2(1536, 1024)
-const FILE_W := 500.0
-const PIN := 92.0
-const CARD_W := 456.0
+const SIDE_W := 452.0
+const MARGIN := 30.0
+## The opening glide from the whole tower down to the car (seconds).
+const GLIDE := 1.4
 
 ## The career shown (Campaign.load_career() unless set before _ready).
 var career: Dictionary = {}
 ## Mission selected first (0: the next one to play).
 var focus_mission := 0
+## The mission picked: where the car is (or is riding to).
 var selected := 1
+## The floor under the mouse (0: none).
 var hovered := 0
+## The floor the car stopped at last (it may be riding away from it).
+var car_floor: int:
+	get:
+		return tower.car_floor if tower else 0
 
-var _board: Control
-var _map: TextureRect
-var _trail: Control
-var _pins: Array[TextureButton] = []
-var _tags: Array[Control] = []
-var _hq: Control
-var _avatar: TextureRect
-var _avatar_at := 1
-var _hopping := false
-var _bat: TextureRect
-var _bat_t := -4.0
-var _cart: TextureRect
-var _cart_d := 0.0
+var tower: TowerView
+var _vp: SubViewport
+var _view: TextureRect
 var _card: PanelContainer
 var _card_for := -1
 var _file: PanelContainer
+var _column: VBoxContainer
+var _indicator: PanelContainer
+var _ind_num: Label
+var _ind_up: Label
+var _ind_down: Label
+var _hint: Control
 var _reset_btn: Button
 var _reset_armed := 0.0
-var _embers: CPUParticles2D
-var _t := 0.0
-var _textures := {}
+var _last_click := -10.0
 
 
 func _ready() -> void:
@@ -56,211 +56,216 @@ func _ready() -> void:
 		career = Campaign.load_career()
 	var next := mini(Campaign.next_mission(career), Campaign.count())
 	selected = focus_mission if focus_mission > 0 and Campaign.is_open(career, focus_mission) else next
-	_avatar_at = selected
-	# Coming back from a won mission: start on the one just done and hop over.
+	# The car starts where the player was: on the mission just done when coming back from a
+	# win (it then rides up), in the lobby on a new career, else at the picked floor.
+	var start := selected
 	if focus_mission > 1 and (career["completed"] as Dictionary).has(focus_mission - 1):
-		_avatar_at = focus_mission - 1
-	for k in ["pin_open", "pin_done", "pin_locked", "avatar", "avatar_hop", "bat1", "bat2", "cart"]:
-		_textures[k] = CampaignArt.tex(k)
-	_build()
+		start = focus_mission - 1
+	elif Campaign.completed_count(career) == 0 and focus_mission <= 1:
+		start = 0
+	_build_view(start)
+	_build_ui()
 	resized.connect(_layout)
 	_layout.call_deferred()
-	if _avatar_at != selected:
-		get_tree().create_timer(0.9).timeout.connect(func() -> void: _hop_to(selected))
+	# Open on the whole tower and glide to the car (--campaign-overview: stay on the tower).
+	var args := CampaignRuntime.cmd_args()
+	var ride_at := 0.9
+	if args.has("campaign-overview"):
+		tower.overview = 1.0
+	elif not args.has("campaign-hover"):
+		tower.glide_in(0.2, GLIDE)
+		ride_at = GLIDE + 0.3
+	if start != selected:
+		get_tree().create_timer(ride_at).timeout.connect(func() -> void:
+			if is_instance_valid(tower):
+				tower.ride_to(selected))
 
 
-# --- Building ---------------------------------------------------------------------
+# --- The tower ------------------------------------------------------------------------
 
-func _build() -> void:
-	var desk := ColorRect.new()
-	desk.color = Color("2a0f0c")
-	desk.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	desk.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(desk)
-	var glow := TextureRect.new()
-	var grad := GradientTexture2D.new()
-	grad.fill = GradientTexture2D.FILL_RADIAL
-	grad.fill_from = Vector2(0.6, 0.55)
-	grad.fill_to = Vector2(1.15, 1.1)
-	var g := Gradient.new()
-	g.set_color(0, Color(0.55, 0.16, 0.08, 0.85))
-	g.set_color(1, Color(0.05, 0.01, 0.01, 0.0))
-	grad.gradient = g
-	glow.texture = grad
-	glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(glow)
+func _build_view(start: int) -> void:
+	_vp = SubViewport.new()
+	_vp.own_world_3d = true
+	_vp.msaa_3d = Viewport.MSAA_4X
+	_vp.size = Vector2i(1600, 900)
+	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(_vp)
+	tower = TowerView.new()
+	_vp.add_child(tower)
+	tower.setup(career, start)
+	tower.passing.connect(_on_passing)
+	_view = TextureRect.new()
+	_view.name = "Tower"
+	_view.texture = _vp.get_texture()
+	_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_view.stretch_mode = TextureRect.STRETCH_SCALE
+	_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_view.mouse_filter = Control.MOUSE_FILTER_STOP
+	_view.gui_input.connect(_on_view_input)
+	_view.mouse_exited.connect(func() -> void: hover(0))
+	add_child(_view)
 
-	# The map board: a paper-framed print with the pins, trail and critters on it.
-	_board = Control.new()
-	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_board)
-	var frame := Panel.new()
-	var sb := UiTheme.flat(Color("fbf3e2"), Color(UiTheme.INK, 0.6), 3, 8, Vector4.ZERO)
-	sb.shadow_color = Color(0, 0, 0, 0.55)
-	sb.shadow_size = 18
-	sb.shadow_offset = Vector2(6, 10)
-	frame.add_theme_stylebox_override("panel", sb)
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.name = "Frame"
-	_board.add_child(frame)
-	_map = TextureRect.new()
-	_map.texture = CampaignArt.tex("map")
-	_map.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_map.stretch_mode = TextureRect.STRETCH_SCALE
-	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/campaign_map.gdshader")
-	_map.material = mat
-	_board.add_child(_map)
-	_embers = CPUParticles2D.new()
-	_embers.amount = 46
-	_embers.lifetime = 7.0
-	_embers.preprocess = 7.0
-	_embers.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	_embers.direction = Vector2(0.15, -1)
-	_embers.spread = 18.0
-	_embers.gravity = Vector2(0, -6)
-	_embers.initial_velocity_min = 12.0
-	_embers.initial_velocity_max = 34.0
-	_embers.scale_amount_min = 2.0
-	_embers.scale_amount_max = 4.5
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1.0, 0.75, 0.3, 0.0))
-	ramp.add_point(0.15, Color(1.0, 0.6, 0.2, 0.9))
-	ramp.set_color(ramp.get_point_count() - 1, Color(1.0, 0.3, 0.1, 0.0))
-	_embers.color_ramp = ramp
-	_board.add_child(_embers)
-	_trail = Control.new()
-	_trail.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_trail.draw.connect(_draw_trail)
-	_board.add_child(_trail)
-	_cart = _sprite("cart", Vector2(64, 64))
-	_board.add_child(_cart)
 
-	_hq = _tag("HEAD OFFICE", "Corner office: Chief Executive Overlord", true)
-	_board.add_child(_hq)
-	for n in range(1, Campaign.count() + 1):
-		var tag := _mission_tag(n)
-		_board.add_child(tag)
-		_tags.append(tag)
-	for n in range(1, Campaign.count() + 1):
-		var b := TextureButton.new()
-		b.ignore_texture_size = true
-		b.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-		b.custom_minimum_size = Vector2(PIN, PIN)
-		b.size = Vector2(PIN, PIN)
-		b.pivot_offset = Vector2(PIN * 0.5, PIN * 0.95)
-		b.focus_mode = Control.FOCUS_NONE
-		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		b.texture_normal = _pin_texture(n)
-		b.mouse_entered.connect(func() -> void: hover(n))
-		b.mouse_exited.connect(func() -> void:
-			if hovered == n:
-				hover(0))
-		b.gui_input.connect(_on_pin_input.bind(n))
-		_board.add_child(b)
-		_pins.append(b)
-	_avatar = _sprite("avatar", Vector2(84, 90))
-	_avatar.pivot_offset = Vector2(42, 88)
-	_board.add_child(_avatar)
-	_bat = _sprite("bat1", Vector2(76, 76))
-	_board.add_child(_bat)
+## Render the tower at the rect's real pixel size (sharp at any window or --shot-size).
+func _fit_viewport() -> void:
+	if not _vp or not is_inside_tree():
+		return
+	var k := get_global_transform_with_canvas().get_scale().x * get_viewport().get_final_transform().get_scale().x
+	var want := Vector2i(clampi(roundi(size.x * k), 64, 3840), clampi(roundi(size.y * k), 64, 2160))
+	if _vp.size != want:
+		_vp.size = want
 
-	# The title ribbon over the top edge of the map.
-	var ribbon := PanelContainer.new()
-	ribbon.theme_type_variation = "Ribbon"
-	ribbon.name = "Ribbon"
-	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var rv := VBoxContainer.new()
-	rv.add_theme_constant_override("separation", -10)
-	ribbon.add_child(rv)
-	var title := CampaignArt.label("Hell, Inc.: Regional Operations", "TitleLight", 40)
-	title.add_theme_constant_override("outline_size", 10)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rv.add_child(title)
-	var sub := CampaignArt.label("THE CORPORATE LADDER", "Small", 15, Color("ffe08a"))
+
+func _view_point(local: Vector2) -> Vector2:
+	return local * Vector2(_vp.size) / _view.size
+
+
+func _on_view_input(e: InputEvent) -> void:
+	if e is InputEventMouseMotion:
+		var n := tower.floor_at(_view_point(e.position))
+		hover(n if n >= 1 and n <= tower.top_floor() else 0)
+	elif e is InputEventMouseButton and e.pressed:
+		match e.button_index:
+			MOUSE_BUTTON_WHEEL_UP:
+				_step(1)
+			MOUSE_BUTTON_WHEEL_DOWN:
+				_step(-1)
+			MOUSE_BUTTON_LEFT:
+				var n := tower.floor_at(_view_point(e.position))
+				if n < 1 or n > Campaign.count():
+					return
+				if (e.double_click or (n == selected and Time.get_ticks_msec() / 1000.0 - _last_click < 0.4)) and Campaign.is_open(career, n):
+					_start(n)
+				elif Campaign.is_open(career, n):
+					select(n)
+				else:
+					tower.refuse()
+				_last_click = Time.get_ticks_msec() / 1000.0
+
+
+## One floor up (+1) or down (-1) from the picked one; a locked floor makes the car shake.
+func _step(dir: int) -> void:
+	var n := selected + dir
+	if n < 1:
+		return
+	if n > Campaign.count() or not Campaign.is_open(career, n):
+		tower.refuse()
+		return
+	select(n)
+
+
+# --- The UI around it -----------------------------------------------------------------
+
+func _build_ui() -> void:
+	# Soft vignettes behind the side columns keep the paper readable over the sky.
+	for side in [0, 1]:
+		var shade := TextureRect.new()
+		var grad := GradientTexture2D.new()
+		grad.fill_from = Vector2(0.0 if side == 0 else 1.0, 0.5)
+		grad.fill_to = Vector2(1.0 if side == 0 else 0.0, 0.5)
+		var g := Gradient.new()
+		g.set_color(0, Color(0.03, 0.0, 0.01, 0.72))
+		g.set_color(1, Color(0.03, 0.0, 0.01, 0.0))
+		grad.gradient = g
+		shade.texture = grad
+		shade.name = "Shade%d" % side
+		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		shade.stretch_mode = TextureRect.STRETCH_SCALE
+		add_child(shade)
+
+	_column = VBoxContainer.new()
+	_column.name = "Column"
+	_column.add_theme_constant_override("separation", 14)
+	_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_column)
+	_column.add_child(_title())
+	_file = _personnel_file()
+	_column.add_child(_file)
+
+	_card = PanelContainer.new()
+	_card.name = "Card"
+	_card.add_theme_stylebox_override("panel", UiTheme.paper_panel(20))
+	_card.custom_minimum_size = Vector2(SIDE_W, 0)
+	_card.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_card)
+
+	_indicator = _floor_indicator()
+	add_child(_indicator)
+
+	_hint = PanelContainer.new()
+	_hint.name = "Hint"
+	_hint.add_theme_stylebox_override("panel", UiTheme.flat(Color(0.08, 0.02, 0.02, 0.78), Color(0.79, 0.59, 0.23, 0.5), 2, 18, Vector4(18, 4, 18, 5)))
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint.add_child(CampaignArt.label("↑ ↓ or the wheel: ride the elevator  ·  click a floor  ·  Enter: start  ·  Esc: main menu",
+		"Small", 16, Color(UiTheme.CREAM, 0.88)))
+	add_child(_hint)
+	_update_indicator(tower.car_floor)
+
+
+func _title() -> Control:
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", -8)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t := CampaignArt.label("Hell, Inc. Headquarters", "TitleLight", 38)
+	t.add_theme_constant_override("outline_size", 10)
+	vb.add_child(t)
+	var sub := CampaignArt.label("THE CORPORATE LADDER", "Small", 16, Color("ffe08a"))
+	sub.add_theme_font_override("font", UiTheme.font(700))
 	sub.add_theme_constant_override("outline_size", 6)
 	sub.add_theme_color_override("font_outline_color", UiTheme.OXBLOOD)
-	sub.add_theme_font_override("font", UiTheme.font(700))
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rv.add_child(sub)
-	add_child(ribbon)
-
-	var column := VBoxContainer.new()
-	column.name = "Column"
-	column.add_theme_constant_override("separation", 10)
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(column)
-	_file = _personnel_file()
-	column.add_child(_file)
-	_card = PanelContainer.new()
-	_card.add_theme_stylebox_override("panel", UiTheme.paper_panel(20))
-	_card.custom_minimum_size = Vector2(CARD_W, 0)
-	_card.mouse_filter = Control.MOUSE_FILTER_STOP
-	_card.rotation = deg_to_rad(0.6)
-	column.add_child(_card)
-
-	var hint := CampaignArt.label("Click a pin for its brief  ·  Enter starts  ·  ← → pick  ·  Esc: main menu", "Small", 16, Color(UiTheme.CREAM, 0.75))
-	hint.name = "Hint"
-	add_child(hint)
+	vb.add_child(sub)
+	return vb
 
 
-func _sprite(key: String, sz: Vector2) -> TextureRect:
-	var r := TextureRect.new()
-	r.texture = _textures.get(key)
-	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	r.size = sz
-	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return r
-
-
-func _pin_texture(n: int) -> Texture2D:
-	if (career["completed"] as Dictionary).has(n):
-		return _textures["pin_done"]
-	return _textures["pin_open"] if Campaign.is_open(career, n) else _textures["pin_locked"]
-
-
-## A paper name tag under a pin: the district, the mission, and for done missions stars and grade.
-func _mission_tag(n: int) -> Control:
-	var lv := Campaign.level(n)
-	var m: Dictionary = lv["mission"]
-	var open := Campaign.is_open(career, n)
-	var tag := _tag("%d · %s" % [n, String(m.get("title", ""))], String(m.get("region", "")), false, open)
-	if (career["completed"] as Dictionary).has(n):
-		var hb := HBoxContainer.new()
-		hb.add_theme_constant_override("separation", 6)
-		hb.alignment = BoxContainer.ALIGNMENT_CENTER
-		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hb.add_child(CampaignArt.stars(int(career["stars"].get(n, 1)), 24))
-		var g := CampaignArt.label(String(career["grades"].get(n, "")), "Title", 24, CampaignArt.STAMP_RED)
-		hb.add_child(g)
-		(tag.get_child(0) as VBoxContainer).add_child(hb)
-	return tag
-
-
-func _tag(top: String, bottom: String, big: bool, open := true) -> PanelContainer:
+## The elevator's floor indicator: a dark brass-rimmed box with the floor in amber and arrows
+## that light while the car rides.
+func _floor_indicator() -> PanelContainer:
 	var p := PanelContainer.new()
-	var bg := Color("fff6e4") if open else Color("cbbfae")
-	var sb := UiTheme.flat(bg, Color(UiTheme.INK, 0.85), 2, 8, Vector4(10, 3, 10, 4))
-	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_size = 4
-	sb.shadow_offset = Vector2(2, 3)
+	p.name = "Indicator"
+	var sb := UiTheme.flat(Color("1c0c0b"), Color("c9963a"), 3, 14, Vector4(18, 4, 18, 6))
+	sb.shadow_color = Color(0, 0, 0, 0.5)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 4)
 	p.add_theme_stylebox_override("panel", sb)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", -5)
-	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_child(vb)
-	var t := CampaignArt.label(top, "Title", 24 if big else 19, UiTheme.DEEP_RED if open else UiTheme.MUTED)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(t)
-	var b := CampaignArt.label(bottom, "Small", 15 if big else 14, UiTheme.MUTED)
-	b.add_theme_font_override("font", UiTheme.font(600))
-	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(b)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 14)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	p.add_child(hb)
+	_ind_down = CampaignArt.label("▼", "Title", 24, Color(1, 0.6, 0.2, 0.2))
+	_ind_down.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var mid := VBoxContainer.new()
+	mid.add_theme_constant_override("separation", -10)
+	mid.alignment = BoxContainer.ALIGNMENT_CENTER
+	var cap := CampaignArt.label("FLOOR", "Small", 13, Color("c9963a"))
+	cap.add_theme_font_override("font", UiTheme.font(700))
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.add_child(cap)
+	_ind_num = CampaignArt.label("1", "Title", 46, Color("ffb347"))
+	_ind_num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ind_num.custom_minimum_size = Vector2(76, 0)
+	_ind_num.add_theme_constant_override("outline_size", 0)
+	mid.add_child(_ind_num)
+	_ind_up = CampaignArt.label("▲", "Title", 24, Color(1, 0.6, 0.2, 0.2))
+	_ind_up.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(_ind_down)
+	hb.add_child(mid)
+	hb.add_child(_ind_up)
 	return p
+
+
+func _on_passing(n: int) -> void:
+	_update_indicator(n)
+
+
+func _update_indicator(n: int) -> void:
+	if not _ind_num:
+		return
+	_ind_num.text = "L" if n == 0 else ("PH" if n > Campaign.count() else str(n))
+	var going := tower.target_floor - n if tower.riding else 0
+	_ind_up.add_theme_color_override("font_color", Color(1, 0.6, 0.2, 1.0 if going > 0 else 0.2))
+	_ind_down.add_theme_color_override("font_color", Color(1, 0.6, 0.2, 1.0 if going < 0 else 0.2))
 
 
 # --- The Personnel File -------------------------------------------------------------
@@ -268,20 +273,19 @@ func _tag(top: String, bottom: String, big: bool, open := true) -> PanelContaine
 func _personnel_file() -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", UiTheme.paper_panel(22))
-	p.custom_minimum_size = Vector2(CARD_W, 0)
+	p.custom_minimum_size = Vector2(SIDE_W, 0)
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
-	p.rotation = deg_to_rad(-1.2)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
 	p.add_child(vb)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 10)
 	vb.add_child(head)
-	head.add_child(CampaignArt.picture(CampaignArt.tex("folder"), Vector2(54, 54)))
+	head.add_child(CampaignArt.picture(CampaignArt.tex("folder"), Vector2(50, 50)))
 	var ht := VBoxContainer.new()
 	ht.add_theme_constant_override("separation", -6)
 	head.add_child(ht)
-	ht.add_child(CampaignArt.label("PERSONNEL FILE", "Title", 28, UiTheme.DEEP_RED))
+	ht.add_child(CampaignArt.label("PERSONNEL FILE", "Title", 26, UiTheme.DEEP_RED))
 	ht.add_child(CampaignArt.label("Branch 666 · Employee no. 000000666", "Small", 14, UiTheme.MUTED))
 	vb.add_child(_rule())
 
@@ -291,21 +295,17 @@ func _personnel_file() -> PanelContainer:
 	vb.add_child(who)
 	var photo := PanelContainer.new()
 	photo.add_theme_stylebox_override("panel", UiTheme.flat(Color.WHITE, Color(UiTheme.INK, 0.5), 2, 4, Vector4(5, 5, 5, 5)))
-	photo.rotation = deg_to_rad(3.0)
-	photo.add_child(CampaignArt.picture(UiTheme.texture("res://assets/ui/mascot.png"), Vector2(78, 90)))
+	photo.add_child(CampaignArt.picture(UiTheme.texture("res://assets/ui/mascot.png"), Vector2(72, 82)))
 	who.add_child(photo)
 	var rank := VBoxContainer.new()
 	rank.add_theme_constant_override("separation", 0)
 	rank.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	who.add_child(rank)
 	rank.add_child(CampaignArt.label("Current rank", "Small", 14, UiTheme.MUTED))
-	var rt := CampaignArt.label(Campaign.rank_title(done), "Title", 24)
+	var rt := CampaignArt.label(Campaign.rank_title(done), "Title", 23)
 	rt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	rt.custom_minimum_size = Vector2(260, 0)
+	rt.custom_minimum_size = Vector2(250, 0)
 	rank.add_child(rt)
-	var badge := CampaignArt.picture(CampaignArt.rank_badge(done), Vector2(64, 64))
-	rank.add_child(badge)
-
 	var next_rank := ""
 	var ri := Campaign.rank_index(done)
 	if ri + 1 < Campaign.RANKS.size():
@@ -313,31 +313,33 @@ func _personnel_file() -> PanelContainer:
 		next_rank = "Next: %s, %d mission%s away" % [Campaign.RANKS[ri + 1][1], need, "" if need == 1 else "s"]
 	else:
 		next_rank = "The top of the ladder. Try not to look down."
-	var nr := CampaignArt.label(next_rank, "Small", 15, UiTheme.MUTED)
+	var nr := CampaignArt.label(next_rank, "Small", 14, UiTheme.MUTED)
 	nr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	nr.custom_minimum_size = Vector2(CARD_W - 50, 0)
-	vb.add_child(nr)
+	nr.custom_minimum_size = Vector2(250, 0)
+	rank.add_child(nr)
+	var badge := CampaignArt.picture(CampaignArt.rank_badge(done), Vector2(62, 62))
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	who.add_child(badge)
 	var bar := ProgressBar.new()
 	bar.max_value = Campaign.count()
 	bar.value = done
 	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(0, 14)
+	bar.custom_minimum_size = Vector2(0, 12)
 	vb.add_child(bar)
 
 	var stats := GridContainer.new()
 	stats.columns = 2
 	stats.add_theme_constant_override("h_separation", 12)
-	stats.add_theme_constant_override("v_separation", 2)
+	stats.add_theme_constant_override("v_separation", 0)
 	vb.add_child(stats)
-	for r: Array in [["Missions done", "%d / %d" % [done, Campaign.count()]],
+	for r: Array in [["Floors cleared", "%d / %d" % [done, Campaign.count()]],
 			["Stars earned", "%d / %d" % [Campaign.total_stars(career), Campaign.count() * 3]]]:
-		var l := CampaignArt.label(r[0], "Body", 17)
+		var l := CampaignArt.label(r[0], "Body", 16)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		stats.add_child(l)
-		var v := CampaignArt.label(r[1], "Title", 20, UiTheme.INK)
-		stats.add_child(v)
+		stats.add_child(CampaignArt.label(r[1], "Title", 19, UiTheme.INK))
 	vb.add_child(_rule())
-	vb.add_child(CampaignArt.label("Cleared by Head Office", "Title", 20, UiTheme.DEEP_RED))
+	vb.add_child(CampaignArt.label("Cleared by Head Office", "Title", 19, UiTheme.DEEP_RED))
 	# (A flow, not a fixed grid: a full career's worth of icons wraps inside the card.)
 	var grid := HFlowContainer.new()
 	grid.add_theme_constant_override("h_separation", 4)
@@ -350,7 +352,7 @@ func _personnel_file() -> PanelContainer:
 				continue
 			var t := CampaignArt.grant_icon(cat, name)
 			if t:
-				var icon := CampaignArt.picture(t, Vector2(34, 34))
+				var icon := CampaignArt.picture(t, Vector2(32, 32))
 				icon.tooltip_text = MissionDebrief._grant_name(cat, name)
 				icon.mouse_filter = Control.MOUSE_FILTER_PASS
 				grid.add_child(icon)
@@ -362,27 +364,20 @@ func _personnel_file() -> PanelContainer:
 	back.text = "Main menu"
 	back.icon = UiTheme.icon("exit")
 	back.expand_icon = true
-	back.add_theme_constant_override("icon_max_width", 28)
+	back.add_theme_constant_override("icon_max_width", 26)
 	back.focus_mode = Control.FOCUS_NONE
-	back.add_theme_font_size_override("font_size", 18)
+	back.add_theme_font_size_override("font_size", 17)
 	back.pressed.connect(func() -> void: closed.emit())
 	buttons.add_child(back)
 	_reset_btn = Button.new()
 	_reset_btn.text = "Reset career"
 	_reset_btn.theme_type_variation = "RowButton"
 	_reset_btn.focus_mode = Control.FOCUS_NONE
-	_reset_btn.add_theme_font_size_override("font_size", 16)
+	_reset_btn.add_theme_font_size_override("font_size", 15)
 	_reset_btn.add_theme_color_override("font_color", UiTheme.MUTED)
 	_reset_btn.pressed.connect(_on_reset)
 	buttons.add_child(_reset_btn)
 	return p
-
-
-func _grade_summary() -> String:
-	var out := ""
-	for n in range(1, Campaign.count() + 1):
-		out += String(career["grades"].get(n, "·"))
-	return out
 
 
 func _rule() -> Control:
@@ -405,106 +400,63 @@ func _on_reset() -> void:
 
 
 func _rebuild() -> void:
-	for c in get_children():
-		remove_child(c)
-		c.queue_free()
-	_pins.clear()
-	_tags.clear()
+	_column.queue_free()
+	_card.queue_free()
+	_indicator.queue_free()
+	_hint.queue_free()
+	for side in [0, 1]:
+		var s := get_node_or_null("Shade%d" % side)
+		if s:
+			s.queue_free()
 	_card_for = -1
 	_reset_armed = 0.0
 	selected = 1
-	_avatar_at = 1
-	_build()
+	hovered = 0
+	tower.refresh(career)
+	tower.place_at(0)
+	_build_ui()
 	_layout.call_deferred()
+	tower.ride_to(1)
 
 
-# --- Layout ---------------------------------------------------------------------
-
-## The map's rect, inside the screen right of the Personnel File.
-func _map_rect() -> Rect2:
-	var area := Rect2(Vector2(FILE_W, 70), size - Vector2(FILE_W + 24, 110))
-	var k := minf(area.size.x / MAP_SIZE.x, area.size.y / MAP_SIZE.y)
-	var s := MAP_SIZE * k
-	return Rect2(area.position + (area.size - s) / 2.0, s)
-
-
-func pin_point(n: int) -> Vector2:
-	var p: Vector2 = Campaign.HQ_PIN if n > Campaign.count() else Campaign.MISSIONS[n - 1]["pin"]
-	return p * _board.size
-
+# --- Layout ---------------------------------------------------------------------------
 
 func _layout() -> void:
-	var r := _map_rect()
-	_board.position = r.position
-	_board.size = r.size
-	var frame: Control = _board.get_node("Frame")
-	frame.position = Vector2(-12, -12)
-	frame.size = r.size + Vector2(24, 24)
-	_map.position = Vector2.ZERO
-	_map.size = r.size
-	_trail.size = r.size
-	_embers.position = Vector2(r.size.x / 2.0, r.size.y + 10)
-	_embers.emission_rect_extents = Vector2(r.size.x / 2.0, 8)
-	for i in _pins.size():
-		var at := pin_point(i + 1)
-		_pins[i].position = at - Vector2(PIN * 0.5, PIN * 0.95)
-		var tag := _tags[i]
-		tag.reset_size()
-		tag.position = at + Vector2(-tag.size.x / 2.0, 6)
-	_hq.reset_size()
-	_hq.position = pin_point(Campaign.count() + 1) + Vector2(-_hq.size.x / 2.0, 70)
-	var ribbon: Control = get_node("Ribbon")
-	ribbon.reset_size()
-	ribbon.position = Vector2(r.position.x + r.size.x / 2.0 - ribbon.size.x / 2.0, r.position.y - 52)
-	var column: Control = get_node("Column")
-	column.reset_size()
-	column.position = Vector2(22, maxf(8.0, (size.y - column.size.y) / 2.0))
-	var hint: Control = get_node("Hint")
-	hint.reset_size()
-	hint.position = Vector2(r.position.x + r.size.x / 2.0 - hint.size.x / 2.0, r.end.y + 16)
-	_place_avatar(pin_point(_avatar_at))
-	_trail.queue_redraw()
+	_fit_viewport()
+	for side in [0, 1]:
+		var s: Control = get_node_or_null("Shade%d" % side)
+		if s:
+			s.size = Vector2(SIDE_W + MARGIN * 4, size.y)
+			s.position = Vector2(0.0 if side == 0 else size.x - s.size.x, 0)
+	_column.reset_size()
+	_column.position = Vector2(MARGIN, maxf(MARGIN, (size.y - _column.size.y) / 2.0))
+	_place_indicator()
+	_hint.reset_size()
+	_hint.position = Vector2((size.x - _hint.size.x) / 2.0, size.y - _hint.size.y - 14)
 	_show_card(hovered if hovered > 0 else selected)
 
 
-func _place_avatar(at: Vector2) -> void:
-	_avatar.position = at + Vector2(-PIN * 0.5 - 70, -84)
+## The indicator hangs at the top of the screen over the shaft, like the dial over a lift door.
+func _place_indicator() -> void:
+	_indicator.reset_size()
+	var x := size.x / 2.0
+	if tower and tower.camera and _vp.size.x > 0:
+		var p := tower.camera.unproject_position(Vector3(TowerView.CAR_X, tower.camera.position.y, 0.0))
+		x = p.x / float(_vp.size.x) * size.x
+	_indicator.position = Vector2(x - _indicator.size.x / 2.0, 16)
 
 
-# --- The trail ------------------------------------------------------------------
-
-func _draw_trail() -> void:
-	var done: Dictionary = career["completed"]
-	for n in range(1, Campaign.count() + 1):
-		var a := pin_point(n) + Vector2(0, -6)
-		var b := pin_point(n + 1) + Vector2(0, -6)
-		# Walked (both ends done, or the last leg to Head Office): gold. The way to the next
-		# mission: marching cream dots. The rest: dark.
-		var walked := done.has(n) and (done.has(n + 1) or n == Campaign.count())
-		var frontier := done.has(n) and not walked
-		var col := Color("ffd45a") if walked else (Color("fff1d0") if frontier else Color(0.15, 0.08, 0.06, 0.75))
-		_dots(a, b, col, 7.0 if walked or frontier else 5.5, 22.0, (_t * 18.0) if frontier else 0.0)
+func _place_card() -> void:
+	_card.reset_size()
+	_card.position = Vector2(size.x - SIDE_W - MARGIN, maxf(MARGIN, (size.y - _card.size.y) / 2.0))
 
 
-## A dotted paper trail from a to b (bowed a little), marching by offset px.
-func _dots(a: Vector2, b: Vector2, col: Color, r: float, gap: float, offset: float) -> void:
-	var mid := (a + b) / 2.0 + (b - a).orthogonal().normalized() * (b - a).length() * 0.08
-	var length := (b - a).length() * 1.05
-	var steps := int(length / gap)
-	for i in steps:
-		var t := (float(i) + fmod(offset / gap, 1.0)) / float(steps)
-		if t < 0.06 or t > 0.94:
-			continue
-		var p := a.lerp(mid, t).lerp(mid.lerp(b, t), t)
-		_trail.draw_circle(p + Vector2(1.5, 2.5), r + 1.0, Color(0, 0, 0, 0.35))
-		_trail.draw_circle(p, r + 1.5, Color(UiTheme.INK, 0.9))
-		_trail.draw_circle(p, r, col)
-
-
-# --- Mission card ---------------------------------------------------------------
+# --- Mission card ---------------------------------------------------------------------
 
 func hover(n: int) -> void:
 	hovered = n
+	if tower:
+		tower.set_hovered(n)
 	_show_card(n if n > 0 else selected)
 
 
@@ -512,17 +464,11 @@ func select(n: int) -> void:
 	if n < 1 or n > Campaign.count():
 		return
 	selected = n
-	if Campaign.is_open(career, n) and n != _avatar_at:
-		_hop_to(n)
+	if Campaign.is_open(career, n):
+		if n != tower.target_floor:
+			tower.sfx("elevator_click", -4.0)
+		tower.ride_to(n)
 	_show_card(hovered if hovered > 0 else n)
-
-
-func _on_pin_input(e: InputEvent, n: int) -> void:
-	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-		if e.double_click and Campaign.is_open(career, n):
-			_start(n)
-		else:
-			select(n)
 
 
 func _start(n: int) -> void:
@@ -531,67 +477,57 @@ func _start(n: int) -> void:
 
 
 func _show_card(n: int) -> void:
-	if n < 1 or n > Campaign.count():
+	if not _card:
+		return
+	if n < 1 or n > Campaign.count() + 1:
 		_card.visible = false
 		return
 	if n != _card_for:
 		_card_for = n
 		_fill_card(n)
-		_card.reset_size()
-		var column: Control = get_node_or_null("Column")
-		if column:
-			column.reset_size()
-			column.position.y = maxf(8.0, (size.y - column.size.y) / 2.0)
 	_card.visible = true
+	_place_card()
 
 
 func _fill_card(n: int) -> void:
 	for c in _card.get_children():
 		_card.remove_child(c)
 		c.queue_free()
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	_card.add_child(vb)
+	if n > Campaign.count():
+		_fill_suite(vb)
+		return
 	var lv := Campaign.level(n)
 	var m: Dictionary = lv["mission"]
 	var open := Campaign.is_open(career, n)
 	var done := (career["completed"] as Dictionary).has(n)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 8)
-	_card.add_child(vb)
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 16)
-	vb.add_child(top)
-	var pic := CampaignArt.polaroid(n, 112, -3.0)
-	if not open:
-		pic.modulate = Color(0.55, 0.5, 0.5)
-	top.add_child(pic)
-	var names := VBoxContainer.new()
-	names.add_theme_constant_override("separation", 2)
-	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(names)
-	names.add_child(CampaignArt.label("Mission %d  ·  %s" % [n, String(m.get("region", ""))], "Small", 15, UiTheme.MUTED))
-	var t := CampaignArt.label(String(m.get("title", "")), "Title", 26, UiTheme.DEEP_RED)
+	vb.add_child(CampaignArt.label("Floor %d  ·  %s" % [n, String(m.get("region", ""))], "Small", 15, UiTheme.MUTED))
+	var t := CampaignArt.label(String(m.get("title", "")), "Title", 30, UiTheme.DEEP_RED)
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	t.custom_minimum_size = Vector2(260, 0)
-	names.add_child(t)
-	var pitch := CampaignArt.label(String(m.get("pitch", "")), "Body", 16)
+	t.custom_minimum_size = Vector2(SIDE_W - 50, 0)
+	vb.add_child(t)
+	var pitch := CampaignArt.label(String(m.get("pitch", "")), "Body", 17)
 	pitch.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	pitch.custom_minimum_size = Vector2(260, 0)
-	names.add_child(pitch)
+	pitch.custom_minimum_size = Vector2(SIDE_W - 50, 0)
+	vb.add_child(pitch)
 	if done:
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 10)
-		hb.add_child(CampaignArt.stars(int(career["stars"].get(n, 1)), 32))
+		hb.add_child(CampaignArt.stars(int(career["stars"].get(n, 1)), 30))
 		var best := CampaignArt.label("Best: %s" % String(career["grades"].get(n, "")), "Title", 22, CampaignArt.STAMP_RED)
 		best.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		hb.add_child(best)
-		names.add_child(hb)
+		vb.add_child(hb)
 
 	if not open:
 		var lock := HBoxContainer.new()
 		lock.add_theme_constant_override("separation", 10)
 		lock.add_child(CampaignArt.picture(CampaignArt.tex("lock_chain"), Vector2(44, 44)))
-		var l := CampaignArt.label("Locked. Head Office wants \"%s\" done first." % Campaign.title(n - 1), "Bold", 17, UiTheme.MUTED)
+		var l := CampaignArt.label("Locked: under renovation until \"%s\" is done." % Campaign.title(n - 1), "Bold", 17, UiTheme.MUTED)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size = Vector2(350, 0)
+		l.custom_minimum_size = Vector2(SIDE_W - 110, 0)
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		lock.add_child(l)
 		vb.add_child(lock)
@@ -627,7 +563,7 @@ func _fill_card(n: int) -> void:
 		if icons <= 4:
 			var gl := CampaignArt.label(", ".join(Campaign.grant_titles(n)), "Small", 14, UiTheme.MUTED)
 			gl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			gl.custom_minimum_size = Vector2(CARD_W - 60, 0)
+			gl.custom_minimum_size = Vector2(SIDE_W - 60, 0)
 			vb.add_child(gl)
 	var go := Button.new()
 	go.text = "Replay mission" if done else "Start mission"
@@ -642,128 +578,64 @@ func _fill_card(n: int) -> void:
 	vb.add_child(go)
 
 
+## The Executive Suite's card: where the ladder ends.
+func _fill_suite(vb: VBoxContainer) -> void:
+	var done := Campaign.next_mission(career) > Campaign.count()
+	vb.add_child(CampaignArt.label("Penthouse  ·  Head Office", "Small", 15, UiTheme.MUTED))
+	vb.add_child(CampaignArt.label("The Executive Suite", "Title", 30, UiTheme.DEEP_RED))
+	var l := CampaignArt.label("The corner office of the Chief Executive Overlord. Panoramic views of the lava, a throne with horns and a globe nobody spins.",
+		"Body", 17)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(SIDE_W - 50, 0)
+	vb.add_child(l)
+	vb.add_child(_rule())
+	var s := CampaignArt.label("The key is yours. Mind the horns on the chair." if done
+		else "Clear every floor below to be invited up.", "Bold", 17, UiTheme.INK if done else UiTheme.MUTED)
+	s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	s.custom_minimum_size = Vector2(SIDE_W - 50, 0)
+	vb.add_child(s)
+
+
 func _goal_row(icon: Texture2D, text: String, bonus: bool) -> Control:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 8)
 	hb.add_child(CampaignArt.picture(icon, Vector2(24, 24)))
 	var l := CampaignArt.label(text, "Bold" if not bonus else "Body", 16, UiTheme.INK if not bonus else UiTheme.MUTED)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(380, 0)
+	l.custom_minimum_size = Vector2(SIDE_W - 90, 0)
 	hb.add_child(l)
 	return hb
 
 
-# --- Life on the map --------------------------------------------------------------
-
-## The paper demon hops to mission n's pin.
-func _hop_to(n: int) -> void:
-	if _hopping:
-		return
-	_hopping = true
-	var from := _avatar.position
-	var to := pin_point(n) + Vector2(-PIN * 0.5 - 70, -84)
-	_avatar.texture = _textures.get("avatar_hop")
-	_avatar.flip_h = to.x < from.x
-	var tw := create_tween()
-	var dur := clampf(from.distance_to(to) / 700.0, 0.45, 1.1)
-	tw.tween_method(func(t: float) -> void:
-		_avatar.position = from.lerp(to, t) + Vector2(0, -sin(t * PI) * (90.0 + from.distance_to(to) * 0.12))
-		_avatar.rotation = sin(t * TAU) * 0.15, 0.0, 1.0, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_callback(func() -> void:
-		_avatar.texture = _textures.get("avatar")
-		_avatar.rotation = 0.0
-		_avatar_at = n
-		_hopping = false
-		var pin := _pins[n - 1]
-		var bounce := create_tween()
-		bounce.tween_property(pin, "scale", Vector2(1.25, 0.8), 0.08)
-		bounce.tween_property(pin, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT))
-
+# --- Every frame and the keyboard ------------------------------------------------------------
 
 func _process(delta: float) -> void:
-	_t += delta
+	# (The main menu keeps this screen around hidden: don't render the tower then.)
+	var mode := SubViewport.UPDATE_ALWAYS if is_visible_in_tree() else SubViewport.UPDATE_DISABLED
+	if _vp.render_target_update_mode != mode:
+		_vp.render_target_update_mode = mode
+	_fit_viewport()
+	if tower and tower.riding:
+		_update_indicator(int(roundf(tower.car.position.y / TowerView.FLOOR_H)))
+	if _indicator:
+		_place_indicator()
 	if _reset_armed > 0.0:
 		_reset_armed -= delta
 		if _reset_armed <= 0.0 and _reset_btn:
 			_reset_btn.text = "Reset career"
 			_reset_btn.add_theme_color_override("font_color", UiTheme.MUTED)
-	if _board == null or _board.size.x <= 0:
-		return
-	# Pins bob; the open one bounces, the hovered one grows.
-	for i in _pins.size():
-		var n := i + 1
-		var b := _pins[i]
-		var at := pin_point(n) - Vector2(PIN * 0.5, PIN * 0.95)
-		var bob := sin(_t * 2.2 + i * 0.9) * 3.0
-		if Campaign.is_open(career, n) and not (career["completed"] as Dictionary).has(n):
-			bob = -absf(sin(_t * 3.2)) * 9.0
-		b.position = at + Vector2(0, bob)
-		var want := 1.18 if n == hovered else (1.08 if n == selected else 1.0)
-		if not _hopping or n != _avatar_at:
-			b.scale = b.scale.lerp(Vector2(want, want), minf(1.0, delta * 10.0))
-	if not _hopping:
-		_avatar.position.y = pin_point(_avatar_at).y - 84 + sin(_t * 4.0) * 2.5
-		_avatar.rotation = sin(_t * 2.0) * 0.03
-	_trail.queue_redraw()
-	_tick_bat(delta)
-	_tick_cart(delta)
-
-
-## The bat courier crosses the map with a memo every so often.
-func _tick_bat(delta: float) -> void:
-	_bat_t += delta
-	var period := 16.0
-	var t := fmod(_bat_t, period) / 7.0
-	if _bat_t < 0.0 or t > 1.0:
-		_bat.visible = false
-		return
-	_bat.visible = true
-	var w := _board.size
-	var lap := int(_bat_t / period)
-	var y0 := w.y * (0.3 + 0.35 * float(lap % 3) / 2.0)
-	var right := lap % 2 == 0
-	var x := lerpf(-90.0, w.x + 10.0, t) if right else lerpf(w.x + 10.0, -90.0, t)
-	_bat.position = Vector2(x, y0 + sin(t * TAU * 2.0) * 26.0 - t * 60.0)
-	_bat.flip_h = not right
-	_bat.texture = _textures["bat1"] if int(_t * 7.0) % 2 == 0 else _textures["bat2"]
-
-
-## The mail cart trundles along the walked part of the trail, back and forth.
-func _tick_cart(delta: float) -> void:
-	var last := clampi(Campaign.next_mission(career), 1, Campaign.count())
-	if last < 2:
-		_cart.visible = false
-		return
-	_cart.visible = true
-	_cart_d += delta * 0.09
-	var legs := last - 1
-	var u := fmod(_cart_d, 2.0 * legs)
-	var back := u > legs
-	if back:
-		u = 2.0 * legs - u
-	var leg := mini(int(u), legs - 1)
-	var f := u - leg
-	var a := pin_point(leg + 1) + Vector2(0, -6)
-	var b := pin_point(leg + 2) + Vector2(0, -6)
-	var mid := (a + b) / 2.0 + (b - a).orthogonal().normalized() * (b - a).length() * 0.08
-	var p := a.lerp(mid, f).lerp(mid.lerp(b, f), f)
-	_cart.position = p - Vector2(32, 52)
-	var going := (b - a).x * (-1.0 if back else 1.0)
-	_cart.flip_h = going < 0.0
-	_cart.rotation = sin(_t * 9.0) * 0.04
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not (event is InputEventKey and event.pressed):
+	if not visible or not (event is InputEventKey and event.pressed):
 		return
 	match event.keycode:
 		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
 			_start(selected)
-		KEY_RIGHT, KEY_D:
-			if Campaign.is_open(career, selected + 1):
-				select(selected + 1)
-		KEY_LEFT, KEY_A:
-			select(maxi(1, selected - 1))
+		KEY_UP, KEY_W, KEY_RIGHT, KEY_D, KEY_PAGEUP:
+			_step(1)
+		KEY_DOWN, KEY_S, KEY_LEFT, KEY_A, KEY_PAGEDOWN:
+			_step(-1)
 		KEY_ESCAPE:
 			closed.emit()
 		_:
