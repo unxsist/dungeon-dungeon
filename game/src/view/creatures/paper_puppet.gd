@@ -33,6 +33,8 @@ const TIE_TEX := "res://assets/fx/overlay/tie.png"
 ## Carried over an imp's shoulder (the SIM's Defs.CState.CARRIED; -1 until it exists).
 static var CARRIED: int = Defs.CState.get("CARRIED", -1)
 
+const STAFF_SHADOWS := {Defs.Creature.MINOTAUR: 1.6, Defs.Creature.ARCHANGEL: 2.0, Defs.Creature.GREMLIN: 0.8,
+	Defs.Creature.VAMPIRE: 1.1, Defs.Creature.SERAPH: 1.2}
 ## Rigs are built once by rig_for(); see _biped() for the shared humanoid layout.
 static var _rigs: Dictionary = {}
 
@@ -99,6 +101,9 @@ static func _build_rigs() -> void:
 		Defs.Creature.IMP: "imp", Defs.Creature.HELLHOUND: "hellhound", Defs.Creature.SUCCUBUS: "succubus",
 		Defs.Creature.TROLL: "troll", Defs.Creature.GOBLIN: "goblin",
 		Defs.Creature.ANGEL: "angel", Defs.Creature.PALADIN: "paladin", Defs.Creature.CHERUB: "cherub",
+		# STAFF part
+		Defs.Creature.VAMPIRE: "vampire", Defs.Creature.MINOTAUR: "minotaur", Defs.Creature.GREMLIN: "gremlin",
+		Defs.Creature.SKELETON: "skeleton", Defs.Creature.SERAPH: "seraph", Defs.Creature.ARCHANGEL: "archangel",
 	}
 	for kind: int in dirs:
 		var generated := _load_json_rig("res://assets/puppets/%s/" % dirs[kind])
@@ -106,6 +111,13 @@ static func _build_rigs() -> void:
 			# Creature scale is baked into generated rigs; keep relative size via "height".
 			generated["shadow"] = generated["shadow"] * float(_rigs[kind]["scale"] if _rigs.has(kind) else 1.0)
 			_rigs[kind] = generated
+		elif not _rigs.has(kind):
+			# No art yet: borrow a stand-in so the creature still shows up.
+			_rigs[kind] = _rigs[Defs.Creature.ANGEL if Defs.is_hero(kind) else Defs.Creature.GOBLIN]
+	# STAFF: shadow sizes of the new creatures.
+	for kind: int in STAFF_SHADOWS:
+		_rigs[kind] = _rigs[kind].duplicate()
+		_rigs[kind]["shadow"] = _rigs[kind]["shadow"] * float(STAFF_SHADOWS[kind])
 
 
 ## Humanoid layout shared by all bipeds (same canvas sizes and pivots as the imp's parts):

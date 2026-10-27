@@ -23,7 +23,8 @@ extends RefCounted
 ## Brains hold host-only data per creature id: job, path, exact needs and mood, owed
 ## wages, rage (seconds spent furious) and complaint cooldowns.
 
-enum Job { DIG, CLAIM, DELIVER, REINFORCE, WANDER, SLEEP, EAT, WORK, FIGHT, STRIKE, QUIT, COMBAT, FLEE, TRAIN, RALLY, INSTALL, RAID, HEART, RESCUE }
+enum Job { DIG, CLAIM, DELIVER, REINFORCE, WANDER, SLEEP, EAT, WORK, FIGHT, STRIKE, QUIT, COMBAT, FLEE, TRAIN, RALLY, INSTALL, RAID, HEART, RESCUE, STAFF }
+## Job.STAFF: the new employees' roles ("meeting", "temp", "service", "hack"), run by StaffRoles.
 
 const NO_TILE := Vector2i(-1, -1)
 
@@ -156,6 +157,9 @@ func wake_idle(f: int) -> void:
 func _tick_creature(c: Creature) -> void:
 	if c.state == Defs.CState.HELD or c.state == Defs.CState.CARRIED or c.is_moving(state.tick):
 		return
+	# STAFF: stuck in a Mandatory Compliance Training (the Regional Manager).
+	if sim.abilities.stunned(c):
+		return
 	var b := brain(c)
 	if b["wait"] > 0:
 		b["wait"] -= 1
@@ -244,6 +248,8 @@ func _tick_creature(c: Creature) -> void:
 			sim.traps.work_install(c, b, job)
 		Job.RESCUE:
 			_work_rescue(c, b, job)
+		Job.STAFF:
+			sim.staff.work(c, b, job)
 
 
 func _assign(b: Dictionary, job: Dictionary) -> void:
@@ -617,6 +623,9 @@ func _decide_needs(c: Creature, b: Dictionary) -> void:
 		return
 	if sim.raids.decide(c, b):
 		return
+	# STAFF: temps skip sleep and food entirely.
+	if sim.staff.decide_first(c, b):
+		return
 	var hurt := c.hp < Defs.max_hp(c.kind, c.level) * Defs.HEAL_BELOW
 	if b["energy"] < Defs.ENERGY_LOW or hurt:
 		b.erase("assigned")
@@ -661,6 +670,9 @@ func _decide_needs(c: Creature, b: Dictionary) -> void:
 		if Defs.cprop(c.kind, "strikes", false):
 			_assign(b, {"type": Job.STRIKE, "path": []})
 			return
+	# STAFF: IT Support's rounds (re-arm traps, patch doors, hack a rival's).
+	if sim.staff.decide_work(c, b):
+		return
 	var room: int = Defs.cprop(c.kind, "work_room", Defs.Room.NONE)
 	# Crafters skip training while blueprints wait for crafting points.
 	var needed: bool = Defs.cprop(c.kind, "output", "") == "craft" and sim.traps.wants_craft(f)
@@ -810,6 +822,8 @@ func _work_shift(c: Creature, b: Dictionary, job: Dictionary) -> void:
 			"gold":
 				if sim.deposit_gold(c.faction, rate) > 0 and b["work"] % (Defs.TICK_RATE * 4) == 0:
 					sim.emit({"t": GameState.Ev.FX, "fx": "audit", "id": c.id, "p": p})
+			"legal", "meeting":
+				sim.staff.work_output(c, b, Defs.cprop(c.kind, "output", ""), rate)
 	if b["work"] >= Defs.WORK_SHIFT_TICKS:
 		_finish_job(c, b)
 
@@ -1017,6 +1031,9 @@ func _work_combat(c: Creature, b: Dictionary, job: Dictionary) -> void:
 		return
 	# A coward that got hurt in the fight makes a run for it.
 	if is_coward(c.kind) and _hurt_coward(c) and _start_flee(c, b, foe, false):
+		return
+	# STAFF: ranged staff shoot from where they stand (and step back from melee).
+	if sim.abilities.ranged_combat(c, b, foe):
 		return
 	# Cowards only defend themselves: they don't chase.
 	if is_coward(c.kind) and cheb(c.tile, foe.tile) > 1:
@@ -1491,6 +1508,8 @@ func drop_job(c: Creature, b: Dictionary) -> void:
 			Job.RESCUE:
 				_put_down(c, b)
 				_release(rescue_reserved, int(job["victim"]), c.id)
+			Job.STAFF:
+				sim.staff.release(c, job)
 	b["job"] = {}
 	b["path"] = []
 	b["pi"] = 0

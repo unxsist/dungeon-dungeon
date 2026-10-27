@@ -114,6 +114,26 @@ const SOUNDS := {
 	"ui_tab": {"vol": -10.0, "pitch": 0.0, "cd": 0.05, "max": 1, "bus": "UI"},
 	"ui_error": {"vol": -11.0, "pitch": 0.0, "cd": 0.25, "max": 1, "bus": "UI"},
 	"ui_notify": {"vol": -9.0, "pitch": 0.03, "cd": 0.6, "max": 1, "bus": "UI"},
+	# STAFF part: new creatures' hurt sounds, projectiles and abilities
+	"hurt_vampire": {"vol": -7.0, "pitch": 0.06, "cd": 0.1, "max": 2},
+	"hurt_minotaur": {"vol": -5.0, "pitch": 0.06, "cd": 0.1, "max": 2},
+	"hurt_gremlin": {"vol": -8.0, "pitch": 0.06, "cd": 0.1, "max": 2},
+	"hurt_skeleton": {"vol": -7.0, "pitch": 0.06, "cd": 0.1, "max": 2},
+	"hurt_seraph": {"vol": -7.0, "pitch": 0.06, "cd": 0.1, "max": 2},
+	"hurt_archangel": {"vol": -5.0, "pitch": 0.06, "cd": 0.1, "max": 2},
+	"shot_letter": {"vol": -8.0, "pitch": 0.1, "cd": 0.08, "max": 3, "dist": 80.0},
+	"shot_zap": {"vol": -9.0, "pitch": 0.1, "cd": 0.08, "max": 3, "dist": 80.0},
+	"shot_beam": {"vol": -7.0, "pitch": 0.06, "cd": 0.1, "max": 2, "dist": 90.0},
+	"drain": {"vol": -10.0, "pitch": 0.08, "cd": 0.3, "max": 2},
+	"smite_mark": {"vol": -5.0, "pitch": 0.03, "cd": 0.5, "max": 1, "dist": 95.0},
+	"hero_heal": {"vol": -6.0, "pitch": 0.04, "cd": 0.5, "max": 1},
+	"training": {"vol": -4.0, "pitch": 0.0, "cd": 1.0, "max": 1, "dist": 95.0},
+	"micromanage": {"vol": -10.0, "pitch": 0.08, "cd": 0.5, "max": 2},
+	"reboot": {"vol": -7.0, "pitch": 0.05, "cd": 0.5, "max": 2},
+	"hacked": {"vol": -5.0, "pitch": 0.04, "cd": 0.5, "max": 2},
+	"condemned": {"vol": -5.0, "pitch": 0.04, "cd": 0.5, "max": 2},
+	"crumble": {"vol": -5.0, "pitch": 0.06, "cd": 0.3, "max": 2},
+	"lawsuit": {"vol": -8.0, "pitch": 0.03, "cd": 2.0, "max": 1},
 }
 
 ## Voice and hurt sound suffix per creature kind.
@@ -126,10 +146,13 @@ const VOICE_OF := {
 	Defs.Creature.ANGEL: "angel",
 	Defs.Creature.PALADIN: "paladin",
 	Defs.Creature.CHERUB: "cherub",
+	Defs.Creature.VAMPIRE: "vampire", Defs.Creature.MINOTAUR: "minotaur", Defs.Creature.GREMLIN: "gremlin",
+	Defs.Creature.SKELETON: "skeleton", Defs.Creature.SERAPH: "seraph", Defs.Creature.ARCHANGEL: "archangel",
 }
 ## Babble loudness per voice (the phrases are levelled when generated).
 const BABBLE_VOL := {"imp": -10.0, "succubus": -9.0, "troll": -7.0, "goblin": -9.0, "angel": -8.0,
-	"paladin": -7.0, "cherub": -9.0}
+	"paladin": -7.0, "cherub": -9.0,
+	"vampire": -8.0, "minotaur": -7.0, "gremlin": -9.0, "skeleton": -9.0, "seraph": -9.0, "archangel": -6.0}
 
 static var sounds := {}  # SOUNDS plus the generated babble entries
 
@@ -162,6 +185,8 @@ const STRIKE_OF := {
 	Defs.Creature.ANGEL: "strike_holy",
 	Defs.Creature.PALADIN: "strike_blade",
 	Defs.Creature.CHERUB: "strike_holy",
+	Defs.Creature.VAMPIRE: "strike_paper", Defs.Creature.MINOTAUR: "strike_blunt", Defs.Creature.GREMLIN: "shot_zap",
+	Defs.Creature.SKELETON: "punch", Defs.Creature.SERAPH: "strike_holy", Defs.Creature.ARCHANGEL: "strike_blade",
 }
 
 var _variants := {}  # id -> Array[AudioStream]

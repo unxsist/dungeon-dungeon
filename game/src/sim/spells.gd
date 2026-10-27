@@ -86,9 +86,11 @@ func speed_mult(c: Creature) -> float:
 
 ## Work speed factor (digging, claiming, shifts, training): overtime.
 func work_mult(c: Creature) -> float:
+	# STAFF: micromanaged staff (Middle Manager nearby) work faster.
+	var micro := sim.staff.work_mult(c) if sim.staff else 1.0
 	if state.arsenal.has_effect(c.id, "overtime", state.tick):
-		return float(Defs.spell_prop(Defs.Spell.OVERTIME, "work"))
-	return 1.0
+		return float(Defs.spell_prop(Defs.Spell.OVERTIME, "work")) * micro
+	return micro
 
 
 ## Where a faction's fighters gather: the meeting flag, else a ringing alarm bell.

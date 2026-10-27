@@ -19,6 +19,15 @@ const KIND_GRIPES := {
 	Defs.Creature.TROLL: {"unpaid": ["Where's my overtime?!", "Union rules: pay first!"], "grumpy": ["Grievance filed.", "Break time. Union rules."]},
 	Defs.Creature.GOBLIN: {"unpaid": ["The numbers don't add up!", "I audited my own salary: zero!"],
 		"no_work": ["No treasury? What do I count?!"], "grumpy": ["*nervous sweating*", "This is fiscally irresponsible."]},
+	# STAFF part
+	Defs.Creature.VAMPIRE: {"unpaid": ["My retainer is OVERDUE.", "I bill extra for late payment."],
+		"no_work": ["No HR Office? I'll sue."], "grumpy": ["I'll see you in court.", "Objection!"],
+		"tired": ["Too much daylight in here..."], "no_bed": ["Where is my coffin?!"]},
+	Defs.Creature.MINOTAUR: {"unpaid": ["This isn't in the budget!"], "no_work": ["Where do I hold my meetings?!"],
+		"grumpy": ["Let's put a pin in morale.", "Who moved my stapler?"], "hungry": ["Is there cake in the break room?"]},
+	Defs.Creature.GREMLIN: {"unpaid": ["No pay, no Wi-Fi."], "no_work": ["Where are the servers?!"],
+		"grumpy": ["Did you clear your cache?", "User error. Again."], "tired": ["Need... more... coffee..."]},
+	Defs.Creature.SKELETON: {"grumpy": ["Is this permanent? Please?", "I have a bone to pick."]},
 }
 
 ## What heroes say when they come through the gate, per kind.
@@ -26,6 +35,8 @@ const HERO_LINES := {
 	Defs.Creature.ANGEL: ["This is a routine audit.", "Your paperwork is a sin.", "Clause 7.3: no torment without forms!"],
 	Defs.Creature.PALADIN: ["COMPLIANCE!", "By the Handbook!", "HR has received complaints."],
 	Defs.Creature.CHERUB: ["Is this the break room?", "My first day! :)", "Do I get a lanyard?"],
+	Defs.Creature.SERAPH: ["Inspection time.", "Fire exits: none. Noted.", "Where are your permits?"],
+	Defs.Creature.ARCHANGEL: ["I flew in from Regional.", "Let's talk about your numbers.", "Who's in charge here?"],
 }
 const DEFEAT_LINES := ["Case closed!", "Audit failed!", "Filed under 'Oops'.", "Escalating to management..."]
 
@@ -59,6 +70,8 @@ func setup(c: Client, creature_layer: CreatureLayer) -> void:
 
 func on_event(ev: Dictionary) -> void:
 	if ev["t"] != GameState.Ev.FX:
+		return
+	if _staff_fx(ev):
 		return
 	if _creature_fx(ev):
 		return
@@ -151,7 +164,7 @@ func _combat_fx(ev: Dictionary, at: Vector3) -> void:
 				Color(0.6, 0.9, 1.0) if holy else Color(1.0, 0.4, 0.3), Color(0.1, 0.0, 0.05), 0.9, 0.8)
 			# Comic impact flash where the blow lands, between attacker and victim.
 			var attacker := creatures.get_puppet(ev.get("id", -1))
-			var hit_at := pos.lerp(attacker.global_position, 0.3) if attacker else pos
+			var hit_at := pos.lerp(attacker.global_position, 0.3) if attacker and not ev.get("ranged", false) else pos
 			_pop(hit_at + Vector3(randf_range(-0.2, 0.2), 1.3 + randf_range(-0.2, 0.2), 0), _impact_tex, 0.25, 0.0035)
 		"down":
 			_burst(at + Vector3(0, 0.6, 0), Color(0.8, 0.75, 0.7), 26, 0.25, 3.5, 0.8)
@@ -219,6 +232,7 @@ func _process(_delta: float) -> void:
 	if not client or not client.is_ready():
 		return
 	_update_powers(_delta)
+	_update_staff(_delta)
 	var cam := get_viewport().get_camera_3d()
 	for f in client.state.factions:
 		if f.id >= _heart_bars.size():
@@ -828,3 +842,255 @@ func _ring_pulse(at: Vector3, color: Color, radius: float, life: float, delay: f
 	tw.tween_property(mi, "scale", Vector3.ONE, life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tw.parallel().tween_property(mi, "transparency", 1.0, life).set_ease(Tween.EASE_IN)
 	tw.tween_callback(mi.queue_free)
+
+
+# --- STAFF part: projectiles, hero abilities, the new employees' work ------------------------
+
+const LAWSUIT_LINES := ["Objection!", "See you in court!", "Billable hours!", "Emotional damages!", "Sustained."]
+const MICRO_LINES := ["Per my last email...", "Quick sync?", "Let's circle back.", "Is this on the roadmap?",
+	"Can you loop me in?", "Just checking in!", "Any updates?", "Let's take this offline."]
+const MEETING_LINES := ["Quick sync, everyone!", "Mandatory meeting!", "Bring your laptops!", "This could've been an email."]
+const IT_LINES := ["Have you tried turning it off and on again?", "Rebooting...", "Works on my machine.", "Ticket closed!"]
+const TEMP_LINES := ["Contract expired.", "Thanks for nothing!", "Back to the agency...", "*crumbles*"]
+const INSPECT_LINES := ["Hmm. Non-compliant.", "Is this up to code?", "Where's the permit?"]
+const REGIONAL_LINES := ["Let's talk about your numbers.", "I'm not mad. I'm disappointed.", "Synergy. Now."]
+
+var _staff_tex := {}
+## creature id -> training binder sprite over its head
+var _binders: Dictionary = {}
+
+
+func _stex(name: String) -> Texture2D:
+	if not _staff_tex.has(name):
+		_staff_tex[name] = load("res://assets/fx/staff/%s.png" % name)
+	return _staff_tex[name]
+
+
+## Head-height point of a creature's puppet (or the tile), for overlays.
+func _over(id: int, fallback: Vector3, k: float = 1.0) -> Vector3:
+	var puppet := creatures.get_puppet(id)
+	if puppet:
+		return puppet.global_position + Vector3(0, puppet.top() * k, 0)
+	return fallback + Vector3(0, 1.6 * k, 0)
+
+
+func _staff_fx(ev: Dictionary) -> bool:
+	var fx := String(ev["fx"])
+	if not fx in ["shot", "drain", "smite_mark", "smite_holy", "hero_heal", "healed", "training", "micromanage",
+			"meeting_call", "lawsuit", "legal_onboard", "reboot", "it_zap", "hacked", "condemned", "inspect",
+			"temp_hired", "crumble", "regional_arrives"]:
+		return false
+	var g := client.state.grid
+	var p: Vector2i = ev.get("p", Vector2i(-1, -1))
+	if not g.in_bounds(p):
+		return true
+	var at := TerrainMesher.tile_center(g, p)
+	var id := int(ev.get("id", -1))
+	match fx:
+		"shot":
+			_shot(ev, at)
+		"drain":
+			var from := _over(int(ev.get("victim", -1)), at, 0.6)
+			var to := _over(id, at, 0.6)
+			for n in 3:
+				_fly(_stex("drain"), from + Vector3(randf_range(-0.3, 0.3), randf_range(-0.2, 0.3), 0), to, 0.45 + n * 0.08,
+					0.0028, 1.2, n * 0.07)
+		"smite_mark":
+			var r := float(ev.get("r", 1)) + 0.5
+			var secs := float(ev.get("d", 20)) / Defs.TICK_RATE
+			_sigil(at, r * Defs.TILE_SIZE, secs)
+		"smite_holy":
+			_pillar(at, 0.9)
+			_burst(at + Vector3(0, 0.8, 0), Color(1.0, 0.95, 0.65), 70, 0.25, 8.0, 1.0, true)
+			_ground_ring(at, (float(ev.get("r", 1)) + 0.5) * Defs.TILE_SIZE, Color(1.0, 0.9, 0.5), 0.8)
+			_float_text(at + Vector3(0, 3.4, 0), "SMITE!", Color(1.0, 0.95, 0.6), Color(0.15, 0.2, 0.45), 1.6, 1.6)
+		"hero_heal":
+			_ground_ring(at, (float(ev.get("r", 4)) + 0.5) * Defs.TILE_SIZE, Color(1.0, 0.95, 0.6), 1.0)
+			_float_text(_over(id, at) + Vector3(0, 0.6, 0), "Team-building!", Color(1.0, 0.95, 0.7), Color(0.15, 0.2, 0.45), 1.8, 1.1)
+		"healed":
+			_pop(_over(id, at, 0.8), _stex("heal"), 0.8, 0.006)
+			_burst(_over(id, at, 0.5), Color(1.0, 0.95, 0.6), 14, 0.12, 2.5, 0.8, true)
+		"training":
+			_ring_pulse(at, Color(0.56, 0.83, 1.0), (float(ev.get("r", 3)) + 0.5) * Defs.TILE_SIZE, 0.9, 0.0)
+			_float_text(_over(id, at) + Vector3(0, 0.8, 0), "MANDATORY COMPLIANCE TRAINING!", Color(0.6, 0.85, 1.0),
+				Color(0.1, 0.1, 0.3), 2.6, 1.3)
+		"micromanage":
+			var from := _over(id, at, 0.8)
+			var to := _over(int(ev.get("v", -1)), at, 0.8)
+			_fly(_stex("memo"), from, to, 0.6, 0.004, 1.6, 0.0)
+			_float_text(from + Vector3(0, 0.5, 0), MICRO_LINES[randi() % MICRO_LINES.size()], Color(1.0, 0.92, 0.55),
+				Color(0.3, 0.15, 0.0), 2.2, 0.9)
+		"meeting_call":
+			_float_text(_over(id, at) + Vector3(0, 0.5, 0), MEETING_LINES[randi() % MEETING_LINES.size()], Color(1.0, 0.85, 0.55),
+				Color(0.3, 0.12, 0.0), 2.4, 1.1)
+		"lawsuit":
+			var pos := _over(id, at)
+			_textured_burst(pos, _coin_tex, 6, 0.3, 4.0, 0.8)
+			_float_text(pos + Vector3(0, 0.5, 0), "%s +%d" % [LAWSUIT_LINES[randi() % LAWSUIT_LINES.size()], int(ev.get("amount", 0))],
+				Color(1.0, 0.85, 0.3), Color(0.3, 0.0, 0.05), 2.0, 1.0)
+		"legal_onboard":
+			_fly(_stex("letter"), _over(id, at, 0.7), _over(int(ev.get("v", -1)), at, 0.3), 0.7, 0.003, 1.0, 0.0)
+		"reboot":
+			_burst(at + Vector3(0, 0.8, 0), Color(0.3, 0.9, 1.0), 24, 0.12, 4.0, 0.7, true)
+			_float_text(at + Vector3(0, 2.8, 0), IT_LINES[randi() % IT_LINES.size()], Color(0.55, 0.95, 1.0), Color(0.0, 0.15, 0.25), 2.4, 1.0)
+		"it_zap":
+			_burst(at + Vector3(randf_range(-0.4, 0.4), 0.7, randf_range(-0.4, 0.4)), Color(0.35, 0.9, 1.0), 6, 0.08, 3.5, 0.3, true)
+		"hacked":
+			_burst(at + Vector3(0, 1.0, 0), Color(0.35, 0.95, 0.5), 40, 0.14, 5.0, 0.9, true)
+			_float_text(at + Vector3(0, 2.8, 0), "HACKED!", Color(0.45, 1.0, 0.55), Color(0.0, 0.2, 0.05), 1.8, 1.3)
+		"condemned":
+			_stamp(at + Vector3(0, 1.6, 0))
+			_float_text(at + Vector3(0, 3.0, 0), "OUT OF ORDER", Color(1.0, 0.95, 0.85), Color(0.5, 0.05, 0.05), 2.4, 1.2)
+		"inspect":
+			_float_text(_over(id, at) + Vector3(0, 0.4, 0), INSPECT_LINES[randi() % INSPECT_LINES.size()], Color(0.2, 0.3, 0.6),
+				Color(1.0, 1.0, 0.95), 2.0, 1.0)
+		"temp_hired":
+			_burst(at + Vector3(0, 0.6, 0), Color(0.95, 0.92, 0.8), 30, 0.2, 4.0, 0.8)
+			_float_text(at + Vector3(0, 2.8, 0), "TEMP!", Color(1.0, 0.9, 0.3), Color(0.25, 0.15, 0.0), 1.6, 1.2)
+		"crumble":
+			_burst(at + Vector3(0, 0.8, 0), Color(0.93, 0.9, 0.8), 50, 0.2, 3.0, 1.2)
+			_burst(at + Vector3(0, 0.4, 0), Color(0.6, 0.55, 0.5), 30, 0.3, 1.5, 1.4)
+			_float_text(at + Vector3(0, 2.4, 0), TEMP_LINES[randi() % TEMP_LINES.size()], Color(0.95, 0.92, 0.85), Color(0.15, 0.1, 0.1), 2.0, 1.0)
+		"regional_arrives":
+			_pillar(at, 5.0)
+			_float_text(at + Vector3(0, 5.0, 0), REGIONAL_LINES[randi() % REGIONAL_LINES.size()], Color(1.0, 0.95, 0.6),
+				Color(0.15, 0.2, 0.45), 3.0, 1.5)
+	return true
+
+
+## A paper projectile from the attacker to the victim: a fluttering letter, a jittery zap, or a beam.
+func _shot(ev: Dictionary, at: Vector3) -> void:
+	var from := _over(int(ev.get("id", -1)), at, 0.62)
+	var to := _over(int(ev.get("victim", -1)), at, 0.5)
+	var secs := maxf(0.1, float(ev.get("ticks", 4)) / Defs.TICK_RATE)
+	match String(ev.get("kind", "letter")):
+		"beam":
+			_beam(from, to, 0.35)
+			_flash_light(from, Color(1.0, 0.95, 0.7), 3.0, 0.3)
+		"zap":
+			_fly(_stex("zap"), from, to, secs, 0.0032, 0.4, 0.0, true)
+		_:
+			_fly(_stex("letter"), from, to, secs, 0.0034, 1.4, 0.0)
+
+
+## A billboard sprite flying from a to b along a little arc (arc: height in world units); flutter
+## flips it like paper, jitter shakes it like electricity.
+func _fly(tex: Texture2D, a: Vector3, b: Vector3, secs: float, pixel: float, arc: float, delay: float,
+		jitter: bool = false) -> void:
+	if not tex:
+		return
+	var s := Sprite3D.new()
+	s.texture = tex
+	s.pixel_size = pixel
+	s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	s.shaded = false
+	s.no_depth_test = true
+	s.render_priority = 6
+	s.position = a
+	s.visible = delay <= 0.0
+	add_child(s)
+	var flip := b.x < a.x
+	var tw := create_tween()
+	if delay > 0.0:
+		tw.tween_interval(delay)
+		tw.tween_callback(func() -> void: s.visible = true)
+	tw.tween_method(func(t: float) -> void:
+		var q := a.lerp(b, t) + Vector3(0, sin(t * PI) * arc, 0)
+		if jitter:
+			q += Vector3(randf_range(-0.15, 0.15), randf_range(-0.15, 0.15), 0)
+		s.position = q
+		var k := cos(t * 18.0) if not jitter else 1.0
+		s.scale = Vector3((-1.0 if flip else 1.0) * (0.6 + 0.4 * absf(k)), 1.0, 1.0), 0.0, 1.0, secs)
+	tw.tween_callback(s.queue_free)
+
+
+## A straight beam of holy light between two points, facing the camera; fades out.
+func _beam(a: Vector3, b: Vector3, life: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var d := b - a
+	var length := d.length()
+	if length < 0.1:
+		return
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(length, 0.9)
+	mi.mesh = q
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _stex("beam")
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.no_depth_test = true
+	m.render_priority = 5
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mid := (a + b) * 0.5
+	var x := d / length
+	var to_cam := (cam.global_position - mid).normalized() if cam else Vector3.UP
+	var z := (to_cam - x * to_cam.dot(x)).normalized()
+	if z.length() < 0.01:
+		z = Vector3.UP
+	var y := z.cross(x).normalized()
+	mi.transform = Transform3D(Basis(x, y, z), mid)
+	add_child(mi)
+	var tw := create_tween()
+	tw.tween_property(m, "albedo_color:a", 0.0, life).set_ease(Tween.EASE_IN)
+	tw.tween_callback(mi.queue_free)
+
+
+## The smite target: a golden sigil on the floor that grows until the blast lands.
+func _sigil(at: Vector3, size: float, secs: float) -> void:
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(size * 2.0, size * 2.0)
+	q.orientation = PlaneMesh.FACE_Y
+	mi.mesh = q
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _stex("smite")
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	m.render_priority = 2
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = at + Vector3(0, 0.12, 0)
+	mi.scale = Vector3.ONE * 0.3
+	add_child(mi)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3.ONE, secs).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mi, "rotation:y", TAU * 0.5, secs + 0.4)
+	tw.chain().tween_property(m, "albedo_color:a", 0.0, 0.4)
+	tw.chain().tween_callback(mi.queue_free)
+	_flash_light(at + Vector3(0, 1.5, 0), Color(1.0, 0.9, 0.5), 3.0, secs)
+
+
+## Training binders over stunned creatures (creature effect "training").
+func _update_staff(_delta: float) -> void:
+	var a := client.state.arsenal
+	var tick := client.state.tick
+	for id: int in _binders.keys():
+		if not a.has_effect(id, "training", tick) or not creatures.get_puppet(id):
+			_binders[id].queue_free()
+			_binders.erase(id)
+	for id: int in a.effects:
+		if not a.has_effect(id, "training", tick) or _binders.has(id):
+			continue
+		var puppet := creatures.get_puppet(id)
+		if not puppet:
+			continue
+		var s := Sprite3D.new()
+		s.texture = _stex("training")
+		s.pixel_size = 0.0045
+		s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		s.shaded = false
+		s.no_depth_test = true
+		s.render_priority = 6
+		add_child(s)
+		_binders[id] = s
+	for id: int in _binders:
+		var puppet := creatures.get_puppet(id)
+		var s: Sprite3D = _binders[id]
+		s.visible = puppet.visible
+		s.position = puppet.global_position + Vector3(0, puppet.top() + 0.6 + sin(_power_t * 4.0 + id) * 0.12, 0)

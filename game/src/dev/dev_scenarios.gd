@@ -39,6 +39,13 @@ static func apply(scenario: String, sim: Simulation, f: int) -> void:
 			_clash(sim, f)
 		"rally":
 			_rally(sim, f)
+		# STAFF part
+		"newstaff":
+			_newstaff(sim, f)
+		"regional":
+			_regional(sim, f)
+		"staffgallery":
+			_staff_gallery(sim, f)
 		_:
 			push_warning("Unknown scenario: " + scenario)
 
@@ -479,7 +486,7 @@ static func _furnish(sim: Simulation, f: int) -> void:
 				continue
 			var k := Defs.Tile.PORTAL if g.kind[i] == Defs.Tile.PORTAL else Defs.Tile.FLOOR
 			sim.emit({"t": GameState.Ev.TILE, "p": p, "k": k, "o": f, "h": 0, "e": level})
-	sim.set_resources(f, 30000, s.factions[f].souls + 500)
+	sim.set_resources(f, 8000, s.factions[f].souls + 500)
 	var plan := [
 		[Defs.Room.TREASURY, Vector2i(3, -3), Vector2i(5, -1)],
 		[Defs.Room.LAIR, Vector2i(7, -3), Vector2i(10, -1)],
@@ -618,3 +625,140 @@ static func _rally(sim: Simulation, f: int) -> void:
 	sim.queue_command(f, {"c": Simulation.Cmd.CAST, "s": Defs.Spell.MEETING, "p": flag})
 	_say_focus("rally (flag)", flag)
 	_say_focus("rally (fighters)", line[mini(line.size() - 1, 12)])
+
+
+# --- STAFF part: new employees and heroes ---------------------------------------------------
+
+## A furnished base with the new rooms (HR Office, Conference Room, Server Room set directly, in
+## case they are not buildable yet), traps and a door on the way in, plenty of gold. Returns the
+## offset helper's origin direction.
+static func _staff_base(sim: Simulation, f: int) -> Vector2i:
+	var s := sim.state
+	var g := s.grid
+	var h := s.factions[f].heart
+	var level := g.get_elev(h)
+	var dir := _toward_centre(g, h)
+	var o := func(dx: int, dy: int) -> Vector2i: return h + Vector2i(dx * dir.x, dy * dir.y)
+	var a: Vector2i = o.call(3, -3)
+	var b: Vector2i = o.call(11, 11)
+	for y in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
+		for x in range(mini(a.x, b.x), maxi(a.x, b.x) + 1):
+			var p := Vector2i(x, y)
+			var i := g.idx(p)
+			if g.room[i] == Defs.Room.HEART or g.kind[i] == Defs.Tile.HEART:
+				continue
+			var k := Defs.Tile.PORTAL if g.kind[i] == Defs.Tile.PORTAL else Defs.Tile.FLOOR
+			sim.emit({"t": GameState.Ev.TILE, "p": p, "k": k, "o": f, "h": 0, "e": level})
+	sim.set_resources(f, 8000, s.factions[f].souls + 500)
+	var plan := [
+		[Defs.Room.TREASURY, Vector2i(3, -3), Vector2i(5, -1)],
+		[Defs.Room.LAIR, Vector2i(7, -3), Vector2i(11, -1)],
+		[Defs.Room.BREAK_ROOM, Vector2i(3, 1), Vector2i(6, 3)],
+		[Defs.Room.LIBRARY, Vector2i(8, 1), Vector2i(11, 3)],
+		[Defs.Room.HR_OFFICE, Vector2i(3, 5), Vector2i(5, 7)],
+		[Defs.Room.CONFERENCE, Vector2i(7, 5), Vector2i(11, 8)],
+		[Defs.Room.SERVER, Vector2i(3, 9), Vector2i(5, 11)],
+		[Defs.Room.WORKSHOP, Vector2i(7, 10), Vector2i(11, 11)],
+	]
+	for r in plan:
+		var ra: Vector2i = o.call(r[1].x, r[1].y)
+		var rb: Vector2i = o.call(r[2].x, r[2].y)
+		if r[0] in Defs.BUILDABLE_ROOMS:
+			sim.queue_command(f, {"c": Simulation.Cmd.BUILD_ROOM, "a": ra, "b": rb, "r": r[0]})
+			continue
+		for y in range(mini(ra.y, rb.y), maxi(ra.y, rb.y) + 1):
+			for x in range(mini(ra.x, rb.x), maxi(ra.x, rb.x) + 1):
+				sim.emit({"t": GameState.Ev.ROOM, "p": Vector2i(x, y), "r": r[0], "v": 0})
+	return dir
+
+
+static func _staff_cast(sim: Simulation, f: int, dir: Vector2i, cast: Array) -> Array[Creature]:
+	var h := sim.state.factions[f].heart
+	var out: Array[Creature] = []
+	for entry in cast:
+		var p: Vector2i = h + Vector2i(entry[1].x * dir.x, entry[1].y * dir.y)
+		var c := sim.spawn_creature(entry[0], f, p, entry[2])
+		var br := sim.ai.brain(c)
+		br["energy"] = 100.0
+		br["food"] = 100.0
+		br["mood"] = 85.0
+		out.append(c)
+	return out
+
+
+## One of each new employee at work in a furnished base: Legal Counsel in the HR Office (suing
+## the rival), the Middle Manager calling meetings in the Conference Room, IT Support fixing a
+## fired Shredder and a battered door, and two Temp Workers from Recycling.
+static func _newstaff(sim: Simulation, f: int) -> void:
+	var dir := _staff_base(sim, f)
+	var h := sim.state.factions[f].heart
+	var o := func(dx: int, dy: int) -> Vector2i: return h + Vector2i(dx * dir.x, dy * dir.y)
+	_staff_cast(sim, f, dir, [
+		[Defs.Creature.VAMPIRE, Vector2i(4, 6), 2], [Defs.Creature.MINOTAUR, Vector2i(9, 6), 2],
+		[Defs.Creature.GREMLIN, Vector2i(4, 10), 1], [Defs.Creature.GREMLIN, Vector2i(5, 10), 1],
+		[Defs.Creature.HELLHOUND, Vector2i(9, 4), 1], [Defs.Creature.TROLL, Vector2i(8, 11), 1],
+		[Defs.Creature.SUCCUBUS, Vector2i(10, 2), 1], [Defs.Creature.GOBLIN, Vector2i(4, -2), 1],
+	])
+	sim.spawn_temp(f, o.call(9, 2))
+	sim.spawn_temp(f, o.call(6, 2))
+	# Defences in need of IT: a fired shredder and a battered door at the edge of the base.
+	var trap_at: Vector2i = o.call(6, 9)
+	var door_at: Vector2i = o.call(6, 6)
+	sim.traps.place(f, Defs.Trap.SHREDDER, trap_at, Defs.TrapState.ARMED)
+	sim.traps._rearm[trap_at] = sim.state.tick + Defs.CONDEMN_TICKS
+	sim.traps.place(f, Defs.Trap.WOOD_DOOR, door_at, Defs.TrapState.ARMED)
+	sim.emit({"t": GameState.Ev.TRAP, "p": door_at, "k": Defs.Trap.WOOD_DOOR, "f": f, "s": Defs.TrapState.ARMED,
+		"hp": 90, "n": sim.state.arsenal.trap_seq, "seen": true, "by": -1})
+	# A rival with money to sue.
+	for fac in sim.state.factions:
+		if fac.id != f:
+			sim.set_resources(fac.id, maxi(fac.gold, 3000), fac.souls)
+
+
+## The Regional Manager leads an audit (with an Inspector and two Auditor Angels) into a staffed
+## base with the new employees; traps on the way in for the Inspector to condemn.
+static func _regional(sim: Simulation, f: int) -> void:
+	var dir := _staff_base(sim, f)
+	var s := sim.state
+	var h := s.factions[f].heart
+	var level := s.grid.get_elev(h)
+	_staff_cast(sim, f, dir, [
+		[Defs.Creature.MINOTAUR, Vector2i(8, 6), 4], [Defs.Creature.VAMPIRE, Vector2i(9, 3), 3],
+		[Defs.Creature.VAMPIRE, Vector2i(4, 6), 3], [Defs.Creature.GREMLIN, Vector2i(4, 10), 2],
+		[Defs.Creature.HELLHOUND, Vector2i(9, 7), 4], [Defs.Creature.HELLHOUND, Vector2i(10, 7), 3],
+		[Defs.Creature.TROLL, Vector2i(8, 11), 3], [Defs.Creature.SKELETON, Vector2i(6, 2), 1],
+	])
+	var gate := sim.heroes.gate_for(f)
+	if gate.x >= 0:
+		_tunnel(sim, gate, h, f, level)
+	sim.emit({"t": GameState.Ev.WAVE, "n": Defs.ARCHANGEL_FROM_WAVE - 1, "next": s.tick + Defs.WAVE_INTERVAL_TICKS})
+	sim.heroes.send_regional_manager(f, 4)
+
+
+## Art review for the new creatures: a row standing, and a row of poses (asleep, at work, shooting,
+## knocked out), frozen in place.
+static func _staff_gallery(sim: Simulation, f: int) -> void:
+	var s := sim.state
+	var g := s.grid
+	var h := s.factions[f].heart
+	var level := g.get_elev(h)
+	for y in range(h.y + 3, h.y + 11):
+		for x in range(h.x - 3, h.x + 11):
+			sim.emit({"t": GameState.Ev.TILE, "p": Vector2i(x, y), "k": Defs.Tile.FLOOR, "o": f, "h": 0, "e": level})
+	var kinds := [Defs.Creature.SKELETON, Defs.Creature.GREMLIN, Defs.Creature.VAMPIRE, Defs.Creature.MINOTAUR,
+		Defs.Creature.SERAPH, Defs.Creature.ARCHANGEL]
+	for n in kinds.size():
+		var fac := Defs.HEROES if Defs.is_hero(kinds[n]) else f
+		var c := sim.spawn_creature(kinds[n], fac, h + Vector2i(-2 + n * 2, 5))
+		sim.ai.brain(c)["wait"] = 1000000
+	var poses := [[Defs.Creature.VAMPIRE, Defs.CState.SLEEP], [Defs.Creature.MINOTAUR, Defs.CState.WORK],
+		[Defs.Creature.GREMLIN, Defs.CState.REINFORCE], [Defs.Creature.SKELETON, Defs.CState.DOWN],
+		[Defs.Creature.SERAPH, Defs.CState.FIGHT], [Defs.Creature.VAMPIRE, Defs.CState.FIGHT]]
+	for n in poses.size():
+		var kind: int = poses[n][0]
+		var c := sim.spawn_creature(kind, Defs.HEROES if Defs.is_hero(kind) else f, h + Vector2i(-2 + n * 2, 8), 1 + n)
+		sim.ai._set_state(c, poses[n][1])
+		sim.ai.brain(c)["wait"] = 1000000
+	for c: Creature in s.creatures.values():
+		if c.kind == Defs.Creature.IMP and c.faction == f:
+			sim.ai.brain(c)["wait"] = 1000000

@@ -61,6 +61,13 @@ const CREATURE_BLURBS := {
 	Defs.Creature.ANGEL: "Heavenly auditor. Fast, smug, and here to wake the Boss.",
 	Defs.Creature.PALADIN: "HR Compliance enforcer. Slow, armoured, hits like a rubber stamp.",
 	Defs.Creature.CHERUB: "First day on the job. Weak, lost, still dangerous in numbers.",
+	# STAFF part
+	Defs.Creature.VAMPIRE: "Throws Cease & Desist letters that drain life. Bills by the hour. Allergic to holy light.",
+	Defs.Creature.MINOTAUR: "Tough as a quarterly target. Staff nearby work faster and hate it. Calls meetings.",
+	Defs.Creature.GREMLIN: "Re-arms traps, patches doors, hacks rivals' defences. Zaps when cornered.",
+	Defs.Creature.SKELETON: "Recycled temp. No pay, no food, no sleep, no future. Contract ends soon.",
+	Defs.Creature.SERAPH: "Heavenly safety inspector. Beams you from afar and condemns your traps.",
+	Defs.Creature.ARCHANGEL: "Leads late audits. Heals his team, smites crowds, calls mandatory trainings.",
 }
 
 const STATE_TEXT := {
@@ -73,6 +80,8 @@ const STATE_TEXT := {
 const WORK_TEXT := {
 	Defs.Creature.SUCCUBUS: "Doing HR paperwork", Defs.Creature.TROLL: "Crafting",
 	Defs.Creature.GOBLIN: "Auditing the treasury",
+	Defs.Creature.VAMPIRE: "Litigating", Defs.Creature.MINOTAUR: "Holding a meeting",
+	Defs.Creature.GREMLIN: "Fixing the servers", Defs.Creature.SKELETON: "Temping",
 }
 
 
