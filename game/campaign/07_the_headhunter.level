@@ -1,0 +1,96 @@
+; Mission 7: The Headhunter (Wrath Row). Floor 7.
+; New: knock-outs, rescue and headhunting; the Sick Day spell; the Shredder.
+; Known: everything up to rival branches, the Rally Flag and Performance Reviews.
+; Fury & Associates (Normal) has the angriest, best-trained staff on Wrath Row. Knock them out, let
+; your imps drag them into a free Lair bed, and after a short onboarding they work for you. Wrath
+; Row, the open boulevard down the middle, is where the fights happen; contested gold at its north
+; end. Two headhunts in, the rival calls in the union (two Trolls).
+
+[mission]
+id = the_headhunter
+title = The Headhunter
+region = Wrath Row
+pitch = Fury & Associates has the best fighters on Wrath Row. Knock out four of them and hire them.
+par = 1320
+seed = 707
+start = {"gold": 2400, "souls": 340, "imps": 5, "research": 150}
+keeper = {"slot": 2, "name": "Fury & Associates", "ai": "normal", "gold": 2200, "imps": 5, "research": 60}
+new = {"mechanics": ["headhunting"], "spells": ["SICK_DAY"], "traps": ["SHREDDER"]}
+say_brief = cmp_wrath_brief
+say_won = cmp_wrath_won
+say_lost = cmp_lost
+
+[briefing]
+TO: Branch Manager, Branch 666
+FROM: Head Office, Talent Acquisition (Hostile Division)
+RE: Recruitment drive
+
+Fury & Associates, across Wrath Row, employs the angriest staff in the district. Head Office wants them. Head Office does not want to pay for them.
+
+Knock their employees out. Your imps will carry them into your Lair, where a short onboarding turns them into your employees. Poach four. Keep beds free: nobody is headhunted without one.
+
+Fury & Associates will try the same on you. When one of yours goes down, cast a Sick Day on them: they get up, they file a complaint, they get back to work. The Workshop can now craft the Shredder, for visitors who do not take the hint.
+
+[debrief_won]
+Four new employees, zero signing bonuses. Fury & Associates has filed a complaint. With you. You have filed it.
+
+[debrief_lost]
+You went headhunting and lost your head.
+
+[objectives]
+primary = {"id": "poach", "kind": "headhunt", "n": 4, "text": "Headhunt 4 of Fury & Associates' staff", "hint": "Knock them out; imps carry them to a free Lair bed", "fail_text": "You closed Fury & Associates before poaching four of its staff. Head Office wanted talent, not rubble."}
+bonus = {"id": "sickday", "kind": "cast", "spell": "SICK_DAY", "n": 1, "text": "Put a knocked-out employee back on their feet", "hint": "Cast a Sick Day on one of yours that is down"}
+bonus = {"id": "shredder", "kind": "traps", "trap": "SHREDDER", "n": 1, "text": "Install a Shredder"}
+bonus = {"id": "close", "kind": "close", "n": 1, "slot": 2, "text": "Close Fury & Associates too"}
+
+[triggers]
+on = {"when": {"time": 6}, "do": [{"say": "cmp_new_headhunt"}]}
+on = {"when": {"time": 30}, "do": [{"memo": "Plant the Rally Flag on Wrath Row, the boulevard between you. Your fighters knock out whoever comes; your imps do the paperwork."}]}
+on = {"when": {"time": 110}, "do": [{"say": "cmp_new_sickday"}]}
+on = {"when": {"headhunted": 1}, "do": [{"say": "cmp_wrath_first"}]}
+on = {"when": {"headhunted": 2}, "do": [{"spawn": "TROLL", "owner": 2, "at": "portal", "level": 3, "count": 2}, {"say": "cmp_wrath_union"}, {"memo": "Fury & Associates has called in the union: two very large Trolls."}]}
+
+[markers]
+h = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 1, "level": 3}
+t = {"tile": "floor", "claim": true, "spawn": "TROLL", "owner": 1, "level": 2}
+s = {"tile": "floor", "claim": true, "spawn": "SUCCUBUS", "owner": 2, "level": 2}
+g = {"tile": "floor", "claim": true, "spawn": "GOBLIN", "owner": 2, "level": 2}
+k = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 2, "level": 2}
+
+[map]
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%..$$$...%%%%%%%%%%%%%%%%%%%%%
+%%$$$%%%%%%%%%%%%%%%%..$$$...%%%%%%%%%%%%%%%%%%%%%
+%%$$$%%%%%%%%%%%%%%%%..$$$...%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%........%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%..####..%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%..####..%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%........%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%...............%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%...............%%%%%%,LLLL,RRR,TTT%%
+%%%,LLLLLL,,,,%%%%%%%........%%%%%%,LLLL,RRR,TTT%%
+%%%,LLLLLL,TT,%%%%%%%........%%%%%%,LLLL,RRR,TTT%%
+%%%,LLLLLL,TT,%%%%%%%..####..%%%%%%,,s,,,,s,,,g,%%
+%%%,,,,,,,,,,,%%%%%%%..####..%%%%%%,,,,g,,,,,,,,%%
+%%%%%%,,,,,%%%%%%%%%%........%%%%%%%%%%,,,,,%%%%%%
+%%%%%%,,,,,%%%%$$%%%%........%%%%$$%%%%,,,,,%%%%%%
+%%%%%%,,1,,%%%%$$%%%%...P....%%%%$$%%%%,,2,,%%%%%%
+%%%%%%,,,,,%%%%$$%%%%........%%%%$$%%%%,,,,,%%%%%%
+%%%%%%,,,,,%%%%%%%%%%........%%%%%%%%%%,,,,,%%%%%%
+%%%,,,,,t,,,,,%%%%%%%........%%%%%%,,,,,,,,,,,,,%%
+%%%,BBB,RRh,h,%%%%%%%........%%%%%%,,,,,k,,k,,,,%%
+%%%,BBB,WW,h,,%%%%%%%..####..%%%%%%,BBB,,,,,XXX,%%
+%%%,BBB,XXh,,,%%%%%%%..####..%%%%%%,BBB,,o,,XXX,%%
+%%%%%%%%%%%%%%%%%%%%%..............,BBB,,,,,XXX,%%
+%%%%%%%%%%%%%%%%%%%%%...............%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%........%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%........%%%%%%%%%%%%%%%%%%%%%
+%%%...%%%%%%%%%%%%%%%........%%%%%%%%%%%%%%%%%%%%%
+%%%.P.%%%%%%%%%%%%%%%..####..%%%%%%%%%%%%%%%%%%%%%
+%%%...%%%%%%%%%%%%%%%..####..%%%%%%%%%%%%%%%%$$$%%
+%%%%%%%%%%%%%%%%%%%%%........%%%%%%%%%%%%%%%%$$$%%
+%%%%%%%%%%%%%%%%%%%%%........%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%........%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

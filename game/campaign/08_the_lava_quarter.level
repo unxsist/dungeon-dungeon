@@ -1,4 +1,7 @@
-; Mission 6: The Lava Quarter
+; Mission 8: The Lava Quarter. Floor 8.
+; New: fog of war, points of interest (gem seams, soul vents, Lost Property crates) and Head Office's
+; corporate events (one, scripted: Black Friday). Known: everything up to headhunting, Sick Day and
+; the Shredder.
 ; A race: mine 7,000 gold before Branch 404 (Normal) does. Each shore has one finite gold vein and a
 ; Lost Property crate (an imp in a box). The real money is the gem island in the lava lake: gem
 ; seams never run out. The lava recedes at 4:00 and four bridges surface, just as Head Office
@@ -11,29 +14,30 @@ title = The Lava Quarter
 region = The Lava Quarter
 pitch = Gems in the lava, a rival next door and a quota. First to 7,000 gold mined keeps the district.
 par = 840
-seed = 606
-start = {"gold": 2200, "souls": 300, "imps": 6, "research": 100}
+seed = 808
+start = {"gold": 2200, "souls": 300, "imps": 6, "research": 150}
+fog = true
 keeper = {"slot": 2, "name": "Branch 404", "ai": "normal", "gold": 2000, "imps": 4, "research": 60}
-grants = {"rooms": ["SERVER"], "creatures": ["GREMLIN"]}
-say_brief = cmp_m6_brief
-say_won = cmp_m6_won
-say_lost = cmp_m6_lost
+new = {"mechanics": ["fog", "poi", "events"]}
+say_brief = cmp_lava_brief
+say_won = cmp_lava_won
+say_lost = cmp_lava_lost
 
 [briefing]
 TO: Branch Manager, Branch 666
 FROM: Head Office, Department of Extraction and Regret
 RE: The Lava Quarter
 
-The Lava Quarter sits on the richest seams in Hell. Branch 404 sits on the other side of the lake. Branch 404 has been looking for the gems for years. It has not found them, which is on brand.
+The Lava Quarter sits on the richest seams in Hell. Branch 404 sits on the other side of the lake. Head Office will award the district to whichever branch mines seven thousand gold first.
 
-Head Office will award the district to whichever branch mines seven thousand gold first. Your shore has one gold vein, which will not last. The gems lie on an island in the middle of the lava, and gem seams never run out. Geology says the lava recedes at four minutes past. Geology is usually right.
+Our maps of the Lava Quarter melted. Whatever your staff have not seen is fog: dig, claim and scout, and the map fills in. Somewhere out there are gem seams, which never run out, soul vents, which pay souls to whoever owns the floor around them, and Lost Property crates, which hold whatever someone lost.
 
-Summon more imps. Imps are cheap. Imps are also flammable, so mind the edges.
+Your shore has one gold vein, which will not last. The gems lie on an island in the middle of the lava. Geology says the lava recedes at four minutes past. Geology is usually right.
+
+Head Office may also declare a corporate event. You will be told. You will not be asked.
 
 [debrief_won]
 Seven thousand gold, mined and counted. Branch 404 has been reassigned to the Department of Finding Things.
-
-You have been cleared for the Server Room, where IT Support Gremlins research for you and keep your traps working, provided the racks stay cool. Next: Greed Street, where two rival branches are about to merge, and would very much like to acquire you.
 
 [debrief_lost]
 Branch 404 hit the quota first. Head Office has awarded them the district, and you a very small plaque.
@@ -44,11 +48,13 @@ bonus = {"id": "fast", "kind": "time", "secs": 840, "text": "Win the race within
 bonus = {"id": "vent", "kind": "sites", "site": "vent", "n": 1, "text": "Hold the island's soul vent", "hint": "Claim the floor around it"}
 
 [triggers]
+on = {"when": {"time": 6}, "do": [{"say": "cmp_new_fog"}]}
 on = {"when": {"time": 20}, "do": [{"memo": "Mine your shore's gold vein while it lasts and open the Lost Property crate. The lava recedes at 4:00: the gems are on the island."}]}
+on = {"when": {"time": 75}, "do": [{"say": "cmp_new_poi"}]}
 on = {"when": {"time": 225}, "do": [{"memo": "The lava is bubbling down. The bridges surface in a few seconds. Mark the island's gems now.", "at": "b"}]}
-on = {"when": {"time": 240}, "do": [{"tiles": "b", "kind": "floor"}, {"memo": "The lava receded: four bridges to the gem island!", "at": "b"}, {"event": "black_friday", "lead": 5, "say": "cmp_m6_bridges"}]}
+on = {"when": {"time": 240}, "do": [{"tiles": "b", "kind": "floor"}, {"memo": "The lava receded: four bridges to the gem island!", "at": "b"}, {"event": "black_friday", "lead": 5, "say": "cmp_lava_bridges"}]}
 on = {"when": {"time": 470}, "do": [{"memo": "Seismic memo: the shore is rumbling. Something shiny is on its way up."}]}
-on = {"when": {"time": 480}, "do": [{"tiles": "e", "kind": "gem", "fallback": "gold"}, {"say": "cmp_m6_eruption"}, {"memo": "Eruption! The shore pushed up fresh gem seams.", "at": "e"}]}
+on = {"when": {"time": 480}, "do": [{"tiles": "e", "kind": "gem", "fallback": "gold"}, {"say": "cmp_lava_eruption"}, {"memo": "Eruption! The shore pushed up fresh gem seams.", "at": "e"}]}
 
 [markers]
 b = {"tile": "lava"}

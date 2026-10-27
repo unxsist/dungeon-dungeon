@@ -216,122 +216,230 @@
 	"temp_crumble": [
 		"A temp's contract has ended. And so, it seems, has the temp."
 	],
-	"cmp_m1_brief": [
-		"Welcome to Limbo Business Park, Junior Keeper. Build a Treasury, a Lair and a Break Room. Hire four employees. Then bank three thousand gold, so Head Office can take most of it."
-	],
-	"cmp_m1_rooms": [
-		"Facilities approved. Now hire some staff. They will need beds. And snacks. And, apparently, rights."
-	],
-	"cmp_m1_vault": [
-		"You found the old branch's petty cash. Nobody has counted it since the Middle Ages. Neither will we."
-	],
-	"cmp_m1_won": [
+	"cmp_limbo_won": [
 		"Quota met. Head Office has noted that you exist. That is more than most interns achieve."
 	],
-	"cmp_m2_brief": [
-		"The Sloth Suburbs. Your neighbours, Branch Thirteen, have not filed a report in three hundred years. They are asleep, somewhere east of the ridge. Our maps are three centuries old, so go and look. Then close them down with the Rally Flag before they wake up."
+	"cmp_limbo_vault": [
+		"You found the old branch's petty cash. Nobody has counted it since the Middle Ages. Neither will we."
 	],
-	"cmp_m2_awake": [
-		"Branch Thirteen has woken up from its nap. They have noticed you. They are cross about it."
-	],
-	"cmp_m2_half": [
-		"Branch Thirteen's Boss is at half strength. Keep the meeting going."
-	],
-	"cmp_m2_won": [
-		"Branch Thirteen is closed. In the suburbs, nobody even noticed."
-	],
-	"cmp_m3_brief": [
-		"Compliance Week in Heresy Heights. Heaven is sending three audits through the Pearly Gate. The last is led by an Inspector. Six wings, one clipboard, no sense of humour. Send him home."
-	],
-	"cmp_m3_cherub": [
-		"A cherub intern has wandered in. He is looking for the break room. Show him the way out."
-	],
-	"cmp_m3_inspector": [
-		"The Inspector has arrived. Hide everything. Especially the evidence."
-	],
-	"cmp_m3_won": [
-		"Compliance Week is over. Heaven's report calls you regrettably compliant. Head Office has framed it."
-	],
-	"cmp_m4_brief": [
-		"Lust Lane. Desire Dynamics employs the most attractive staff in the district. Head Office wants five of them. Knock them out, drag them home, and let onboarding do the rest."
-	],
-	"cmp_m4_first": [
-		"Your first poached employee. Welcome them warmly. Then lock the door."
-	],
-	"cmp_m4_lawyers": [
-		"Desire Dynamics has sent a cease and desist letter. They have lawyered up. Expect them to fight harder."
-	],
-	"cmp_m4_won": [
-		"Five new employees. Zero signing bonuses. Talent acquisition at its finest."
-	],
-	"cmp_m5_brief": [
-		"The Gluttony Food Court. Twelve hungry employees, one tiny Break Room and three hundred and fifty gold. Survive three paydays. If anyone quits, so do you."
-	],
-	"cmp_m5_gravy": [
+	"cmp_gluttony_gravy": [
 		"The gravy river has cooled. There is a way across to the old vault."
 	],
-	"cmp_m5_two": [
-		"Two paydays down. One to go. Nobody panic. Especially not you."
-	],
-	"cmp_m5_inspector": [
+	"cmp_gluttony_inspector": [
 		"The Heavenly Health Inspector is here. Do not let him see the vending machines."
 	],
-	"cmp_m5_won": [
-		"Three paydays, zero resignations. The staff are fed, paid and only moderately resentful. Head Office calls this a culture."
+	"cmp_heresy_won": [
+		"Compliance Week is over. Heaven's report calls you regrettably compliant. Head Office has framed it."
 	],
-	"cmp_m5_lost": [
-		"Someone quit. Then they told everyone else why. Please clear your desk."
+	"cmp_envy_awake": [
+		"Branch Thirteen has woken up from its nap. They have noticed you. They are cross about it."
 	],
-	"cmp_m6_brief": [
+	"cmp_envy_half": [
+		"Branch Thirteen's Boss is at half strength. Keep the meeting going."
+	],
+	"cmp_wrath_first": [
+		"Your first poached employee. Welcome them warmly. Then lock the door."
+	],
+	"cmp_lava_brief": [
 		"The Lava Quarter. Branch Four-Oh-Four is racing you for the district. First to mine seven thousand gold keeps it. Your gold vein will not last. The gems on the island never run out. The lava recedes at four minutes past."
 	],
-	"cmp_m6_bridges": [
-		"The lava has receded, and Head Office has declared Black Friday. Every nugget mined counts double. The bridges are up. Go, go, go. Mind the edges."
-	],
-	"cmp_m6_eruption": [
-		"An eruption! Fresh gem seams on the shore. Geology is on your side, for once."
-	],
-	"cmp_m6_won": [
+	"cmp_lava_won": [
 		"Seven thousand gold, mined and counted. The Lava Quarter is yours."
 	],
-	"cmp_m6_lost": [
+	"cmp_lava_lost": [
 		"Branch Four-Oh-Four got there first. Head Office has awarded you a very small plaque."
 	],
-	"cmp_m7_brief": [
+	"cmp_lava_bridges": [
+		"The lava has receded, and Head Office has declared Black Friday. Every nugget mined counts double. The bridges are up. Go, go, go. Mind the edges."
+	],
+	"cmp_lava_eruption": [
+		"An eruption! Fresh gem seams on the shore. Geology is on your side, for once."
+	],
+	"cmp_greed_brief": [
 		"Greed Street. Hoarders and Company and Wasters Incorporated hate each other more than they hate you. Let them fight. Then acquire them both."
 	],
-	"cmp_m7_crash": [
-		"The market has crashed. Everyone's gold has been halved. Except Head Office's."
-	],
-	"cmp_m7_won": [
+	"cmp_greed_won": [
 		"Both branches acquired. Their gold, their staff and their grudges now belong to Head Office."
 	],
-	"cmp_m8_brief": [
+	"cmp_greed_crash": [
+		"The market has crashed. Everyone's gold has been halved. Except Head Office's."
+	],
+	"cmp_frozen_brief": [
 		"The Frozen Accounts. The Archangel Regional Manager is coming in person, with slides. Branch Nine-Nine-Nine wants your job. Survive the review, send him home, and close them down. A corner office awaits."
 	],
-	"cmp_m8_arrives": [
-		"The Regional Manager has arrived. He has brought slides. So many slides."
-	],
-	"cmp_m8_gone": [
-		"The Regional Manager has left the building. Branch Nine-Nine-Nine has come out from under its desks."
-	],
-	"cmp_m8_won": [
+	"cmp_frozen_won": [
 		"It is done. Effective immediately, you are Chief Executive Overlord of Hell, Incorporated. Please do not touch the thermostat."
 	],
-	"cmp_m1_nightshift": [
-		"The night shift is back on the payroll. They did not notice they had ever been gone. Neither did payroll."
+	"cmp_frozen_arrives": [
+		"The Regional Manager has arrived. He has brought slides. So many slides."
 	],
-	"cmp_m3_drill": [
-		"Head Office has scheduled the annual fire drill. During an audit. All staff to the Boss's office. The auditors have not been invited. They are coming anyway."
+	"cmp_frozen_gone": [
+		"The Regional Manager has left the building. Branch Nine-Nine-Nine has come out from under its desks."
 	],
-	"cmp_m4_agency": [
-		"There is an abandoned HR office at the end of Lust Lane. Its Legal Counsel is still asleep in a filing cabinet. Claim it, before Desire Dynamics does."
-	],
-	"cmp_m5_quarter": [
-		"Quarter-end. Wages are due early. Head Office apologises for the timing. Head Office does not apologise."
-	],
-	"cmp_m8_drill": [
+	"cmp_frozen_drill": [
 		"And now, the fire drill. Everyone to the Boss's office. Which is exactly where the Regional Manager is going. What a coincidence."
+	],
+	"cmp_new_inspector": [
+		"The Inspector has arrived. Hide everything. Especially the evidence."
+	],
+	"cmp_limbo_brief": [
+		"Welcome to Limbo Business Park, Junior Keeper. Dig some gold, build a Treasury and a Lair, hire three Accountant Goblins, and bank two thousand gold. Head Office will take most of it."
+	],
+	"cmp_sloth_brief": [
+		"The Sloth Suburbs. Your new branch came fully staffed, and fully asleep. Slap them awake, build a Break Room for some Hellhounds, and keep everyone paid through two paydays."
+	],
+	"cmp_sloth_won": [
+		"Two paydays, everyone paid, and nobody asleep at their desk. In the suburbs, that is a miracle."
+	],
+	"cmp_sloth_lottery": [
+		"The suburbs' lottery winnings. Nobody could be bothered to collect them. We could."
+	],
+	"cmp_gluttony_brief": [
+		"The Gluttony Food Court. Heaven is sending a health inspector. He is an intern. Build a Training Room, train your Hellhounds, and show him out. Then show out the next two."
+	],
+	"cmp_gluttony_won": [
+		"The inspectors have left with a full report. Mostly about bite marks. The Food Court passed."
+	],
+	"cmp_gluttony_two": [
+		"Two more inspectors. Heaven has decided the first one needed supervision."
+	],
+	"cmp_lust_brief": [
+		"Lust Lane. Build a Library, and Succubi from HR will apply. Let them read until Overtime is cleared, then put a slacker on it. Three Cherub Interns are expected at five."
+	],
+	"cmp_lust_won": [
+		"Two Succubi, one Library, and a branch on Mandatory Overtime. Productivity is up. Morale is complicated."
+	],
+	"cmp_lust_letters": [
+		"A vault of love letters, and some perfume money. Head Office has filed both. Under evidence."
+	],
+	"cmp_heresy_brief": [
+		"Compliance Week in Heresy Heights. Three audits are coming through the Pearly Gate, the last one led by a Paladin. Build a Workshop, tape up the road, and send them home."
+	],
+	"cmp_envy_brief": [
+		"The Envy Estates. Branch Thirteen wants your Treasury, your staff and your parking space. Plant the Rally Flag near their Boss, and close them while they nap."
+	],
+	"cmp_envy_won": [
+		"Branch Thirteen is closed. Their staff have been offered exciting opportunities elsewhere. Mostly in the lava."
+	],
+	"cmp_wrath_brief": [
+		"Wrath Row. Fury and Associates has the angriest staff in the district. Knock four of them out, drag them home, and let onboarding do the rest."
+	],
+	"cmp_wrath_won": [
+		"Four new employees. Zero signing bonuses. Talent acquisition at its finest."
+	],
+	"cmp_wrath_union": [
+		"Fury and Associates has called in the union. Two very large trolls."
+	],
+	"cmp_pride_brief": [
+		"Pride Plaza. Heaven's Inspector is coming to judge your branch, with four audits and a clipboard. Hire a Middle Manager, hold the Hall of Fame, and send the Inspector home."
+	],
+	"cmp_pride_won": [
+		"Your branch is Employee of the Month. The plaque is small. The portrait is unflattering. Head Office is proud. Briefly."
+	],
+	"cmp_pride_last": [
+		"The last audit. Heaven has sent everyone it could find. Including the interns."
+	],
+	"cmp_fraud_brief": [
+		"The Fraud Financial District. Ponzi and Partners is cooking the books. Poach three of its staff, then close it. And mind your servers. They run hot."
+	],
+	"cmp_fraud_won": [
+		"Ponzi and Partners is closed, and its staff are on your payroll. The books balance. Do not ask how."
+	],
+	"cmp_fraud_first": [
+		"Your first poached accountant. Check their references. Then shred them."
+	],
+	"cmp_new_dig": [
+		"Mark the gold next to your office. Your imps dig it out, claim the floor and carry the gold home."
+	],
+	"cmp_new_treasury": [
+		"Gold piles up on the Boss's desk, but not for long. Build a Treasury. Four tiles, on your own floor."
+	],
+	"cmp_new_portal": [
+		"That glowing hole to the east is a portal. Claim it, and staff will apply. Every hire needs a bed in the Lair."
+	],
+	"cmp_new_summon": [
+		"Short of hands? Summon an imp. It costs souls, and every imp costs a little more than the last. Inflation."
+	],
+	"cmp_new_slap": [
+		"Your staff are asleep at their desks. Right-click to slap one. They work faster. They like you less. Everyone wins."
+	],
+	"cmp_new_breakroom": [
+		"Build a Break Room, and Hellhounds will apply. They want snacks, a bed and forty gold. Mostly snacks."
+	],
+	"cmp_new_payday": [
+		"Payday is coming. Every employee takes their wage from the Treasury. Unpaid staff sulk. Then they strike."
+	],
+	"cmp_new_training": [
+		"You may now build a Training Room. Pick up a Hellhound and drop it on the room. It trains at once, and bites harder after."
+	],
+	"cmp_new_audit": [
+		"Heaven is sending an inspector through the Pearly Gate. He is an intern. Keep him away from the Boss."
+	],
+	"cmp_new_library": [
+		"Lust Lane's finest want a Library. Build one, and Succubi from HR will apply. They read. Reading is research."
+	],
+	"cmp_new_research": [
+		"A Succubus. While she reads, research builds up, and new spells clear. Mind her wages. And her compliments."
+	],
+	"cmp_new_overtime": [
+		"Mandatory Overtime is cleared. Cast it on a slacker. They work harder. They enjoy it less."
+	],
+	"cmp_new_workshop": [
+		"Build a Workshop, and Union Rep Trolls will apply. Trolls craft traps and doors. Imps install them. Nobody reads the manual."
+	],
+	"cmp_new_traps": [
+		"A troll! Order Red Tape for the auditors' road, and a door for the narrow bit. The trolls craft, the imps fit."
+	],
+	"cmp_new_angel": [
+		"Auditor Angels. Faster than cherubs, and smug about it. Red Tape slows them down."
+	],
+	"cmp_new_paladin": [
+		"A Paladin of HR Compliance. Slow, armoured, and he has read the handbook. All of it."
+	],
+	"cmp_new_rival": [
+		"Meet the neighbours. Branch Thirteen wants everything you have. It is asleep. Close it before it wakes up."
+	],
+	"cmp_new_rally": [
+		"The Rally Flag. Plant it on their floor, near their Boss. Your fighters march over and hold a very hostile meeting."
+	],
+	"cmp_new_review": [
+		"A Performance Review hits everyone on the tile, and their neighbours. Use it on their staff. Not yours."
+	],
+	"cmp_new_headhunt": [
+		"Knock a rival's employee out, and your imps carry them to a free bed. A short onboarding later, they work for you."
+	],
+	"cmp_new_sickday": [
+		"When one of yours is knocked out, cast a Sick Day on them. They get up. They file a complaint. They get back to work."
+	],
+	"cmp_new_fog": [
+		"Our maps of the Lava Quarter melted. What your staff have not seen is fog. Dig and scout, and the map fills in."
+	],
+	"cmp_new_poi": [
+		"Out there: gem seams that never run out, soul vents that pay whoever owns them, and crates of lost property. Go and look."
+	],
+	"cmp_new_recycling": [
+		"Shredding and Recycling turns the departed into souls, and now and then into a Temp. Free labour. Briefly."
+	],
+	"cmp_new_ruins": [
+		"Lehman Brimstone's old office is south-west. Claim it, and it is yours. Its ex-employees want their bonuses first."
+	],
+	"cmp_new_coffee": [
+		"Coffee Break is cleared. Everyone nearby wakes up and patches up. Cheaper than beds. Less restful."
+	],
+	"cmp_new_conference": [
+		"A Conference Room. Meetings cheer the staff up. Build nine tiles, and a Middle Manager will apply to chair them."
+	],
+	"cmp_new_doors": [
+		"Reinforced Doors hold three times as long. Alarm Bells call your fighters when an auditor steps on one."
+	],
+	"cmp_new_hr": [
+		"An HR Office. Captives onboard faster in its booths, and Legal Counsel apply to it. They sue. It is very satisfying."
+	],
+	"cmp_new_server": [
+		"A Server Room speeds up research and crafting. It also runs hot. IT Support keeps it cool. Imps put out the fires."
+	],
+	"cmp_new_regional": [
+		"This is it. The Regional Manager heals his auditors, smites crowds and sends your staff on compliance training. Spread out."
 	],
 	"cmp_won": [
 		"Objectives met. Head Office is... satisfied."

@@ -38,6 +38,9 @@ var _field_tick := -100000
 var _queue: Array = []
 var _warned := false
 var _wave_open := false
+## Campaign: scripted audit teams, wave number -> Array of Defs.Creature (Objectives sets them from
+## a mission's audits "teams"); a wave with a team brings exactly that team.
+var teams: Dictionary = {}
 
 
 func _init(simulation: Simulation) -> void:
@@ -109,23 +112,29 @@ func wave_kinds(n: int) -> Array[int]:
 	var paladin_cost: int = Defs.cprop(Defs.Creature.PALADIN, "wave_cost", 5)
 	var angel_cost: int = Defs.cprop(Defs.Creature.ANGEL, "wave_cost", 2)
 	var seraph_cost: int = Defs.cprop(Defs.Creature.SERAPH, "wave_cost", 4)
+	# Campaign: a scripted team, exactly as the mission wrote it.
+	if teams.has(n):
+		out.assign(teams[n])
+		return out
 	# Late audits are led by the Regional Manager himself (on top of the budget).
 	# Campaign hook: a mission's audits only bring the heroes Heaven has escalated to (Campaign.heroes_for).
 	var seraphs := Objectives.allows(state, "heroes", Defs.Creature.SERAPH)
+	var angels := Objectives.allows(state, "heroes", Defs.Creature.ANGEL)
+	var paladins := Objectives.allows(state, "heroes", Defs.Creature.PALADIN)
 	if is_regional_wave(n) and Objectives.allows(state, "heroes", Defs.Creature.ARCHANGEL):
 		out.append(Defs.Creature.ARCHANGEL)
-	# Every wave is led by one angel auditor.
-	out.append(Defs.Creature.ANGEL)
-	budget -= angel_cost
+	# Every wave is led by one angel auditor (a cherub, before Heaven sends angels).
+	out.append(Defs.Creature.ANGEL if angels else Defs.Creature.CHERUB)
+	budget -= angel_cost if angels else 1
 	while budget > 0 and out.size() < Defs.MAX_WAVE_HEROES:
 		var r := sim.rng.randf()
-		if n >= Defs.PALADIN_FROM_WAVE and budget >= paladin_cost and r < 0.3:
+		if n >= Defs.PALADIN_FROM_WAVE and paladins and budget >= paladin_cost and r < 0.3:
 			out.append(Defs.Creature.PALADIN)
 			budget -= paladin_cost
 		elif n >= Defs.SERAPH_FROM_WAVE and seraphs and budget >= seraph_cost and r < 0.45:
 			out.append(Defs.Creature.SERAPH)
 			budget -= seraph_cost
-		elif budget >= angel_cost and r < 0.7:
+		elif angels and budget >= angel_cost and r < 0.7:
 			out.append(Defs.Creature.ANGEL)
 			budget -= angel_cost
 		else:

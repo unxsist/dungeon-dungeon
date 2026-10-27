@@ -1,0 +1,97 @@
+; Mission 5: Compliance Week (Heresy Heights). Floor 5.
+; New: the Workshop and its Union Rep Trolls (crafting), Wooden Doors and Red Tape, and Heaven's full
+; auditors: Auditor Angels, and a Paladin of HR Compliance leading the last audit.
+; Known: everything up to the Library, Succubi, research and Overtime.
+; No rival: three audits through the Pearly Gate in the north-east. The pilgrims' road runs half way
+; down from the gate: fortify it with Red Tape and a door in the narrow bit. A tithe box of gold sits
+; by the road.
+
+[mission]
+id = compliance_week
+title = Compliance Week
+region = Heresy Heights
+pitch = Heaven is auditing the whole district. Build a Workshop, tape up the road and survive three audits.
+par = 1020
+seed = 505
+start = {"gold": 2600, "souls": 300, "imps": 5, "research": 20}
+new = {"rooms": ["WORKSHOP"], "creatures": ["TROLL"], "mechanics": ["crafting"], "traps": ["WOOD_DOOR", "RED_TAPE"], "heroes": ["ANGEL", "PALADIN"]}
+audits = {"first": 270, "every": 210, "count": 3, "teams": {"1": ["ANGEL", "CHERUB", "CHERUB"], "2": ["ANGEL", "ANGEL", "CHERUB", "CHERUB"], "3": ["ANGEL", "ANGEL", "CHERUB", "CHERUB"]}, "extra": {"3": [{"spawn": "PALADIN", "level": 2, "tag": "paladin"}]}}
+say_brief = cmp_heresy_brief
+say_won = cmp_heresy_won
+say_lost = cmp_lost
+
+[briefing]
+TO: Branch Manager, Branch 666
+FROM: Head Office, Department of Plausible Deniability
+RE: Compliance Week
+
+The Heavenly Compliance Department is auditing Heresy Heights this week. All of it. Your branch is on the list, between a tomb and a slightly larger tomb.
+
+Expect three audits through the Pearly Gate to the north-east, by Auditor Angels this time: faster than cherubs, and smug about it. The last is led by a Paladin of HR Compliance. He has read the handbook. Send him home.
+
+You have been cleared for a Workshop. Build one and Union Rep Trolls apply. Trolls craft what you order from the Traps tab: Red Tape for the auditors' road, a Wooden Door for the narrow bit. Your imps carry them out and fit them.
+
+[debrief_won]
+Compliance Week is over. Heaven's report describes your branch as "regrettably compliant". Head Office has framed it.
+
+[debrief_lost]
+The audit found everything. Including your Boss.
+
+[objectives]
+primary = {"id": "audits", "kind": "audits", "n": 3, "text": "Survive 3 audits", "hint": "They come through the Pearly Gate, north-east"}
+primary = {"id": "paladin", "kind": "hero_boss", "tag": "paladin", "text": "Send the Paladin home", "hint": "He leads the third audit"}
+primary = {"id": "tape", "kind": "traps", "trap": "RED_TAPE", "n": 2, "text": "Install 2 Red Tape traps", "hint": "Traps tab: place them on your floor; trolls craft, imps install"}
+bonus = {"id": "door", "kind": "traps", "trap": "WOOD_DOOR", "n": 1, "text": "Hang a Wooden Door", "hint": "Doors go in a corridor one tile wide"}
+bonus = {"id": "boss", "kind": "boss_hp", "pct": 60, "text": "Keep your Boss above 60%"}
+
+[triggers]
+on = {"when": {"time": 6}, "do": [{"say": "cmp_new_workshop"}]}
+on = {"when": {"hired": "TROLL"}, "do": [{"say": "cmp_new_traps"}, {"memo": "Order Red Tape from the Traps tab and place it on your floor along the auditors' road. Your troll crafts it; an imp carries it out and fits it.", "at": "r"}]}
+on = {"when": {"time": 30}, "do": [{"memo": "The auditors take the pilgrims' road from the Pearly Gate. Claim it, then tape it.", "at": "r"}]}
+on = {"when": {"wave": 1}, "do": [{"say": "cmp_new_angel"}]}
+on = {"when": {"wave": 3}, "do": [{"say": "cmp_new_paladin"}, {"memo": "A Paladin of HR Compliance leads the third audit. Slow, armoured, thorough."}]}
+on = {"when": {"paydays": 1}, "do": [{"memo": "Payday during an audit. Heaven's auditors were not paid. They never are. It explains a lot."}]}
+
+[markers]
+h = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 1, "level": 2}
+s = {"tile": "floor", "claim": true, "spawn": "SUCCUBUS", "owner": 1, "level": 1}
+g = {"tile": "floor", "claim": true, "spawn": "GOBLIN", "owner": 1, "level": 1}
+r = {"tile": "floor"}
+
+[map]
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%###%%
+%%%%%%%%%%%%%%##%%%%%##%%%%%##%%%%%##%%%%#%#%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%...%%###%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%.G.%%%%%%%
+%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%%%%%%...%%%%%%%
+%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%%%%%%..%%%%%%%%
+%%%%%%%%%%%~~~%%%##%%%%%##%%%%%$$$%%..##%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%$$$%%..%%%%%%%%
+%%%%%%%%%%%%%%%%%%%~~~%%%%%%%%%%%%%%..%%%%%%%%
+%%%%%%%%%%%%%%%%%%%~~~%%%%%%%%%%%%%%..%%%%%%%%
+%%%%%%%%%%%%%%%%%%%~~~%%%%%%%%..rr....%%%%%%%%
+%%$$$%%%%%%%%%##%%%%%##%%%%%##........~~~%%%%%
+%%$$$%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%~~~%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%~~~%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%##%%%%%##~~~%%##%%%%%##%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%,LLL,RRR,BBB%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%,LLL,RRR,BBB%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%,LLL,TTT,BBB%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%,,,,,,,,,,,,#%%%%##%%%%%##%%%%%##%%%%%%%%%
+%%%%%%%,,,,,XXX,%%%%%%%%%%%%%%%%~~~%%%%%%%%%%%
+%%%%%%%,,,,,XXX,%$$%%%%%%%%%%%%%~~~%%%%%%%%%%%
+%%%%%%%,,1,,,h,,%$$%%%%%%%%%%%%%~~~%%%%%%%%%%%
+%%%%%%%,,,,,h,h,%$$%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%,,,,,s,g,%##%%~~~##%%%%%##%%%%%##%%%%%%
+%%...%%%%%%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%%%%%%
+%%.P.%%%%%%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%%%%%%
+%%...%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%$$$%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%$$$%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

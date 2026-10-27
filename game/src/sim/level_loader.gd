@@ -7,7 +7,9 @@ extends RefCounted
 ##   [mission]     key = value lines. Values starting with { [ " or a digit are JSON; repeated
 ##                 keys (keeper = ...) collect into an array. fog = true: fog of war; events = true
 ##                 (or the seconds until the first one): random corporate events (scripted ones are
-##                 trigger actions, see Objectives).
+##                 trigger actions, see Objectives). new = {"rooms": ["LIBRARY"], "creatures": [...],
+##                 "spells", "traps", "heroes", "mechanics": ["research"]}: what this mission introduces
+##                 (on offer from here on; see Campaign). audits = {...}: Heaven's schedule (Objectives).
 ##   [objectives]  primary = {...}, bonus = {...}, fail = {...} (see Objectives)
 ##   [triggers]    on = {"when": {...}, "do": [...]} (see Objectives)
 ##   [markers]     a = {"tile": "earth", "spawn": "HELLHOUND", "owner": 1, "claim": true, ...}: what a
@@ -510,6 +512,24 @@ static func validate(lv: Dictionary, s: GameState) -> Array[String]:
 			out.append("%s cannot reach a portal" % fac.display_name)
 		if fac.id > 0 and reach[g.idx(s.factions[0].heart)] == 0:
 			out.append("%s cannot reach the player's Boss" % fac.display_name)
+	var new: Variant = lv["mission"].get("new", {})
+	if new is Dictionary:
+		for cat: String in new:
+			for name: Variant in new[cat]:
+				var known := false
+				match cat:
+					"rooms":
+						known = room_id(String(name)) > 0
+					"spells":
+						known = spell_id(String(name)) >= 0
+					"traps":
+						known = trap_id(String(name)) >= 0
+					"creatures", "heroes":
+						known = creature_id(String(name)) >= 0
+					"mechanics":
+						known = Campaign.MECHANICS.has(String(name))
+				if not known:
+					out.append("[mission] new: unknown %s %s" % [cat, name])
 	var audits: Variant = lv["mission"].get("audits", null)
 	if audits is Dictionary and int((audits as Dictionary).get("count", 1)) > 0:
 		var gate := s.factions[0].gate

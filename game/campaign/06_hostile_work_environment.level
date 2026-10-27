@@ -1,0 +1,94 @@
+; Mission 6: Hostile Work Environment (the Envy Estates). Floor 6.
+; New: the first rival keeper (raids), the Rally Flag, and the Performance Review spell.
+; Known: everything up to the Workshop, Trolls, crafting, doors, Red Tape and Heaven's auditors.
+; Branch 13 (Easy) has the east side of the ridge and envies everything you own. It naps for the
+; first six minutes, and three centuries without maintenance left its Boss at 60%. A rock ridge
+; splits the estates with three ways through: dig the north or south lane, or go through the
+; cul-de-sac with its unclaimed portal. Contested gold sits along both lanes. No audits.
+
+[mission]
+id = hostile_work_environment
+title = Hostile Work Environment
+region = The Envy Estates
+pitch = Branch 13 wants everything you have. Close them with the Rally Flag before they wake up.
+par = 1200
+seed = 606
+start = {"gold": 2400, "souls": 320, "imps": 5, "research": 45}
+keeper = {"slot": 2, "name": "Branch 13", "ai": "off", "gold": 1500, "imps": 3, "boss": 0.6}
+new = {"mechanics": ["rivals"], "spells": ["MEETING", "REVIEW"]}
+say_brief = cmp_envy_brief
+say_won = cmp_envy_won
+say_lost = cmp_lost
+
+[briefing]
+TO: Branch Manager, Branch 666
+FROM: Head Office, Department of Competitive Synergy
+RE: Your neighbours
+
+Welcome to the Envy Estates. Branch 13 has occupied the east side of the ridge for three hundred years. It wants your Treasury, your staff and your parking space. As of this morning, it is asleep.
+
+Head Office would like Branch 13 closed. You have been cleared for the Rally Flag: plant it on their floor, near their Boss, and every fighter you have marches over, fights whoever is there, and holds a very hostile meeting with their Boss until it falls.
+
+R&D has also cleared the Performance Review. It lands on a tile and everyone standing there, and next to it, has a very bad afternoon. Use it on their staff, not yours.
+
+They will wake up eventually. Even here.
+
+[debrief_won]
+Branch 13 has been shut down. Its staff have been offered exciting opportunities elsewhere, mostly in the lava.
+
+[debrief_lost]
+Branch 13 closed YOUR branch. Out of pure envy.
+
+[objectives]
+primary = {"id": "close", "kind": "close", "n": 1, "slot": 2, "text": "Close Branch 13", "hint": "Plant the Rally Flag on their floor, near their Boss"}
+bonus = {"id": "review", "kind": "cast", "spell": "REVIEW", "n": 3, "text": "Hand out 3 Performance Reviews", "hint": "Spells tab; click a tile with their staff on it"}
+bonus = {"id": "boss", "kind": "boss_hp", "pct": 75, "text": "Keep your Boss above 75%"}
+
+[triggers]
+on = {"when": {"time": 6}, "do": [{"say": "cmp_new_rival"}, {"memo": "Branch 13 is east of the ridge. Their Boss's office is the purple one.", "at": "b"}]}
+on = {"when": {"time": 70}, "do": [{"say": "cmp_new_rally"}, {"memo": "The Rally Flag is in your Spells tab. Plant it on Branch 13's floor near their Boss: your fighters gather there and raid him."}]}
+on = {"when": {"cast": "MEETING"}, "do": [{"memo": "Flag planted. Your fighters are on their way. Cast it again elsewhere to move it, or on the flag to call them home."}]}
+on = {"when": {"time": 160}, "do": [{"say": "cmp_new_review"}]}
+on = {"when": {"time": 360}, "do": [{"ai": 2, "level": "easy"}, {"say": "cmp_envy_awake"}, {"memo": "Branch 13 woke up from its nap. They have noticed you. They are cross about it."}]}
+on = {"when": {"boss": 2, "below": 50}, "do": [{"say": "cmp_envy_half"}]}
+
+[markers]
+a = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 2, "count": 1, "level": 1}
+b = {"tile": "floor", "claim": true, "spawn": "GOBLIN", "owner": 2, "count": 1, "level": 1}
+h = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 1, "level": 2}
+t = {"tile": "floor", "claim": true, "spawn": "TROLL", "owner": 1, "level": 1}
+s = {"tile": "floor", "claim": true, "spawn": "SUCCUBUS", "owner": 1, "level": 1}
+
+[map]
+%%%%%%%%%%%%%%%%%%%%%%%####%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%####%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%####%%%%$$$%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%####%%%$$$$$%%%%%%%%%$$$%%%
+%%%%%%%%%%%%%###%%%%%%%%%%%%%%%$$$%%###%%%%%$$$%%%
+%%%%%%%%%%%%#####%%%%%%%%%%%%%%%%%%%###%%%%%%%%%%%
+%%%%%%%...%%%###%%%%%%%%%%%%%%%%%%%%###%%%%%%%%%%%
+%%%%%%%.P.%%%%%%%%%%%%%####%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%...%%%%%%%%%$$$%####%$$$%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%$$$%####%$$$%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%####%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%####%%%%%%%%%%%,TTT,LLL,%%%
+%%%%%%%%%%%%%%%%%%%%%%%####%%%%%%%%%%%,TTT,LLL,%%%
+%%%%%%%%%%%%%%%%%%%%%%......%%%%%%%%%%,,,,,,b,,%%%
+%%%%%,,,,,%%%%%%%%%%%%......%%%%%%%%%%%%,,,,,%%%%%
+%%%%%,,,,,%%$$%%%%%%%%..P...%%%%%%%%$$%%,,,,,%%%%%
+%%%%%,,1,,%%$$%%%%%%%%......%%%%%%%%$$%%,,2,,%%%%%
+%%%%%,,,,,%%$$%%%%%%%%......%%%%%%%%$$%%,,,,,%%%%%
+%%%%%,,,,,%%%%%%%%%%%%......%%%%%%%%%%%%,,,,,%%%%%
+%,,,,,,,,,,,%%%%%%%%%%%####%%%%%%%%%%%,,,,,,,,,%%%
+%,LLL,TTT,XX,%%%%%%%%%%####%%%%%%%%%%%,BBB,,o,,%%%
+%,LLL,TTT,XX,%%%%%%%%%%####%%%%%%%%%%%,BBB,a,a,%%%
+%,LLL,BBB,RR,%%%%%%%%%%####%%%%%%%%%%%%%%%%%%%%%%%
+%,h,h,BBB,WW,%%%%%%%%%%####%%%%%%%%%%%%%%%%%%%%%%%
+%,,h,,t,,,s,,%%%%%%%%%%####%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%###%%%$$$%%%%%%%%$$$%%%###%%%%%%%%%%%%
+%%%%%%%%%%%%###%%%$$$%%%%%%%%$$$%%#####%%%%%%%%%%%
+%%%$$$%%%%%%###%%%$$$%%%%%%%%$$$%%%###%%%%%%%%%%%%
+%%%$$$%%%%%%%%%%%%%%%%%####%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%####%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%####%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%####%%%%%%%%%%%%%%%%%%%%%%%

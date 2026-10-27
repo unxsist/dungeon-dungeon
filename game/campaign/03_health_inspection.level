@@ -1,0 +1,95 @@
+; Mission 3: Health Inspection (the Gluttony Food Court). Floor 3.
+; New: the Training Room, picking staff up and dropping them on a room, and the first audits: Heaven
+; sends a lone Cherub Intern "health inspector", then two. Known: digging, Treasury, Lair, Break
+; Room, portal, Goblins, Hellhounds, payday, slapping.
+; A hungry branch with a big Lair and a tiny Break Room. The food hall south of the office leads to
+; the Pearly Gate. The near gold won't last: the old food court's vault lies across the gravy river,
+; whose ford cools at 5:00.
+
+[mission]
+id = health_inspection
+title = Health Inspection
+region = The Gluttony Food Court
+pitch = Heaven is sending a health inspector. He is an intern. Train your hounds and show him out.
+par = 780
+seed = 303
+start = {"gold": 1300, "souls": 260, "imps": 5}
+new = {"rooms": ["TRAINING"], "mechanics": ["assign", "audits"], "heroes": ["CHERUB"]}
+audits = {"first": 330, "every": 210, "count": 2, "teams": {"1": ["CHERUB"], "2": ["CHERUB", "CHERUB"]}}
+say_brief = cmp_gluttony_brief
+say_won = cmp_gluttony_won
+say_lost = cmp_lost
+
+[briefing]
+TO: Assistant to the Branch Manager, Branch 666
+FROM: Head Office, Department of Food Safety and Other Fictions
+RE: The inspection
+
+Your branch in the Gluttony Food Court has a large Lair, a small Break Room and a staff that eats like it is paid by the snack. It is not. It is paid by you.
+
+Heaven's Compliance Department is sending a health inspector through the Pearly Gate in the food hall, south of your office. He is a Cherub Intern. He will look for the kitchen, then for your Boss. Show him out. Then show out the two that come after him.
+
+You have been cleared for a Training Room. Staff wander in by themselves when they have nothing better to do, which is always. Faster: pick one up and drop it on the room. Hellhounds that have trained bite harder.
+
+[debrief_won]
+The inspectors have left with a full report, mostly about bite marks. The Food Court passed. Nobody asks how.
+
+[debrief_lost]
+The inspector found the kitchen, then your Boss. The Food Court has been closed for hygiene reasons.
+
+[objectives]
+primary = {"id": "training", "kind": "room", "room": "TRAINING", "n": 6, "text": "Build a Training Room of 6 tiles"}
+primary = {"id": "assign", "kind": "assign", "room": "TRAINING", "n": 2, "text": "Drop 2 staff into the Training Room", "hint": "Left-click a Hellhound to pick it up, then click the Training Room to drop it there"}
+primary = {"id": "level", "kind": "staff", "level": 3, "n": 2, "text": "Train 2 staff to level 3"}
+primary = {"id": "audits", "kind": "audits", "n": 2, "text": "Send 2 health inspections home", "hint": "Through the Pearly Gate, south of the food hall"}
+bonus = {"id": "boss", "kind": "boss_hp", "pct": 90, "text": "Keep your Boss above 90%"}
+bonus = {"id": "snacks", "kind": "room", "room": "BREAK_ROOM", "n": 9, "text": "Grow the Break Room to 9 tiles", "hint": "Hungry staff are slow staff"}
+
+[triggers]
+on = {"when": {"time": 6}, "do": [{"say": "cmp_new_training"}]}
+on = {"when": {"time": 45}, "do": [{"memo": "Picking up: left-click one of your staff (or hold the button and drag). Dropping: click a tile of the room. Dropped staff get to work there at once."}]}
+on = {"when": {"time": 268}, "do": [{"say": "cmp_new_audit"}, {"memo": "The Pearly Gate is in the food hall, south of your office. Heaven's auditors walk from there to your Boss. Meet them on the way.", "at": "s"}]}
+on = {"when": {"wave": 1}, "do": [{"say": "cmp_gluttony_inspector"}, {"memo": "A Cherub Intern came through the Pearly Gate. \"Is this the kitchen?\""}]}
+on = {"when": {"wave": 2}, "do": [{"say": "cmp_gluttony_two"}]}
+on = {"when": {"time": 300}, "do": [{"tiles": "f", "kind": "floor"}, {"say": "cmp_gluttony_gravy"}, {"memo": "The gravy river has cooled. There is a ford to the old food court's vault.", "at": "f"}]}
+
+[markers]
+h = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 1, "level": 1}
+g = {"tile": "floor", "claim": true, "spawn": "GOBLIN", "owner": 1, "level": 1}
+f = {"tile": "lava"}
+s = {"tile": "floor"}
+
+[map]
+%%%%%%%%%%%%%%%%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%
+%%%...%%%%%%%%%%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%
+%%%.P.%%%%%%%%%%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%
+%%%...%%%%%%%%%%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%%,LLLL,,,,TT,,,,%%%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%%,LLLL,BB,TT,,,,%%%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%%,LLLL,BB,,,,,,,%%%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%%,,,,,,,,,,,,,,,%$$%%%~~~%%%%%%%%%%%%%%%%%
+%%%%%,,,,,,,,,,,,,,,%$$%%%~~~%%%%%%%%%%%%%%%%%
+%%%%%,,,,,,,,,,,,,,,%%%%%%~~~%%%%$$$$$%%%%%%%%
+%%%%%,,,,,,,1,,,,,,,%%%%%%~~~%%%%$...$%%%%%%%%
+%%%%%,,,,,,,,,,,hh,,%%%%%%~~~%%%%$...$%%%%%%%%
+%%%%%,,,,,,,,,,hgg,,%%%%%%fff%...$...$%%%%%%%%
+%%%%%,,,,,%%%%%hhg,,%%%%%%fff%...$...$%%%%%%%%
+%%%%%%%%%%%%%%%,,,,,%%%%%%fff%...$...$%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%~~~%%%%$$$$$%%%%%%%%
+%%$$%%%%%%%%%%%%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%
+%%$$%%%%%%%%%%%%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%..................%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%..................%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%..##..##..##..##..%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%......ssssss......%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%..................%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%..##..##..##..##..%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%..................%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%..................%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%...%%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%.G.%%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%...%%%%%%%%%%%%~~~%%%%%%%%%%%%%%%%%

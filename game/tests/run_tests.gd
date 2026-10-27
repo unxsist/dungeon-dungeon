@@ -29,8 +29,9 @@ func _initialize() -> void:
 		"test_micromanagement", "test_meetings", "test_legal_counsel", "test_it_support", "test_temps",
 		"test_regional_manager", "test_inspector", "test_staff_waves", "test_replication_new_staff",
 		# Campaign
-		"test_campaign_levels", "test_campaign_unlocks", "test_campaign_objectives", "test_campaign_fail_and_triggers",
-		"test_campaign_career", "test_replication_campaign",
+		"test_campaign_levels", "test_campaign_curve", "test_campaign_unlocks", "test_campaign_objectives",
+		"test_mission_use_objectives", "test_campaign_fail_and_triggers", "test_campaign_career", "test_campaign_migration",
+		"test_replication_campaign",
 		# Explore: fog of war, points of interest, corporate events
 		"test_fog_basics", "test_fog_replication", "test_pois_fair", "test_gem_seam", "test_crates",
 		"test_soul_vent", "test_ruin_applicants", "test_outpost_guards", "test_hostile_rehire",
@@ -2743,7 +2744,7 @@ func _mission(n: int, ai := -1) -> Array:
 
 
 func test_campaign_levels() -> bool:
-	check(Campaign.count() == 8, "eight missions")
+	check(Campaign.count() == 12, "twelve missions")
 	for n in range(1, Campaign.count() + 1):
 		var lv := LevelLoader.parse_file(Campaign.path(n))
 		var st := LevelLoader.build(lv)
@@ -2753,6 +2754,15 @@ func test_campaign_levels() -> bool:
 		check(st.count_creatures(0, Defs.Creature.IMP) > 0, "mission %d: starting imps" % n)
 		check(not lv["briefing"].is_empty() and not lv["debrief_won"].is_empty(), "mission %d: briefing and debrief" % n)
 		check(not lv["objectives"]["primary"].is_empty(), "mission %d: a primary objective" % n)
+		check(Campaign.theme(n) == Campaign.THEMES[n - 1], "mission %d is the %s floor" % [n, Campaign.THEMES[n - 1]])
+		# Every line Head Office says in it has an entry (and takes: audio_smoke).
+		var keys: Array[String] = [String(lv["mission"].get("say_brief", "")), String(lv["mission"].get("say_won", "cmp_won"))]
+		for t: Dictionary in lv["triggers"]:
+			for a: Dictionary in t.get("do", []):
+				if a.has("say"):
+					keys.append(String(a["say"]))
+		for k in keys:
+			check(k == "" or Narrator.LINES.has(k), "mission %d: Head Office's line %s is known" % [n, k])
 	# The format: claimed territory, rooms and markers.
 	var lv2 := LevelLoader.parse("[mission]\nid = t\n[markers]\na = {\"tile\": \"floor\", \"claim\": true, \"spawn\": \"HELLHOUND\", \"owner\": 1, \"level\": 2}\n[map]\n%%%%%%%%%%\n%,,,,,,TT%\n%,,,,,,TT%\n%,,1,,a,=%\n%,,,,,,%%%\n%,,,,,%$*%\n%%%%%%%%%%\n")
 	var s2 := LevelLoader.build(lv2)
@@ -2768,20 +2778,31 @@ func test_campaign_levels() -> bool:
 		if c.kind == Defs.Creature.HELLHOUND and c.faction == 0 and c.level == 2:
 			hounds += 1
 	check(hounds == 1, "marker spawns a level 2 hellhound")
+	var bad := LevelLoader.parse("[mission]\nid = t\nnew = {\"rooms\": [\"JACUZZI\"], \"mechanics\": [\"golf\"]}\n[map]\n%%%%%%%\n%,,1,,%\n%%%%%%%\n")
+	var unknown := 0
+	for e: String in LevelLoader.validate(bad, LevelLoader.build(bad)):
+		unknown += 1 if e.contains("new: unknown") else 0
+	check(unknown == 2, "unknown introductions are level errors")
 	return true
 
 
 func test_campaign_unlocks() -> bool:
 	var u1 := Campaign.unlocks_for(1)
-	check(u1["rooms"] == [Defs.Room.TREASURY, Defs.Room.LAIR, Defs.Room.BREAK_ROOM], "mission 1 offers the three basic rooms")
-	check(Defs.Room.TRAINING in Campaign.unlocks_for(2)["rooms"], "mission 1 grants the Training Room")
-	check(Defs.Spell.MEETING in Campaign.unlocks_for(2)["spells"], "and the Rally Flag")
-	check(Defs.Room.LIBRARY in Campaign.unlocks_for(3)["rooms"] and Defs.Trap.RED_TAPE in Campaign.unlocks_for(3)["traps"], "mission 2 grants the Library and traps")
+	check(u1["rooms"] == [Defs.Room.TREASURY, Defs.Room.LAIR], "mission 1 offers a Treasury and a Lair")
+	check(u1["spells"] == [Defs.Spell.SUMMON_IMP] and u1["traps"].is_empty() and u1["heroes"].is_empty(), "Summon Imp, no traps, no heroes")
+	check(u1["creatures"] == [Defs.Creature.IMP, Defs.Creature.GOBLIN], "imps and Accountant Goblins")
+	check(Defs.Room.BREAK_ROOM in Campaign.unlocks_for(2)["rooms"] and Defs.Creature.HELLHOUND in Campaign.unlocks_for(2)["creatures"], "mission 2: the Break Room and Hellhounds")
+	check(Campaign.unlocks_for(3)["heroes"] == [Defs.Creature.CHERUB], "mission 3: a cherub audit")
+	check(Defs.Spell.OVERTIME in Campaign.unlocks_for(4)["spells"] and not Defs.Spell.MEETING in Campaign.unlocks_for(5)["spells"], "Overtime in 4, the Rally Flag not before 6")
+	check(Defs.Spell.MEETING in Campaign.unlocks_for(6)["spells"] and Defs.Trap.RED_TAPE in Campaign.unlocks_for(6)["traps"], "everything earlier stays on offer")
+	var u12 := Campaign.unlocks_for(12)
+	check(u12["rooms"].size() == Defs.BUILDABLE_ROOMS.size() and u12["spells"].size() == Defs.SPELL_PROPS.size() and u12["traps"].size() == Defs.TRAP_PROPS.size(),
+		"the finale offers everything")
 	var m := _mission(1)
 	var host: Host = m[0]
 	var sim := host.sim
 	var h := sim.state.factions[0].heart
-	check(Objectives.allows(sim.state, "rooms", Defs.Room.TREASURY) and not Objectives.allows(sim.state, "rooms", Defs.Room.LIBRARY), "allows() reads the mission's rules")
+	check(Objectives.allows(sim.state, "rooms", Defs.Room.TREASURY) and not Objectives.allows(sim.state, "rooms", Defs.Room.BREAK_ROOM), "allows() reads the mission's rules")
 	var lib_tile := h + Vector2i(2, 2)
 	var before := sim.rejected[0]
 	sim.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": lib_tile, "b": lib_tile, "r": Defs.Room.LIBRARY})
@@ -2790,22 +2811,38 @@ func test_campaign_unlocks() -> bool:
 	sim.queue_command(0, {"c": Simulation.Cmd.CAST, "s": Defs.Spell.MEETING, "p": h + Vector2i(0, 2)})
 	host.step_once()
 	check(sim.state.arsenal.rally_of(0).x < 0, "a locked spell is refused")
-	# A Library exists anyway (say, a scenario): portals still don't hire what the mission doesn't offer.
+	# A Break Room exists anyway (say, a scenario): portals still don't hire what the mission doesn't offer.
 	for dx in 3:
-		sim.emit({"t": GameState.Ev.ROOM, "p": h + Vector2i(dx - 1, 2), "r": Defs.Room.LIBRARY, "v": 0})
-	check(not Defs.Creature.SUCCUBUS in sim.recruit_candidates(0), "no succubus in mission 1")
-	# Outside the campaign everything is on offer.
+		sim.emit({"t": GameState.Ev.ROOM, "p": h + Vector2i(dx - 1, 2), "r": Defs.Room.BREAK_ROOM, "v": 0})
+	check(not Defs.Creature.HELLHOUND in sim.recruit_candidates(0), "no hellhound in mission 1")
+	# Research past a threshold a mission doesn't offer: cleared quietly.
+	sim.take_notices()
+	sim.add_stock(0, 200, sim.state.factions[0].craft)
+	for i in 2 * Defs.TICK_RATE:
+		host.step_once()
+	var loud := false
+	for note: Dictionary in sim.take_notices():
+		loud = loud or String(note["text"]).begins_with("R&D cleared")
+	check(not loud, "no 'R&D cleared' memo for spells the mission doesn't offer")
+	# Outside the campaign everything is on offer: skirmish and Orientation Day.
 	var free := Simulation.new(MapGen.generate(3, 48, 2))
-	check(Objectives.allows(free.state, "rooms", Defs.Room.LIBRARY), "skirmish: no limits")
-	# The AI keeps to the list: mission 2 (Training is on offer, the Library isn't), every keeper on AI.
-	var m2 := _mission(2, KeeperAI.Level.HARD)
-	var h2: Host = m2[0]
+	check(free.state.mission.is_empty() and Objectives.allows(free.state, "rooms", Defs.Room.LIBRARY), "skirmish: no limits")
+	var kinds := {}
+	for k in 30:
+		for kind in free.heroes.wave_kinds(4):
+			kinds[kind] = true
+	check(kinds.has(Defs.Creature.ANGEL) and kinds.has(Defs.Creature.PALADIN), "skirmish audits bring every hero")
+	var tut := MatchConfig.generate({"tutorial": true}, 5)
+	check(tut.mission.is_empty(), "Orientation Day is not a campaign mission")
+	# The AI keeps to the list: mission 6 (no HR Office yet), every keeper on AI.
+	var m6 := _mission(6, KeeperAI.Level.HARD)
+	var h6: Host = m6[0]
 	for i in 3000:
-		h2.step_once()
-	check(h2.sim.rejected[0] == 0 and h2.sim.rejected[1] == 0, "AI keepers issue no refused commands (%s)" % [h2.sim.rejected])
-	check(h2.sim.rooms_of(0, Defs.Room.LIBRARY) == 0 and h2.sim.rooms_of(1, Defs.Room.LIBRARY) == 0, "nobody builds a locked Library")
+		h6.step_once()
+	check(h6.sim.rejected[0] == 0 and h6.sim.rejected[1] == 0, "AI keepers issue no refused commands (%s)" % [h6.sim.rejected])
+	check(h6.sim.rooms_of(0, Defs.Room.HR_OFFICE) == 0 and h6.sim.rooms_of(1, Defs.Room.CONFERENCE) == 0, "nobody builds a room the mission doesn't offer")
 	host.free()
-	h2.free()
+	h6.free()
 	return true
 
 
@@ -2823,37 +2860,34 @@ func test_campaign_objectives() -> bool:
 	for y in range(-6, 7):
 		for x in range(-6, 7):
 			var p := h + Vector2i(x, y)
-			if maxi(absi(x), absi(y)) > 2 and st.grid.in_bounds(p) and spots.size() < 12:
+			if maxi(absi(x), absi(y)) > 2 and st.grid.in_bounds(p) and spots.size() < 8:
 				spots.append(p)
 	for i in spots.size():
-		var room: int = [Defs.Room.TREASURY, Defs.Room.LAIR, Defs.Room.BREAK_ROOM][i / 4]
+		var room: int = [Defs.Room.TREASURY, Defs.Room.LAIR][i / 4]
 		sim.emit({"t": GameState.Ev.TILE, "p": spots[i], "k": Defs.Tile.FLOOR, "o": 0, "h": 0, "e": 1})
 		sim.emit({"t": GameState.Ev.ROOM, "p": spots[i], "r": room, "v": 0})
 	for i in 10:
 		host.step_once()
 	check(obj.objs[0]["done"], "rooms objective done")
 	check(st.mission["result"] == "", "not won yet")
-	# The night shift: claim the old Break Room and its sleepers sign on (walk-ins, a free room).
-	for p: Vector2i in obj.markers["n"] + obj.markers["a"] + obj.markers["g"]:
-		sim.emit({"t": GameState.Ev.TILE, "p": p, "k": Defs.Tile.FLOOR, "o": 0, "h": 0, "e": st.grid.get_elev(p)})
-	for i in 30:
-		host.step_once()
-	check(obj.walk_ins == 2 and obj.headhunted == 0, "the night shift signed on (walk-ins %d, not headhunts)" % obj.walk_ins)
-	check(sim.rooms_of(0, Defs.Room.BREAK_ROOM) > 4, "and the old Break Room is ours")
 	for i in 2:
-		sim.spawn_creature(Defs.Creature.HELLHOUND, 0, h + Vector2i(0, 2))
-	sim.set_resources(0, 3200, st.factions[0].souls)
+		sim.spawn_creature(Defs.Creature.GOBLIN, 0, h + Vector2i(0, 2))
+	sim.spawn_creature(Defs.Creature.HELLHOUND, 0, h + Vector2i(0, 2))
+	for i in 10:
+		host.step_once()
+	check(obj.objs[1]["cur"] == 2 and not obj.objs[1]["done"], "only goblins count for 'Hire 3 Accountant Goblins'")
+	sim.spawn_creature(Defs.Creature.GOBLIN, 0, h + Vector2i(0, 2))
+	sim.set_resources(0, 2200, st.factions[0].souls)
 	for i in 10:
 		host.step_once()
 	check(st.mission["result"] == "won", "all primaries done: won")
 	check(st.winner == 0 and st.ended_at >= 0, "the match is over, won by the player")
-	check(String(st.mission["grade"]) in ["A", "B", "C", "D"] and int(st.mission["stars"]) == 2, "graded with the night-shift bonus: %s %s stars" % [st.mission["grade"], st.mission["stars"]])
+	check(String(st.mission["grade"]) in ["A", "B", "C", "D"] and int(st.mission["stars"]) == 1, "graded, no bonus: %s %s stars" % [st.mission["grade"], st.mission["stars"]])
 	var vault_failed := false
 	for o: Dictionary in st.mission["obj"]:
 		if o["id"] == "vault":
 			vault_failed = o["failed"]
 	check(vault_failed, "the vault bonus was missed")
-	# Grades: slow and costly is worse.
 	var g := obj.grade()
 	check(int(g[0]) <= 100 and int(g[2]) <= 3, "score and stars in range")
 	host.free()
@@ -2861,85 +2895,84 @@ func test_campaign_objectives() -> bool:
 
 
 func test_campaign_fail_and_triggers() -> bool:
-	# Mission 5: a staff member quitting loses the mission.
-	var m := _mission(5)
+	# A staff member quitting loses a mission with a quit fail (mission 3, with the fail added).
+	var m := _mission(3)
 	var host: Host = m[0]
 	var obj: Objectives = m[1]
+	obj.fails.append({"kind": "quit", "text": "Someone quit."})
 	var sim := host.sim
 	host.step_once()
 	var quitter: Creature = null
 	for c: Creature in sim.state.creatures.values():
-		if c.faction == 0 and c.kind == Defs.Creature.TROLL:
+		if c.faction == 0 and c.kind == Defs.Creature.GOBLIN:
 			quitter = c
 			break
-	# Furious and about to walk out (Downsizing has no claimed portal: it leaves on the spot).
+	# Furious and about to walk out (no claimed portal: it leaves on the spot).
 	var qb := sim.ai.brain(quitter)
 	qb["mood"] = 0.0
 	qb["rage"] = Defs.QUIT_AFTER_SEC - 6
 	for i in 10 * Defs.TICK_RATE:
 		host.step_once()
-	check(not sim.state.creatures.has(quitter.id), "the troll walked out")
+	check(not sim.state.creatures.has(quitter.id), "the goblin walked out")
 	check(obj.quits == 1, "the quit was seen")
-	check(sim.state.mission["result"] == "lost", "a quit loses Downsizing")
+	check(sim.state.mission["result"] == "lost", "a quit loses the mission")
 	check(sim.state.winner == Defs.NO_FACTION and sim.state.ended_at >= 0, "the match ended without a winner")
 	host.free()
-	# Mission 5's ford: lava becomes floor at 5:00.
-	var m5 := _mission(5)
-	var h5: Host = m5[0]
-	var o5: Objectives = m5[1]
-	var ford: Vector2i = o5.markers["f"][0]
-	check(h5.sim.state.grid.get_kind(ford) == Defs.Tile.LAVA, "the ford starts as gravy (lava)")
-	for i in 300 * Defs.TICK_RATE + 20:
-		h5.step_once()
-	check(h5.sim.state.grid.get_kind(ford) == Defs.Tile.FLOOR, "the ford cools at 5:00")
-	h5.free()
-	# Mission 2: Branch 13 naps until 8:00, then plays Easy.
-	var m2 := _mission(2)
-	var h2: Host = m2[0]
-	check(not h2.sim.keepers.has(1), "the rival naps (no AI)")
-	check(h2.sim.state.factions[1].heart_hp == int(Defs.HEART_HP * 0.6), "three centuries without maintenance: its Boss starts at 60%")
-	for i in 480 * Defs.TICK_RATE + 20:
-		h2.step_once()
-	check(h2.sim.keepers.has(1) and h2.sim.keepers[1].level == KeeperAI.Level.EASY, "the rival wakes up on Easy")
-	h2.free()
-	# Mission 3: audits are capped at three, the third brings the tagged Inspector.
+	# Mission 3's ford: gravy (lava) becomes floor at 5:00.
 	var m3 := _mission(3)
 	var h3: Host = m3[0]
 	var o3: Objectives = m3[1]
-	check(h3.sim.state.next_wave == 240 * Defs.TICK_RATE, "the first audit is scheduled at 4:00")
-	for w in 3:
-		h3.sim.heroes.start_wave()
+	var ford: Vector2i = o3.markers["f"][0]
+	check(h3.sim.state.grid.get_kind(ford) == Defs.Tile.LAVA, "the ford starts as gravy (lava)")
+	for i in 300 * Defs.TICK_RATE + 20:
 		h3.step_once()
-	check(h3.sim.state.wave == 3 and h3.sim.state.next_wave == -1, "no fourth audit")
-	check(o3.tags.has("inspector") and h3.sim.state.creatures.has(int(o3.tags["inspector"])), "the Inspector arrived with audit 3")
-	var insp: Creature = h3.sim.state.creatures[int(o3.tags["inspector"])]
-	h3.sim.combat.harm(insp, 99999, 0, "test")
-	for i in 20:
-		h3.step_once()
-	var done := false
-	for o: Dictionary in h3.sim.state.mission["obj"]:
-		if o["id"] == "inspector":
-			done = o["done"]
-	check(done, "defeating the Inspector ticks his objective")
+	check(h3.sim.state.grid.get_kind(ford) == Defs.Tile.FLOOR, "the ford cools at 5:00")
 	h3.free()
-	# Mission 4: headhunts are counted when a rival's employee switches to you.
-	var m4 := _mission(4)
-	var h4: Host = m4[0]
-	var o4: Objectives = m4[1]
-	h4.step_once()
-	for c: Creature in h4.sim.state.creatures.values():
-		if c.faction == 1 and c.kind == Defs.Creature.SUCCUBUS:
-			h4.sim.emit({"t": GameState.Ev.OWNER, "id": c.id, "f": 0})
-			break
+	# Mission 6: Branch 13 naps until 6:00, then plays Easy.
+	var m6 := _mission(6)
+	var h6: Host = m6[0]
+	check(not h6.sim.keepers.has(1), "the rival naps (no AI)")
+	check(h6.sim.state.factions[1].heart_hp == int(Defs.HEART_HP * 0.6), "three centuries without maintenance: its Boss starts at 60%")
+	for i in 360 * Defs.TICK_RATE + 20:
+		h6.step_once()
+	check(h6.sim.keepers.has(1) and h6.sim.keepers[1].level == KeeperAI.Level.EASY, "the rival wakes up on Easy")
+	h6.free()
+	# Mission 5: audits are capped at three, the third brings the tagged Paladin.
+	var m5 := _mission(5)
+	var h5: Host = m5[0]
+	var o5: Objectives = m5[1]
+	check(h5.sim.state.next_wave == 270 * Defs.TICK_RATE, "the first audit is scheduled at 4:30")
+	for w in 3:
+		h5.sim.heroes.start_wave()
+		h5.step_once()
+	check(h5.sim.state.wave == 3 and h5.sim.state.next_wave == -1, "no fourth audit")
+	check(o5.tags.has("paladin") and h5.sim.state.creatures.has(int(o5.tags["paladin"])), "the Paladin arrived with audit 3")
+	var pal: Creature = h5.sim.state.creatures[int(o5.tags["paladin"])]
+	h5.sim.combat.harm(pal, 99999, 0, "test")
 	for i in 20:
-		h4.step_once()
-	check(o4.headhunted == 1, "a headhunt is counted")
-	var bonus_done := false
-	for o: Dictionary in h4.sim.state.mission["obj"]:
-		if o["id"] == "succubus":
-			bonus_done = o["done"]
-	check(bonus_done, "poaching a succubus ticks the bonus")
-	h4.free()
+		h5.step_once()
+	var done := false
+	for o: Dictionary in h5.sim.state.mission["obj"]:
+		if o["id"] == "paladin":
+			done = o["done"]
+	check(done, "defeating the Paladin ticks his objective")
+	h5.free()
+	# Mission 7: headhunts are counted when a rival's employee switches to you; two bring the union.
+	var m7 := _mission(7)
+	var h7: Host = m7[0]
+	var o7: Objectives = m7[1]
+	h7.step_once()
+	var trolls := _count_kind_creatures(h7.sim.state, 1, Defs.Creature.TROLL).size()
+	var poached := 0
+	for c: Creature in h7.sim.state.creatures.values():
+		if c.faction == 1 and c.kind != Defs.Creature.IMP and poached < 2:
+			h7.sim.emit({"t": GameState.Ev.OWNER, "id": c.id, "f": 0})
+			poached += 1
+	for i in 20:
+		h7.step_once()
+	check(o7.headhunted == 2, "headhunts are counted (%d)" % o7.headhunted)
+	check(_count_kind_creatures(h7.sim.state, 1, Defs.Creature.TROLL).size() == trolls + 2, "the rival called in the union")
+	h7.free()
 	return true
 
 
@@ -2959,23 +2992,194 @@ func test_campaign_career() -> bool:
 	Campaign.save_career(c)
 	var back := Campaign.load_career()
 	check(back["completed"].has(1) and String(back["grades"][1]) == "B", "the career survives a save and load")
+	check(not back["seen"].has(3), "mission 3's introductions not seen yet")
+	Campaign.mark_seen(3)
+	check(Campaign.load_career()["seen"].has(3), "and now they are")
 	Campaign.reset_career()
 	check(Campaign.load_career()["completed"].is_empty(), "reset career")
-	for n in range(1, 9):
+	for n in range(1, 12):
 		c["completed"][n] = true
-	check(Campaign.rank_title(Campaign.completed_count(c)) == "Chief Executive Overlord", "all eight: CEO")
+	check(Campaign.rank_title(Campaign.completed_count(c)) == "VP of Torment", "eleven: VP")
+	c["completed"][12] = true
+	check(Campaign.rank_title(Campaign.completed_count(c)) == "Chief Executive Overlord", "all twelve: CEO")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://campaign_test.cfg"))
 	Campaign.save_path = Campaign.SAVE_PATH
+	return true
+
+
+func test_campaign_curve() -> bool:
+	var seen := {}
+	for n in range(1, Campaign.count() + 1):
+		var items := Campaign.new_items(n)
+		check(items.size() >= 1 and items.size() <= 7, "mission %d introduces a few things (%d)" % [n, items.size()])
+		for item in items:
+			var key := "%s/%s" % [item["cat"], item["id"]]
+			check(not seen.has(key), "%s is introduced once (again in mission %d)" % [key, n])
+			seen[key] = n
+	for room: int in Defs.BUILDABLE_ROOMS:
+		check(seen.has("rooms/" + String(Defs.Room.keys()[room])), "the %s is introduced" % Defs.room_prop(room, "name"))
+	for s: int in Defs.SPELL_PROPS:
+		check(seen.has("spells/" + String(Defs.Spell.keys()[s])), "%s is introduced" % Defs.spell_prop(s, "name"))
+	for t: int in Defs.TRAP_PROPS:
+		check(seen.has("traps/" + String(Defs.Trap.keys()[t])), "%s is introduced" % Defs.trap_prop(t, "name"))
+	for k: int in Defs.CREATURE_PROPS:
+		var cat := "heroes" if Defs.is_hero(k) else "creatures"
+		check(k == Defs.Creature.IMP or seen.has("%s/%s" % [cat, Defs.Creature.keys()[k]]), "the %s is introduced" % Defs.creature_title(k))
+	for m: String in Campaign.MECHANICS:
+		check(seen.has("mechanics/" + m), "the %s mechanic is introduced" % m)
+	# The order the brief asks for: no rival before the basics, small audits before big ones, the
+	# hardest things late.
+	check(int(seen["mechanics/rivals"]) >= 5 and int(seen["heroes/CHERUB"]) < int(seen["heroes/ANGEL"]), "rivals after the basics; a cherub before angels")
+	check(int(seen["heroes/ARCHANGEL"]) == Campaign.count() and int(seen["rooms/HR_OFFICE"]) >= 10, "the Regional Manager and HR come late")
+	for n in range(1, Campaign.count() + 1):
+		var lv := Campaign.level(n)
+		var fog := bool(lv["mission"].get("fog", false))
+		var events: Variant = lv["mission"].get("events", false)
+		var has_events: bool = (events is bool and events) or ((events is int or events is float) and float(events) > 0.0)
+		if fog:
+			check(n >= int(seen["mechanics/fog"]), "mission %d: no fog before it is introduced" % n)
+		if has_events:
+			check(n >= int(seen["mechanics/events"]), "mission %d: no corporate events before they are introduced" % n)
+		if fog and has_events:
+			check(n >= 11, "fog and events together only late (mission %d)" % n)
+		if not (lv["mission"].get("keepers", []) as Array).is_empty():
+			check(n >= int(seen["mechanics/rivals"]), "mission %d: no rival before rivals are introduced" % n)
+	check(Campaign.new_titles(4).has("Library") and Campaign.new_titles(4).has("Mandatory Overtime"), "titles name what is new")
+	check(Campaign.grant_titles(3) == Array(["Library", "Succubus from HR", "Mandatory Overtime"], TYPE_STRING, "", null), "mission 3 clears you for mission 4's things: %s" % [Campaign.grant_titles(3)])
+	check(Campaign.level(3)["mission"]["grants"].has("rooms"), "screens find the next mission's things as the level's grants")
+	return true
+
+
+func test_mission_use_objectives() -> bool:
+	# Mission 2: slaps.
+	var m := _mission(2)
+	var host: Host = m[0]
+	var obj: Objectives = m[1]
+	var sim := host.sim
+	host.step_once()
+	var goblin: Creature = null
+	for c: Creature in sim.state.creatures.values():
+		if c.faction == 0 and c.kind == Defs.Creature.GOBLIN:
+			goblin = c
+	sim.queue_command(0, {"c": Simulation.Cmd.SLAP, "id": goblin.id})
+	for i in 12:
+		host.step_once()
+	check(obj.slaps == 1 and int(obj.objs[2]["cur"]) == 1, "a slap counts (%d)" % obj.slaps)
+	for i in Defs.SLAP_TICKS + 20:
+		host.step_once()
+	sim.queue_command(0, {"c": Simulation.Cmd.SLAP, "id": goblin.id})
+	for i in 12:
+		host.step_once()
+	check(obj.slaps == 2, "slapping the same goblin again counts again")
+	host.free()
+	# Mission 3: drop a hound on the Training Room.
+	m = _mission(3)
+	host = m[0]
+	obj = m[1]
+	sim = host.sim
+	host.step_once()
+	var st := sim.state
+	var h := st.factions[0].heart
+	var room_tile := Vector2i(-1, -1)
+	for i in st.grid.kind.size():
+		var p := st.grid.pos(i)
+		if st.grid.owner[i] == 1 and st.grid.kind[i] == Defs.Tile.FLOOR and st.grid.room[i] == Defs.Room.NONE and (p - h).length() > 3.0:
+			room_tile = p
+			break
+	sim.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": room_tile, "b": room_tile, "r": Defs.Room.TRAINING})
+	host.step_once()
+	check(st.grid.get_room(room_tile) == Defs.Room.TRAINING, "a Training Room tile")
+	var hound: Creature = null
+	for c: Creature in st.creatures.values():
+		if c.faction == 0 and c.kind == Defs.Creature.HELLHOUND:
+			hound = c
+	sim.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": hound.id})
+	host.step_once()
+	sim.queue_command(0, {"c": Simulation.Cmd.DROP, "p": room_tile})
+	for i in 30:
+		host.step_once()
+	check(obj.assigned.get(hound.id, -1) == Defs.Room.TRAINING and int(obj.objs[1]["cur"]) == 1, "dropping a hound on the Training Room counts (%s)" % [obj.assigned])
+	host.free()
+	# Mission 4: research clears Overtime, then casting it counts.
+	m = _mission(4)
+	host = m[0]
+	obj = m[1]
+	sim = host.sim
+	host.step_once()
+	check(not obj.objs[2]["done"], "Overtime is not researched yet")
+	sim.add_stock(0, 20, sim.state.factions[0].craft)
+	for i in 2 * Defs.TICK_RATE:
+		host.step_once()
+	check(obj.objs[2]["done"], "research cleared Overtime")
+	var target: Creature = null
+	for c: Creature in sim.state.creatures.values():
+		if c.faction == 0 and c.kind == Defs.Creature.HELLHOUND:
+			target = c
+	sim.queue_command(0, {"c": Simulation.Cmd.CAST, "s": Defs.Spell.OVERTIME, "id": target.id, "p": target.tile})
+	for i in 12:
+		host.step_once()
+	check(int(obj.casts.get(Defs.Spell.OVERTIME, 0)) == 1 and int(obj.objs[3]["cur"]) == 1, "a cast counts (%s)" % [obj.casts])
+	host.free()
+	# Mission 5: installed traps count, blueprints don't.
+	m = _mission(5)
+	host = m[0]
+	obj = m[1]
+	sim = host.sim
+	host.step_once()
+	st = sim.state
+	var spots: Array[Vector2i] = []
+	for i in st.grid.kind.size():
+		var p := st.grid.pos(i)
+		if st.grid.owner[i] == 1 and st.grid.kind[i] == Defs.Tile.FLOOR and Traps.placement_error(st, 0, Defs.Trap.RED_TAPE, p) == "":
+			spots.append(p)
+	sim.traps.place(0, Defs.Trap.RED_TAPE, spots[0], Defs.TrapState.BLUEPRINT)
+	sim.traps.place(0, Defs.Trap.RED_TAPE, spots[1], Defs.TrapState.ARMED)
+	for i in 12:
+		host.step_once()
+	check(int(obj.objs[2]["cur"]) == 1, "one armed Red Tape (the blueprint doesn't count)")
+	host.free()
+	return true
+
+
+func test_campaign_migration() -> bool:
+	Campaign.save_path = "user://campaign_migrate.cfg"
+	var cfg := ConfigFile.new()
+	cfg.set_value("career", "completed", {1: true, 2: true, 3: true, 4: true, 6: true})
+	cfg.set_value("career", "grades", {1: "A", 2: "B", 3: "C", 4: "A", 6: "B"})
+	cfg.set_value("career", "stars", {1: 3, 2: 2, 3: 1, 4: 3, 6: 2})
+	cfg.set_value("career", "times", {1: 9000, 2: 20000, 3: 18000, 4: 25000, 6: 17000})
+	cfg.set_value("career", "last", 5)
+	cfg.save(Campaign.save_path)
+	var c := Campaign.load_career()
+	# Four in a row (1-4; 6 doesn't continue the streak): six of twelve floors.
+	check(c["completed"].size() == 6 and c["completed"].has(6) and not c["completed"].has(7), "four of eight done -> floors 1-6 (%s)" % [c["completed"].keys()])
+	check(String(c["grades"].get(1, "")) == "A" and String(c["grades"].get(6, "")) == "B" and String(c["grades"].get(5, "")) == "C",
+		"grades follow their missions to the new floors (%s)" % [c["grades"]])
+	check(not c["grades"].has(7) and not c["grades"].has(8), "nothing beyond the floors on file")
+	check(Campaign.next_mission(c) == 7 and Campaign.is_open(c, 7) and not Campaign.is_open(c, 8), "floor 7 is next")
+	check(String(c["note"]).contains("floors 1 to 6"), "a note explains it: %s" % c["note"])
+	var again := Campaign.load_career()
+	check(again["completed"].size() == 6, "migrated once, saved as version 2")
+	check(Campaign.take_note(again) != "" and Campaign.take_note(Campaign.load_career()) == "", "the note shows once")
+	var empty := ConfigFile.new()
+	empty.set_value("career", "completed", {})
+	empty.save(Campaign.save_path)
+	check(Campaign.load_career()["completed"].is_empty() and Campaign.load_career()["note"] == "", "an empty old career stays empty, without a note")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Campaign.save_path))
+	Campaign.save_path = Campaign.SAVE_PATH
+	# Saves from the old ladder find their mission by id.
+	check(Campaign.number_of("compliance_week") == 5 and Campaign.number_of("regional_manager") == 12, "missions are found by id on their new floors")
+	check(Campaign.number_of("downsizing") == 0, "a mission that is gone isn't found")
 	return true
 
 
 func test_replication_campaign() -> bool:
 	var host := Host.new()
 	host.auto_tick = false
-	host.setup(MatchConfig.mission_state(6), [0], KeeperAI.Level.NORMAL)
+	host.setup(MatchConfig.mission_state(8), [0], KeeperAI.Level.NORMAL)
 	var client := Client.new()
 	var _link := LocalLink.new(host, client)
-	var obj := Objectives.new(host.sim, Campaign.level(6), 0, 6)
+	var obj := Objectives.new(host.sim, Campaign.level(8), 0, 8)
 	obj.setup()
 	host.ticked.connect(obj.on_ticked)
 	host.sim.set_keeper_ai(0, KeeperAI.Level.NORMAL)
@@ -3954,42 +4158,37 @@ func test_qa_search_shortcuts() -> bool:
 
 func test_level_points_of_interest() -> bool:
 	var s1 := MatchConfig.mission_state(1)
-	var lv1 := Campaign.level(1)
-	var tiles := LevelLoader.marker_tiles(lv1)
-	var g := s1.grid
-	var sleepers := 0
-	for c: Creature in s1.creatures.values():
-		if c.faction == Defs.NEUTRAL and c.state == Defs.CState.SLEEP and c.mood >= Defs.MOOD_FIGHT:
-			sleepers += 1
-	check(sleepers == 2, "mission 1: the night shift sleeps in the old Break Room (%d)" % sleepers)
-	var n0: Vector2i = tiles["n"][0]
-	check(g.get_room(n0) == Defs.Room.BREAK_ROOM and g.owner[g.idx(n0)] == 0, "...an abandoned, unowned Break Room")
-	var c0: Vector2i = tiles["c"][0]
-	check(g.get_kind(c0) == Defs.Tile.CRATE and g.hp[g.idx(c0)] == Defs.Loot.GOLD, "a crate of gold")
-	check(_count_kind(s1, Defs.Tile.VENT) == 1, "a soul vent")
-	check(g.explored.is_empty() and s1.corp_next < 0, "no fog, no random events on the first day")
-	var s2 := MatchConfig.mission_state(2)
-	check(not s2.grid.explored.is_empty() and Explore.known(s2, 0, s2.grid.idx(s2.factions[0].heart))
-		and not Explore.known(s2, 0, s2.grid.idx(s2.factions[1].heart)), "mission 2: fog of war, the rival is uncharted")
+	check(_count_kind(s1, Defs.Tile.VENT) == 0 and _count_kind(s1, Defs.Tile.CRATE) == 0, "mission 1: no points of interest yet")
+	check(s1.grid.explored.is_empty() and s1.corp_next < 0, "no fog, no random events on the first day")
+	var s8 := MatchConfig.mission_state(8)
+	check(not s8.grid.explored.is_empty() and Explore.known(s8, 0, s8.grid.idx(s8.factions[0].heart))
+		and not Explore.known(s8, 0, s8.grid.idx(s8.factions[1].heart)), "mission 8: fog of war, the rival is uncharted")
+	check(_count_kind(s8, Defs.Tile.VENT) == 1 and _count_kind(s8, Defs.Tile.CRATE) == 2 and s8.corp_next < 0, "a vent and two crates, no random events")
+	var s9 := MatchConfig.mission_state(9)
 	var guards := 0
 	var hostile := 0
-	for c: Creature in s2.creatures.values():
+	for c: Creature in s9.creatures.values():
 		if c.faction == Defs.NEUTRAL:
 			if Defs.is_hero(c.kind):
 				guards += 1
 			elif c.mood < Defs.MOOD_FIGHT:
 				hostile += 1
-	check(_count_kind(s2, Defs.Tile.OUTPOST) == 1 and guards == LevelLoader.OUTPOST_GUARDS.size(), "an outpost with its sleeping guards (%d)" % guards)
-	check(hostile == 2, "and unpaid ex-employees (%d)" % hostile)
-	var s7 := MatchConfig.mission_state(7)
-	check(s7.corp_next == 300 * Defs.TICK_RATE and not s7.grid.explored.is_empty(), "mission 7: random events from 5:00, and fog")
-	# Every level's points of interest are found by Explore.
-	var sim := Simulation.new(s2)
+	check(_count_kind(s9, Defs.Tile.OUTPOST) == 1 and guards == LevelLoader.OUTPOST_GUARDS.size(), "mission 9: an outpost with its sleeping guards (%d)" % guards)
+	check(hostile == 2, "and Lehman Brimstone's unpaid ex-employees (%d)" % hostile)
+	check(s9.corp_next == 300 * Defs.TICK_RATE and s9.grid.explored.is_empty(), "mission 9: random events from 5:00, no fog")
+	var sim := Simulation.new(s9)
 	sim.explore.rescan()
 	var types := {}
 	for site: Dictionary in sim.explore.sites:
 		types[site["type"]] = true
 	check(types.has("outpost") and types.has("ruin") and types.has("crate"), "Explore finds the level's sites %s" % [types.keys()])
+	var s11 := MatchConfig.mission_state(11)
+	check(not s11.grid.explored.is_empty() and s11.corp_next == 240 * Defs.TICK_RATE, "mission 11: fog and events together")
+	var lawyer := 0
+	for c: Creature in s11.creatures.values():
+		if c.faction == Defs.NEUTRAL and c.kind == Defs.Creature.VAMPIRE and c.state == Defs.CState.SLEEP:
+			lawyer += 1
+	check(lawyer == 1, "a Legal Counsel asleep in the abandoned HR Office")
 	return true
 
 
@@ -4002,10 +4201,10 @@ func test_mission_scripted_event() -> bool:
 	host.step_once()
 	sim.take_notices()
 	check(st.corp_next < 0, "mission 1 has no random corporate events")
-	obj._act({"event": "office_party", "lead": 1, "say": "cmp_m5_quarter"})
+	obj._act({"event": "office_party", "lead": 1, "say": "cmp_frozen_drill"})
 	var said := false
 	for n: Dictionary in sim.take_notices():
-		said = said or (n["f"] == 0 and n["say"] == "cmp_m5_quarter")
+		said = said or (n["f"] == 0 and n["say"] == "cmp_frozen_drill")
 	check(st.corp_event == "office_party" and said, "a trigger announces a corporate event, with the mission's own line")
 	for i in (int(Defs.CORP_EVENT_PROPS["office_party"]["secs"]) + 3) * Defs.TICK_RATE:
 		host.step_once()
@@ -4015,14 +4214,13 @@ func test_mission_scripted_event() -> bool:
 
 
 func test_mission_objective_kinds() -> bool:
-	var m := _mission(2)
+	var m := _mission(8)
 	var host: Host = m[0]
 	var obj: Objectives = m[1]
 	var sim := host.sim
-	var st := sim.state
 	host.step_once()
 	var pct := obj._explored_pct()
-	check(pct > 0 and pct < 50, "mission 2 starts mostly uncharted (%d%%)" % pct)
+	check(pct > 0 and pct < 50, "mission 8 starts mostly uncharted (%d%%)" % pct)
 	sim.emit({"t": GameState.Ev.REVEAL, "f": -1, "i": PackedInt32Array()})
 	check(obj._explored_pct() == 100, "the fog lifted: all of it charted")
 	sim.explore.rescan()
@@ -4032,12 +4230,6 @@ func test_mission_objective_kinds() -> bool:
 			crate = si
 	sim.explore.open_site(crate, 0)
 	check(obj._sites("crate") == 1 and obj._sites("outpost") == 0, "opened crates count for the keeper who opened them")
-	host.free()
-	m = _mission(1)
-	host = m[0]
-	obj = m[1]
-	sim = host.sim
-	host.step_once()
 	var vent := Vector2i(-1, -1)
 	for i in sim.state.grid.kind.size():
 		if sim.state.grid.kind[i] == Defs.Tile.VENT:
@@ -4049,24 +4241,43 @@ func test_mission_objective_kinds() -> bool:
 
 
 func test_mission_hero_gating() -> bool:
-	check(not Defs.Creature.SERAPH in Campaign.unlocks_for(3)["heroes"] and Defs.Creature.SERAPH in Campaign.unlocks_for(4)["heroes"],
-		"Inspectors join the regular audits after Compliance Week introduces them")
-	check(Array(Campaign.hero_titles(3)) == ["Inspector"], "the debrief names them")
+	check(Array(Campaign.hero_titles(10)) == ["Inspector"], "mission 10 introduces the Inspector")
 	check(not Campaign.clears_anything({"heroes": ["SERAPH"]}) and Campaign.clears_anything({"rooms": ["LAIR"]}), "heroes aren't a clearance")
-	for n in [3, 4]:
+	var allowed := {3: [Defs.Creature.CHERUB], 5: [Defs.Creature.CHERUB, Defs.Creature.ANGEL, Defs.Creature.PALADIN]}
+	for n: int in allowed:
 		var sim := Simulation.new(MatchConfig.mission_state(n))
-		var seraphs := 0
+		var kinds := {}
 		for k in 40:
-			seraphs += sim.heroes.wave_kinds(Defs.SERAPH_FROM_WAVE + 2).count(Defs.Creature.SERAPH)
-		if n == 3:
-			check(seraphs == 0, "mission 3's random audits bring no Inspectors (the scripted one leads the third)")
-		else:
-			check(seraphs > 0, "from mission 4 on they do (%d)" % seraphs)
+			for kind in sim.heroes.wave_kinds(Defs.SERAPH_FROM_WAVE + 2):
+				kinds[kind] = true
+		for kind: int in kinds:
+			check(kind in allowed[n], "mission %d's random audits: no %s" % [n, Defs.creature_title(kind)])
+		check(kinds.has(Defs.Creature.CHERUB), "mission %d: cherubs come" % n)
+	var s10 := Simulation.new(MatchConfig.mission_state(10))
+	var seraphs := 0
+	for k in 40:
+		seraphs += s10.heroes.wave_kinds(Defs.SERAPH_FROM_WAVE + 2).count(Defs.Creature.SERAPH)
+	check(seraphs > 0, "from mission 10 on Inspectors join random audits (%d)" % seraphs)
+	# Mission 3: a lone cherub, then two.
+	var m := _mission(3)
+	var host: Host = m[0]
+	var sim3 := host.sim
+	check(Array(sim3.heroes.teams.get(1, [])) == [Defs.Creature.CHERUB], "audit 1's team is one cherub")
+	check(sim3.state.next_wave == 330 * Defs.TICK_RATE, "the first audit at 5:30")
+	sim3.heroes.start_wave()
+	for i in 6 * Defs.WAVE_SPAWN_GAP:
+		host.step_once()
+	var heroes := 0
+	for c: Creature in sim3.state.creatures.values():
+		heroes += 1 if c.faction == Defs.HEROES else 0
+	check(heroes == 1, "the first audit is a lone cherub (%d heroes)" % heroes)
+	check(Array(sim3.heroes.wave_kinds(2)) == [Defs.Creature.CHERUB, Defs.Creature.CHERUB], "the second is two")
+	host.free()
 	return true
 
 
 func test_mission_no_skirmish_victory() -> bool:
-	for n in [2, 4]:
+	for n in [6, 7]:
 		var m := _mission(n)
 		var host: Host = m[0]
 		var obj: Objectives = m[1]
@@ -4080,8 +4291,8 @@ func test_mission_no_skirmish_victory() -> bool:
 			for note: Dictionary in sim.take_notices():
 				victory = victory or String(note["text"]).begins_with("VICTORY")
 		check(not victory, "M%d: closing the last rival sends no skirmish VICTORY memo" % n)
-		check(obj.result == ("won" if n == 2 else "lost"), "M%d: the mission's objectives decide (%s)" % [n, obj.result])
-		check(sim.state.ended_at >= 0 and sim.state.winner == (0 if n == 2 else Defs.NO_FACTION), "M%d: and the match ends once" % n)
+		check(obj.result == ("won" if n == 6 else "lost"), "M%d: the mission's objectives decide (%s)" % [n, obj.result])
+		check(sim.state.ended_at >= 0 and sim.state.winner == (0 if n == 6 else Defs.NO_FACTION), "M%d: and the match ends once" % n)
 		host.free()
 	return true
 
