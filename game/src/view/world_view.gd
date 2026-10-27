@@ -53,7 +53,9 @@ func bind(c: Client) -> void:
 
 func _on_snapshot() -> void:
 	var s := client.state
-	terrain.setup(s.grid, client.faction, s.factions)
+	var me := client.my_faction()
+	# POLISH: the terrain streams in around where the camera starts (no freeze on load or join).
+	terrain.setup(s.grid, client.faction, s.factions, me.heart if me else Vector2i(s.grid.width / 2, s.grid.height / 2))
 	terrain.bind_client(client)  # fog of war and points of interest (Explore)
 	props.setup(client)
 	room_decor.setup(client)
@@ -65,7 +67,6 @@ func _on_snapshot() -> void:
 	rig.setup(s.grid)
 	hand.setup(client, rig, creatures)
 	hand.traps_view = traps
-	var me := client.my_faction()
 	var focus := Vector2i(s.grid.width / 2, s.grid.height / 2)
 	if me:
 		focus = me.heart
@@ -81,7 +82,7 @@ func _on_events(events: Array) -> void:
 	for ev in events:
 		match ev["t"]:
 			GameState.Ev.TILE, GameState.Ev.MARK:
-				terrain.mark_dirty(ev["p"])
+				terrain.mark_dirty(ev["p"], ev["t"] == GameState.Ev.MARK)  # POLISH: a mark re-meshes one tile
 				props.on_event(ev)
 				if ev["t"] == GameState.Ev.TILE:
 					_sync_room(ev["p"])

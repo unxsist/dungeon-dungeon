@@ -193,27 +193,7 @@ func _process(delta: float) -> void:
 			_finish_drag(g)
 		else:
 			cancel_drag()
-	var mouse := pointer_override if pointer_override.x >= 0 else get_viewport().get_mouse_position()
-	var cam := rig.camera
-	var me := client.my_faction()
-	# Floor tools look through walls to the floor under the cursor.
-	var floor_tool := mode != Mode.HAND or (me != null and not me.hand.is_empty())
-	var hit := raycast_tile(g, cam.project_ray_origin(mouse), cam.project_ray_normal(mouse), floor_tool)
-	# The pointer is over a HUD panel: no hover in the world underneath.
-	var over_ui := pointer_override.x < 0 and get_viewport().gui_get_hovered_control() != null
-	if over_ui:
-		hit = {}
-	hover_tile = hit.get("tile", Vector2i(-1, -1))
-	hover_point = hit.get("point", hover_point)
-	if dragging() and g.in_bounds(hover_tile):
-		_drag_end = hover_tile
-	var aims_creature := spell_target() in ["own_creature", "own_down"]
-	var radius: float = PICK_RADIUS
-	if mode == Mode.HAND and g.in_bounds(hover_tile) and Defs.is_diggable(g.get_kind(hover_tile)):
-		radius = PICK_RADIUS_WALL
-	hover_creature = -1
-	if (mode == Mode.HAND or aims_creature) and not over_ui and not dragging():
-		hover_creature = creatures.pick(cam, mouse, client.faction, radius)
+	var hit := _update_hover(pointer_override if pointer_override.x >= 0 else get_viewport().get_mouse_position())
 	creatures.set_hovered(hover_creature)
 	creatures.hand_world = hover_point
 	creatures.hand_visible = hit.has("tile")
@@ -268,10 +248,10 @@ func _process(delta: float) -> void:
 		_update_cost_label(lo, hi, _rect.position)
 	_cost_label.visible = _rect.visible and (mode == Mode.BUILD or mode == Mode.SELL or _cost_label.text != "")
 	# Area spells: show the radius around the cursor.
-	radius = int(Defs.spell_prop(spell, "radius", 0)) if spell_target() in ["area", "tile"] else 0
+	var radius := int(Defs.spell_prop(spell, "radius", 0)) if spell_target() in ["area", "tile"] else 0
 	if radius > 0 and not dragging() and g.in_bounds(hover_tile):
-		var size := Vector2i.ONE * (2 * int(radius) + 1)
-		var lo := hover_tile - Vector2i.ONE * int(radius)
+		var size := Vector2i.ONE * (2 * radius + 1)
+		var lo := hover_tile - Vector2i.ONE * radius
 		_rect.visible = true
 		_rect.position = Vector3((lo.x + size.x * 0.5) * Defs.TILE_SIZE, TerrainMesher.base_y(g, hover_tile) + 0.35, (lo.y + size.y * 0.5) * Defs.TILE_SIZE)
 		_rect.scale = Vector3(size.x, 1, size.y)
@@ -282,6 +262,36 @@ func _process(delta: float) -> void:
 		traps_view.show_cursor(trap_kind if mode == Mode.TRAP and hover_creature < 0 else -1, hover_tile, _can_trap(hover_tile))
 
 	_update_cursor()
+
+
+## What the pointer at screen position `mouse` is over: hover_tile, hover_point and
+## hover_creature (and the drag's end tile). Returns the raycast hit ({} off the map or over
+## the HUD). Runs every frame, and again for each button press or release at the event's own
+## position: a quick click or the end of a fast drag lands where the pointer really was, not
+## where it was when the last frame was drawn.
+func _update_hover(mouse: Vector2) -> Dictionary:
+	var g := client.state.grid
+	var cam := rig.camera
+	var me := client.my_faction()
+	# Floor tools look through walls to the floor under the cursor.
+	var floor_tool := mode != Mode.HAND or (me != null and not me.hand.is_empty())
+	var hit := raycast_tile(g, cam.project_ray_origin(mouse), cam.project_ray_normal(mouse), floor_tool)
+	# The pointer is over a HUD panel: no hover in the world underneath.
+	var over_ui := pointer_override.x < 0 and get_viewport().gui_get_hovered_control() != null
+	if over_ui:
+		hit = {}
+	hover_tile = hit.get("tile", Vector2i(-1, -1))
+	hover_point = hit.get("point", hover_point)
+	if dragging() and g.in_bounds(hover_tile):
+		_drag_end = hover_tile
+	var aims_creature := spell_target() in ["own_creature", "own_down"]
+	var radius: float = PICK_RADIUS
+	if mode == Mode.HAND and g.in_bounds(hover_tile) and Defs.is_diggable(g.get_kind(hover_tile)):
+		radius = PICK_RADIUS_WALL
+	hover_creature = -1
+	if (mode == Mode.HAND or aims_creature) and not over_ui and not dragging():
+		hover_creature = creatures.pick(cam, mouse, client.faction, radius)
+	return hit
 
 
 func _update_cost_label(lo: Vector2i, hi: Vector2i, at: Vector3) -> void:
@@ -387,6 +397,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var mb := event as InputEventMouseButton
 	var g := client.state.grid
+	if (mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT) and rig and rig.camera:
+		_update_hover(pointer_override if pointer_override.x >= 0 else mb.position)
 	if mb.button_index == MOUSE_BUTTON_LEFT:
 		if mb.pressed:
 			# A press always starts over: a drag whose release we never saw is dropped.

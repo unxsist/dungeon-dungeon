@@ -2,7 +2,13 @@ class_name TerrainView
 extends Node3D
 ## Renders the grid as chunked meshes and rebuilds dirty chunks incrementally.
 
-const MAX_REBUILDS_PER_FRAME := 4
+## Dirty chunks rebuild nearest the camera first, within this much time a frame (at least one).
+const REBUILD_BUDGET_MS := 5.0
+## While the map is still filling in after setup(), a frame may spend this much.
+const FILL_BUDGET_MS := 12.0
+## setup() builds the chunks this close (in chunks) to the starting view at once; the rest of
+## the map streams in over the next frames, nearest first (no freeze on loading or joining).
+const SETUP_RADIUS := 2
 const MAX_LAVA_LIGHTS := 24
 const SKIRT_MARGIN := 80.0
 
@@ -25,7 +31,8 @@ var _lava_dirty := false
 var _lava_t := 0.0
 
 
-func setup(g: Grid, faction: int, faction_list: Array[Faction]) -> void:
+## focus: the tile the camera starts on (-1: the whole map at once).
+func setup(g: Grid, faction: int, faction_list: Array[Faction], focus: Vector2i = Vector2i(-1, -1)) -> void:
 	grid = g
 	local_faction = faction
 	factions = faction_list
@@ -37,9 +44,14 @@ func setup(g: Grid, faction: int, faction_list: Array[Faction]) -> void:
 	_dirty.clear()
 	var cw := ceili(float(grid.width) / TerrainMesher.CHUNK)
 	var chh := ceili(float(grid.height) / TerrainMesher.CHUNK)
+	var at := focus / TerrainMesher.CHUNK
 	for cy in chh:
 		for cx in cw:
-			_rebuild(Vector2i(cx, cy))
+			var key := Vector2i(cx, cy)
+			if focus.x < 0 or (absi(cx - at.x) <= SETUP_RADIUS and absi(cy - at.y) <= SETUP_RADIUS):
+				_rebuild(key)
+			else:
+				_dirty[key] = true
 	_place_lava_lights()
 	_build_skirt()
 	if not wall_deco:
@@ -72,6 +84,7 @@ func _on_events(events: Array) -> void:
 func on_reveal(ev: Dictionary) -> void:
 	var f: int = ev["f"]
 	if f < 0:
+		_mesher.clear_cache()
 		for key: Vector2i in _chunks:
 			_dirty[key] = true
 		_lava_dirty = true
@@ -98,16 +111,18 @@ func known(i: int) -> bool:
 	return ex.is_empty() or local_faction < 0 or local_faction >= Defs.MAX_FACTIONS or (ex[i] & (1 << local_faction)) != 0
 
 
-## Mark the chunk containing p (and neighbouring chunks when p is on an edge) dirty.
-func mark_dirty(p: Vector2i) -> void:
+## Tile p changed: mark the chunks whose meshes it reaches dirty (its own, and neighbouring
+## chunks when p is near an edge). mark_only: only its dig mark changed (its own chunk).
+func mark_dirty(p: Vector2i, mark_only: bool = false) -> void:
 	var c := TerrainMesher.CHUNK
-	for dy in range(-1, 2):
-		for dx in range(-1, 2):
-			var q := p + Vector2i(dx, dy)
-			if grid.in_bounds(q):
-				_dirty[Vector2i(q.x / c, q.y / c)] = true
-	if wall_deco:
-		wall_deco.mark_dirty()
+	var r := _mesher.invalidate(p, mark_only)
+	var lo := Vector2i(maxi(p.x - r, 0), maxi(p.y - r, 0)) / c
+	var hi := Vector2i(mini(p.x + r, grid.width - 1), mini(p.y + r, grid.height - 1)) / c
+	for cy in range(lo.y, hi.y + 1):
+		for cx in range(lo.x, hi.x + 1):
+			_dirty[Vector2i(cx, cy)] = true
+	if wall_deco and not mark_only:
+		wall_deco.mark_dirty(p)
 
 
 func _process(_delta: float) -> void:
@@ -116,17 +131,41 @@ func _process(_delta: float) -> void:
 		_lava_dirty = false
 		_lava_t = 1.0
 		_place_lava_lights()
-	var n := 0
-	for key in _dirty.keys():
+	if _dirty.is_empty():
+		return
+	# Nearest the camera's focus first, until the frame's budget is spent.
+	var keys: Array = _dirty.keys()
+	var at := _focus_chunk()
+	keys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return (a - at).length_squared() < (b - at).length_squared())
+	var budget := (FILL_BUDGET_MS if pending_fill() > 0 else REBUILD_BUDGET_MS) * 1000.0
+	var t0 := Time.get_ticks_usec()
+	for key: Vector2i in keys:
 		_dirty.erase(key)
-		_rebuild(key)
-		n += 1
-		if n >= MAX_REBUILDS_PER_FRAME:
+		# (The first build of a chunk keeps no tile cache: most chunks never change again.)
+		_rebuild(key, _chunks.has(key))
+		if Time.get_ticks_usec() - t0 > budget:
 			break
 
 
-func _rebuild(chunk: Vector2i) -> void:
-	var res := _mesher.build_chunk(chunk.x, chunk.y)
+## Chunks of the map not built yet (setup() streams them in).
+func pending_fill() -> int:
+	var cw := ceili(float(grid.width) / TerrainMesher.CHUNK) if grid else 0
+	var chh := ceili(float(grid.height) / TerrainMesher.CHUNK) if grid else 0
+	return cw * chh - _chunks.size()
+
+
+## The chunk under the camera's focus point.
+func _focus_chunk() -> Vector2i:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if not cam:
+		return Vector2i.ZERO
+	var at := (cam.get_parent() as Node3D).global_position if cam.get_parent() is CameraRig else cam.global_position
+	return Vector2i(floori(at.x / Defs.TILE_SIZE), floori(at.z / Defs.TILE_SIZE)) / TerrainMesher.CHUNK
+
+
+func _rebuild(chunk: Vector2i, cache: bool = false) -> void:
+	var res := _mesher.build_chunk(chunk.x, chunk.y, cache)
 	var mesh: ArrayMesh = res[0]
 	var keys: Array = res[1]
 	for i in keys.size():
