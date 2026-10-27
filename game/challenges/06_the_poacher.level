@@ -22,6 +22,12 @@ Knock their staff out (drop your fighters on them, or plant the Rally Flag in th
 
 Don't close the branch. Head Office wants their staff, not their paperwork.
 
+[debrief_won]
+Three new hires, zero recruitment fees. Branch 13 is updating its non-compete clauses.
+
+[debrief_lost]
+Nobody signed. Branch 13's staff are loyal, or just very well paid.
+
 [objectives]
 primary = {"id": "poach", "kind": "headhunt", "n": 3, "text": "Headhunt 3 of Branch 13's staff", "hint": "Knock them out; imps carry them to your HR Office and Lair. The staff rooms are down the corridor east", "fail_text": "There's nobody left at Branch 13 to poach."}
 fail = {"kind": "time", "secs": 420, "text": "Seven minutes and no signatures. Branch 13 has hired a lawyer."}

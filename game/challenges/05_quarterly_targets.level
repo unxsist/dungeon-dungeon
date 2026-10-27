@@ -20,6 +20,12 @@ Mark gold veins for digging, summon more imps with souls (they work, they don't 
 
 Branch 13 is run by a manager who has done this before, slowly.
 
+[debrief_won]
+Target hit, bonus banked. Branch 13 has been sent on a motivational course.
+
+[debrief_lost]
+Branch 13 hit the target first. They will not stop talking about it at the Christmas party.
+
 [objectives]
 primary = {"id": "race", "kind": "race", "n": 4000, "stat": "gold", "text": "Mine 4,000 gold before Branch 13", "hint": "Mark gold for digging; more imps dig faster (Spells tab: Summon Imp)", "fail_text": "{rival} hit the target first. Your quarter has been reviewed."}
 

@@ -22,6 +22,12 @@ Put trap blueprints on your claimed corridor (Traps tab). The Workshop crafts th
 
 Two audits come down the corridor from the Pearly Gate. Medals go by how much of the Boss is left.
 
+[debrief_won]
+Stopped at the paperwork. Heaven's auditors are still filling in the forms.
+
+[debrief_lost]
+The auditors cut through the red tape. Somebody should have ordered more.
+
 [objectives]
 primary = {"id": "audits", "kind": "audits", "n": 2, "text": "Survive 2 audits", "hint": "Traps tab: blueprints on your claimed corridor. Shredders and Red Tape together work best"}
 

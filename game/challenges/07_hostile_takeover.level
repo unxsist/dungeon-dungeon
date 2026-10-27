@@ -21,6 +21,12 @@ You have five seasoned fighters. Plant the Rally Flag on their floor near their 
 
 Their manager is napping. He wakes up after a minute. Close the branch within six.
 
+[debrief_won]
+Branch 13 is now under new management. Its old management is under the lava.
+
+[debrief_lost]
+Branch 13 is still trading. The board would like to discuss your future, briefly.
+
 [objectives]
 primary = {"id": "close", "kind": "close", "n": 1, "slot": 2, "text": "Close Branch 13", "hint": "Spells tab: Rally Flag on their floor near their Boss. Their office is down the corridor east"}
 fail = {"kind": "time", "secs": 360, "text": "Six minutes and Branch 13 is still trading. The board has questions."}

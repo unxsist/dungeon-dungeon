@@ -1,14 +1,14 @@
-; Challenge: Strike Breaker. The idea: payday. Staff who are owed wages strike until they are paid,
-; and payday retries every few seconds as soon as there is gold. Five staff walked out over two
+; Challenge: Strike Breaker. The idea: payday. Staff who are owed wages strike (Trolls) or sulk until they are paid,
+; and payday retries every few seconds as soon as there is gold. Five staff are owed three
 ; missed paydays and the Treasury is empty. Mine enough gold to pay all of them before anyone
-; quits. A small vein sits right under the office; a bigger one and a crate of lost property are
-; a short dig away.
+; quits. A vein sits a short dig below the office; a bigger one and a crate of lost property are
+; further out.
 
 [mission]
 id = strike_breaker
 title = Strike Breaker
 region = Assessment Room 1
-pitch = Five staff on strike, an empty Treasury and a very short fuse. Pay everyone before anyone quits.
+pitch = Three paydays missed, two Trolls on strike, an empty Treasury and a very short fuse. Pay everyone before anyone quits.
 seed = 9101
 no_portal = true
 par = 90
@@ -17,20 +17,26 @@ medals = {"by": "time", "gold": 40, "silver": 55}
 say_brief = chl_intro
 
 [briefing]
-Your staff missed three paydays and walked out. They are standing around the office with placards. The placards are also unpaid.
+Your staff missed three paydays. The Trolls are on strike, waving placards; everyone else is sulking at their desks and updating their CVs. The placards are also unpaid.
 
-Unpaid staff strike until they are paid. Payday tries again every few seconds as soon as there is gold in the Treasury, so all you need is gold. Lots of it. Quickly.
+Unpaid staff strike or sulk until they are paid. Payday tries again every few seconds as soon as there is gold in the Treasury, so all you need is gold. Lots of it. Quickly.
 
 Mark gold for digging and your imps do the rest. If anyone gets fed up enough to quit, the assessment is over.
 
+[debrief_won]
+Everyone has been paid and the placards have been recycled into a suggestion box. Nobody will ever open it.
+
+[debrief_lost]
+The union now runs the branch. Productivity is up. Head Office is furious.
+
 [objectives]
-primary = {"id": "paid", "kind": "paid_up", "n": 5, "text": "Pay all 5 strikers", "hint": "Mark gold for digging: imps haul it to the Treasury, and payday pays the strikers"}
+primary = {"id": "paid", "kind": "paid_up", "n": 5, "text": "Pay all 5 staff what they are owed", "hint": "Mark gold for digging: imps haul it to the Treasury, and payday pays the strikers"}
 fail = {"kind": "quit", "text": "A striker quit. HR would like a word. Several words."}
 fail = {"kind": "time", "secs": 150, "text": "Two and a half minutes of placards. The union has taken over the branch."}
 
 [triggers]
 on = {"when": {"start": true}, "do": [{"owe": 3}, {"mood": 55}]}
-on = {"when": {"time": 2}, "do": [{"memo": "Everyone is on strike until they are paid. Mark that gold vein under the office for digging (drag over it with the dig tool).", "at": "v"}]}
+on = {"when": {"time": 2}, "do": [{"memo": "Nobody works properly until they are paid. Mark that gold vein under the office for digging (drag over it with the dig tool).", "at": "v"}]}
 on = {"when": {"done": "paid"}, "do": [{"memo": "Everyone's paid. The placards are being recycled into a suggestion box."}]}
 
 [markers]
@@ -45,7 +51,7 @@ v = {"tile": "gold"}
 %%%,LLL,BBB,%%%%%%%%%%%%%%%%%%$$$$%%
 %%%,LLL,BBB,%%%%%%%%%%%%%%%%%%%$$%%%
 %%%,LLL,BBB,%%%%%%%%%%%%%%%%%%%%%%%%
-%%%,h,g,t,h,%%%%%%%%%%%%%%%%%%%%%%%%
+%%%,t,g,t,h,%%%%%%%%%%%%%%%%%%%%%%%%
 %%%,,,,g,,,,%%%%%%%$$$%%%%%%%%%%%%%%
 %%%%%,,,,,%%%%%%%%%$$$%%%%%%%%%%%%%%
 %%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%

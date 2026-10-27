@@ -20,6 +20,12 @@ Staff apply through the portal for the rooms you have: everyone wants a Lair bed
 
 There is hardly any gold in the ground, so every tile you build has to earn its keep. Reach ten staff.
 
+[debrief_won]
+Ten staff on a shoestring budget. Head Office calls it agile. The staff call it a fire hazard.
+
+[debrief_lost]
+The money ran out before the hiring did. The investors have moved on to a blockchain for souls.
+
 [objectives]
 primary = {"id": "staff", "kind": "staff", "n": 10, "text": "Employ 10 staff", "hint": "A Lair tile per hire, and the room each kind wants (see the Rooms tab)"}
 fail = {"kind": "time", "secs": 480, "text": "Eight minutes and still not ten staff. The investors pulled out."}

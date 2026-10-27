@@ -14,7 +14,7 @@ extends RefCounted
 ## id -> {name, icon (assets/ui/icons/<icon>.png), text (what changes), quip, clash: ids it can't mix with}
 const LIST := {
 	"budget_cuts": {"name": "Budget Cuts", "icon": "mut_budget_cuts",
-		"text": "Mined gold is halved. Rooms cost 40% less.",
+		"text": "Mined gold is halved. Rooms cost 40% less (nobody updated the price tags).",
 		"quip": "Head Office found savings. In your pay packet."},
 	"audit_season": {"name": "Audit Season", "icon": "mut_audit_season",
 		"text": "Heaven audits every 4 minutes (the first at 5:00) and sends extra auditors each time.",

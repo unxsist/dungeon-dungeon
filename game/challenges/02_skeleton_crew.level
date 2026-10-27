@@ -22,6 +22,12 @@ Performance Reviews land on a tile and hurt everyone on it and next to it. They 
 
 Claim the soul vents to top up your souls. Medals go by how much of the Boss is left.
 
+[debrief_won]
+Two audits, three imps and not one sick day. The imps would like a raise. They will not be getting one.
+
+[debrief_lost]
+The auditors found the Boss, and a great deal of undocumented expenses.
+
 [objectives]
 primary = {"id": "audits", "kind": "audits", "n": 2, "text": "Survive 2 audits", "hint": "Spells tab: Performance Review the auditors as they come down the corridor"}
 
