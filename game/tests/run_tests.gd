@@ -44,6 +44,8 @@ func _initialize() -> void:
 		# Content: the campaign's points of interest and events, AI keepers, needs fixes.
 		"test_level_points_of_interest", "test_mission_scripted_event", "test_mission_objective_kinds", "test_mission_hero_gating",
 		"test_mission_no_skirmish_victory", "test_starving_eat_first", "test_ai_rally_flag", "test_ai_fetches_captives",
+		# REPLAY: skirmish mutators, layout styles, challenges (tests/replay_tests.gd)
+		"test_replay_mutators", "test_replay_layouts", "test_replay_challenges",
 	]
 	# -- --only=test_a,test_b runs a subset.
 	for a in OS.get_cmdline_user_args():
@@ -4371,3 +4373,17 @@ func test_ai_fetches_captives() -> bool:
 	check(suc.faction == 1 and home, "the rival fetched its knocked-out Succubus off our floor before we could headhunt her")
 	check(sim.rejected[1] == 0, "no refused commands (%d)" % sim.rejected[1])
 	return true
+
+
+# --- REPLAY: skirmish mutators, layout styles, challenges (checks in tests/replay_tests.gd) ---
+
+func test_replay_mutators() -> bool:
+	return load("res://tests/replay_tests.gd").new(self).mutators()
+
+
+func test_replay_layouts() -> bool:
+	return load("res://tests/replay_tests.gd").new(self).layouts()
+
+
+func test_replay_challenges() -> bool:
+	return load("res://tests/replay_tests.gd").new(self).challenges()

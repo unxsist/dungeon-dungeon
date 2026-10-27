@@ -1,0 +1,60 @@
+; Challenge: Skeleton Crew. The idea: spells. No staff, no portal, three imps and a lot of souls.
+; Two small audits come down the corridor from the Pearly Gate in the north. Performance Reviews
+; (and a Coffee Break for the imps) are all you have. Two soul vents top the souls up if claimed.
+
+[mission]
+id = skeleton_crew
+title = Skeleton Crew
+region = Assessment Room 2
+pitch = Two audits, three imps and R&D's entire spellbook. Keep the Boss in one piece.
+seed = 9102
+no_portal = true
+par = 200
+start = {"gold": 800, "souls": 700, "imps": 3, "research": 200}
+audits = {"first": 40, "every": 85, "count": 2, "teams": {"1": ["CHERUB", "CHERUB", "ANGEL"], "2": ["ANGEL", "CHERUB", "ANGEL", "CHERUB", "ANGEL"]}}
+medals = {"by": "boss", "gold": 90, "silver": 60}
+say_brief = chl_intro
+say_won = chl_won
+say_lost = chl_failed
+
+[briefing]
+The staff are on a team-building weekend. Heaven's auditors are not. Two audits are on their way down the corridor from the Pearly Gate, and all you have is three imps and a full soul jar.
+
+Performance Reviews land on a tile and hurt everyone on it and next to it. They cost souls and take a few seconds to recharge. Wait for the auditors to bunch up, then review them all at once.
+
+Claim the soul vents to top up your souls. Medals go by how much of the Boss is left.
+
+[objectives]
+primary = {"id": "audits", "kind": "audits", "n": 2, "text": "Survive 2 audits", "hint": "Spells tab: Performance Review the auditors as they come down the corridor"}
+
+[triggers]
+on = {"when": {"time": 3}, "do": [{"memo": "The auditors come from the Pearly Gate in the north. Spells tab: Performance Review lands on a tile and splashes next to it.", "at": "g"}]}
+on = {"when": {"wave": 1}, "do": [{"memo": "Audit one: three auditors. Let them bunch up in the corridor."}]}
+on = {"when": {"wave": 2}, "do": [{"memo": "Audit two: five of them, mostly angels. Angels take two Reviews each."}]}
+
+[markers]
+g = {"tile": "floor"}
+
+[map]
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%...%%%%%%%%%%%%%%
+%%%%%%%%%%%%%.G.%%%%%%%%%%%%%%
+%%%%%%%%%%%%%.g.%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%.%%%%%%%%%%%%%%%
+%%%%%%%%%%####.####%%%%%%%%%%%
+%%%%%%%%%%%%%%.%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%.%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%...%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%.%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%.%%%%%%%%%%%%%
+%%%%%%%%%%%%%%...%%%%%%%%%%%%%
+%%%%..^%%%%%%%.%%%%%%%^..%%%%%
+%%%%...%%%%%%%.%%%%%%%...%%%%%
+%%%%%%%%%%%%,,,,,%%%%%%%%%%%%%
+%%%%%%%%%%%%,,,,,%%%%%%%%%%%%%
+%%%%%%%%%%%%,,1,,%%%%%%%%%%%%%
+%%%%%%%%%%%%,,,,,%%%%%%%%%%%%%
+%%%%%%%%%%%%,,,,,%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%$$$%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

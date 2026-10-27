@@ -96,6 +96,21 @@ static func state(id: String) -> GameState:
 	return s
 
 
+## Problems with a challenge level (LevelLoader.validate; levels with no_portal = true may have no portal).
+static func validate(id: String) -> Array[String]:
+	var lv := level(id)
+	var out: Array[String] = []
+	var no_portal := bool(lv["mission"].get("no_portal", false))
+	for e in LevelLoader.validate(lv, state(id)):
+		if not (no_portal and e.ends_with("cannot reach a portal")):
+			out.append(e)
+	if not lv["mission"].has("medals"):
+		out.append("no medals rule")
+	if (lv["objectives"]["primary"] as Array).is_empty():
+		out.append("no primary objective")
+	return out
+
+
 # --- Medals -------------------------------------------------------------------------------
 
 static func rule(id: String) -> Dictionary:

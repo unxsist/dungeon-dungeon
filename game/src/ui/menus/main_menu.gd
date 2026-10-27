@@ -119,6 +119,7 @@ func _ready() -> void:
 	cont.visible = not SaveSlots.latest().is_empty()
 	_button("Career", "menu_career", _open_career, "Work your way down the corporate ladder", "Career")
 	_button("Skirmish", "menu_skirmish", func() -> void: _open(_new_dialog), "You vs. AI rival branches", "Skirmish")
+	_button("Challenges", "", func() -> void: ChallengeScreen.open_on(self), "Earn medals in short assessments", "Challenges", UiTheme.icon("challenges"))  # REPLAY
 	_button("Orientation Day", "", func() -> void: _go({"mode": "tutorial"}), "Tutorial: your first day on the job",
 		"Tutorial", UiTheme.texture("res://assets/ui/tutorial/orientation.png"))
 	_button("Multiplayer", "menu_multiplayer", func() -> void: _open(_multi_dialog), "LAN: you and colleagues", "Multiplayer")
@@ -223,6 +224,7 @@ func _ready() -> void:
 	_career_dialog = _build_career_soon()
 	_close_dialogs()
 
+	ChallengeScreen.resume_on.call_deferred(self)  # REPLAY: back from a challenge to the list
 	if Session.has_meta("menu_notice"):
 		_say("That didn't work:\n%s" % String(Session.get_meta("menu_notice")))
 		Session.remove_meta("menu_notice")
@@ -464,6 +466,7 @@ func _build_new_game() -> PanelContainer:
 	_choice_row(grid, "Rivals", "ai", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]])
 	_audits_row(grid)
 	_explore_rows(grid)
+	MutatorPicker.mount(grid, _cfg)  # REPLAY: site layout and mutators
 	var label := _row_label(grid, "Seed")
 	label.tooltip_text = "Same seed, same map. Leave empty for a fresh one."
 	var seed_row := HBoxContainer.new()
@@ -829,6 +832,8 @@ func open_dialog(dialog_name: String) -> void:
 			_open(_files)
 		"career":
 			_open_career()
+		"challenges":  # REPLAY
+			ChallengeScreen.open_on(self)
 		"settings":
 			open_settings()
 			if parts.size() > 1:

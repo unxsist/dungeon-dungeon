@@ -1,0 +1,60 @@
+; Challenge: Strike Breaker. The idea: payday. Staff who are owed wages strike until they are paid,
+; and payday retries every few seconds as soon as there is gold. Five staff walked out over two
+; missed paydays and the Treasury is empty. Mine enough gold to pay all of them before anyone
+; quits. A small vein sits right under the office; a bigger one and a crate of lost property are
+; a short dig away.
+
+[mission]
+id = strike_breaker
+title = Strike Breaker
+region = Assessment Room 1
+pitch = Five staff on strike, an empty Treasury and a very short fuse. Pay everyone before anyone quits.
+seed = 9101
+no_portal = true
+par = 90
+start = {"gold": 0, "souls": 250, "imps": 5}
+medals = {"by": "time", "gold": 50, "silver": 80}
+say_brief = chl_intro
+say_won = chl_won
+say_lost = chl_failed
+
+[briefing]
+Your staff missed two paydays and walked out. They are standing around the office with placards. The placards are also unpaid.
+
+Unpaid staff strike until they are paid. Payday tries again every few seconds as soon as there is gold in the Treasury, so all you need is gold. Lots of it. Quickly.
+
+Mark gold for digging and your imps do the rest. If anyone gets fed up enough to quit, the assessment is over.
+
+[objectives]
+primary = {"id": "paid", "kind": "paid_up", "n": 5, "text": "Pay all 5 strikers", "hint": "Mark gold for digging: imps haul it to the Treasury, and payday pays the strikers"}
+fail = {"kind": "quit", "text": "A striker quit. HR would like a word. Several words."}
+fail = {"kind": "time", "secs": 150, "text": "Two and a half minutes of placards. The union has taken over the branch."}
+
+[triggers]
+on = {"when": {"start": true}, "do": [{"owe": 2}, {"mood": 26}]}
+on = {"when": {"time": 2}, "do": [{"memo": "Everyone is on strike until they are paid. Mark that gold vein under the office for digging (drag over it with the dig tool).", "at": "v"}]}
+on = {"when": {"done": "paid"}, "do": [{"memo": "Everyone's paid. The placards are being recycled into a suggestion box."}]}
+
+[markers]
+h = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 1, "level": 1}
+g = {"tile": "floor", "claim": true, "spawn": "GOBLIN", "owner": 1, "level": 1}
+t = {"tile": "floor", "claim": true, "spawn": "TROLL", "owner": 1, "level": 1}
+v = {"tile": "gold"}
+
+[map]
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%$$$%%
+%%%,LLL,BBB,%%%%%%%%%%%%%%%%%%$$$$%%
+%%%,LLL,BBB,%%%%%%%%%%%%%%%%%%%$$%%%
+%%%,LLL,BBB,%%%%%%%%%%%%%%%%%%%%%%%%
+%%%,h,g,t,h,%%%%%%%%%%%%%%%%%%%%%%%%
+%%%,,,,g,,,,%%%%%%%$$$%%%%%%%%%%%%%%
+%%%%%,,,,,%%%%%%%%%$$$%%%%%%%%%%%%%%
+%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%,,1,,,,TTT,%%%%%%%%%%%&%%%%%%%%
+%%%%%,,,,,%,TTT,%%%%%%%%%%%%%%%%%%%%
+%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%vv%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

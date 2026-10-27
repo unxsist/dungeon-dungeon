@@ -1,0 +1,63 @@
+; Challenge: The Poacher. The idea: headhunting. Knocked-out rival staff that your imps carry to a
+; free bed (a Lair bed, or faster: an HR Office booth) sign with you. Branch 13's staff hang out in
+; their Library and Break Room, well away from their Boss (don't close the branch: there would be
+; nobody left to poach). Four seasoned fighters, a free Lair and an HR Office.
+
+[mission]
+id = the_poacher
+title = The Poacher
+region = Assessment Room 6
+pitch = Branch 13 has talent. Knock three of their staff out and let HR do the rest.
+seed = 9106
+par = 240
+start = {"gold": 1500, "souls": 300, "imps": 6}
+keeper = {"slot": 2, "name": "Branch 13", "ai": "off", "gold": 800, "imps": 3, "boss": 2.0}
+medals = {"by": "time", "gold": 170, "silver": 260}
+say_brief = chl_intro
+say_won = chl_won
+say_lost = chl_failed
+
+[briefing]
+Branch 13 has a Library full of Succubi and a Break Room full of Goblins. You have an HR Office with empty booths and a recruitment strategy: violence.
+
+Knock their staff out (drop your fighters on them, or plant the Rally Flag in their staff rooms). Your imps carry knocked-out rivals to a free booth, and after a short onboarding chat they work for you.
+
+Don't close the branch. Head Office wants their staff, not their paperwork.
+
+[objectives]
+primary = {"id": "poach", "kind": "headhunt", "n": 3, "text": "Headhunt 3 of Branch 13's staff", "hint": "Knock them out; imps carry them to your HR Office and Lair. The staff rooms are down the corridor east", "fail_text": "There's nobody left at Branch 13 to poach."}
+fail = {"kind": "time", "secs": 420, "text": "Seven minutes and no signatures. Branch 13 has hired a lawyer."}
+
+[triggers]
+on = {"when": {"time": 2}, "do": [{"memo": "Branch 13's staff are in their Library and Break Room, down the corridor east. Knock them out; your imps do the paperwork.", "at": "a"}]}
+on = {"when": {"time": 100}, "do": [{"ai": 2, "level": "easy"}, {"memo": "Branch 13 noticed. Their manager is awake now."}]}
+on = {"when": {"headhunted": 1}, "do": [{"memo": "One signed. Two to go. Their former colleagues are taking it personally."}]}
+
+[markers]
+f = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 1, "level": 4}
+k = {"tile": "floor", "claim": true, "spawn": "TROLL", "owner": 1, "level": 4}
+a = {"tile": "floor", "claim": true, "spawn": "SUCCUBUS", "owner": 2, "level": 1}
+b = {"tile": "floor", "claim": true, "spawn": "GOBLIN", "owner": 2, "level": 1}
+h = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 2, "level": 1}
+
+[map]
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%,LLLLL,%%%
+%%%,LLL,HHH,%%%%%%%%%%%%%%%%%%%%%%%%%%,LLLLL,%%%
+%%%,LLL,HHH,%%%%$$$%%%%%%%%%%%%%%%%%%%,LLLLL,%%%
+%%%,LLL,HHH,%%%%$$$%%%%%%%%%%%$$$%%%%%,,,,,,,%%%
+%%%,,,,,,,,,%%%%%%%%%%%%%%%%%%$$$%%%%%%%%,%%%%%%
+%%%%%%,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%,,,,,%%%%
+%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%%%,,,,,%%%%
+%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%%%%,,2,,%%%%
+%%%%%,,1,,.............%%%%%%%%%%%%%%%%,,,,,%%%%
+%%%%%,,,,,%%%%%%%%%%%%.%%%%%%%%%%%%%%%%,,,,,%%%%
+%%%%%,,,,,%%%%%%%%%%%%.%%%%%%%%%%%%%%%%%%,%%%%%%
+%%%%,f,f,f,k,%%%%%%%%%.,RRRR,BBB,,%%%%%%%,%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%.,RRRR,BBB,,%%%%%%%,%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%.,RRRR,BBB,,%%%%%%%,%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%,a,b,a,b,h,,,,,,,,,%%%%%%
+%%%%%%%%%%%%%%$$$%%%%%%%%...%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%$$$%%%%%%%%.P.%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%...%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

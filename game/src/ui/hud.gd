@@ -120,6 +120,7 @@ func setup(c: Client, hand_controller: HandController) -> void:
 		var me := client.my_faction()
 		return {"title": me.display_name if me else "Your branch", "icon": UiTheme.texture("res://assets/ui/logo_small.png"),
 			"body": "Your franchise of Hell, Inc. Head Office expects growth."})
+	MutatorPills.mount(_plate, client, tooltip)  # REPLAY: the match's mutators next to the branch plate
 
 
 func _ready() -> void:

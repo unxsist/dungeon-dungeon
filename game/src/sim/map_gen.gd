@@ -278,7 +278,7 @@ const POI_KIT := [
 	["breakroom", 17, -3, 0, Defs.Room.BREAK_ROOM],
 	["ruined_outpost", 23, 12, 64, 0],
 	["den", 27, -6, 72, 0],
-	["gem_cave", 31, 9, 90, 0],
+	["gem_cave", 29, 1, 90, 0],
 ]
 ## Pocket radius (Chebyshev) carved around each point of interest.
 const POI_RADIUS := {"crate": 1, "vent": 1, "gem": 2, "ruin": 2, "ruin_hostile": 2, "outpost": 2,

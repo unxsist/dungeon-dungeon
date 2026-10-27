@@ -1,0 +1,60 @@
+; Challenge: Red Tape. The idea: traps. No fighters: two Trolls in a Workshop, a pile of crafting
+; points and a long corridor from the Pearly Gate to the Boss. Place blueprints (Traps tab), the
+; Workshop crafts them and imps install them. Two audits. Medals by how much of the Boss is left.
+
+[mission]
+id = red_tape
+title = Red Tape
+region = Assessment Room 4
+pitch = No fighters, a Workshop and a long corridor. Stop two audits with traps alone.
+seed = 9104
+no_portal = true
+par = 300
+start = {"gold": 1500, "souls": 150, "imps": 6}
+audits = {"first": 75, "every": 100, "count": 2, "teams": {"1": ["CHERUB", "CHERUB", "ANGEL", "ANGEL"], "2": ["ANGEL", "ANGEL", "CHERUB", "ANGEL", "PALADIN"]}}
+medals = {"by": "boss", "gold": 95, "silver": 70}
+say_brief = chl_intro
+say_won = chl_won
+say_lost = chl_failed
+
+[briefing]
+Your fighters have been seconded to another branch. Your Trolls have not: they are in the Workshop, and the Workshop has a stockpile of crafting points nobody has signed for.
+
+Put trap blueprints on your claimed corridor (Traps tab). The Workshop crafts them, imps carry and install them. Shredders hurt, Red Tape slows, doors hold the line while the shredders work.
+
+Two audits come down the corridor from the Pearly Gate. Medals go by how much of the Boss is left.
+
+[objectives]
+primary = {"id": "audits", "kind": "audits", "n": 2, "text": "Survive 2 audits", "hint": "Traps tab: blueprints on your claimed corridor. Shredders and Red Tape together work best"}
+
+[triggers]
+on = {"when": {"start": true}, "do": [{"craft": 260}]}
+on = {"when": {"time": 3}, "do": [{"memo": "Traps tab: put blueprints on the claimed corridor. The Workshop already has 260 crafting points.", "at": "c"}]}
+on = {"when": {"wave": 1}, "do": [{"memo": "Audit one is through the gate. Stand back and let the paperwork do its work."}]}
+
+[markers]
+t = {"tile": "floor", "claim": true, "spawn": "TROLL", "owner": 1, "level": 2}
+c = {"tile": "floor", "claim": true}
+
+[map]
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%...%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%.G.%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%...%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%.%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%.%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%.%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%.%%%%%%%
+%%%%%%%%%%%%%,,c,,,,,,,,,,,%%%%%%%
+%%%%%%%%%%%%%,%%%%%%%%%%%%%%%%%%%%
+%%%%,WWW,%%%%,%%%%%%%%%%%%%%%%%%%%
+%%%%,WWW,%%%%,%%%%%%%%%%%%%%%%%%%%
+%%%%,WWW,%%%%,%%%%%%%%%%%%%%%%%%%%
+%%%%,,t,t,,,,,%%%%%%%%%%%%%%%%%%%%
+%%%%%%%,,,,,,%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%,,1,,%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%,,,,,%%%%%%%%%%%$$$%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%$$$%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

@@ -1,0 +1,51 @@
+; Challenge: Lean Startup. The idea: hiring. Staff apply through the portal for the rooms you have
+; (a Lair bed each, plus their favourite room), one every 20 seconds. 2,000 gold and a cleared,
+; claimed floor; almost no gold in the ground. Spend it right and reach ten staff.
+
+[mission]
+id = lean_startup
+title = Lean Startup
+region = Assessment Room 3
+pitch = Two thousand gold, an empty floor and a portal. Hire ten staff before the money or the patience runs out.
+seed = 9103
+par = 260
+start = {"gold": 2000, "souls": 200, "imps": 4}
+medals = {"by": "time", "gold": 230, "silver": 290}
+say_brief = chl_intro
+say_won = chl_won
+say_lost = chl_failed
+
+[briefing]
+Congratulations on your new start-up. Head Office has invested 2,000 gold, a portal and a floor plan. That is the entire seed round.
+
+Staff apply through the portal for the rooms you have: everyone wants a Lair bed, Hellhounds want a Break Room, Accountant Goblins a big enough Treasury, Succubi a Library, Trolls a Workshop. One applicant every 20 seconds, if the rooms are right.
+
+There is hardly any gold in the ground, so every tile you build has to earn its keep. Reach ten staff.
+
+[objectives]
+primary = {"id": "staff", "kind": "staff", "n": 10, "text": "Employ 10 staff", "hint": "A Lair tile per hire, and the room each kind wants (see the Rooms tab)"}
+fail = {"kind": "time", "secs": 480, "text": "Eight minutes and still not ten staff. The investors pulled out."}
+
+[triggers]
+on = {"when": {"time": 2}, "do": [{"memo": "One hire every 20 seconds, if they like your rooms. Every hire needs a Lair tile of their own."}]}
+on = {"when": {"staff": 5}, "do": [{"memo": "Five staff. Halfway to a real company, all the way to a payroll."}]}
+
+[markers]
+
+[map]
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%,,,,,,,,,,,,,,,%%%%%%%%%%%%%%%%
+%%%,,,,,,,,,,,,,,,%%%%%%%%%%%%%%%%
+%%%,,,,,,,,,,,,,,,%%%%%%%%%%%%%%%%
+%%%,,,,,,,,,,,,,,,%%%%%%%%%%%%%%%%
+%%%,,,,,,,,,,,,,,,,,,o,,%%%%%%%%%%
+%%%,,,,,,,,,,,,,,,%%%%%%%%%%%%%%%%
+%%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%,,1,,%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%$$%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%$$%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
