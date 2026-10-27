@@ -196,5 +196,24 @@
 		"Adequate.",
 		"Very good. Moving on.",
 		"Head Office approves."
+	],
+	"regional": [
+		"Heaven has sent the Regional Manager. In person. He heals, he smites, and he schedules trainings. Stop him.",
+		"The Regional Manager is paying us a visit. Try to look busy."
+	],
+	"training": [
+		"Your staff are stuck in a mandatory compliance training. Nobody comes out of those the same."
+	],
+	"condemned": [
+		"An inspector condemned one of your traps. Have IT turn it off and on again."
+	],
+	"sued": [
+		"A rival's lawyer is suing us. Hire some legal counsel of our own."
+	],
+	"lawsuit": [
+		"Our legal counsel has found someone to sue. Billable hours are the best hours."
+	],
+	"temp_crumble": [
+		"A temp's contract has ended. And so, it seems, has the temp."
 	]
 }
