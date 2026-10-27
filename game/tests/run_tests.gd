@@ -2933,6 +2933,8 @@ func test_replication_campaign() -> bool:
 	obj.setup()
 	host.ticked.connect(obj.on_ticked)
 	host.sim.set_keeper_ai(0, KeeperAI.Level.NORMAL)
+	# Park the rival: this test is about replicating the 6:00 trigger, not about who wins the race.
+	host.sim.keepers.erase(1)
 	check(not client.state.mission.is_empty() and client.state.mission["rules"] == host.sim.state.mission["rules"], "the client knows the mission's rules")
 	var bridge: Vector2i = obj.markers["b"][0]
 	for i in 360 * Defs.TICK_RATE + 40:
