@@ -1,16 +1,17 @@
-; Mission 12: Regional Manager (the Frozen Accounts). Floor 12, the top.
+; Mission 12: Regional Manager (The Burn Rate, the furnace level). B12, the bottom.
 ; New: the Archangel Regional Manager (heals his team, smites crowds, stuns staff with Mandatory
 ; Compliance Training). Everything else is known; random corporate events stay on.
 ; The finale. Branch 999 to the north (Easy, Normal once the Regional Manager has gone), three audits
 ; through the Pearly Gate to the east, the last led by the Regional Manager himself with two
 ; Inspectors. While he is here, Branch 999 hides under its desks, and Head Office picks that moment
 ; for a fire drill (everyone to the Boss's office, which is where he is going). A soul vent in the
-; frozen hall between the branches; Lost Property in the west.
+; furnace hall between the branches, with lava pits walled in on both sides of it (rock rims keep
+; the layout as it was); Lost Property in the west. `look = furnace` heats up the view (HeatLook).
 
 [mission]
 id = regional_manager
 title = Regional Manager
-region = The Frozen Accounts
+region = The Burn Rate
 pitch = The Archangel Regional Manager is coming in person, and Branch 999 wants your corner office. Survive both.
 par = 2100
 seed = 1212
@@ -19,8 +20,9 @@ events = 480
 keeper = {"slot": 2, "name": "Branch 999", "ai": "easy", "gold": 3000, "imps": 5, "research": 120}
 new = {"heroes": ["ARCHANGEL"]}
 audits = {"first": 300, "every": 300, "count": 3, "teams": {"1": ["PALADIN", "ANGEL", "ANGEL", "SERAPH", "CHERUB", "CHERUB"], "2": ["PALADIN", "SERAPH", "ANGEL", "ANGEL", "CHERUB", "CHERUB"], "3": ["ANGEL", "ANGEL"]}, "extra": {"3": [{"spawn": "ARCHANGEL", "fallback": "PALADIN", "level": 3, "tag": "regional"}, {"spawn": "SERAPH", "fallback": "ANGEL", "level": 2, "count": 2}]}}
-say_brief = cmp_frozen_brief
-say_won = cmp_frozen_won
+look = furnace
+say_brief = cmp_furnace_brief
+say_won = cmp_furnace_won
 say_lost = cmp_lost
 
 [briefing]
@@ -28,21 +30,21 @@ TO: VP of Torment, Branch 666
 FROM: The Office of the Chief Executive Overlord
 RE: The quarterly review
 
-The Frozen Accounts are where Hell keeps the books nobody is allowed to read. It is cold. It is quiet. It is about to be audited by the Archangel Regional Manager of the Heavenly Compliance Department, in person, with slides.
+The Burn Rate is where Head Office burns its money, its records and, on slow days, its interns. It is the hottest office in the company. The thermostat was installed in 1347 and has only ever gone up. It is about to be audited by the Archangel Regional Manager of the Heavenly Compliance Department, in person, with slides.
 
 He heals his auditors, smites crowds and sends staff on Mandatory Compliance Training, which stuns them where they stand. Spread out. Bring everything you have learned.
 
 Branch 999, to the north, would like your job. Hold the branch through three audits, send the Regional Manager home, and close Branch 999.
 
-Do this, and there is a corner office at the top of the tower with your name on it. Do not, and there is a mailroom with your name on it.
+Do this, and the Executive Suite at the core has your name on the door. Do not, and there is a mailroom with your name on it. It is also hot.
 
 [debrief_won]
-The Regional Manager has left, taking his slides and most of his dignity. Branch 999 is closed. The Frozen Accounts have never been so balanced.
+The Regional Manager has left, taking his slides and most of his dignity. Both were slightly melted. Branch 999 is closed. The Burn Rate has never been so sustainable.
 
-Effective immediately, you are Chief Executive Overlord of Hell, Incorporated. Your new office has a view of everything. Please do not touch the thermostat.
+Effective immediately, you are Chief Executive Overlord of Hell, Incorporated. Your new office is at the core, on the Chairman's head. The thermostat is yours. It only goes up.
 
 [debrief_lost]
-The quarterly review did not go well. The Regional Manager's slides now include a photo of your empty desk.
+The quarterly review did not go well. The Regional Manager's slides now include a photo of your empty desk, which is on fire.
 
 [objectives]
 primary = {"id": "regional", "kind": "hero_boss", "tag": "regional", "text": "Send the Regional Manager home", "hint": "He leads the third audit, at about 15:00"}
@@ -53,9 +55,9 @@ bonus = {"id": "fast", "kind": "time", "secs": 2400, "text": "Finish within 40:0
 [triggers]
 on = {"when": {"time": 6}, "do": [{"say": "cmp_new_regional"}]}
 on = {"when": {"time": 30}, "do": [{"memo": "Three audits come through the Pearly Gate to the east. The third brings the Regional Manager."}]}
-on = {"when": {"wave": 2}, "do": [{"memo": "Head Office intelligence: the next audit is the big one. Clear your desk of anything incriminating. So, your desk."}]}
-on = {"when": {"wave": 3}, "do": [{"say": "cmp_frozen_arrives"}, {"ai": 2, "level": "off"}, {"memo": "The Regional Manager has arrived. Branch 999 is hiding under its desks until he leaves."}, {"event": "fire_drill", "lead": 15, "say": "cmp_frozen_drill"}]}
-on = {"when": {"gone": "regional"}, "do": [{"say": "cmp_frozen_gone"}, {"ai": 2, "level": "normal"}, {"memo": "The Regional Manager has left the building. Branch 999 has crawled out from under its desks."}]}
+on = {"when": {"wave": 2}, "do": [{"memo": "Head Office intelligence: the next audit is the big one. Clear your desk of anything incriminating. So, your desk. The shredder is the furnace."}]}
+on = {"when": {"wave": 3}, "do": [{"say": "cmp_furnace_arrives"}, {"ai": 2, "level": "off"}, {"memo": "The Regional Manager has arrived, with slides. They are curling in the heat. Branch 999 is hiding under its desks until he leaves."}, {"event": "fire_drill", "lead": 15, "say": "cmp_furnace_drill"}]}
+on = {"when": {"gone": "regional"}, "do": [{"say": "cmp_furnace_gone"}, {"ai": 2, "level": "normal"}, {"memo": "The Regional Manager has left the building. Branch 999 has crawled out from under its desks. Carefully: the desks are hot."}]}
 
 [markers]
 r = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 2, "level": 3}
@@ -85,17 +87,17 @@ c = {"tile": "crate", "loot": "RESEARCH"}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%..#############..%%%%%%%%%%%%%%%%%%%%%
-%%%%%%%%%%%%%%%%%%%%##..#############..##%%%%%%%%%%%%%%%%%%%
-%%%%%%%%%%%%%%%%%#####..#############..#####%%%%%%%%$$$%%%%%
-%%%%%%%%%%%%%%%%######..#############..######%%%%%%%$$$%%%%%
+%%%%%%%%%%%%%%%%%%%%##..#~~~~~~~~~~~#..##%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%#####..#~~~~~~~~~~~#..#####%%%%%%%%$$$%%%%%
+%%%%%%%%%%%%%%%%######..#~~~~~~~~~~~#..######%%%%%%%$$$%%%%%
 %%%%%%$$$%%%%%%#######..#############..#######%%%%%%$$$%%%%%
 %%%%%%$$$%%%%%#...............^...............#%%%%%%%%%%%%%
 %%%%%%$$$%%%%%#...............................#%%%%%%%%%%%%%
 %%%%%%%%%%%%%%########..#############..########%%%%%%%%%%%%%
-%%%%%%%%%%%%%%%#######..#############..#######%%%%%%%%%%%%%%
-%%%%%%%%%%%%%%%%######..#############..######%%%%%%%%%%%%%%%
-%%%%%%%%%%%%%%%%%#####..#############..#####%%%%%%%#%%%%%%%%
-%%%%%%%%%%%%%%%%%%%%##..#############..##%%%%%%%%%%#%%%%%%%%
+%%%%%%%%%%%%%%%#######..#~~~~~~~~~~~#..#######%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%######..#~~~~~~~~~~~#..######%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%#####..#~~~~~~~~~~~#..#####%%%%%%%#%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%##..#~~~~~~~~~~~#..##%%%%%%%%%%#%%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%..#############..%%%%%%%%%%%%#%%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%#%%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%...%%%

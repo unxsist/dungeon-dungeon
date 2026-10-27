@@ -634,7 +634,8 @@ func _fill_suite(vb: VBoxContainer) -> void:
 	var done := Campaign.next_mission(career) > Campaign.count()
 	vb.add_child(CampaignArt.label("The Core  ·  Head Office", "Small", 15, UiTheme.MUTED))
 	vb.add_child(CampaignArt.label("The Executive Suite", "Title", 30, UiTheme.DEEP_RED))
-	var l := CampaignArt.label("The corner office of the Chief Executive Overlord, at the bottom of everything. Floor-to-ceiling views of the ice, a throne with horns and a globe nobody spins. The Chairman of the Board is right underneath. Avoid eye contact.",
+	# HEAT: the core is molten now.
+	var l := CampaignArt.label("The corner office of the Chief Executive Overlord, at the bottom of everything, at 6,660°C. Floor-to-ceiling views of the molten core, a throne with horns and a globe nobody spins. The Chairman of the Board is right underneath. Avoid eye contact.",
 		"Body", 17)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(SIDE_W - 50, 0)

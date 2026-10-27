@@ -145,6 +145,9 @@ const SOUNDS := {
 	"elevator_gate": {"vol": -9.0, "pitch": 0.06, "cd": 0.15, "max": 2, "bus": "UI"},
 	"elevator_hum": {"vol": -13.0, "pitch": 0.0, "cd": 0.2, "max": 1, "bus": "UI"},
 	"elevator_click": {"vol": -8.0, "pitch": 0.05, "cd": 0.05, "max": 2, "bus": "UI"},
+	# HEAT part: the lift strains and creaks the deeper it goes (TowerView mixes these in).
+	"elevator_hum_hot": {"vol": -12.0, "pitch": 0.0, "cd": 0.2, "max": 1, "bus": "UI"},
+	"elevator_creak_hot": {"vol": -10.0, "pitch": 0.08, "cd": 0.4, "max": 2, "bus": "UI"},
 	# --- Explore: points of interest (PoiView) and corporate events ---
 	"poi_found": {"vol": -4.0, "pitch": 0.0, "cd": 1.5, "max": 1, "bus": "UI"},
 	"crate_open": {"vol": -3.0, "pitch": 0.04, "cd": 0.5, "max": 1, "dist": 90.0},

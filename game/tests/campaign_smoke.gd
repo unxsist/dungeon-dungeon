@@ -133,6 +133,20 @@ func _screen() -> void:
 			themes_ok = false
 	check(themes_ok, "every theme has a level model, every mission a theme")
 	check(TowerView.theme_of(3) == "gluttony" and TowerView.theme_of(1) == "limbo", "themes follow the mission (key, region or order)")
+	# The heat: hotter all the way down to a molten core, no ice (B12 is the furnace).
+	var hotter := true
+	for n in range(1, Campaign.count() + 2):
+		hotter = hotter and TowerView.temperature(n) > TowerView.temperature(n - 1)
+		hotter = hotter and TowerView.heat_at(TowerView.floor_y(n)) >= TowerView.heat_at(TowerView.floor_y(n - 1))
+	check(hotter and TowerView.heat_at(TowerView.floor_y(0)) == 0.0 and TowerView.heat_at(TowerView.floor_y(Campaign.count() + 1)) > 0.9,
+		"it gets hotter with every level, down to the core")
+	check(TowerView.temperature_text(1) == "21°C" and TowerView.temperature_text(Campaign.count()) == "1,666°C"
+		and TowerView.temperature_text(Campaign.count() + 1) == "6,660°C", "the thermometer reads 21°C at B1, 1,666°C at B12, 6,660°C at the core")
+	check(TowerView.theme_of(Campaign.count()) == "furnace" and not TowerView.THEMES.has("frozen") and not Campaign.THEMES.has("frozen")
+		and String(Campaign.level(Campaign.count())["mission"].get("region", "")) == "The Burn Rate", "B12 is the furnace (The Burn Rate), not ice")
+	check(TowerView.REGION_THEMES.get("frozen", "") == "furnace", "an old frozen region word still finds the furnace")
+	check(tower.find_child("Fall", true, false) != null and tower.find_child("Haze", true, false) != null,
+		"a lava fall pours beside the shaft, and the air shimmers")
 	check(screen._card.visible and _has_text(screen._card, Campaign.title(3)), "the card shows the picked mission")
 	screen.hover(5)
 	check(_has_text(screen._card, "Locked") and _has_text(screen._card, "Level B5"), "hovering a locked level says so")
@@ -155,6 +169,8 @@ func _screen() -> void:
 	await _wait_ride(screen)
 	check(screen.car_floor == 1 and not tower.riding, "the elevator rode up to B1")
 	check(screen._ind_num.text == "B1", "the level indicator says B1")
+	var readout := tower.car.find_child("Readout", true, false) as Label3D
+	check(readout != null and readout.text == "21°C", "the car's thermometer reads 21°C at B1")
 	var wheel := InputEventMouseButton.new()
 	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
 	wheel.pressed = true
@@ -198,6 +214,8 @@ func _screen() -> void:
 	check(fin.car_floor == fin.tower.top_floor() and fin.tower.veiled == 0 and _has_text(fin._card, "Executive Suite"),
 		"a finished career rides down to the Executive Suite at the core")
 	check(fin._ind_num.text == "HQ" and fin.tower.car.position.y < TowerView.floor_y(Campaign.count()), "...at the very bottom")
+	var hot := fin.tower.car.find_child("Readout", true, false) as Label3D
+	check(hot != null and hot.text == "6,660°C", "...where the thermometer reads 6,660°C")
 	ui2.queue_free()
 	await _wait(0.2)
 

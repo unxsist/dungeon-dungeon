@@ -264,20 +264,20 @@
 	"cmp_greed_crash": [
 		"The market has crashed. Everyone's gold has been halved. Except Head Office's."
 	],
-	"cmp_frozen_brief": [
-		"The Frozen Accounts. The Archangel Regional Manager is coming in person, with slides. Branch Nine-Nine-Nine wants your job. Survive the review, send him home, and close them down. A corner office awaits."
+	"cmp_furnace_brief": [
+		"The Burn Rate. Where Head Office burns its money, its records and, on slow days, its interns. The Archangel Regional Manager is coming in person, with slides. Branch Nine-Nine-Nine wants your job. Survive the review, send him home, and close them down."
 	],
-	"cmp_frozen_won": [
-		"It is done. Effective immediately, you are Chief Executive Overlord of Hell, Incorporated. Please do not touch the thermostat."
+	"cmp_furnace_won": [
+		"It is done. Effective immediately, you are Chief Executive Overlord of Hell, Incorporated. The thermostat is yours. It only goes up."
 	],
-	"cmp_frozen_arrives": [
-		"The Regional Manager has arrived. He has brought slides. So many slides."
+	"cmp_furnace_arrives": [
+		"The Regional Manager has arrived. He has brought slides. They are already curling in the heat."
 	],
-	"cmp_frozen_gone": [
-		"The Regional Manager has left the building. Branch Nine-Nine-Nine has come out from under its desks."
+	"cmp_furnace_gone": [
+		"The Regional Manager has left the building. Branch Nine-Nine-Nine has come out from under its desks. Carefully. The desks are hot."
 	],
-	"cmp_frozen_drill": [
-		"And now, the fire drill. Everyone to the Boss's office. Which is exactly where the Regional Manager is going. What a coincidence."
+	"cmp_furnace_drill": [
+		"Head Office has called a fire drill. In the furnace. Everyone to the Boss's office. Which is exactly where the Regional Manager is going."
 	],
 	"cmp_new_inspector": [
 		"The Inspector has arrived. Hide everything. Especially the evidence."

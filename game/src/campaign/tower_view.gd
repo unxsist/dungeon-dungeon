@@ -569,7 +569,7 @@ func _particles(amount: int, life: float, color: Color, size: Vector2) -> CPUPar
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if color.a >= 1.0 else BaseMaterial3D.BLEND_MODE_MIX
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.vertex_color_use_as_albedo = true
-	m.albedo_texture = _dot()
+	m.albedo_texture = ember_dot()
 	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	mesh.material = m
 	p.mesh = mesh
@@ -579,8 +579,8 @@ func _particles(amount: int, life: float, color: Color, size: Vector2) -> CPUPar
 static var _dot_tex: GradientTexture2D
 
 
-## A soft round dot for the particles.
-static func _dot() -> GradientTexture2D:
+## A soft round dot for the particles (HeatLook uses it too).
+static func ember_dot() -> GradientTexture2D:
 	if not _dot_tex:
 		_dot_tex = GradientTexture2D.new()
 		_dot_tex.width = 64

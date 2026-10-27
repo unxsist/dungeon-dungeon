@@ -4201,10 +4201,10 @@ func test_mission_scripted_event() -> bool:
 	host.step_once()
 	sim.take_notices()
 	check(st.corp_next < 0, "mission 1 has no random corporate events")
-	obj._act({"event": "office_party", "lead": 1, "say": "cmp_frozen_drill"})
+	obj._act({"event": "office_party", "lead": 1, "say": "cmp_furnace_drill"})
 	var said := false
 	for n: Dictionary in sim.take_notices():
-		said = said or (n["f"] == 0 and n["say"] == "cmp_frozen_drill")
+		said = said or (n["f"] == 0 and n["say"] == "cmp_furnace_drill")
 	check(st.corp_event == "office_party" and said, "a trigger announces a corporate event, with the mission's own line")
 	for i in (int(Defs.CORP_EVENT_PROPS["office_party"]["secs"]) + 3) * Defs.TICK_RATE:
 		host.step_once()
