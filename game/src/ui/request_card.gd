@@ -236,12 +236,16 @@ func _on_input(event: InputEvent) -> void:
 ## Dev (--ui-request[=ID[:active|won|lost]]): Head Office offers keeper 0 that request now (single
 ## player only: it goes through the local host).
 static func dev(spec: String) -> void:
-	if not Session.host or not Session.client:
+	var tree := Engine.get_main_loop() as SceneTree
+	var session: Node = tree.root.get_node_or_null("Session") if tree else null
+	var host: Host = session.get("host") if session else null
+	var client := ProfileRows.session_client()
+	if not host or not client:
 		return
 	var parts := spec.split(":")
 	var id := parts[0] if parts[0] in Defs.REQUEST_PROPS else "q3_gold"
 	var then := parts[1] if parts.size() > 1 else ""
-	Session.host.sim.head_office.offer_now(Session.client.faction, id, then)
+	host.sim.head_office.offer_now(client.faction, id, then)
 
 
 ## The deadline ring: a circle that empties as time runs out, the seconds in the middle.

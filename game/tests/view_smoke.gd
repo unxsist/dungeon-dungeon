@@ -253,7 +253,8 @@ func _run() -> void:
 			break
 	var kind := client.state.get_creature(imp_id).kind
 	check(hand.hover_creature == imp_id and hud.get("_banner").visible
-		and (hud.get("_banner_title") as Label).text == Defs.creature_title(kind), "hovering a creature fills the info line")
+		and (hud.get("_banner_title") as Label).text == ProfileRows.display_name(client.state.get_creature(imp_id)),
+		"hovering a creature fills the info line (with its name; DRAMA)")
 	check(hud.get("card").visible, "...and the console's file box")
 	await _click(hand, cam.unproject_position(puppet.global_position + Vector3(0, 0.8, 0)), MOUSE_BUTTON_LEFT)
 	await _wait(0.3)

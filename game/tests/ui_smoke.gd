@@ -211,7 +211,9 @@ func _layout_checks(hud: Node) -> void:
 			hud._info_override = c.id
 			break
 	await process_frame
-	check(hud._banner.visible and hud._banner_title.text == "Imp" and "Lv" in String(hud._banner_hint.text),
+	# DRAMA: the title is the creature's name ("Imp" before it has a file).
+	var named: String = ProfileRows.display_name(hud.client.state.get_creature(hud._info_override))
+	check(hud._banner.visible and hud._banner_title.text == named and "Lv" in String(hud._banner_hint.text),
 		"the info line describes a creature under the pointer (%s: %s)" % [hud._banner_title.text, hud._banner_hint.text])
 	hud._info_override = -1
 	await process_frame

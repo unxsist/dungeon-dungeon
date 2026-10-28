@@ -41,7 +41,8 @@ func show_creature(c: Creature) -> void:
 		if side != "":
 			parts.append(side)
 		_sub.text = "  ·  ".join(parts)
-	var tick := Session.client.state.tick if Session.client else 0
+	var cl := session_client()
+	var tick := cl.state.tick if cl else 0
 	var sig := "%d|%s|%s|%d" % [c.id, str(c.traits), str(c.career), _letter_secs(c, tick)]
 	if sig == _sig:
 		return
@@ -79,13 +80,21 @@ func show_creature(c: Creature) -> void:
 	visible = get_child_count() > 0
 
 
+## The local client (the Session autoload's; looked up at run time, so headless test scripts that
+## load the HUD's classes without autoloads still compile).
+static func session_client() -> Client:
+	var tree := Engine.get_main_loop() as SceneTree
+	var s: Node = tree.root.get_node_or_null("Session") if tree else null
+	return s.get("client") as Client if s else null
+
+
 ## Whose side c is on, when it isn't yours ("" for your own).
 static func side_of(c: Creature) -> String:
 	if c.faction == Defs.NEUTRAL:
 		return "Heavenly field office" if Defs.is_hero(c.kind) else "Unaffiliated"
 	if Defs.is_hero(c.kind):
 		return "Heaven"
-	var cl := Session.client
+	var cl := session_client()
 	if cl and c.faction != cl.faction and c.faction >= 0 and c.faction < cl.state.factions.size():
 		return cl.state.factions[c.faction].display_name
 	return ""
@@ -121,9 +130,9 @@ func _chip(icon_name: String, label: String, effect: String, tip: Callable) -> v
 		eff.text = effect
 		eff.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hb.add_child(eff)
-	var hud := _hud()
-	if hud and hud.tooltip:
-		hud.tooltip.attach(hb, tip)
+	var tip_layer := _tooltip()
+	if tip_layer:
+		tip_layer.attach(hb, tip)
 
 
 func _trait_tip(t: String) -> Dictionary:
@@ -132,11 +141,16 @@ func _trait_tip(t: String) -> Dictionary:
 		"hint": "A personality trait. Every hire has one or two."}
 
 
-func _hud() -> Hud:
+## The HUD's tooltip (the first ancestor with one; no Hud type here, so scripts loaded without the
+## Session autoload still compile).
+func _tooltip() -> UiTooltip:
 	var n := get_parent()
-	while n and not n is Hud:
+	while n:
+		var t: Variant = n.get("tooltip")
+		if t is UiTooltip:
+			return t
 		n = n.get_parent()
-	return n as Hud
+	return null
 
 
 # --- Names elsewhere in the HUD ------------------------------------------------------------------

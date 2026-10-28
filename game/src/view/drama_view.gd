@@ -99,7 +99,7 @@ func _place_letters() -> void:
 		if pup:
 			var c := client.state.get_creature(id)
 			var big := c != null and int(Defs.creature_prop(c.kind, "hp")) >= 150
-			s.position = pup.global_position + Vector3(0, (4.6 if big else 4.0) + 0.12 * sin(_t * 3.0 + id), 0)
+			s.position = pup.global_position + Vector3(0, (5.4 if big else 4.7) + 0.12 * sin(_t * 3.0 + id), 0)
 			s.rotation.z = 0.12 * sin(_t * 2.0 + id)
 
 
