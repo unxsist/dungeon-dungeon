@@ -142,6 +142,10 @@ static func toast(parent: Control, text: String, title := "HellOS") -> Hell95Dia
 	parent.add_child(d)
 	d._place_toast.call_deferred()
 	d._pop()
+	# The DENIED stamp lands a beat after the slip, with a thump.
+	parent.get_tree().create_timer(0.14).timeout.connect(func() -> void:
+		if is_instance_valid(d):
+			MenuFx.sfx(d, "ui_stamp"))
 	return d
 
 
