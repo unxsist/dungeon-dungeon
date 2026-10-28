@@ -66,7 +66,7 @@ func _ready() -> void:
 	hb.add_child(_title)
 	# The slip under it: overline, subtitle, "go there".
 	var slip := PanelContainer.new()
-	slip.add_theme_stylebox_override("panel", UiTheme.paint("tooltip", Vector4(28, 12, 28, 12)))
+	slip.add_theme_stylebox_override("panel", UiTheme.paint_float("tooltip", Vector4(28, 12, 28, 12)))
 	UiTheme.paper(slip)
 	slip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	slip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -78,7 +78,7 @@ func _ready() -> void:
 	slip.add_child(vb)
 	_over = Label.new()
 	_over.theme_type_variation = "Caption"
-	_over.add_theme_font_size_override("font_size", 13)
+	_over.add_theme_font_size_override("font_size", 14)
 	_over.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_over.add_theme_color_override("font_color", UiTheme.INK_BAD)
 	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE

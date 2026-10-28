@@ -1,31 +1,32 @@
 class_name Hud
 extends UiRoot
-## In-game HUD, laid out like Dungeon Keeper 2's (a slim top bar and one bottom console, and an
-## otherwise clean view of the dungeon), painted as the furniture of a demonic CEO's office
-## (UiTheme: oxblood lacquer and brass, paper cards). Reads the client mirror only; tools go
-## through the HandController.
+## In-game HUD in floating clusters: no bars along the screen's edges, the dungeon shows edge to
+## edge, and rounded painted pieces float over it with soft shadows and breathing room around them
+## (UiTheme "Executive Lacquer": oxblood lacquer and brass, paper cards). Reads the client mirror
+## only; tools go through the HandController.
 ##
-##   top bar ........ a chunky lacquer bar with a brass rail: the logo and branch plate, the
-##                    resources as big painted icons with numbers in the display face (ResourceBar),
-##                    the Boss's portrait, painted health meter and uptime, the audit countdown
-##                    (BranchStatus), game speed and the handbook / coffee break glyph buttons
-##   info line ...... a paper sign hanging under the bar's middle: the tool in hand and its hint,
-##                    or what the pointer is on (a creature, a room) in one line
-##   console ........ the lacquer desk, everything inside it: left the site plan in a square brass
-##                    well (Minimap); then a column of lacquer nav plates with icons (CommandPanel:
-##                    Rooms, Spells, Traps, Staff = RosterPanel, Goals = objectives_slot) beside two
-##                    rows of paper tool tiles on the leather; right the memo ticker (a sunken groove:
-##                    the alert badges (WarningsStrip), Head Office's newest memo and the fax,
-##                    NoticeLog) over the file box: the creature or room under the pointer or picked
-##                    (CreatureCard: a personnel file with a polaroid; RoomCard), else a digest of the
-##                    goals (GoalsDigest), all on paper. The file box takes the width the tray
-##                    leaves. The hand's creatures sit on a brass plate on the console's rail.
+##   top left ....... the branch's name plate, then the resources in one lacquer capsule (big
+##                    painted icons, numbers in the display face: ResourceBar)
+##   top right ...... the Boss's capsule (his head, painted health meter, uptime) and the audit
+##                    countdown's (BranchStatus), then game speed and the handbook / coffee break
+##                    glyph buttons in a third
+##   info line ...... a paper sign under the top's middle: the tool in hand and its hint, or what
+##                    the pointer is on (a creature, a room) in one line
+##   bottom left .... the site plan, round, in a brass porthole bezel (Minimap); the hand's
+##                    creatures on a brass plate over it
+##   bottom centre .. the tray (CommandPanel): lacquer tab plates (Rooms, Spells, Traps, Staff =
+##                    RosterPanel, Goals = objectives_slot) standing on a rounded lacquer tray of
+##                    paper tool tiles
+##   bottom right ... the memo ticker, a small capsule (the alert badges: WarningsStrip, Head
+##                    Office's newest memo and the fax: NoticeLog) over the file: the creature or
+##                    room under the pointer or picked (CreatureCard: a personnel file with a
+##                    polaroid; RoomCard), else a digest of the goals (GoalsDigest), on paper
 ##   in the world ... edge arrows and rings (AlertLayer), event banners (EventBanner) under the
-##                    info line, Head Office's subtitles over the console, the tutorial's pointer
+##                    info line, Head Office's subtitles over the tray, the tutorial's pointer
 ##   modal .......... help (F1), the pause menu (Esc), the results screen; debug overlay (F3)
 ##
-## For pointers at the HUD (tutorial, campaign unlocks): command_button(kind, id) and
-## console_tab(name).
+## Everything between the clusters lets the mouse through to the world. For pointers at the HUD
+## (tutorial, campaign unlocks): command_button(kind, id) and console_tab(name).
 
 signal quit_to_menu
 signal play_again
@@ -36,25 +37,31 @@ const RESULTS_DELAY := 2.5
 const ROOM_HOVER_SEC := 0.45
 ## The fog is everywhere: its Uncharted card waits for a longer rest of the pointer.
 const FOG_HOVER_SEC := 1.4
-## Layout, in 1920x1080 design units: the top bar's height, the console's height (everything in
-## the console sits inside it), the site plan's well padding, the file box's width (it takes what
-## the tray leaves, within these), the screen-edge margin, the console's inner padding (top: under
-## its brass rail).
-const TOP_H := 64.0
-const CONSOLE_H := 264.0
-const MAP_PAD := 15.0
-const DETAIL_W := 470.0
-const DETAIL_MIN_W := 420.0
-const DETAIL_MAX_W := 540.0
-const EDGE := 12.0
-## The memo ticker's height (over the file box).
-const TICKER_H := 46.0
-const CONSOLE_TOP := 18.0
-const CONSOLE_BOTTOM := 10.0
-## The site plan: the square well's side (the console's inner height).
-const MAP_W := CONSOLE_H - CONSOLE_TOP - CONSOLE_BOTTOM
-const MAP_PX := MAP_W - MAP_PAD * 2.0
-## Narrower than this (a big UI scale), the nav sidebar folds to icons.
+## Layout, in 1920x1080 design units. Every cluster floats MARGIN clear of the screen's edges, GAP
+## apart. The top capsules are CAPSULE_H high; TOP_H is how far down they reach (stay under it).
+const MARGIN := 16.0
+const GAP := 14.0
+const CAPSULE_H := 58.0
+const TOP_H := MARGIN + CAPSULE_H
+## Kept for older callers: the screen-edge margin.
+const EDGE := MARGIN
+## The round site plan: the bezel's outer diameter, its hole's (fraction of it), and the map's side
+## inside the hole (its far corners tuck under the brass).
+const MAP_W := 252.0
+const MAP_HOLE := 0.80
+const MAP_PX := MAP_W * MAP_HOLE * 0.94
+## Kept for older callers.
+const MAP_PAD := 0.0
+## The file (bottom right): its width (narrower on small screens) and height, and the memo ticker's
+## height over it.
+const DETAIL_W := 460.0
+const DETAIL_MIN_W := 400.0
+const DETAIL_MAX_W := 470.0
+const FILE_H := 190.0
+const TICKER_H := 50.0
+## How far up from the screen's bottom the bottom clusters reach at most (the tray and its tabs).
+const CONSOLE_H := 300.0
+## Narrower than this (a big UI scale), the tab plates fold to icons.
 const NAV_FOLD_W := 1700.0
 
 var client: Client
@@ -84,13 +91,17 @@ var pinned_room := Vector2i(-1, -1)
 var _room_hover := Vector2i(-1, -1)
 var _room_hover_time := 0.0
 
-var _top: PanelContainer
-var _console_bg: Panel
-var _console: HBoxContainer
-var _map_frame: PanelContainer
-## The console's right column: the ticker over the file box.
+## The top's clusters: left (branch plate, resources) and right (the Boss, audits, speed and menus).
+var _top: HBoxContainer
+var _top_right: HBoxContainer
+var _res_capsule: PanelContainer
+var _controls: PanelContainer
+var _map_frame: Control
+## The bottom right: the ticker over the file.
 var _right: VBoxContainer
-## The creatures in your hand, in the leather between the site plan and the tray (when there's room).
+var _ticker: PanelContainer
+var _file: Control
+## The creatures in your hand, on a plate over the site plan.
 var _hand_box: PanelContainer
 var _hand_grid: HBoxContainer
 var _hand_caption: Label
@@ -226,29 +237,22 @@ func _ready() -> void:
 	add_child(results)
 
 
-## The slim top bar: logo and branch plate, resources, the Boss and audits, speed and menus.
+## The top's floating clusters: left the branch plate and the resources capsule; right the Boss's
+## and the audit's capsules (BranchStatus) and the speed and menu buttons.
 func _build_top() -> void:
-	_top = PanelContainer.new()
+	_top = HBoxContainer.new()
 	_top.name = "TopBar"
-	_top.add_theme_stylebox_override("panel", UiTheme.topbar_panel())
-	_top.mouse_filter = Control.MOUSE_FILTER_STOP
-	_top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_top.offset_left = 0
-	_top.offset_right = 0
-	_top.offset_top = 0
-	_top.offset_bottom = TOP_H
+	_top.add_theme_constant_override("separation", int(GAP))
+	_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_top)
-	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", 10)
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_top.add_child(bar)
 	# The branch's name plate, with the company's devil medallion.
 	_plate = PanelContainer.new()
-	_plate.add_theme_stylebox_override("panel", UiTheme.paint("logo_plate", Vector4(58, 6, 26, 8)))
+	_plate.name = "Branch"
+	_plate.add_theme_stylebox_override("panel", UiTheme.paint_float("logo_plate", Vector4(66, 6, 28, 8)))
 	_plate.custom_minimum_size = Vector2(0, 50)
 	_plate.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_plate.mouse_filter = Control.MOUSE_FILTER_STOP
-	bar.add_child(_plate)
+	_top.add_child(_plate)
 	var plate_row := HBoxContainer.new()
 	plate_row.add_theme_constant_override("separation", 8)
 	plate_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -263,31 +267,56 @@ func _build_top() -> void:
 	_branch.add_theme_color_override("font_color", UiTheme.TEXT)
 	_branch.text = "Branch"
 	plate_text.add_child(_branch)
-	bar.add_child(_rule(4))
 
+	_res_capsule = _capsule("Resources")
+	_top.add_child(_res_capsule)
 	resources = ResourceBar.new()
 	resources.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.add_child(resources)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_child(spacer)
+	_res_capsule.add_child(resources)
+
+	_top_right = HBoxContainer.new()
+	_top_right.name = "TopRight"
+	_top_right.add_theme_constant_override("separation", int(GAP))
+	_top_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_top_right)
 	status = BranchStatus.new()
 	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.add_child(status)
+	status.capsule = _capsule_box()
+	_top_right.add_child(status)
+	_controls = _capsule("Controls")
+	_top_right.add_child(_controls)
+	var ctl := HBoxContainer.new()
+	ctl.add_theme_constant_override("separation", 6)
+	ctl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_controls.add_child(ctl)
 	# Game speed (single player; MENUS): a child of the HUD itself, kept over this placeholder.
 	_speed_slot = Control.new()
 	_speed_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_speed_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.add_child(_speed_slot)
-	bar.add_child(_corner_button("?", "Employee handbook (F1)", toggle_help, "hud_glyph_help"))
-	bar.add_child(_corner_button("II", "Coffee break (Esc)", open_pause, "hud_glyph_menu"))
+	ctl.add_child(_speed_slot)
+	ctl.add_child(_corner_button("?", "Employee handbook (F1)", toggle_help, "hud_glyph_help"))
+	ctl.add_child(_corner_button("II", "Coffee break (Esc)", open_pause, "hud_glyph_menu"))
 	_speed = GameSpeedWidget.new()
 	_speed.name = "GameSpeed"
 	add_child(_speed)
 
 
-## A gap in the header (the lacquer needs no rules).
+## A floating lacquer capsule for the top's clusters.
+func _capsule(capsule_name: String) -> PanelContainer:
+	var c := PanelContainer.new()
+	c.name = capsule_name
+	c.add_theme_stylebox_override("panel", _capsule_box())
+	c.custom_minimum_size = Vector2(0, CAPSULE_H)
+	c.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	c.mouse_filter = Control.MOUSE_FILTER_STOP
+	return c
+
+
+static func _capsule_box() -> StyleBox:
+	return UiTheme.paint_float(UiTheme.kit("hud_capsule", "btn_secondary"), Vector4(20, 4, 20, 6))
+
+
+## A gap in the header (kept for older callers).
 func _rule(h: float) -> Control:
 	var r := Control.new()
 	r.custom_minimum_size = Vector2(6, h)
@@ -296,48 +325,52 @@ func _rule(h: float) -> Control:
 	return r
 
 
-## The bottom console, the workspace: the Site Plan widget, the nav and its page, the memo toasts
-## and the file box.
+## The bottom's floating clusters: the round site plan, the tray, the ticker over the file.
 func _build_console() -> void:
-	_console_bg = Panel.new()
-	_console_bg.name = "Console"
-	_console_bg.add_theme_stylebox_override("panel", UiTheme.console_panel())
-	_console_bg.mouse_filter = Control.MOUSE_FILTER_STOP
-	_console_bg.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_console_bg.offset_left = 0
-	_console_bg.offset_right = 0
-	_console_bg.offset_top = -CONSOLE_H
-	_console_bg.offset_bottom = 0
-	add_child(_console_bg)
-
-	# The site plan: a square sunken brass-rimmed well at the console's left end.
-	_map_frame = PanelContainer.new()
+	# The site plan: the map in a round brass porthole (the clicks on the brass stop there too).
+	_map_frame = _Round.new()
 	_map_frame.name = "SitePlan"
-	_map_frame.add_theme_stylebox_override("panel", UiTheme.paint("well", Vector4(MAP_PAD, MAP_PAD, MAP_PAD, MAP_PAD)))
 	_map_frame.mouse_filter = Control.MOUSE_FILTER_STOP
-	_map_frame.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_map_frame.offset_left = EDGE
-	_map_frame.offset_right = EDGE + MAP_W
-	_map_frame.offset_bottom = -CONSOLE_BOTTOM
-	_map_frame.offset_top = -CONSOLE_BOTTOM - MAP_W
+	_map_frame.size = Vector2(MAP_W, MAP_W)
 	add_child(_map_frame)
+	var hole := MAP_W * MAP_HOLE
+	# The hole: the map clipped to a disc (the round badge's silhouette is the mask) on dark lacquer.
+	var disc := TextureRect.new()
+	disc.name = "Disc"
+	disc.texture = UiTheme.paint_tex("badge_round")
+	disc.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	disc.stretch_mode = TextureRect.STRETCH_SCALE
+	disc.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	disc.position = Vector2.ONE * (MAP_W - hole - 6.0) * 0.5
+	disc.size = Vector2.ONE * (hole + 6.0)
+	_map_frame.add_child(disc)
+	var backing := TextureRect.new()
+	backing.texture = UiTheme.paint_tex("well")
+	backing.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	backing.stretch_mode = TextureRect.STRETCH_SCALE
+	backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	backing.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	disc.add_child(backing)
 	minimap = Minimap.new()
-	minimap.custom_minimum_size = Vector2(MAP_PX, MAP_PX)
-	_map_frame.add_child(minimap)
-
-	_console = HBoxContainer.new()
-	_console.add_theme_constant_override("separation", 14)
-	_console.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_console.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_console.offset_left = EDGE + MAP_W + 14
-	_console.offset_right = -EDGE
-	_console.offset_top = -CONSOLE_H + CONSOLE_TOP
-	_console.offset_bottom = -CONSOLE_BOTTOM
-	add_child(_console)
+	minimap.round_radius = hole * 0.5
+	minimap.size = Vector2(MAP_PX, MAP_PX)
+	minimap.position = (disc.size - minimap.size) * 0.5
+	disc.add_child(minimap)
+	var bezel := TextureRect.new()
+	bezel.name = "Bezel"
+	bezel.texture = UiTheme.paint_tex("hud_map_bezel_float")
+	bezel.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bezel.stretch_mode = TextureRect.STRETCH_SCALE
+	bezel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var grow := UiTheme.FLOAT_PAD * MAP_W / 256.0
+	bezel.position = -Vector2.ONE * grow
+	bezel.size = Vector2.ONE * (MAP_W + 2.0 * grow)
+	_map_frame.add_child(bezel)
 
 	commands = CommandPanel.new()
-	commands.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_console.add_child(commands)
+	commands.name = "Tray"
+	add_child(commands)
 
 	roster = RosterPanel.new()
 	roster.commands = commands
@@ -357,11 +390,10 @@ func _build_console() -> void:
 	goals_scroll.add_child(objectives_slot)
 	commands.set_page(CommandPanel.Tab.GOALS, goals_scroll)
 
-	# The hand: a brass name plate standing on the console's rail over the nav, the held
-	# creatures' portraits on it.
+	# The hand: a brass name plate over the site plan, the held creatures' portraits on it.
 	_hand_box = PanelContainer.new()
 	_hand_box.name = "InHand"
-	_hand_box.add_theme_stylebox_override("panel", UiTheme.paint("plate", Vector4(16, 6, 22, 7)))
+	_hand_box.add_theme_stylebox_override("panel", UiTheme.paint_float("plate", Vector4(18, 6, 22, 7)))
 	_hand_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hand_box.visible = false
 	add_child(_hand_box)
@@ -388,40 +420,43 @@ func _build_console() -> void:
 	hand_row.add_child(_hand_grid)
 
 	_right = VBoxContainer.new()
-	_right.custom_minimum_size = Vector2(DETAIL_W, 0)
-	_right.add_theme_constant_override("separation", 8)
+	_right.name = "FileBox"
+	_right.add_theme_constant_override("separation", int(GAP) - 4)
 	_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_console.add_child(_right)
-	# The ticker: a sunken brass-rimmed groove with the alert badges, Head Office's newest memo and
-	# the fax machine (the memo history).
-	var ticker := PanelContainer.new()
-	ticker.name = "Ticker"
-	ticker.add_theme_stylebox_override("panel", UiTheme.paint("hud_ticker", Vector4(10, 3, 6, 3)))
-	ticker.custom_minimum_size = Vector2(0, TICKER_H)
-	ticker.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_right.add_child(ticker)
+	add_child(_right)
+	# The ticker: a small lacquer capsule with the alert badges, Head Office's newest memo and the fax
+	# machine (the memo history).
+	_ticker = PanelContainer.new()
+	_ticker.name = "Ticker"
+	_ticker.add_theme_stylebox_override("panel", UiTheme.paint_float(UiTheme.kit("hud_capsule", "btn_secondary"), Vector4(10, 4, 8, 5)))
+	_ticker.custom_minimum_size = Vector2(0, TICKER_H)
+	_ticker.mouse_filter = Control.MOUSE_FILTER_STOP
+	_right.add_child(_ticker)
 	notices = NoticeLog.new()
 	notices.jump.connect(jump_to)
-	ticker.add_child(notices)
+	_ticker.add_child(notices)
 	warnings = WarningsStrip.new()
 	warnings.jump.connect(jump_to)
 	notices.add_child(warnings)
 	notices.move_child(warnings, 0)
 	var box := Control.new()
 	box.name = "File"
-	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.custom_minimum_size = Vector2(0, FILE_H)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_right.add_child(box)
+	_file = box
 
+	# The file box: the paper cards float (the digest hugs the bottom, as tall as its goals).
 	digest = GoalsDigest.new()
-	digest.add_theme_stylebox_override("panel", UiTheme.paint("card", Vector4(18, 12, 18, 10)))
+	digest.add_theme_stylebox_override("panel", UiTheme.paint_float(UiTheme.kit("hud_file", "card"), Vector4(18, 12, 18, 10)))
 	UiTheme.paper(digest)
-	digest.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	digest.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	digest.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	digest.watch(objectives_slot)
 	digest.open_goals.connect(func() -> void: commands.show_tab(CommandPanel.Tab.GOALS))
 	box.add_child(digest)
 	card = CreatureCard.new()
-	card.add_theme_stylebox_override("panel", UiTheme.paint("card", Vector4(14, 12, 16, 10)))
+	card.add_theme_stylebox_override("panel", UiTheme.paint_float(UiTheme.kit("hud_file", "card"), Vector4(14, 12, 16, 10)))
 	UiTheme.paper(card)
 	card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	card.visible = false
@@ -430,7 +465,7 @@ func _build_console() -> void:
 		roster.selected_id = -1)
 	box.add_child(card)
 	room_card = RoomCard.new()
-	room_card.add_theme_stylebox_override("panel", UiTheme.paint("card", Vector4(16, 12, 16, 10)))
+	room_card.add_theme_stylebox_override("panel", UiTheme.paint_float(UiTheme.kit("hud_file", "card"), Vector4(16, 12, 16, 10)))
 	UiTheme.paper(room_card)
 	room_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	room_card.visible = false
@@ -438,8 +473,14 @@ func _build_console() -> void:
 	box.add_child(room_card)
 
 
-## The creatures in your hand, like the hand panel of Dungeon Keeper 2: an avatar stack on the
-## console's edge, over the nav sidebar.
+## The site plan's porthole: round for the mouse too.
+class _Round extends Control:
+	func _has_point(p: Vector2) -> bool:
+		return p.distance_to(size * 0.5) <= size.x * 0.5
+
+
+## The creatures in your hand, like the hand panel of Dungeon Keeper 2: an avatar stack on a brass
+## plate over the site plan.
 func _update_hand(me: Faction) -> void:
 	var held: Array = me.hand if me else []
 	_hand_box.visible = not held.is_empty()
@@ -464,9 +505,7 @@ func _update_hand(me: Faction) -> void:
 		_hand_caption.text = "%d / %d" % [held.size(), Defs.HAND_CAPACITY]
 	var sz := _hand_box.get_combined_minimum_size()
 	_hand_box.size = sz
-	var inv := get_global_transform().affine_inverse()
-	var at := inv * commands.get_global_rect().position
-	_hand_box.position = Vector2(at.x, size.y - CONSOLE_H - sz.y + 8)
+	_hand_box.position = Vector2(MARGIN, _map_frame.position.y - sz.y - 8.0)
 
 
 func _page_scroll() -> ScrollContainer:
@@ -496,13 +535,18 @@ func _corner_button(text: String, tip: String, action: Callable, glyph := "") ->
 		b.icon = tex
 		b.expand_icon = true
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b.add_theme_constant_override("icon_max_width", 28)
+		b.add_theme_constant_override("icon_max_width", 24)
 	else:
 		b.text = text
 		b.add_theme_font_size_override("font_size", 22)
 	b.focus_mode = Control.FOCUS_NONE
 	b.theme_type_variation = "IconButton"
-	b.custom_minimum_size = Vector2(48, 48)
+	if tex:
+		# A bare glyph on the capsule, a lacquer plate under the pointer.
+		var bare := StyleBoxEmpty.new()
+		bare.set_content_margin_all(5)
+		b.add_theme_stylebox_override("normal", bare)
+	b.custom_minimum_size = Vector2(38, 38)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.pressed.connect(action)
 	tooltip_later(b, tip)
@@ -557,10 +601,10 @@ func show_console_tab(tab: Variant) -> void:
 func _build_banner() -> void:
 	_banner = PanelContainer.new()
 	_banner.name = "InfoLine"
-	_banner.add_theme_stylebox_override("panel", UiTheme.paint("sign" if UiTheme.paint_tex("sign") else "tooltip", Vector4(30, 12, 34, 10)))
+	_banner.add_theme_stylebox_override("panel", UiTheme.paint_float("sign", Vector4(30, 12, 34, 10)))
 	UiTheme.paper(_banner)
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(_banner, Control.PRESET_CENTER_TOP, Vector2(0, TOP_H - 4), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
+	_place(_banner, Control.PRESET_CENTER_TOP, Vector2(0, TOP_H + 2), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
 	add_child(_banner)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
@@ -965,15 +1009,45 @@ static func _hug_corner(c: Control) -> void:
 		c.offset_bottom = c.offset_top + m.y
 
 
-## The file box takes the width the tray doesn't need (six columns of the widest tiles), within
-## DETAIL_MIN_W..DETAIL_MAX_W.
-func _fit_console() -> void:
-	var nav := commands.tab_row.get_combined_minimum_size().x + 12.0
-	var tray := CommandPanel.COLUMNS * CommandPanel.CARD_MAX_W + (CommandPanel.COLUMNS - 1) * CommandPanel.GAP + CommandPanel.TRAY_PAD * 2.0 + 8.0
-	var free := size.x - (EDGE + MAP_W + 14.0) - nav - tray - 14.0 - EDGE
-	var w := clampf(free, DETAIL_MIN_W, DETAIL_MAX_W)
-	if absf(_right.custom_minimum_size.x - w) > 0.5:
-		_right.custom_minimum_size.x = w
+## Place the floating clusters: the top's two rows of capsules in the corners; at the bottom the
+## round site plan (left), the file with the ticker over it (right) and the tray centred on the
+## screen in the room between them (as wide as its widest page wants, or what's left).
+func _layout() -> void:
+	var w := size.x
+	var h := size.y
+	_top.size = _top.get_combined_minimum_size()
+	_top.position = Vector2(MARGIN, MARGIN)
+	var tr := _top_right.get_combined_minimum_size()
+	_top_right.size = tr
+	_top_right.position = Vector2(w - MARGIN - tr.x, MARGIN)
+	_map_frame.position = Vector2(MARGIN, h - MARGIN - MAP_W)
+	# The file takes what the tray's narrowest layout leaves, within DETAIL_MIN_W..DETAIL_W.
+	var tray_min := commands.get_combined_minimum_size().x
+	var file_w := clampf(w - MARGIN - (MARGIN + MAP_W + GAP + tray_min) - GAP, DETAIL_MIN_W, DETAIL_W)
+	var right_h := TICKER_H + _right.get_theme_constant("separation") + FILE_H
+	_right.size = Vector2(file_w, right_h)
+	_right.position = Vector2(w - MARGIN - file_w, h - MARGIN - right_h)
+	var lo := MARGIN + MAP_W + GAP
+	var hi := w - MARGIN - file_w - GAP
+	var min_w := commands.get_combined_minimum_size()
+	var tray_w := clampf(commands.preferred_width(), min_w.x, maxf(min_w.x, hi - lo))
+	var x := clampf(w * 0.5 - tray_w * 0.5, lo, maxf(lo, hi - tray_w))
+	commands.size = Vector2(tray_w, min_w.y)
+	commands.position = Vector2(roundf(x), h - MARGIN - min_w.y)
+	# Edge arrows stay clear of the clusters (under the info line, over the tray and its tabs).
+	alerts.edge_margin = Vector4(56, TOP_H + 70.0, 56, h - commands.position.y + 40.0)
+	# The file grows up with a tall card (a room's file); the digest hugs its bottom, as tall as its
+	# goals.
+	var need := FILE_H
+	for c: Control in [card, room_card]:
+		if c.visible:
+			need = maxf(need, c.get_combined_minimum_size().y)
+	if absf(_file.custom_minimum_size.y - need) > 0.5:
+		_file.custom_minimum_size.y = need
+	_right.size.y = TICKER_H + _right.get_theme_constant("separation") + need
+	_right.position.y = h - MARGIN - _right.size.y
+	digest.offset_top = -minf(FILE_H, digest.get_combined_minimum_size().y)
+	digest.offset_bottom = 0.0
 
 
 ## The Pearly Gate your audits come through, else the Boss.
@@ -1110,7 +1184,7 @@ func _process(delta: float) -> void:
 	commands.set_nav_folded(size.x < NAV_FOLD_W)
 	status.set_compact(size.x < NAV_FOLD_W)
 	resources.set_compact(size.x < NAV_FOLD_W)
-	_fit_console()
+	_layout()
 	_speed_slot.custom_minimum_size = _speed.get_combined_minimum_size() if _speed.visible else Vector2.ZERO
 	_speed.size = _speed.get_combined_minimum_size()
 	_speed.position = get_global_transform().affine_inverse() * _speed_slot.get_global_rect().position
@@ -1265,7 +1339,7 @@ func dev(args: Dictionary) -> void:
 			"grab":
 				target = roster._grab_all
 			"boss":
-				target = status
+				target = status.tip_target()
 			"gold", "payday", "souls", "research", "craft":
 				target = resources._items[spec[0]]["box"]
 		if target:

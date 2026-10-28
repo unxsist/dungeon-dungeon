@@ -338,7 +338,7 @@ func _tile() -> Array:
 	vb.add_child(title)
 	var act := Label.new()
 	act.theme_type_variation = "Small"
-	act.add_theme_font_size_override("font_size", 13)
+	act.add_theme_font_size_override("font_size", 14)
 	act.add_theme_constant_override("line_spacing", -4)
 	act.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if _wide else HORIZONTAL_ALIGNMENT_CENTER
 	act.clip_text = true

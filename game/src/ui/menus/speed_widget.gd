@@ -21,7 +21,7 @@ func _ready() -> void:
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 4)
+	hb.add_theme_constant_override("separation", 2)
 	add_child(hb)
 	# "FROZEN" shows beside the segments while paused.
 	var col := VBoxContainer.new()
@@ -38,7 +38,7 @@ func _ready() -> void:
 	_frozen = Label.new()
 	_frozen.theme_type_variation = "Caption"
 	_frozen.text = "SPEED"
-	_frozen.add_theme_font_size_override("font_size", 11)
+	_frozen.add_theme_font_size_override("font_size", 13)
 	_frozen.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(_frozen)
 	var group := ButtonGroup.new()
@@ -52,14 +52,18 @@ func _ready() -> void:
 			b.icon = glyph
 			b.expand_icon = true
 			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			b.add_theme_constant_override("icon_max_width", 22)
+			b.add_theme_constant_override("icon_max_width", 20)
 		else:
 			b.text = LABELS[i]
 			b.add_theme_font_size_override("font_size", 18)
 		b.theme_type_variation = "Segment"
-		b.custom_minimum_size = Vector2(44, 44)
-		var pad := Vector4(6, 4, 6, 6)
-		b.add_theme_stylebox_override("normal", UiTheme.paint("icon_btn", pad))
+		b.custom_minimum_size = Vector2(38, 38)
+		# paint-float: bare glyphs on the HUD's capsule; a lacquer plate on hover, the ember plate on
+		# the speed in use.
+		var pad := Vector4(5, 4, 5, 5)
+		var bare := StyleBoxEmpty.new()
+		bare.set_content_margin_all(5)
+		b.add_theme_stylebox_override("normal", bare)
 		b.add_theme_stylebox_override("hover", UiTheme.paint("icon_btn_hover", pad))
 		for st in ["pressed", "hover_pressed"]:
 			b.add_theme_stylebox_override(st, UiTheme.paint("nav_on", pad))

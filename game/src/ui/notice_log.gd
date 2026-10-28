@@ -68,7 +68,7 @@ func _ready() -> void:
 	_unread_badge = Label.new()
 	_unread_badge.theme_type_variation = "KbdText"
 	_unread_badge.add_theme_color_override("font_color", Color.WHITE)
-	_unread_badge.add_theme_font_size_override("font_size", 11)
+	_unread_badge.add_theme_font_size_override("font_size", 12)
 	_unread_badge.add_theme_stylebox_override("normal", UiTheme.bubble())
 	_unread_badge.position = Vector2(32, -8)
 	_unread_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -267,45 +267,49 @@ func _slip(e: Dictionary, timed: bool) -> PanelContainer:
 	hb.add_theme_constant_override("separation", 8)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(hb)
-	hb.add_child(sender_avatar(who, 30 if timed else 34))
+	hb.add_child(sender_avatar(who, 32 if timed else 34))
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", -3 if timed else 0)
+	col.add_theme_constant_override("separation", 0)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(col)
 	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 6)
+	line.add_theme_constant_override("separation", 6 if timed else 8)
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(line)
 	var handle := Label.new()
 	handle.theme_type_variation = "Bold"
 	handle.text = "@" + String(who[0])
-	handle.add_theme_font_size_override("font_size", 13 if timed else 15)
+	handle.add_theme_font_size_override("font_size", 16)
 	handle.add_theme_color_override("font_color", who[3] if timed else (who[3] as Color).darkened(0.5))
 	handle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_child(handle)
-	var when := Label.new()
-	when.theme_type_variation = "TextMuted"
-	when.text = "now" if timed else _ago(float(e["time"]))
-	when.add_theme_font_size_override("font_size", 12 if timed else 13)
-	when.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	line.add_child(when)
 	var l := Label.new()
 	l.theme_type_variation = "Body"
 	l.add_theme_font_size_override("font_size", 16)
 	if timed:
+		# paint-float: one line on the ticker, the sender's handle and the memo (the tooltip has it
+		# whole); no timestamp (it is always "now").
 		l.add_theme_color_override("font_color", Color("ffc4b6") if e["bad"] else UiTheme.TEXT)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.text = text
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.custom_minimum_size = Vector2(60, 0)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if timed:
 		l.clip_text = true
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		line.add_child(l)
 	else:
+		var when := Label.new()
+		when.theme_type_variation = "TextMuted"
+		when.text = _ago(float(e["time"]))
+		when.add_theme_font_size_override("font_size", 14)
+		when.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line.add_child(when)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(l)
+		col.add_child(l)
 	if at.x >= 0:
 		hb.add_child(_icon(UiTheme.icon("ping"), 20))
 	return p

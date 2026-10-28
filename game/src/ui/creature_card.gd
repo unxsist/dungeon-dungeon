@@ -12,7 +12,7 @@ signal closed
 const PHOTO := Vector2(112, 118)
 const PHOTO_HOLE := Rect2(0.085, 0.085, 0.83, 0.65)
 ## The stamped activity label's widest text.
-const ACTIVITY_MAX_W := 130.0
+const ACTIVITY_MAX_W := 280.0
 
 var _portrait: TextureRect
 var _photo: TextureRect
@@ -69,7 +69,6 @@ func _ready() -> void:
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(vb)
 	var head := VBoxContainer.new()
-	head.add_theme_constant_override("separation", -4)
 	vb.add_child(head)
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", 6)
@@ -102,13 +101,18 @@ func _ready() -> void:
 	_sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sub_row.add_child(_sub)
+	# paint-float: what it's doing gets its own line (the subtitle keeps its whole width).
+	var status_row := HBoxContainer.new()
+	status_row.add_theme_constant_override("separation", 8)
+	head.add_child(status_row)
+	head.add_theme_constant_override("separation", 0)
 	_status = PanelContainer.new()
 	_status.theme_type_variation = "PillGood"
 	_status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	sub_row.add_child(_status)
+	status_row.add_child(_status)
 	_activity = Label.new()
 	_activity.theme_type_variation = "TextGood"
-	_activity.add_theme_font_size_override("font_size", 14)
+	_activity.add_theme_font_size_override("font_size", 15)
 	_activity.clip_text = true
 	_activity.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_status.add_child(_activity)
@@ -131,12 +135,12 @@ func _ready() -> void:
 		var l := Label.new()
 		l.text = bar_name
 		l.theme_type_variation = "Bold"
-		l.add_theme_font_size_override("font_size", 14)
+		l.add_theme_font_size_override("font_size", 15)
 		l.add_theme_color_override("font_color", UiTheme.INK_2)
 		l.custom_minimum_size = Vector2(48, 0)
 		hb.add_child(l)
 		var pb := ProgressBar.new()
-		pb.custom_minimum_size = Vector2(0, 19)
+		pb.custom_minimum_size = Vector2(72, 20)
 		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		pb.show_percentage = false
@@ -146,10 +150,14 @@ func _ready() -> void:
 		hb.add_child(pb)
 		var v := Label.new()
 		v.add_theme_font_override("font", UiTheme.font("tnum"))
-		v.add_theme_font_size_override("font_size", 13)
-		v.add_theme_color_override("font_color", UiTheme.TEXT)
-		v.add_theme_color_override("font_outline_color", Color("2a1210"))
-		v.add_theme_constant_override("outline_size", 5)
+		v.add_theme_font_size_override("font_size", 14)
+		v.add_theme_color_override("font_color", Color("fffaf0"))
+		# paint-float: a thin rim and a soft drop instead of a heavy outline (it smudged at 1440p).
+		v.add_theme_color_override("font_outline_color", Color("2a1210", 0.7))
+		v.add_theme_constant_override("outline_size", 2)
+		v.add_theme_color_override("font_shadow_color", Color("2a1210", 0.55))
+		v.add_theme_constant_override("shadow_offset_x", 0)
+		v.add_theme_constant_override("shadow_offset_y", 1)
 		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -172,12 +180,12 @@ func _ready() -> void:
 	_money_row.add_child(coin)
 	_wage = Label.new()
 	_wage.theme_type_variation = "Bold"
-	_wage.add_theme_font_size_override("font_size", 14)
+	_wage.add_theme_font_size_override("font_size", 15)
 	_wage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_money_row.add_child(_wage)
 	_owed = Label.new()
 	_owed.theme_type_variation = "TextBad"
-	_owed.add_theme_font_size_override("font_size", 13)
+	_owed.add_theme_font_size_override("font_size", 14)
 	_owed.add_theme_stylebox_override("normal", UiTheme.pill(UiTheme.BAD, Vector4(8, 0, 8, 1), true))
 	_money_row.add_child(_owed)
 	set_meta("drama", ProfileRows.mount(vb, _title, _sub))  # DRAMA: name, job title, traits

@@ -91,7 +91,7 @@ func _ready() -> void:
 	_body.theme_type_variation = "TextMuted"
 	_body.add_theme_font_size_override("font_size", 15)
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_body.max_lines_visible = 2
+	_body.max_lines_visible = 4
 	_body.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_body.custom_minimum_size = Vector2(200, 0)
 	vb.add_child(_body)

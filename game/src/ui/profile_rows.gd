@@ -26,7 +26,7 @@ static func mount(column: VBoxContainer, title: Label, sub: Label) -> ProfileRow
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 8)
+	add_theme_constant_override("separation", 14)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip_contents = true
 	visible = false
@@ -58,7 +58,8 @@ func show_creature(c: Creature) -> void:
 		if not Defs.TRAIT_PROPS.has(t):
 			continue
 		var p: Dictionary = Defs.TRAIT_PROPS[t]
-		var effect := String(p["brief"]) if two else String(p["text"])
+		# paint-float: with company, names only (no cut-off effects); the tooltip tells the rest.
+		var effect := "" if two else String(p["text"])
 		_chip(String(p["icon"]), String(p["name"]), effect, _trait_tip.bind(t))
 	var eotm := int(c.career.get("eotm", 0))
 	if eotm > 0:
@@ -119,14 +120,14 @@ func _chip(icon_name: String, label: String, effect: String, tip: Callable) -> v
 	hb.add_child(pic)
 	var name_l := Label.new()
 	name_l.theme_type_variation = "Bold"
-	name_l.add_theme_font_size_override("font_size", 15)
+	name_l.add_theme_font_size_override("font_size", 16)
 	name_l.text = label
 	name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(name_l)
 	if effect != "":
 		var eff := Label.new()
 		eff.theme_type_variation = "Small"
-		eff.add_theme_font_size_override("font_size", 14)
+		eff.add_theme_font_size_override("font_size", 15)
 		eff.text = effect
 		# (The effect gives way first on a narrow card: the tooltip has it whole.)
 		eff.clip_text = true
