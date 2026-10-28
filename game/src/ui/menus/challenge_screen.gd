@@ -170,7 +170,7 @@ func _row(cid: String, group: ButtonGroup) -> Button:
 	var sub := HellosDoc.label("", "DocMuted", 16)
 	sub.name = "Sub"
 	vb.add_child(sub)
-	var medal := ChallengeCard.icon_rect(ChallengeCard.medal_icon(0), 72)
+	var medal := ChallengeCard.icon_rect(ChallengeCard.medal_icon(0), 66)
 	medal.name = "Medal"
 	hb.add_child(medal)
 	for c in [vb, sub, medal]:
@@ -276,6 +276,7 @@ func select(cid: String) -> void:
 		MenuFx.sfx(self, "ui_punch_clock")
 		start.emit(Challenges.boot(cid)))
 	_detail.add_child(go)
+	_fit.call_deferred()
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -164,7 +164,6 @@ func open(n: int, lv: Dictionary, status: Dictionary, career: Dictionary, res: D
 	stack.add_child(buttons)
 	var menu := Button.new()
 	menu.text = "Main menu"
-	menu.theme_type_variation = "GhostButton"
 	menu.add_theme_font_size_override("font_size", 18)
 	menu.custom_minimum_size = Vector2(170, 60)
 	menu.focus_mode = Control.FOCUS_NONE

@@ -153,7 +153,6 @@ func _ready() -> void:
 	stack.add_child(buttons)
 	var watch := Button.new()
 	watch.text = "Keep watching the dungeon"
-	watch.theme_type_variation = "GhostButton"
 	watch.add_theme_font_size_override("font_size", 18)
 	watch.custom_minimum_size = Vector2(0, 60)
 	watch.focus_mode = Control.FOCUS_NONE

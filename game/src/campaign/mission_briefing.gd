@@ -68,16 +68,22 @@ func open(n: int, lv: Dictionary, pause_tree: bool, in_progress: bool = false) -
 	cols.add_theme_constant_override("separation", 34)
 	desk.add_child(cols)
 	cols.add_child(_site_column(n, m))
-	cols.add_child(_letter(n, m, hdr, body))
+	var mid := VBoxContainer.new()
+	mid.add_theme_constant_override("separation", 18)
+	cols.add_child(mid)
+	mid.add_child(_letter(n, m, hdr, body))
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 20)
 	right.custom_minimum_size = Vector2(SIDE_W + 40, 0)
 	cols.add_child(right)
 	right.add_child(_objectives(lv))
-	var strip := HellosDoc.changelog(n, "What's new" if n > 1 else "Your first day: the basics", SIDE_W + 40, true, 1)
+	# "What's new" is a memo beside the clipboard; a long one lies under the letter, in columns.
+	var many := Campaign.new_items(n).size() > 4
+	var strip := HellosDoc.changelog(n, "What's new" if n > 1 else "Your first day: the basics",
+		LETTER_W + 120 if many else SIDE_W + 40, true, 3 if many else 1)
 	if strip:
-		strip.rotation = deg_to_rad(0.8)
-		right.add_child(strip)
+		strip.rotation = deg_to_rad(0.5 if many else 0.8)
+		(mid if many else right).add_child(strip)
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -465,3 +465,10 @@ static func fit(root: Control, parent_size: Vector2, margin := 24.0) -> void:
 	root.position = (parent_size - want) / 2.0
 	root.set_meta("fit_scale", k)
 	root.scale = Vector2(k, k)
+	# Fit again when the content changes size (a list filled later, a page swapped).
+	if not root.has_meta("fit_hooked"):
+		root.set_meta("fit_hooked", true)
+		root.minimum_size_changed.connect(func() -> void:
+			var parent := root.get_parent() as Control
+			if parent and root.is_visible_in_tree():
+				fit.call_deferred(root, parent.size, margin))
