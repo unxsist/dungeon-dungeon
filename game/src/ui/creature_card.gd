@@ -121,7 +121,7 @@ func _ready() -> void:
 	# Bars in two columns, the value written on the bar.
 	var grid := GridContainer.new()
 	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 3)
 	vb.add_child(grid)
 	for bar_name in ["HP", "XP", "Mood", "Energy", "Food"]:
@@ -133,7 +133,7 @@ func _ready() -> void:
 		l.theme_type_variation = "Bold"
 		l.add_theme_font_size_override("font_size", 14)
 		l.add_theme_color_override("font_color", UiTheme.INK_2)
-		l.custom_minimum_size = Vector2(52, 0)
+		l.custom_minimum_size = Vector2(48, 0)
 		hb.add_child(l)
 		var pb := ProgressBar.new()
 		pb.custom_minimum_size = Vector2(0, 19)

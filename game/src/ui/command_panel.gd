@@ -167,11 +167,11 @@ func _fit() -> void:
 			if (b as Control).visible:
 				shown += 1
 		# Fill out the last row with empty stitched slots.
-		var rows := maxi(2, ceili(shown / float(columns)))
+		var rows := maxi(1, ceili(shown / float(columns)))
 		for k in rows * columns - shown:
 			var slot := Panel.new()
 			slot.set_meta("filler", true)
-			slot.add_theme_stylebox_override("panel", UiTheme.paint("slot", Vector4.ZERO, Color(1, 1, 1, 0.75)))
+			slot.add_theme_stylebox_override("panel", UiTheme.paint("slot", Vector4.ZERO, Color(1, 1, 1, 0.6)))
 			slot.custom_minimum_size = card_size
 			slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			grid.add_child(slot)
