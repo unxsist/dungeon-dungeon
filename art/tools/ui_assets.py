@@ -369,6 +369,8 @@ PAINTED_SAME = {"gold": "kpi_gold", "soul": "kpi_soul", "research": "kpi_researc
                 "clock": "kpi_clock", "audit": "kpi_audit", "lock": "padlock"}
 # Icons whose source needs its enclosed alpha holes filled (see FILL_HOLES): name -> colour.
 PAINTED_FILL: dict[str, str] = {}
+# Painted but held back until the rest of their family is painted too (one medal style per row).
+PAINTED_HOLD = {"medal_gold": ["medal_silver", "medal_bronze", "medal_none"]}
 
 
 def _painted_one(f: pathlib.Path, name: str) -> None:
@@ -388,6 +390,8 @@ def painted_icons(only: list[str] | None = None) -> None:
     for job in PAINTED_JOBS:
         for f in sorted((SRC / f"icons_{job}").glob("*.png")):
             if f.stem.startswith("ref_") or (only and job not in only and f.stem not in only):
+                continue
+            if any(not (f.parent / f"{n}.png").exists() for n in PAINTED_HOLD.get(f.stem, [])):
                 continue
             _painted_one(f, f.stem)
     for name, kpi in PAINTED_SAME.items():
