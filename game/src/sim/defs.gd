@@ -977,6 +977,9 @@ const COMPLAIN_NOTICE_TICKS := 30 * TICK_RATE
 const RIVAL_CALL_GAP := 150 * TICK_RATE
 ## A kleptomaniac's "gold keeps going missing" gossip at most this often (OfficeDrama._pocket).
 const KLEPTO_MEMO_TICKS := 300 * TICK_RATE
+## An imp's search that found no reachable dig job isn't repeated by its keeper's other imps for
+## this long, unless the dig marks change (CreatureAI._dig_hopeless).
+const DIG_RETRY_TICKS := 2 * TICK_RATE
 
 
 static func weight(kind: int) -> int:

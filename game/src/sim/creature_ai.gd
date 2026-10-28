@@ -33,6 +33,10 @@ var state: GameState
 var brains: Dictionary = {}
 ## wall tile index -> {face_dir_index: creature id}
 var dig_slots: Dictionary = {}
+## QA (perf): keeper*2 + can_mine -> [retry tick, mark count] after a dig search came up empty;
+## keeper -> retry tick after a search found nothing to claim (-1 - keeper: nothing to do at all).
+var no_dig: Dictionary = {}
+var no_claim: Dictionary = {}
 ## tile index -> creature id (claim stand tiles, reinforce walls, break room tiles)
 var claim_reserved: Dictionary = {}
 var reinforce_reserved: Dictionary = {}
@@ -298,11 +302,27 @@ func _decide_worker(c: Creature, b: Dictionary) -> void:
 		return
 	var cap: int = Defs.creature_prop(c.kind, "carry_capacity")
 	var f := c.faction
-	var want_dig := sim.mark_count[f] > 0 and _dig_face_open(c, c.carry < cap)
+	var want_dig := sim.mark_count[f] > 0 and not _dig_hopeless(f, c.carry < cap) and _dig_face_open(c, c.carry < cap)
 	var room_for_gold := state.factions[f].gold < sim.gold_capacity(f)
 	if c.carry > 0 and not room_for_gold:
 		sim.notice(f, "Your treasury is full! Build more Treasury tiles.", "treasury_full")
-	var job := _search_work(c, want_dig, c.carry < cap, c.carry > 0 and room_for_gold)
+	var want_claim := not _claim_hopeless(f)
+	var want_deliver := c.carry > 0 and room_for_gold
+	# QA (perf): nothing at all within reach a moment ago (no dig, delivery, claim or reinforce job):
+	# skip the search; the imp wanders and asks again later.
+	var nothing := not want_dig and not want_deliver and not want_claim and state.tick < int(no_claim.get(-1 - f, -1))
+	var job := {} if nothing else _search_work(c, want_dig, c.carry < cap, want_deliver, want_claim)
+	var found := int(job.get("type", -1))
+	if not nothing and not want_dig and not want_deliver and not want_claim and found == -1:
+		no_claim[-1 - f] = state.tick + Defs.DIG_RETRY_TICKS
+	if want_claim and (found == Job.REINFORCE or found == -1):
+		# QA (perf): no claimable floor within reach (a big open map, all claimed): the search went
+		# over every reachable tile for one. The keeper's other imps skip that part for a moment.
+		no_claim[f] = state.tick + Defs.DIG_RETRY_TICKS
+	if want_dig and job.get("type", -1) != Job.DIG:
+		# QA (perf): the marked walls with a free face are out of reach (across lava, deep in an open
+		# map): the search covered everything it could. Don't repeat it for every idle imp.
+		no_dig[_no_dig_key(f, c.carry < cap)] = [state.tick + Defs.DIG_RETRY_TICKS, sim.mark_count[f]]
 	# Delivering crafted traps and doors comes after digging and hauling gold.
 	if job.is_empty() or (job["type"] != Job.DIG and job["type"] != Job.DELIVER):
 		var delivery := sim.traps.find_job(c)
@@ -329,9 +349,25 @@ func _decide_worker(c: Creature, b: Dictionary) -> void:
 	_assign(b, job)
 
 
+## QA (perf): keeper f's imps found no claimable tile within reach a moment ago.
+func _claim_hopeless(f: int) -> bool:
+	return state.tick < int(no_claim.get(f, -1))
+
+
+## QA (perf): keeper f's last full dig search (can_mine or not) found no dig job: skip the dig part
+## for DIG_RETRY_TICKS, unless its marks changed since.
+func _dig_hopeless(f: int, can_mine: bool) -> bool:
+	var e: Array = no_dig.get(_no_dig_key(f, can_mine), [])
+	return not e.is_empty() and state.tick < int(e[0]) and sim.mark_count[f] == int(e[1])
+
+
+static func _no_dig_key(f: int, can_mine: bool) -> int:
+	return f * 2 + (1 if can_mine else 0)
+
+
 ## Breadth-first search over walkable tiles for the nearest worker job.
 ## Priority: dig > deliver gold > claim > reinforce. Full imps skip gold veins.
-func _search_work(c: Creature, want_dig: bool, can_mine: bool, want_deliver: bool) -> Dictionary:
+func _search_work(c: Creature, want_dig: bool, can_mine: bool, want_deliver: bool, want_claim := true) -> Dictionary:
 	var g := state.grid
 	var f := c.faction
 	var n := g.width * g.height
@@ -372,9 +408,9 @@ func _search_work(c: Creature, want_dig: bool, can_mine: bool, want_deliver: boo
 				reinforce_wall = w
 		if want_deliver and deliver_at < 0 and _is_drop_off(p, f, heart):
 			deliver_at = i
-		if claim_at < 0 and not claim_reserved.has(i) and claimable_by(p, f):
+		if want_claim and claim_at < 0 and not claim_reserved.has(i) and claimable_by(p, f):
 			claim_at = i
-		if not want_dig and (deliver_at >= 0 or not want_deliver) and claim_at >= 0:
+		if not want_dig and (deliver_at >= 0 or not want_deliver) and (claim_at >= 0 or not want_claim and reinforce_at >= 0):
 			break
 		_expand(g, i, parent, queue, door_at, f + 1)
 
@@ -1551,7 +1587,9 @@ static func _cap(s: String) -> String:
 # --- Shared helpers -----------------------------------------------------------
 
 ## BFS to the nearest walkable tile satisfying pred(p, i). Returns {stand, path} or {}.
-func _find(c: Creature, pred: Callable) -> Dictionary:
+## max_range > 0: only tiles within that Chebyshev distance of c (QA perf: the same answer for
+## any target whose path is at most max_range steps, without searching the rest of the map).
+func _find(c: Creature, pred: Callable, max_range := 0) -> Dictionary:
 	var g := state.grid
 	var parent := PackedInt32Array()
 	parent.resize(g.width * g.height)
@@ -1568,6 +1606,8 @@ func _find(c: Creature, pred: Callable) -> Dictionary:
 		var p := g.pos(i)
 		if pred.call(p, i):
 			return {"stand": p, "path": _path_to(parent, i)}
+		if max_range > 0 and maxi(absi(p.x - c.tile.x), absi(p.y - c.tile.y)) >= max_range:
+			continue
 		_expand(g, i, parent, queue, door_at, f1)
 	return {}
 

@@ -151,6 +151,8 @@ var _portal_at := Vector2i(-1, -1)
 ## COMBAT: the rival persona (Rivals.PERSONAS key, "" none), and what our planted flag is for
 ## ("raid", "poach"); the creature a poach flag guards.
 var persona := ""
+## QA: spell -> the tick we last queued a cast of it (_can_cast).
+var _cast_tick: Dictionary = {}
 var _flag_kind := "raid"
 var _poach_id := -1
 
@@ -189,6 +191,8 @@ func tick() -> void:
 
 
 func _cmd(cmd: Dictionary) -> void:
+	if int(cmd.get("c", -1)) == Simulation.Cmd.CAST and not cmd.get("off", false):
+		_cast_tick[int(cmd.get("s", -1))] = state.tick  # QA: see _can_cast
 	sim.queue_command(f, cmd)
 
 
@@ -1005,6 +1009,10 @@ func _keep_flag(threats: Array[Creature]) -> void:
 
 func _can_cast(s: int) -> bool:
 	var me := state.factions[f]
+	# QA: a spell already cast this tick (its cooldown isn't in the state yet): the Poacher's flag
+	# and a war flag in the same plan made the second cast a rejected command.
+	if int(_cast_tick.get(s, -1)) == state.tick:
+		return false
 	return Objectives.allows(state, "spells", s) and state.arsenal.is_unlocked(f, s) \
 		and state.tick >= state.arsenal.ready_at(f, s) and me.souls >= int(Defs.spell_prop(s, "souls", 0))
 

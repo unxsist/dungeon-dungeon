@@ -54,7 +54,8 @@ const STRATEGY := {
 		"office": [[Defs.Room.SERVER, 5], [Defs.Room.CONFERENCE, 8], [Defs.Room.HR_OFFICE, 6]]},
 }
 ## The earliest a persona's first attack may come, per KeeperAI.Level (Easy stays gentle).
-const MIN_ATTACK_AT := [11 * 60 * Defs.TICK_RATE, 6 * 60 * Defs.TICK_RATE, 4 * 60 * Defs.TICK_RATE]
+## (QA: Easy no earlier than 15 minutes, so a slow newcomer has a quarter of an hour to settle in.)
+const MIN_ATTACK_AT := [15 * 60 * Defs.TICK_RATE, 6 * 60 * Defs.TICK_RATE, 4 * 60 * Defs.TICK_RATE]
 ## Taunt events, and how often each may play per rival and keeper (ticks; 0: once a match).
 const EVENTS := {"intro": 0, "raid": 120 * Defs.TICK_RATE, "lose_fight": 150 * Defs.TICK_RATE,
 	"poach": 60 * Defs.TICK_RATE, "boss_down": 0, "win": 0}
