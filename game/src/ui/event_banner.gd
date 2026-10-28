@@ -41,7 +41,7 @@ func _ready() -> void:
 	# The ribbon: icon and title.
 	_ribbon = PanelContainer.new()
 	_ribbon.theme_type_variation = "Ribbon"
-	_ribbon.add_theme_stylebox_override("panel", UiTheme.paint("ribbon", Vector4(84, 12, 84, 16)))
+	_ribbon.add_theme_stylebox_override("panel", UiTheme.paint("ribbon", Vector4(92, 14, 92, 18)))
 	_ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(_ribbon)
 	var hb := HBoxContainer.new()
@@ -50,7 +50,7 @@ func _ready() -> void:
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ribbon.add_child(hb)
 	_icon = TextureRect.new()
-	_icon.custom_minimum_size = Vector2(48, 48)
+	_icon.custom_minimum_size = Vector2(58, 58)
 	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_icon.pivot_offset = Vector2(24, 24)
@@ -59,14 +59,14 @@ func _ready() -> void:
 	hb.add_child(_icon)
 	_title = Label.new()
 	_title.theme_type_variation = "TitleLight"
-	_title.add_theme_font_size_override("font_size", 36)
+	_title.add_theme_font_size_override("font_size", 44)
 	_title.add_theme_constant_override("outline_size", 8)
 	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(_title)
 	# The slip under it: overline, subtitle, "go there".
 	var slip := PanelContainer.new()
-	slip.add_theme_stylebox_override("panel", UiTheme.paint("tooltip", Vector4(22, 10, 22, 10)))
+	slip.add_theme_stylebox_override("panel", UiTheme.paint("tooltip", Vector4(28, 12, 28, 12)))
 	UiTheme.paper(slip)
 	slip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	slip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -78,7 +78,7 @@ func _ready() -> void:
 	slip.add_child(vb)
 	_over = Label.new()
 	_over.theme_type_variation = "Caption"
-	_over.add_theme_font_size_override("font_size", 11)
+	_over.add_theme_font_size_override("font_size", 13)
 	_over.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_over.add_theme_color_override("font_color", UiTheme.INK_BAD)
 	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -86,14 +86,14 @@ func _ready() -> void:
 	_slip = slip
 	_sub = Label.new()
 	_sub.theme_type_variation = "Bold"
-	_sub.add_theme_font_size_override("font_size", 17)
+	_sub.add_theme_font_size_override("font_size", 20)
 	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(_sub)
 	_go = Label.new()
 	_go.theme_type_variation = "TextAccent"
 	_go.text = "Click to go there  →"
-	_go.add_theme_font_size_override("font_size", 13)
+	_go.add_theme_font_size_override("font_size", 15)
 	_go.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_go.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(_go)
@@ -203,7 +203,7 @@ func watch(c: Client) -> void:
 
 func _build_memo() -> void:
 	_memo = PanelContainer.new()
-	_memo.add_theme_stylebox_override("panel", UiTheme.paint("memo", Vector4(30, 8, 16, 6)))
+	_memo.add_theme_stylebox_override("panel", UiTheme.paint("memo", Vector4(34, 10, 20, 8)))
 	UiTheme.paper(_memo)
 	_memo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_memo.visible = false
@@ -213,7 +213,7 @@ func _build_memo() -> void:
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_memo.add_child(hb)
 	_memo_icon = TextureRect.new()
-	_memo_icon.custom_minimum_size = Vector2(32, 32)
+	_memo_icon.custom_minimum_size = Vector2(40, 40)
 	_memo_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_memo_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_memo_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -223,13 +223,13 @@ func _build_memo() -> void:
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(vb)
 	_memo_title = Label.new()
-	_memo_title.theme_type_variation = "Bold"
-	_memo_title.add_theme_font_size_override("font_size", 16)
+	_memo_title.theme_type_variation = "Title"
+	_memo_title.add_theme_font_size_override("font_size", 21)
 	_memo_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(_memo_title)
 	_memo_sub = Label.new()
 	_memo_sub.theme_type_variation = "TextMuted"
-	_memo_sub.add_theme_font_size_override("font_size", 13)
+	_memo_sub.add_theme_font_size_override("font_size", 16)
 	_memo_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(_memo_sub)
 

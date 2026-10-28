@@ -6,7 +6,7 @@ extends VBoxContainer
 ## (Defs.TRAP_PROPS: crafting cost, plus Dismantle) are grids of CommandButton paper tiles, two rows
 ## high, as many columns as the width allows; Staff holds the RosterPanel and Goals the
 ## objectives slot (mission checklist, Orientation Day, "What now?"), both given by the Hud
-## (set_page). A strip of TAB_H stays free over the console's edge (the Hud puts the hand there).
+## (set_page). The nav plates carry their icon and the name in the display face.
 ## Texts and icons come from UiCatalog; the card names show in the tooltips and the info line.
 
 enum Tab { ROOMS, SPELLS, TRAPS, STAFF, GOALS }
@@ -16,16 +16,18 @@ const TABS := [["Rooms", "room_workshop", "rooms"], ["Spells", "spell_summon_imp
 	["Traps", "trap_shredder", "traps"], ["Staff", "staff", "staff"], ["Goals", "trophy", "goals"]]
 ## The fewest columns the grid pages lay out (the narrowest console fits these at SIZE.x).
 const COLUMNS := 6
-## The strip over the console's top edge (the memo toasts and the hand sit in it).
-const TAB_H := 40.0
-## The sidebar's width and its entries' height.
-const NAV_W := 148.0
-const NAV_H := 33.0
+## Kept for older callers: everything sits inside the console now (no strip over its edge).
+const TAB_H := 0.0
+## The sidebar's width, its entries' height and the space between them; folded (icons only) width.
+const NAV_W := 176.0
+const NAV_H := 42.0
+const NAV_GAP := 5.0
+const NAV_FOLDED_W := 58.0
 ## Space between cards; the widest a card grows.
-const GAP := 6.0
-const CARD_MAX_W := 190.0
-## The tray's padding inside its brass rim.
-const TRAY_PAD := 6.0
+const GAP := 8.0
+const CARD_MAX_W := 140.0
+## The tray's padding inside its rim.
+const TRAY_PAD := 8.0
 
 var client: Client
 var hand: HandController
@@ -58,17 +60,13 @@ func setup(c: Client, h: HandController, tip: UiTooltip) -> void:
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_constant_override("separation", 0)
-	var strip := Control.new()
-	strip.custom_minimum_size = Vector2(0, TAB_H)
-	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(strip)
 	var row := HBoxContainer.new()
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 12)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(row)
 	tab_row = VBoxContainer.new()
-	tab_row.add_theme_constant_override("separation", 4)
+	tab_row.add_theme_constant_override("separation", int(NAV_GAP))
 	tab_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	tab_row.custom_minimum_size = Vector2(NAV_W, 0)
 	tab_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -81,14 +79,18 @@ func _ready() -> void:
 		b.icon = UiTheme.icon(entry[1])
 		b.expand_icon = true
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.add_theme_constant_override("icon_max_width", 24)
-		b.add_theme_constant_override("h_separation", 10)
-		b.add_theme_font_size_override("font_size", 16)
+		b.add_theme_constant_override("icon_max_width", 32)
+		b.add_theme_constant_override("h_separation", 12)
+		b.add_theme_font_override("font", UiTheme.font("title"))
+		b.add_theme_font_size_override("font_size", 22)
+		b.add_theme_constant_override("outline_size", 4)
+		b.add_theme_color_override("font_outline_color", Color("2a1210", 0.55))
 		b.theme_type_variation = "NavButton"
 		for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 			var sb := (UiTheme.get_theme().get_stylebox(st, "NavButton") as StyleBox).duplicate() as StyleBox
-			sb.content_margin_top = 2
-			sb.content_margin_bottom = 3
+			sb.content_margin_left = 14
+			sb.content_margin_top = 3
+			sb.content_margin_bottom = 5
 			b.add_theme_stylebox_override(st, sb)
 		b.toggle_mode = true
 		b.button_group = group
@@ -98,10 +100,12 @@ func _ready() -> void:
 		b.pressed.connect(func() -> void: show_tab(idx))
 		tab_row.add_child(b)
 		_tabs.append(b)
-	# The tray: a sunken well the tiles sit in.
+	# The tray: the tiles lie straight on the console's leather (empty places get a stitched slot).
 	var tray := PanelContainer.new()
 	tray.name = "Tray"
-	tray.add_theme_stylebox_override("panel", UiTheme.well_panel(TRAY_PAD))
+	var tray_sb := StyleBoxEmpty.new()
+	tray_sb.set_content_margin_all(TRAY_PAD)
+	tray.add_theme_stylebox_override("panel", tray_sb)
 	tray.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tray.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -152,9 +156,25 @@ func _fit() -> void:
 	for grid in _grids:
 		grid.columns = columns
 		for b in grid.get_children():
+			if b.has_meta("filler"):
+				grid.remove_child(b)
+				b.queue_free()
+		var shown := 0
+		for b in grid.get_children():
 			(b as Control).custom_minimum_size = card_size
 			if b is CommandButton:
 				(b as CommandButton).set_wide(card_size.x >= CommandButton.WIDE_MIN)
+			if (b as Control).visible:
+				shown += 1
+		# Fill out the last row with empty stitched slots.
+		var rows := maxi(2, ceili(shown / float(columns)))
+		for k in rows * columns - shown:
+			var slot := Panel.new()
+			slot.set_meta("filler", true)
+			slot.add_theme_stylebox_override("panel", UiTheme.paint("slot", Vector4.ZERO, Color(1, 1, 1, 0.75)))
+			slot.custom_minimum_size = card_size
+			slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			grid.add_child(slot)
 
 
 func _visible_counts() -> Array:
@@ -162,7 +182,7 @@ func _visible_counts() -> Array:
 	for grid in _grids:
 		var n := 0
 		for b in grid.get_children():
-			if (b as Control).visible:
+			if (b as Control).visible and not b.has_meta("filler"):
 				n += 1
 		out.append(n)
 	return out
@@ -172,10 +192,10 @@ func _visible_counts() -> Array:
 func set_nav_folded(on: bool) -> void:
 	if on == (tab_row.custom_minimum_size.x < NAV_W):
 		return
-	tab_row.custom_minimum_size.x = 46.0 if on else NAV_W
+	tab_row.custom_minimum_size.x = NAV_FOLDED_W if on else NAV_W
 	for i in _tabs.size():
 		_tabs[i].text = "" if on else String(TABS[i][0])
-		_tabs[i].custom_minimum_size.x = 46.0 if on else NAV_W
+		_tabs[i].custom_minimum_size.x = NAV_FOLDED_W if on else NAV_W
 		_tabs[i].icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if on else HORIZONTAL_ALIGNMENT_LEFT
 
 
@@ -415,13 +435,13 @@ func _process(_delta: float) -> void:
 		if room < 0:
 			continue
 		var cost := Mutators.room_cost_of(client.state, room)
-		(_room_btns[room] as CommandButton).set_cost("%d / tile" % cost, me.gold >= cost)
+		(_room_btns[room] as CommandButton).set_cost("%d" % cost, me.gold >= cost)
 	var a := client.state.arsenal
 	for b in _spell_btns:
 		var spell: int = b.get_meta("spell")
 		var open := a.is_unlocked(client.faction, spell)
 		var cost := UiCatalog.spell_cost(spell, client)
-		b.cost_icon.texture = UiTheme.icon("soul" if open else "research")
+		b.cost_icon.texture = CommandButton.cost_tex("soul" if open else "research")
 		if open:
 			b.set_cost("%d" % cost, me.souls >= cost)
 		else:

@@ -56,18 +56,21 @@ func _make_card() -> Dictionary:
 	vb.add_child(row)
 	var left := Label.new()
 	left.theme_type_variation = "Value"
+	left.add_theme_font_size_override("font_size", 27)
 	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(left)
 	var bar := TugBar.new()
-	bar.custom_minimum_size = Vector2(120, 16)
+	bar.custom_minimum_size = Vector2(150, 24)
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(bar)
 	var right := Label.new()
 	right.theme_type_variation = "Value"
+	right.add_theme_font_size_override("font_size", 27)
 	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(right)
 	var cap := Label.new()
 	cap.theme_type_variation = "Caption"
+	cap.add_theme_font_size_override("font_size", 13)
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(cap)
@@ -179,10 +182,17 @@ class TugBar extends Control:
 			share = s
 			queue_redraw()
 
+	## The painted meter's groove, each side's glossy fill in its colour, the brass knob at the line.
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
-		var cut := roundf(r.size.x * clampf(share, 0.0, 1.0))
-		draw_rect(Rect2(r.position, Vector2(cut, r.size.y)), col_a)
-		draw_rect(Rect2(r.position + Vector2(cut, 0), Vector2(r.size.x - cut, r.size.y)), col_b)
-		draw_line(Vector2(cut, -2), Vector2(cut, r.size.y + 2), UiTheme.CREAM, 3.0)
-		draw_rect(r, UiTheme.INK, false, 2.0)
+		draw_style_box(UiTheme.paint("hud_meter", Vector4.ZERO), r)
+		var inner := r.grow(-4.0)
+		var cut := roundf(inner.size.x * clampf(share, 0.0, 1.0))
+		if cut > 0.0:
+			draw_style_box(UiTheme.paint("hud_meter_fill", Vector4.ZERO, col_a), Rect2(inner.position, Vector2(cut, inner.size.y)))
+		if inner.size.x - cut > 0.0:
+			draw_style_box(UiTheme.paint("hud_meter_fill", Vector4.ZERO, col_b), Rect2(inner.position + Vector2(cut, 0), Vector2(inner.size.x - cut, inner.size.y)))
+		var knob := UiTheme.paint_tex("knob")
+		if knob:
+			var k := r.size.y + 4.0
+			draw_texture_rect(knob, Rect2(Vector2(inner.position.x + cut - k * 0.5, (r.size.y - k) * 0.5), Vector2(k, k)), false)

@@ -1,16 +1,18 @@
 class_name BranchStatus
 extends PanelContainer
 ## The Boss and audit widgets on the HUD's top bar. The Boss (the Heart internally): his painted
-## head, "Boss uptime 87%" and a health bar (green, amber after hits, red when low; a pale ghost of
-## the last hits drains after it). His head wakes up and shakes while he takes hits. The next
-## Heavenly audit (hero wave): a halo, "in 4:20", "Starting soon" in the warning window, "5 on
-## site" while heroes are about; it hides when waves are off.
+## head, a chunky painted health meter (lava red; a pale ghost of the last hits drains after it;
+## "UNDER ATTACK" written on it while he takes hits) and his uptime in per cent. His head wakes up
+## and shakes while he takes hits. The next Heavenly audit (hero wave): a halo and "Audit in 4:20",
+## "Starting soon" in the warning window, "Auditors: 5 on site" while heroes are about; it hides
+## when waves are off.
 
 ## Kept for older callers: the uptime history is gone (the bar shows the HP).
 const BAR_SEC := 3.0
 const BARS := 20
-## The health bar's size.
-const HP_BAR := Vector2(150, 14)
+## The health meter's size (narrow: a big UI scale).
+const HP_BAR := Vector2(220, 28)
+const HP_BAR_NARROW := Vector2(110, 26)
 
 var client: Client
 var tooltip: UiTooltip
@@ -42,10 +44,11 @@ func _ready() -> void:
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 8)
+	hb.add_theme_constant_override("separation", 10)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hb)
 
+	# The Boss: his head, the painted meter (it says so when he's under attack), the percentage.
 	var heart_box := PanelContainer.new()
 	heart_box.theme_type_variation = "Kpi"
 	heart_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -55,47 +58,29 @@ func _ready() -> void:
 	heart.add_theme_constant_override("separation", 8)
 	heart.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	heart_box.add_child(heart)
-	_heart_icon = _icon("boss", 36)
+	_heart_icon = _icon("boss", 50)
 	heart.add_child(_heart_icon)
-	var hv := VBoxContainer.new()
-	hv.add_theme_constant_override("separation", 1)
-	hv.alignment = BoxContainer.ALIGNMENT_CENTER
-	hv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	heart.add_child(hv)
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 6)
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hv.add_child(top)
-	_heart_caption = Label.new()
-	_heart_caption.theme_type_variation = "Caption"
-	_heart_caption.add_theme_font_size_override("font_size", 10)
-	_heart_caption.text = "BOSS UPTIME"
-	_heart_caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_heart_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(_heart_caption)
-	_heart_value = Label.new()
-	_heart_value.theme_type_variation = "Value"
-	_heart_value.add_theme_font_size_override("font_size", 15)
-	_heart_value.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(_heart_value)
-	_state_pill = PanelContainer.new()
-	_state_pill.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	_state_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_state_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(_state_pill)
-	_state_label = Label.new()
-	_state_label.theme_type_variation = "Caption"
-	_state_label.add_theme_font_size_override("font_size", 9)
-	_state_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_state_pill.add_child(_state_label)
 	_heart_bar = Control.new()
 	_heart_bar.custom_minimum_size = HP_BAR
+	_heart_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_heart_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_heart_bar.draw.connect(_draw_uptime)
-	hv.add_child(_heart_bar)
+	heart.add_child(_heart_bar)
+	_heart_value = Label.new()
+	_heart_value.theme_type_variation = "Value"
+	_heart_value.add_theme_font_size_override("font_size", 27)
+	_heart_value.custom_minimum_size = Vector2(70, 0)
+	_heart_value.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_heart_value.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	heart.add_child(_heart_value)
+	# (Kept for older callers; the meter writes its state on itself now.)
+	_heart_caption = Label.new()
+	_state_pill = PanelContainer.new()
+	_state_label = Label.new()
 
 	_wave_sep = Control.new()
-	_wave_sep.custom_minimum_size = Vector2(0, 0)
+	_wave_sep.custom_minimum_size = Vector2(12, 0)
+	_wave_sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(_wave_sep)
 	_wave_box = PanelContainer.new()
 	_wave_box.theme_type_variation = "Kpi"
@@ -106,33 +91,37 @@ func _ready() -> void:
 	wave.add_theme_constant_override("separation", 8)
 	wave.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_wave_box.add_child(wave)
-	_wave_icon = _icon("audit", 34)
+	_wave_icon = _icon("audit", 48)
 	wave.add_child(_wave_icon)
 	var wv := VBoxContainer.new()
-	wv.add_theme_constant_override("separation", 0)
+	wv.add_theme_constant_override("separation", -7)
 	wv.alignment = BoxContainer.ALIGNMENT_CENTER
-	wv.custom_minimum_size = Vector2(104, 0)
+	wv.custom_minimum_size = Vector2(160, 0)
 	wv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wave.add_child(wv)
-	var wtop := HBoxContainer.new()
-	wtop.add_theme_constant_override("separation", 5)
-	wtop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	wv.add_child(wtop)
-	_wave_dot = Control.new()
-	_wave_dot.custom_minimum_size = Vector2(0, 8)
-	_wave_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_wave_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	wtop.add_child(_wave_dot)
 	_wave_value = Label.new()
 	_wave_value.theme_type_variation = "Value"
-	_wave_value.add_theme_font_size_override("font_size", 20)
+	_wave_value.add_theme_font_size_override("font_size", 25)
 	_wave_value.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	wtop.add_child(_wave_value)
+	wv.add_child(_wave_value)
 	_wave_caption = Label.new()
 	_wave_caption.theme_type_variation = "Caption"
-	_wave_caption.add_theme_font_size_override("font_size", 10)
+	_wave_caption.add_theme_font_size_override("font_size", 11)
 	_wave_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wv.add_child(_wave_caption)
+	_wave_caption.visible = false
+	_wave_dot = Control.new()
+	for n: Control in [_heart_caption, _state_pill, _state_label, _wave_dot]:
+		n.visible = false
+		hb.add_child(n)
+
+
+## Narrow screens (a big UI scale): a shorter meter.
+func set_compact(on: bool) -> void:
+	_heart_bar.custom_minimum_size = HP_BAR_NARROW if on else HP_BAR
+	_heart_value.custom_minimum_size.x = 0.0 if on else 70.0
+	(_wave_value.get_parent() as Control).custom_minimum_size.x = 0.0 if on else 160.0
+	_wave_sep.custom_minimum_size.x = 0.0 if on else 12.0
 
 
 func setup(c: Client, tip: UiTooltip) -> void:
@@ -163,19 +152,35 @@ func _icon(icon_name: String, px: float) -> TextureRect:
 	return ic
 
 
-## The health bar: the painted groove, a pale ghost of recent damage, the fill in the state's colour.
+## The health meter: the painted groove, a pale ghost of recent damage, the glossy fill (lava red,
+## darker as it drops), and "UNDER ATTACK" on it while he's hit.
 func _draw_uptime() -> void:
 	var r := Rect2(Vector2.ZERO, _heart_bar.size)
-	_heart_bar.draw_style_box(UiTheme.bar_track(), r)
+	_heart_bar.draw_style_box(UiTheme.paint("hud_meter", Vector4.ZERO), r)
 	var me := client.my_faction() if client and client.is_ready() else null
 	var frac := clampf(float(me.heart_hp) / Defs.HEART_HP, 0.0, 1.0) if me else 1.0
-	var inner := r.grow(-2.0)
+	var inner := Rect2(r.position + Vector2(4, 4), r.size - Vector2(8, 8))
 	var ghost := maxf(frac, _ghost)
+	var min_w := inner.size.y
 	if ghost > frac + 0.002:
-		_heart_bar.draw_style_box(UiTheme.bar_fill(Color("fff0d0")), Rect2(inner.position, Vector2(maxf(10.0, inner.size.x * ghost), inner.size.y)))
+		_heart_bar.draw_style_box(UiTheme.paint("hud_meter_fill", Vector4.ZERO, Color("fff0d0")), Rect2(inner.position, Vector2(maxf(min_w, inner.size.x * ghost), inner.size.y)))
 	if frac > 0.0:
-		var col := _state_color(minf(frac, 1.0 if _hit_glow <= 0.0 else 0.99))
-		_heart_bar.draw_style_box(UiTheme.bar_fill(col.lightened(0.2)), Rect2(inner.position, Vector2(maxf(10.0, inner.size.x * frac), inner.size.y)))
+		var col := _meter_color(frac).lerp(Color.WHITE, 0.25 * _hit_glow)
+		_heart_bar.draw_style_box(UiTheme.paint("hud_meter_fill", Vector4.ZERO, col), Rect2(inner.position, Vector2(maxf(min_w, inner.size.x * frac), inner.size.y)))
+	if _hit_glow > 0.0:
+		var f := UiTheme.font("title")
+		var text := "UNDER ATTACK"
+		var fs := 16
+		var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var at := Vector2((r.size.x - w) * 0.5, r.size.y * 0.5 + fs * 0.36)
+		var a := 0.6 + 0.4 * absf(sin(_t * 8.0))
+		_heart_bar.draw_string_outline(f, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(UiTheme.BG, a))
+		_heart_bar.draw_string(f, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UiTheme.TEXT, a))
+
+
+## The meter's red: the lacquer's lava red, deeper as he weakens.
+static func _meter_color(frac: float) -> Color:
+	return Color("e8452c").lerp(Color("9e1b14"), clampf(1.0 - frac * 1.4, 0.0, 1.0))
 
 
 static func _state_color(frac: float) -> Color:
@@ -213,18 +218,12 @@ func _process(delta: float) -> void:
 	_heart_value.text = "%d%%" % ceili(frac * 100.0)
 	var col := _state_color(minf(frac, 1.0 if _hit_glow <= 0.0 else 0.99))
 	_heart_value.add_theme_color_override("font_color", UiTheme.TEXT if col == UiTheme.GOOD else col)
-	var state := "· OPERATIONAL" if col == UiTheme.GOOD else ("· DEGRADED" if col == UiTheme.WARN else "· MAJOR OUTAGE")
-	if _state_label.text != state:
-		_state_label.text = state
-		_state_label.add_theme_color_override("font_color", UiTheme.TEXT_3 if col == UiTheme.GOOD else col)
 	var beat := 1.0 + (0.12 if frac < 0.35 else 0.0) * maxf(0.0, sin(_t * 9.0))
 	_heart_icon.scale = Vector2.ONE * beat
 	_heart_icon.rotation = sin(_t * 40.0) * 0.12 * _hit_glow
 	# He wakes up while he's being hit.
 	var awake := _hit_glow > 0.0
 	_heart_icon.modulate = Color(1.25, 0.85, 0.8) if awake else Color.WHITE
-	_heart_caption.text = "BOSS UNDER ATTACK" if awake else "BOSS UPTIME"
-	_heart_caption.add_theme_color_override("font_color", UiTheme.BAD if awake else UiTheme.TEXT_3)
 
 	var st := client.state
 	var waves := st.next_wave >= 0
@@ -238,18 +237,25 @@ func _process(delta: float) -> void:
 			heroes += 1
 	var dot := UiTheme.TEXT_3
 	if heroes > 0:
-		_wave_value.text = "%d on site" % heroes
+		_wave_value.text = "Auditors: %d" % heroes
 		_wave_value.add_theme_color_override("font_color", UiTheme.BAD)
-		_wave_caption.text = "AUDIT %d · IN PROGRESS" % st.wave
+		_caption("AUDIT %d IN PROGRESS" % st.wave, UiTheme.BAD)
 		_wave_icon.rotation = sin(_t * 5.0) * 0.1
 		dot = UiTheme.BAD if fmod(_t, 1.0) < 0.6 else Color(UiTheme.BAD, 0.25)
 	else:
 		var secs := maxi(0, ceili((st.next_wave - st.tick) / float(Defs.TICK_RATE)))
 		var soon := secs <= Defs.WAVE_WARNING_TICKS / Defs.TICK_RATE
-		_wave_value.text = "in %d:%02d" % [secs / 60, secs % 60]
+		_wave_value.text = "Audit in %d:%02d" % [secs / 60, secs % 60]
 		_wave_value.add_theme_color_override("font_color", UiTheme.WARN if soon else UiTheme.TEXT)
-		_wave_caption.text = "STARTING SOON" if soon else "AUDIT %d · HEAVEN" % (st.wave + 1)
+		_caption("STARTING SOON" if soon else "", UiTheme.WARN)
 		_wave_icon.rotation = sin(_t * 22.0) * 0.12 if soon else 0.0
 		dot = UiTheme.WARN if soon else UiTheme.INFO
 	_wave_dot.set_meta("color", dot)
-	_wave_dot.queue_redraw()
+
+
+## The small word under the audit countdown ("" hides it).
+func _caption(text: String, color: Color) -> void:
+	if _wave_caption.text != text:
+		_wave_caption.text = text
+		_wave_caption.visible = text != ""
+	_wave_caption.add_theme_color_override("font_color", color)

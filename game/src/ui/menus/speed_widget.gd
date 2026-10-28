@@ -5,6 +5,8 @@ extends PanelContainer
 ## keeps rendering and you can still give orders. Hidden in LAN matches.
 
 const LABELS := ["II", "1×", "2×", "3×"]
+## paint-hud: the painted glyphs on the buttons (the labels are the fallback).
+const GLYPHS := ["hud_glyph_pause", "hud_glyph_play", "hud_glyph_ff", "hud_glyph_fff"]
 const TIPS := ["Pause (%s)", "Normal speed", "Double time (%s faster)", "Triple time: overtime, unpaid"]
 
 var _buttons: Array[Button] = []
@@ -14,12 +16,12 @@ var _t := 0.0
 
 
 func _ready() -> void:
-	# A segmented control in the header.
+	# A row of lacquer buttons in the header (paint-hud: no frame of its own).
 	theme_type_variation = "Kpi"
-	add_theme_stylebox_override("panel", UiTheme.flat(UiTheme.SURFACE, UiTheme.LINE, 1, 10, Vector4(4, 3, 4, 3)))
+	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 2)
+	hb.add_theme_constant_override("separation", 4)
 	add_child(hb)
 	# "FROZEN" shows beside the segments while paused.
 	var col := VBoxContainer.new()
@@ -31,12 +33,12 @@ func _ready() -> void:
 	_caption = Label.new()
 	_caption.theme_type_variation = "Value"
 	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_caption.add_theme_font_size_override("font_size", 15)
+	_caption.add_theme_font_size_override("font_size", 20)
 	col.add_child(_caption)
 	_frozen = Label.new()
 	_frozen.theme_type_variation = "Caption"
 	_frozen.text = "SPEED"
-	_frozen.add_theme_font_size_override("font_size", 9)
+	_frozen.add_theme_font_size_override("font_size", 11)
 	_frozen.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(_frozen)
 	var group := ButtonGroup.new()
@@ -45,9 +47,22 @@ func _ready() -> void:
 		b.toggle_mode = true
 		b.button_group = group
 		b.focus_mode = Control.FOCUS_NONE
-		b.text = LABELS[i]
+		var glyph := UiTheme.paint_tex(GLYPHS[i])
+		if glyph:
+			b.icon = glyph
+			b.expand_icon = true
+			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			b.add_theme_constant_override("icon_max_width", 22)
+		else:
+			b.text = LABELS[i]
+			b.add_theme_font_size_override("font_size", 18)
 		b.theme_type_variation = "Segment"
-		b.custom_minimum_size = Vector2(34, 32)
+		b.custom_minimum_size = Vector2(44, 44)
+		var pad := Vector4(6, 4, 6, 6)
+		b.add_theme_stylebox_override("normal", UiTheme.paint("icon_btn", pad))
+		b.add_theme_stylebox_override("hover", UiTheme.paint("icon_btn_hover", pad))
+		for st in ["pressed", "hover_pressed"]:
+			b.add_theme_stylebox_override(st, UiTheme.paint("nav_on", pad))
 		var tip: String = TIPS[i]
 		match i:
 			0:

@@ -1,12 +1,17 @@
 class_name ResourceBar
 extends PanelContainer
 ## The resources on the HUD's top bar: gold (and the vault's capacity), souls, research, crafting
-## and the payday countdown, each a painted icon, a number and a small caption on the lacquer.
-## Each has a tooltip; numbers tick up and down instead of jumping. Draws no frame of its own.
+## and the payday countdown, each a big painted icon and a number in the display face on the
+## lacquer; a small stamped word under the number only when there's news (the vault is FULL, the
+## wage bill is SHORT). Each has a tooltip (the vault's capacity, the wage bill); numbers tick up
+## and down instead of jumping. Draws no frame of its own.
 ## (Head counts are on the console's Staff page.)
 
 var client: Client
 var tooltip: UiTooltip
+
+## The icons' size on the bar.
+const ICON := 44.0
 
 var _items: Dictionary = {}  # key -> {box, value: Label, caption: Label, icon: TextureRect, text}
 var _cap := 0
@@ -19,14 +24,14 @@ func _ready() -> void:
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 10)
+	hb.add_theme_constant_override("separation", 18)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hb)
-	_add(hb, "gold", "gold", "GOLD", 92)
-	_add(hb, "souls", "soul", "SOULS", 52)
-	_add(hb, "research", "research", "RESEARCH", 64)
-	_add(hb, "craft", "craft", "CRAFTING", 64)
-	_add(hb, "payday", "clock", "PAYDAY IN", 64)
+	_add(hb, "gold", "gold", "", 78)
+	_add(hb, "souls", "soul", "", 44)
+	_add(hb, "research", "research", "", 36)
+	_add(hb, "craft", "craft", "", 36)
+	_add(hb, "payday", "clock", "", 56)
 
 
 func setup(c: Client, tip: UiTooltip) -> void:
@@ -57,7 +62,7 @@ func setup(c: Client, tip: UiTooltip) -> void:
 	})
 
 
-## One KPI chip: icon, value, and a tracked caption under it.
+## One KPI: a big icon, the value, and a small caption under it (hidden while empty).
 func _add(parent: Control, key: String, icon_name: String, caption: String, min_w: float) -> void:
 	var box := PanelContainer.new()
 	box.theme_type_variation = "Kpi"
@@ -70,29 +75,30 @@ func _add(parent: Control, key: String, icon_name: String, caption: String, min_
 	box.add_child(hb)
 	var ic := TextureRect.new()
 	ic.texture = UiTheme.kpi_icon(icon_name)
-	ic.custom_minimum_size = Vector2(34, 34)
+	ic.custom_minimum_size = Vector2(ICON, ICON)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ic.pivot_offset = Vector2(17, 17)
+	ic.pivot_offset = Vector2(ICON, ICON) / 2.0
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(ic)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", -4)
+	vb.add_theme_constant_override("separation", -7)
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.custom_minimum_size = Vector2(min_w, 0)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(vb)
 	var v := Label.new()
 	v.theme_type_variation = "Value"
-	v.add_theme_font_size_override("font_size", 22)
+	v.add_theme_font_size_override("font_size", 29)
 	v.text = "-"
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(v)
 	var cap := Label.new()
 	cap.theme_type_variation = "Caption"
 	cap.text = caption
-	cap.add_theme_font_size_override("font_size", 9)
+	cap.visible = caption != ""
+	cap.add_theme_font_size_override("font_size", 11)
 	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(cap)
 	_items[key] = {"box": box, "value": v, "caption": cap, "icon": ic, "text": vb}
@@ -130,6 +136,21 @@ func _set_value(key: String, text: String, color := UiTheme.TEXT) -> void:
 	l.add_theme_color_override("font_color", color)
 
 
+## Narrow screens (a big UI scale): tighter spacing.
+func set_compact(on: bool) -> void:
+	var hb := get_child(0) as HBoxContainer
+	hb.add_theme_constant_override("separation", 8 if on else 18)
+
+
+## The small word under a value ("" hides it).
+func _caption(key: String, text: String, color: Color) -> void:
+	var cap: Label = _items[key]["caption"]
+	if cap.text != text:
+		cap.text = text
+		cap.visible = text != ""
+		cap.add_theme_color_override("font_color", color)
+
+
 var _count_t := 0.0
 
 
@@ -151,7 +172,7 @@ func _process(delta: float) -> void:
 		_cap = Defs.HEART_GOLD_CAPACITY + treasury * Defs.TREASURY_TILE_CAPACITY
 	var full := me.gold >= _cap
 	_set_value("gold", UiTheme.num(_roll("gold", me.gold, delta)), UiTheme.TEXT if not full else UiTheme.WARN)
-	(_items["gold"]["caption"] as Label).text = "OF %s" % UiTheme.num(_cap) + ("  · FULL" if full else "")
+	_caption("gold", "VAULT FULL" if full else "", UiTheme.WARN)
 	_set_value("souls", UiTheme.num(_roll("souls", me.souls, delta)))
 	_set_value("research", UiTheme.num(_roll("research", me.research, delta)))
 	_set_value("craft", UiTheme.num(_roll("craft", me.craft, delta)))
@@ -163,7 +184,7 @@ func _process(delta: float) -> void:
 	var soon := secs <= 15 and staff > 0
 	var short := staff > 0 and _wage_bill() > me.gold
 	_set_value("payday", "%d:%02d" % [secs / 60, secs % 60], UiTheme.BAD if soon and short else (UiTheme.WARN if soon else UiTheme.TEXT))
-	(_items["payday"]["caption"] as Label).text = "PAYDAY · SHORT" if short and secs <= 60 else "PAYDAY IN"
+	_caption("payday", "WAGES SHORT" if short and secs <= 60 else "", UiTheme.BAD)
 	# The clock rings when payday is close.
 	var clock: TextureRect = _items["payday"]["icon"]
 	_pulse += delta

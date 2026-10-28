@@ -7,8 +7,8 @@ extends PanelContainer
 ## Theme variations only (Small, Title, Body, Bold; the default panel and buttons), so the HUD's
 ## restyle applies. Commands go to the host (Simulation.Cmd.ANSWER_REQUEST).
 
-const WIDTH := 450.0
-const ICON_PX := 44.0
+const WIDTH := 470.0
+const ICON_PX := 54.0
 
 var _client: Client
 var _icon: TextureRect
@@ -68,34 +68,34 @@ func _ready() -> void:
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	who.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(who)
-	_from = _label("Small", 13)
+	_from = _label("Small", 14)
 	_from.text = "HEAD OFFICE  ·  REQUEST"
 	_from.theme_type_variation = "Caption"
 	_from.add_theme_color_override("font_color", UiTheme.INK_BAD)
 	who.add_child(_from)
-	_title = _label("Heading", 22)
+	_title = _label("Title", 27)
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	who.add_child(_title)
 	_ring = _Ring.new()
-	_ring.custom_minimum_size = Vector2(54, 54)
+	_ring.custom_minimum_size = Vector2(58, 58)
 	_ring.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(_ring)
 
-	_body = _label("Body", 15)
+	_body = _label("Body", 17)
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_body)
 	_terms = HBoxContainer.new()
 	_terms.add_theme_constant_override("separation", 6)
 	_terms.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(_terms)
-	_terms.add_child(_pic("drama_won", 20))
-	_reward = _label("Bold", 14)
+	_terms.add_child(_pic("drama_won", 24))
+	_reward = _label("Bold", 16)
 	_reward.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_reward.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_terms.add_child(_reward)
-	_terms.add_child(_pic("drama_failed", 20))
-	_penalty = _label("Bold", 14)
+	_terms.add_child(_pic("drama_failed", 24))
+	_penalty = _label("Bold", 16)
 	_penalty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_penalty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_terms.add_child(_penalty)
@@ -127,10 +127,10 @@ func _ready() -> void:
 	_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_progress.add_child(_bar)
-	_bar_text = _label("Bold", 14)
+	_bar_text = _label("Bold", 16)
 	_progress.add_child(_bar_text)
 
-	_result = _label("Body", 15)
+	_result = _label("Body", 17)
 	_result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_result)
 

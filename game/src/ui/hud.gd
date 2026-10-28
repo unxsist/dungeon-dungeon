@@ -33,14 +33,24 @@ const RESULTS_DELAY := 2.5
 const ROOM_HOVER_SEC := 0.45
 ## The fog is everywhere: its Uncharted card waits for a longer rest of the pointer.
 const FOG_HOVER_SEC := 1.4
-## Layout, in 1920x1080 design units: the top bar's height, the console's height (under the
-## strip of toasts), the site plan, the file box's width.
-const TOP_H := 54.0
-const CONSOLE_H := 200.0
-const MAP_PX := 200.0
-const MAP_PAD := 12.0
-const DETAIL_W := 450.0
+## Layout, in 1920x1080 design units: the top bar's height, the console's height (everything in
+## the console sits inside it), the site plan's well padding, the file box's width (it takes what
+## the tray leaves, within these), the screen-edge margin, the console's inner padding (top: under
+## its brass rail).
+const TOP_H := 64.0
+const CONSOLE_H := 264.0
+const MAP_PAD := 15.0
+const DETAIL_W := 470.0
+const DETAIL_MIN_W := 420.0
+const DETAIL_MAX_W := 540.0
 const EDGE := 12.0
+## The memo ticker's height (over the file box).
+const TICKER_H := 46.0
+const CONSOLE_TOP := 18.0
+const CONSOLE_BOTTOM := 10.0
+## The site plan: the square well's side (the console's inner height).
+const MAP_W := CONSOLE_H - CONSOLE_TOP - CONSOLE_BOTTOM
+const MAP_PX := MAP_W - MAP_PAD * 2.0
 ## Narrower than this (a big UI scale), the nav sidebar folds to icons.
 const NAV_FOLD_W := 1700.0
 
@@ -75,6 +85,8 @@ var _top: PanelContainer
 var _console_bg: Panel
 var _console: HBoxContainer
 var _map_frame: PanelContainer
+## The console's right column: the ticker over the file box.
+var _right: VBoxContainer
 ## The creatures in your hand, in the leather between the site plan and the tray (when there's room).
 var _hand_box: PanelContainer
 var _hand_grid: HBoxContainer
@@ -224,12 +236,13 @@ func _build_top() -> void:
 	_top.offset_bottom = TOP_H
 	add_child(_top)
 	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", 8)
+	bar.add_theme_constant_override("separation", 10)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top.add_child(bar)
 	# The branch's name plate, with the company's devil medallion.
 	_plate = PanelContainer.new()
-	_plate.add_theme_stylebox_override("panel", UiTheme.paint("logo_plate", Vector4(46, 4, 22, 5)))
+	_plate.add_theme_stylebox_override("panel", UiTheme.paint("logo_plate", Vector4(58, 6, 26, 8)))
+	_plate.custom_minimum_size = Vector2(0, 50)
 	_plate.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_plate.mouse_filter = Control.MOUSE_FILTER_STOP
 	bar.add_child(_plate)
@@ -242,11 +255,12 @@ func _build_top() -> void:
 	plate_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate_row.add_child(plate_text)
 	_branch = Label.new()
-	_branch.theme_type_variation = "Heading"
-	_branch.add_theme_font_size_override("font_size", 17)
+	_branch.theme_type_variation = "Title"
+	_branch.add_theme_font_size_override("font_size", 25)
+	_branch.add_theme_color_override("font_color", UiTheme.TEXT)
 	_branch.text = "Branch"
 	plate_text.add_child(_branch)
-	bar.add_child(_rule(30))
+	bar.add_child(_rule(4))
 
 	resources = ResourceBar.new()
 	resources.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -263,8 +277,8 @@ func _build_top() -> void:
 	_speed_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_speed_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.add_child(_speed_slot)
-	bar.add_child(_corner_button("?", "Employee handbook (F1)", toggle_help))
-	bar.add_child(_corner_button("II", "Coffee break (Esc)", open_pause))
+	bar.add_child(_corner_button("?", "Employee handbook (F1)", toggle_help, "hud_glyph_help"))
+	bar.add_child(_corner_button("II", "Coffee break (Esc)", open_pause, "hud_glyph_menu"))
 	_speed = GameSpeedWidget.new()
 	_speed.name = "GameSpeed"
 	add_child(_speed)
@@ -293,49 +307,29 @@ func _build_console() -> void:
 	_console_bg.offset_bottom = 0
 	add_child(_console_bg)
 
-	# The site plan: a sunken brass-rimmed well with a caption over the map, standing on the
-	# console's edge.
-	var map_w := MAP_PX + MAP_PAD * 2.0
-	var map_h := MAP_PX + MAP_PAD * 2.0 + 21.0
+	# The site plan: a square sunken brass-rimmed well at the console's left end.
 	_map_frame = PanelContainer.new()
 	_map_frame.name = "SitePlan"
-	_map_frame.add_theme_stylebox_override("panel", UiTheme.paint("well", Vector4(MAP_PAD, MAP_PAD + 1, MAP_PAD, MAP_PAD)))
+	_map_frame.add_theme_stylebox_override("panel", UiTheme.paint("well", Vector4(MAP_PAD, MAP_PAD, MAP_PAD, MAP_PAD)))
 	_map_frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	_map_frame.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_map_frame.offset_left = EDGE
-	_map_frame.offset_right = EDGE + map_w
-	_map_frame.offset_bottom = -EDGE
-	_map_frame.offset_top = -EDGE - map_h
+	_map_frame.offset_right = EDGE + MAP_W
+	_map_frame.offset_bottom = -CONSOLE_BOTTOM
+	_map_frame.offset_top = -CONSOLE_BOTTOM - MAP_W
 	add_child(_map_frame)
-	var map_col := VBoxContainer.new()
-	map_col.add_theme_constant_override("separation", 2)
-	map_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_map_frame.add_child(map_col)
-	var map_head := HBoxContainer.new()
-	map_head.add_theme_constant_override("separation", 6)
-	map_head.custom_minimum_size = Vector2(0, 18)
-	map_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	map_col.add_child(map_head)
-	var map_title := Label.new()
-	map_title.theme_type_variation = "Caption"
-	map_title.text = "SITE PLAN"
-	map_title.add_theme_font_size_override("font_size", 12)
-	map_title.add_theme_color_override("font_color", UiTheme.GOLD)
-	map_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	map_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	map_head.add_child(map_title)
 	minimap = Minimap.new()
 	minimap.custom_minimum_size = Vector2(MAP_PX, MAP_PX)
-	map_col.add_child(minimap)
+	_map_frame.add_child(minimap)
 
 	_console = HBoxContainer.new()
 	_console.add_theme_constant_override("separation", 14)
 	_console.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_console.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_console.offset_left = EDGE + map_w + 14
-	_console.offset_right = -EDGE - 2
-	_console.offset_top = -CONSOLE_H - CommandPanel.TAB_H + 2
-	_console.offset_bottom = -12
+	_console.offset_left = EDGE + MAP_W + 14
+	_console.offset_right = -EDGE
+	_console.offset_top = -CONSOLE_H + CONSOLE_TOP
+	_console.offset_bottom = -CONSOLE_BOTTOM
 	add_child(_console)
 
 	commands = CommandPanel.new()
@@ -360,10 +354,11 @@ func _build_console() -> void:
 	goals_scroll.add_child(objectives_slot)
 	commands.set_page(CommandPanel.Tab.GOALS, goals_scroll)
 
-	# The hand: portraits on a brass name plate on the console's edge, over the nav.
+	# The hand: a brass name plate standing on the console's rail over the nav, the held
+	# creatures' portraits on it.
 	_hand_box = PanelContainer.new()
 	_hand_box.name = "InHand"
-	_hand_box.add_theme_stylebox_override("panel", UiTheme.paint("plate", Vector4(24, 5, 18, 6)))
+	_hand_box.add_theme_stylebox_override("panel", UiTheme.paint("plate", Vector4(16, 6, 22, 7)))
 	_hand_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hand_box.visible = false
 	add_child(_hand_box)
@@ -371,26 +366,40 @@ func _build_console() -> void:
 	hand_row.add_theme_constant_override("separation", 8)
 	hand_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hand_box.add_child(hand_row)
+	var hand_ic := TextureRect.new()
+	hand_ic.texture = UiTheme.paint_tex("hud_hand") if UiTheme.paint_tex("hud_hand") else UiTheme.icon("hand")
+	hand_ic.custom_minimum_size = Vector2(34, 34)
+	hand_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hand_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hand_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hand_row.add_child(hand_ic)
 	_hand_caption = Label.new()
-	_hand_caption.theme_type_variation = "Caption"
-	_hand_caption.add_theme_font_size_override("font_size", 11)
+	_hand_caption.theme_type_variation = "Value"
+	_hand_caption.add_theme_font_size_override("font_size", 20)
 	_hand_caption.add_theme_color_override("font_color", UiTheme.GOLD)
 	_hand_caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hand_row.add_child(_hand_caption)
 	_hand_grid = HBoxContainer.new()
-	_hand_grid.add_theme_constant_override("separation", -8)
+	_hand_grid.add_theme_constant_override("separation", -10)
 	_hand_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hand_row.add_child(_hand_grid)
 
-	var right := VBoxContainer.new()
-	right.custom_minimum_size = Vector2(DETAIL_W, 0)
-	right.add_theme_constant_override("separation", 10)
-	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_console.add_child(right)
+	_right = VBoxContainer.new()
+	_right.custom_minimum_size = Vector2(DETAIL_W, 0)
+	_right.add_theme_constant_override("separation", 8)
+	_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_console.add_child(_right)
+	# The ticker: a sunken brass-rimmed groove with the alert badges, Head Office's newest memo and
+	# the fax machine (the memo history).
+	var ticker := PanelContainer.new()
+	ticker.name = "Ticker"
+	ticker.add_theme_stylebox_override("panel", UiTheme.paint("hud_ticker", Vector4(10, 3, 6, 3)))
+	ticker.custom_minimum_size = Vector2(0, TICKER_H)
+	ticker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_right.add_child(ticker)
 	notices = NoticeLog.new()
-	notices.custom_minimum_size = Vector2(0, CommandPanel.TAB_H)
 	notices.jump.connect(jump_to)
-	right.add_child(notices)
+	ticker.add_child(notices)
 	warnings = WarningsStrip.new()
 	warnings.jump.connect(jump_to)
 	notices.add_child(warnings)
@@ -399,17 +408,17 @@ func _build_console() -> void:
 	box.name = "File"
 	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right.add_child(box)
+	_right.add_child(box)
 
 	digest = GoalsDigest.new()
-	digest.add_theme_stylebox_override("panel", UiTheme.paper_card(14))
+	digest.add_theme_stylebox_override("panel", UiTheme.paint("card", Vector4(18, 12, 18, 10)))
 	UiTheme.paper(digest)
 	digest.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	digest.watch(objectives_slot)
 	digest.open_goals.connect(func() -> void: commands.show_tab(CommandPanel.Tab.GOALS))
 	box.add_child(digest)
 	card = CreatureCard.new()
-	card.add_theme_stylebox_override("panel", UiTheme.paint("card", Vector4(14, 9, 14, 7)))
+	card.add_theme_stylebox_override("panel", UiTheme.paint("card", Vector4(14, 12, 16, 10)))
 	UiTheme.paper(card)
 	card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	card.visible = false
@@ -418,7 +427,7 @@ func _build_console() -> void:
 		roster.selected_id = -1)
 	box.add_child(card)
 	room_card = RoomCard.new()
-	room_card.add_theme_stylebox_override("panel", UiTheme.paint("card", Vector4(14, 10, 14, 8)))
+	room_card.add_theme_stylebox_override("panel", UiTheme.paint("card", Vector4(16, 12, 16, 10)))
 	UiTheme.paper(room_card)
 	room_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	room_card.visible = false
@@ -444,17 +453,17 @@ func _update_hand(me: Faction) -> void:
 				continue
 			var pic := TextureRect.new()
 			pic.texture = UiTheme.portrait(c.kind)
-			pic.custom_minimum_size = Vector2(30, 30)
+			pic.custom_minimum_size = Vector2(40, 40)
 			pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_hand_grid.add_child(pic)
-		_hand_caption.text = "IN HAND  %d / %d" % [held.size(), Defs.HAND_CAPACITY]
+		_hand_caption.text = "%d / %d" % [held.size(), Defs.HAND_CAPACITY]
 	var sz := _hand_box.get_combined_minimum_size()
 	_hand_box.size = sz
 	var inv := get_global_transform().affine_inverse()
 	var at := inv * commands.get_global_rect().position
-	_hand_box.position = Vector2(at.x, size.y - CONSOLE_H - sz.y - 6)
+	_hand_box.position = Vector2(at.x, size.y - CONSOLE_H - sz.y + 8)
 
 
 func _page_scroll() -> ScrollContainer:
@@ -476,12 +485,21 @@ func _place(c: Control, preset: Control.LayoutPreset, at: Vector2, grow_h: int, 
 	c.offset_bottom = at.y
 
 
-func _corner_button(text: String, tip: String, action: Callable) -> Button:
+## A square lacquer button on the top bar: its painted glyph, else the text in the display face.
+func _corner_button(text: String, tip: String, action: Callable, glyph := "") -> Button:
 	var b := Button.new()
-	b.text = text
+	var tex := UiTheme.paint_tex(glyph) if glyph != "" else null
+	if tex:
+		b.icon = tex
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.add_theme_constant_override("icon_max_width", 28)
+	else:
+		b.text = text
+		b.add_theme_font_size_override("font_size", 22)
 	b.focus_mode = Control.FOCUS_NONE
 	b.theme_type_variation = "IconButton"
-	b.custom_minimum_size = Vector2(38, 38)
+	b.custom_minimum_size = Vector2(48, 48)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.pressed.connect(action)
 	tooltip_later(b, tip)
@@ -536,34 +554,37 @@ func show_console_tab(tab: Variant) -> void:
 func _build_banner() -> void:
 	_banner = PanelContainer.new()
 	_banner.name = "InfoLine"
-	_banner.add_theme_stylebox_override("panel", UiTheme.paint("sign" if UiTheme.paint_tex("sign") else "tooltip", Vector4(26, 9, 30, 8)))
+	_banner.add_theme_stylebox_override("panel", UiTheme.paint("sign" if UiTheme.paint_tex("sign") else "tooltip", Vector4(30, 12, 34, 10)))
 	UiTheme.paper(_banner)
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(_banner, Control.PRESET_CENTER_TOP, Vector2(0, TOP_H - 2), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
+	_place(_banner, Control.PRESET_CENTER_TOP, Vector2(0, TOP_H - 4), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
 	add_child(_banner)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_banner.add_child(hb)
 	_banner_icon = TextureRect.new()
-	_banner_icon.custom_minimum_size = Vector2(30, 30)
+	_banner_icon.custom_minimum_size = Vector2(36, 36)
 	_banner_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_banner_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_banner_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(_banner_icon)
 	_banner_title = Label.new()
-	_banner_title.theme_type_variation = "Bold"
-	_banner_title.add_theme_font_size_override("font_size", 17)
+	_banner_title.theme_type_variation = "Title"
+	_banner_title.add_theme_font_size_override("font_size", 23)
 	_banner_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hb.add_child(_banner_title)
 	var dot := Label.new()
-	dot.text = "·"
-	dot.theme_type_variation = "TextMuted"
+	dot.text = "–"
+	dot.theme_type_variation = "Title"
+	dot.add_theme_font_size_override("font_size", 22)
+	dot.add_theme_color_override("font_color", UiTheme.INK_3)
 	dot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hb.add_child(dot)
 	_banner_hint = Label.new()
-	_banner_hint.theme_type_variation = "Small"
-	_banner_hint.add_theme_font_size_override("font_size", 15)
+	_banner_hint.theme_type_variation = "Bold"
+	_banner_hint.add_theme_font_size_override("font_size", 18)
+	_banner_hint.add_theme_color_override("font_color", UiTheme.INK_2)
 	_banner_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hb.add_child(_banner_hint)
 	_banner.visible = false
@@ -941,6 +962,17 @@ static func _hug_corner(c: Control) -> void:
 		c.offset_bottom = c.offset_top + m.y
 
 
+## The file box takes the width the tray doesn't need (six columns of the widest tiles), within
+## DETAIL_MIN_W..DETAIL_MAX_W.
+func _fit_console() -> void:
+	var nav := commands.tab_row.get_combined_minimum_size().x + 12.0
+	var tray := CommandPanel.COLUMNS * CommandPanel.CARD_MAX_W + (CommandPanel.COLUMNS - 1) * CommandPanel.GAP + CommandPanel.TRAY_PAD * 2.0 + 8.0
+	var free := size.x - (EDGE + MAP_W + 14.0) - nav - tray - 14.0 - EDGE
+	var w := clampf(free, DETAIL_MIN_W, DETAIL_MAX_W)
+	if absf(_right.custom_minimum_size.x - w) > 0.5:
+		_right.custom_minimum_size.x = w
+
+
 ## The Pearly Gate your audits come through, else the Boss.
 func _my_gate() -> Vector2i:
 	var me := client.my_faction()
@@ -1073,6 +1105,9 @@ func _process(delta: float) -> void:
 	# Narrow (a big UI scale): the branch switcher gives way to the numbers, the nav folds to icons.
 	_plate.visible = size.x >= 1660.0
 	commands.set_nav_folded(size.x < NAV_FOLD_W)
+	status.set_compact(size.x < NAV_FOLD_W)
+	resources.set_compact(size.x < NAV_FOLD_W)
+	_fit_console()
 	_speed_slot.custom_minimum_size = _speed.get_combined_minimum_size() if _speed.visible else Vector2.ZERO
 	_speed.size = _speed.get_combined_minimum_size()
 	_speed.position = get_global_transform().affine_inverse() * _speed_slot.get_global_rect().position
@@ -1142,7 +1177,7 @@ func dev(args: Dictionary) -> void:
 		_results_shown = true
 		show_results(st)
 	if args.has("ui-request"):
-		RequestCard.dev(String(args["ui-request"]))  # DRAMA: --ui-request[=ID[:active|won|lost]]
+		RequestCard.dev(str(args["ui-request"]))  # DRAMA: --ui-request[=ID[:active|won|lost]]
 	if args.has("ui-tab"):
 		show_console_tab(String(args["ui-tab"]))
 	if args.has("ui-info"):
