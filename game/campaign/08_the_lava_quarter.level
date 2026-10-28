@@ -18,6 +18,7 @@ seed = 808
 start = {"gold": 2200, "souls": 300, "imps": 6, "research": 150}
 fog = true
 keeper = {"slot": 2, "name": "Branch 404", "ai": "normal", "gold": 2000, "imps": 4, "research": 60}
+rival = rusher
 new = {"mechanics": ["fog", "poi", "events"]}
 say_brief = cmp_lava_brief
 say_won = cmp_lava_won

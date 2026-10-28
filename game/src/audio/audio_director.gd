@@ -504,6 +504,8 @@ const TRAP_FIRE := {
 func _on_fx(ev: Dictionary) -> void:
 	var g := client.state.grid
 	var fx_name := String(ev["fx"])
+	if _combat_fx(fx_name, ev):  # COMBAT
+		return
 	if GLOBAL_FX.has(fx_name):
 		var gl: Array = GLOBAL_FX[fx_name]
 		play_2d(gl[0], gl[1], gl[2])
@@ -1039,3 +1041,47 @@ func _tick_room_loops(delta: float) -> void:
 	for p: AudioStreamPlayer3D in _room_loops.values():
 		if p.playing and p.has_meta("target"):
 			p.global_position = p.global_position.lerp(p.get_meta("target"), minf(1.0, delta * 2.0))
+
+
+# --- COMBAT: weightier hits, wind-ups, knock-outs, drops, battle spells, rival calls ------------
+
+## Sounds for COMBAT's FX. Strikes get an impact by the attacker's weight class on top of their
+## own sound (the caller carries on with it); the rest are handled here (true).
+func _combat_fx(fx_name: String, ev: Dictionary) -> bool:
+	var g := client.state.grid
+	var p: Vector2i = ev.get("p", Vector2i(-1, -1))
+	var id := int(ev.get("id", -1))
+	match fx_name:
+		"strike":
+			var a := client.state.get_creature(id)
+			if a and g.in_bounds(p) and not bool(ev.get("ranged", false)):
+				var w := Defs.weight(a.kind)
+				var pos := _creature_pos(int(ev.get("victim", -1)), _tile_pos(p))
+				play_at(SoundBank.COMBAT_HITS[w], pos, 2.0 if bool(ev.get("flank", false)) else 0.0)
+				if w < 2 and randf() < 0.35:
+					play_at("swing_whoosh", _creature_pos(id, pos))
+			return false
+		"windup":
+			if g.in_bounds(p):
+				play_at("windup_heavy", _creature_pos(id, _tile_pos(p)))
+			return true
+		"down":
+			var c := client.state.get_creature(id)
+			var near := g.in_bounds(p) and listener != null and listener.global_position.distance_to(_tile_pos(p)) < 40.0
+			if (c and c.faction == client.faction) or near:
+				later(0.15, play_2d.bind("ko_bell", -4.0, 1.0))
+			return false
+		"drop_splash":
+			if g.in_bounds(p):
+				play_at("drop_slam", _tile_pos(p))
+				battle()
+			return true
+		"team_building", "mandatory_fun", "retreat":
+			if g.in_bounds(p):
+				play_at("spell_" + fx_name, _tile_pos(p))
+			return true
+		"taunt":
+			if int(ev.get("to", -1)) == client.faction:
+				play_2d("rival_call")
+			return true
+	return false

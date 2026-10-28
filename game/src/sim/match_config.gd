@@ -15,8 +15,9 @@ const SIZE_TITLES := {"small": "Small", "medium": "Medium", "large": "Large"}
 
 
 static func defaults() -> Dictionary:
+	# COMBAT: "rival": "" (random) or rival personas for the AI keepers (Rivals.PERSONAS, comma list).
 	return {"size": "medium", "keepers": 2, "ai": "normal", "seed": -1, "heroes": true, "fog": true, "events": true,
-		"layout": MapGen.CLASSIC, "mutators": []}
+		"layout": MapGen.CLASSIC, "mutators": [], "rival": ""}
 
 
 ## Map edge in tiles for a size name or number.
@@ -53,6 +54,8 @@ static func from_args(args: Dictionary) -> Dictionary:
 		cfg["challenge"] = String(args["challenge"])
 	if args.has("no-drama") or args.has("no-requests"):
 		cfg["drama" if args.has("no-drama") else "requests"] = false  # DRAMA
+	if args.has("rival"):
+		cfg["rival"] = String(args["rival"])  # COMBAT
 	return cfg
 
 

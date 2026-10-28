@@ -42,7 +42,9 @@ const DEFEAT_LINES := ["Case closed!", "Audit failed!", "Filed under 'Oops'.", "
 
 ## Camera shake per effect (CameraRig.shake; it fades with distance from the camera's focus).
 const SHAKES := {"heart_hit": 0.32, "smite": 0.45, "smite_holy": 0.5, "door_break": 0.35, "trap_fire": 0.16,
-	"keeper_defeated": 0.9, "regional_arrives": 0.55, "ko": 0.12}
+	"keeper_defeated": 0.9, "regional_arrives": 0.55, "ko": 0.12,
+	# COMBAT: knock-outs, drops onto enemies and the battle spells land with a kick.
+	"down": 0.14, "drop_splash": 0.24, "mandatory_fun": 0.18, "team_building": 0.1}
 
 var client: Client
 var creatures: CreatureLayer
@@ -55,11 +57,18 @@ var _slap_tex: Texture2D
 var _impact_tex: Texture2D
 var _stamp_tex: Texture2D
 var _ring_tex: Texture2D
+## COMBAT: hit-stop, knockback, damage numbers, fight zones, flee flags (view-only juice).
+var feel: CombatFeel
 
 
 func setup(c: Client, creature_layer: CreatureLayer) -> void:
 	client = c
 	creatures = creature_layer
+	if not feel:
+		feel = CombatFeel.new()
+		feel.name = "CombatFeel"
+		add_child(feel)
+	feel.setup(c, creature_layer, rig)
 	_coin_tex = load("res://assets/fx/coin.svg")
 	_star_tex = load("res://assets/fx/star.svg")
 	_slap_tex = load("res://assets/fx/slap.svg")
@@ -80,6 +89,8 @@ func on_event(ev: Dictionary) -> void:
 		return
 	if rig and SHAKES.has(ev["fx"]) and ev.get("p") is Vector2i and client.state.grid.in_bounds(ev["p"]):
 		rig.shake(SHAKES[ev["fx"]], TerrainMesher.tile_center(client.state.grid, ev["p"]))
+	if feel and feel.on_event(ev):
+		return
 	if _staff_fx(ev):
 		return
 	if _creature_fx(ev):
@@ -162,23 +173,10 @@ func on_event(ev: Dictionary) -> void:
 func _combat_fx(ev: Dictionary, at: Vector3) -> void:
 	var mine: bool = int(ev.get("f", -99)) == client.faction
 	match ev["fx"]:
-		"strike":
-			var victim := creatures.get_puppet(ev.get("victim", -1))
-			var vc := client.state.get_creature(ev.get("victim", -1))
-			var pos := victim.global_position if victim else at
-			var holy := vc != null and Defs.is_hero(vc.kind)
-			_textured_burst(pos + Vector3(0, 1.2, 0), _star_tex, 4, 0.22, 4.0, 0.45)
-			_burst(pos + Vector3(0, 1.0, 0), Color(1.0, 0.95, 0.7) if holy else Color(0.9, 0.15, 0.1), 8, 0.12, 3.5, 0.4, holy)
-			_float_text(pos + Vector3(randf_range(-0.3, 0.3), 2.0, 0), "-%d" % int(ev.get("dmg", 0)),
-				Color(0.6, 0.9, 1.0) if holy else Color(1.0, 0.4, 0.3), Color(0.1, 0.0, 0.05), 0.9, 0.8)
-			# Comic impact flash where the blow lands, between attacker and victim.
-			var attacker := creatures.get_puppet(ev.get("id", -1))
-			var hit_at := pos.lerp(attacker.global_position, 0.3) if attacker and not ev.get("ranged", false) else pos
-			_pop(hit_at + Vector3(randf_range(-0.2, 0.2), 1.3 + randf_range(-0.2, 0.2), 0), _impact_tex, 0.25, 0.0035)
 		"down":
+			# (COMBAT: the K.O.! sticker comes from CombatFeel.)
 			_burst(at + Vector3(0, 0.6, 0), Color(0.8, 0.75, 0.7), 26, 0.25, 3.5, 0.8)
 			_textured_burst(at + Vector3(0, 1.2, 0), _star_tex, 8, 0.25, 5.0, 0.8)
-			_float_text(at + Vector3(0, 2.2, 0), "K.O.!", Color(1.0, 0.9, 0.3), Color(0.3, 0.0, 0.0), 1.6, 1.2)
 		"death":
 			_burst(at + Vector3(0, 0.8, 0), Color(0.35, 0.3, 0.32), 40, 0.3, 3.0, 1.2)
 			_burst(at + Vector3(0, 0.5, 0), Color(0.75, 0.2, 0.15), 16, 0.18, 4.0, 0.7)
@@ -514,6 +512,8 @@ func _power_fx(ev: Dictionary, at: Vector3, mine: bool) -> void:
 			_burst(at + Vector3(0, 1.4, 0), Color(0.55, 0.35, 0.2), 60, 0.3, 6.0, 1.2)
 			_burst(at + Vector3(0, 1.0, 0), Color(0.35, 0.33, 0.38), 30, 0.22, 5.0, 1.0)
 			_float_text(at + Vector3(0, 3.2, 0), "CRASH!", Color(1.0, 0.85, 0.4), Color(0.3, 0.05, 0.0), 1.6, 1.4)
+		_:
+			_battle_spell_fx(ev, at)
 
 
 func _trap_fire(kind: int, at: Vector3) -> void:
@@ -1127,3 +1127,34 @@ func _update_staff(_delta: float) -> void:
 		var s: Sprite3D = _binders[id]
 		s.visible = puppet.visible
 		s.position = puppet.global_position + Vector3(0, puppet.top() + 0.6 + sin(_power_t * 4.0 + id) * 0.12, 0)
+
+
+
+# --- COMBAT: battle spells ---------------------------------------------------------------------
+
+const TEAM_LINES := ["TEAM BUILDING!", "SYNERGY!", "Trust fall!", "Go team!"]
+const FUN_LINES := ["MANDATORY FUN!", "Fun is compulsory!", "Party time. Or else."]
+const RETREAT_LINES := ["FALL BACK!", "Strategic retreat!", "Regroup at the office!"]
+
+
+func _battle_spell_fx(ev: Dictionary, at: Vector3) -> void:
+	var f := int(ev.get("f", 0))
+	var col := GameSettings.keeper_color(f, client.state) if f >= 0 and f < client.state.factions.size() else Color.WHITE
+	var r := float(ev.get("r", 2)) + 0.5
+	match String(ev["fx"]):
+		"team_building":
+			_ground_ring(at, r * Defs.TILE_SIZE, Color(1.0, 0.55, 0.2), 0.8)
+			_ring_pulse(at, col, r * Defs.TILE_SIZE, 0.9, 0.0)
+			_burst(at + Vector3(0, 1.2, 0), Color(1.0, 0.7, 0.25), 50, 0.16, 6.0, 0.9, true)
+			_flash_light(at + Vector3(0, 2.5, 0), Color(1.0, 0.6, 0.25), 6.0, 0.6)
+			_float_text(at + Vector3(0, 3.6, 0), TEAM_LINES[randi() % TEAM_LINES.size()], Color(1.0, 0.8, 0.4), Color(0.3, 0.08, 0.0), 2.0, 1.4)
+		"mandatory_fun":
+			for c: Color in [Color(1.0, 0.85, 0.2), Color(0.45, 1.0, 0.7), Color(1.0, 0.4, 0.55), Color(0.5, 0.75, 1.0)]:
+				_burst(at + Vector3(randf_range(-1.5, 1.5), 1.5, randf_range(-1.5, 1.5)), c, 22, 0.14, 6.5, 1.3)
+			_ring_pulse(at, Color(1.0, 0.85, 0.3), r * Defs.TILE_SIZE, 0.8, 0.0)
+			_textured_burst(at + Vector3(0, 1.6, 0), _star_tex, 10, 0.3, 5.0, 1.0)
+			_float_text(at + Vector3(0, 3.6, 0), FUN_LINES[randi() % FUN_LINES.size()], Color(1.0, 0.9, 0.45), Color(0.35, 0.05, 0.25), 2.2, 1.4)
+		"retreat":
+			_ring_pulse(at, Color(0.95, 0.95, 0.9), r * Defs.TILE_SIZE, 0.9, 0.0)
+			_burst(at + Vector3(0, 1.0, 0), Color(0.97, 0.97, 0.93), 36, 0.2, 4.0, 0.8)
+			_float_text(at + Vector3(0, 3.6, 0), RETREAT_LINES[randi() % RETREAT_LINES.size()], Color(0.95, 0.97, 1.0), Color(0.1, 0.12, 0.3), 2.0, 1.3)

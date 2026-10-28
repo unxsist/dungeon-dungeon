@@ -52,6 +52,10 @@ func _initialize() -> void:
 		"test_drama_names", "test_drama_trait_rolls", "test_drama_trait_effects", "test_drama_career",
 		"test_drama_fire_and_memos", "test_requests_paths", "test_requests_people", "test_requests_schedule_ai",
 		"test_replication_drama", "test_drama_save_roundtrip",
+		# COMBAT: drops, flanking, retreats, battle spells, targeting, rival personas, notoriety
+		"test_combat_drop_flank", "test_combat_retreat", "test_battle_spells", "test_combat_targeting",
+		"test_rival_personas", "test_rival_strategies", "test_rival_taunts", "test_notoriety_bounds",
+		"test_replication_combat",
 	]
 	# -- --only=test_a,test_b runs a subset.
 	for a in OS.get_cmdline_user_args():
@@ -5061,4 +5065,420 @@ func test_drama_save_roundtrip() -> bool:
 	_run(sim, 600)
 	_run(back, 600)
 	check(back.state.compute_hash() == sim.state.compute_hash(), "and the drama carries on the same after loading")
+	return true
+
+
+# --- COMBAT: drops, flanking, retreats, battle spells, targeting, rival personas, notoriety -------
+
+func _fx_of(events: Array, fx: String) -> Array:
+	return events.filter(func(e: Dictionary) -> bool: return e["t"] == GameState.Ev.FX and String(e["fx"]) == fx)
+
+
+func test_combat_drop_flank() -> bool:
+	var sim := _full_base(81)
+	_close_portal(sim)
+	var s := sim.state
+	var h := s.factions[0].heart
+	var spot := h + Vector2i(8, 8)
+	var angel := sim.spawn_creature(Defs.Creature.ANGEL, Defs.HEROES, spot + Vector2i(1, 0), 3)
+	sim.ai.brain(angel)["wait"] = 400
+	var troll := _rested(sim, Defs.Creature.TROLL, h + Vector2i(4, 4))
+	sim.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": troll.id})
+	sim.step()
+	var hp0 := angel.hp
+	sim.queue_command(0, {"c": Simulation.Cmd.DROP, "p": spot})
+	var evs := sim.step()
+	check(_fx_of(evs, "drop_splash").size() == 1, "dropped next to an enemy: a splash")
+	check(s.arsenal.has_effect(angel.id, "stun", s.tick), "the enemy it landed on is dazed")
+	check(angel.hp == hp0 - int(Defs.DROP_DAMAGE[Defs.weight(troll.kind)]), "...and takes the heavy splash (%d -> %d)" % [hp0, angel.hp])
+	check(s.arsenal.has_effect(troll.id, "flank", s.tick) and sim.combat.flanked(troll, angel), "the dropped troll flanks")
+	var base := sim.combat.modified_damage(troll.kind, troll.level, angel)
+	var before := angel.hp
+	sim.combat.hit(troll, angel)
+	check(before - angel.hp == int(base * Defs.FLANK_MULT), "a flanking hit deals %.1fx (%d)" % [Defs.FLANK_MULT, before - angel.hp])
+	# A dazed hero does nothing until the daze wears off.
+	sim.ai.brain(angel)["wait"] = 0
+	var struck := false
+	for i in int(Defs.DROP_STUN_TICKS[2]) - 4:
+		for e: Dictionary in _fx_of(sim.step(), "strike"):
+			struck = struck or int(e["id"]) == angel.id
+	check(not struck, "a dazed hero doesn't strike back")
+	# Dropped away from enemies: no splash; nobody is flanked who isn't busy.
+	var hound := _rested(sim, Defs.Creature.HELLHOUND, h + Vector2i(4, 5))
+	sim.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": hound.id})
+	sim.step()
+	sim.queue_command(0, {"c": Simulation.Cmd.DROP, "p": h + Vector2i(3, 9)})
+	check(_fx_of(sim.step(), "drop_splash").is_empty(), "no splash in an empty spot")
+	var cherub := sim.spawn_creature(Defs.Creature.CHERUB, Defs.HEROES, h + Vector2i(3, 8), 1)
+	check(not sim.combat.flanked(hound, cherub), "an idle enemy isn't flanked")
+	return true
+
+
+func test_combat_retreat() -> bool:
+	var sim := _full_base(82)
+	_close_portal(sim)
+	var s := sim.state
+	var h := s.factions[0].heart
+	var far := h + Vector2i(9, 9)
+	var hound := _rested(sim, Defs.Creature.HELLHOUND, far)
+	var cherub := sim.spawn_creature(Defs.Creature.CHERUB, Defs.HEROES, far + Vector2i(1, 0), 1)
+	for i in 30:
+		sim.step()
+	check(int(sim.ai.brain(hound)["job"].get("type", -1)) == CreatureAI.Job.COMBAT, "the hound is fighting")
+	_cast(sim, 0, Defs.Spell.RETREAT, {"p": far})
+	check(s.arsenal.has_effect(hound.id, "retreat", s.tick), "Strategic Retreat: the fighter falls back")
+	var fought := false
+	var home := false
+	for i in 500:
+		sim.step()
+		fought = fought or hound.state == Defs.CState.FIGHT
+		if not s.arsenal.has_effect(hound.id, "retreat", s.tick):
+			home = s.grid.get_room(hound.tile) == Defs.Room.LAIR or CreatureAI.cheb(hound.tile, h) <= 2
+			break
+	check(not fought, "a retreating fighter doesn't stop to fight")
+	check(home, "it made it home to the Lair or the Boss (%s)" % hound.tile)
+	check(state_ok(cherub, s), "the enemy is still about (it was a retreat, not a rout)")
+	# Retreat calls the rally flag off when it is in the square.
+	_cast(sim, 0, Defs.Spell.MEETING, {"p": far})
+	check(s.arsenal.rally_of(0) == far, "flag planted")
+	sim.step()
+	for i in Defs.TICK_RATE * 7:
+		sim.step()
+	_cast(sim, 0, Defs.Spell.RETREAT, {"p": far + Vector2i(-1, -1)})
+	check(s.arsenal.rally_of(0).x < 0 or not s.arsenal.has_effect(hound.id, "retreat", s.tick),
+		"a retreat over the flag takes the flag down (when anyone was there to call back)")
+	return true
+
+
+func state_ok(c: Creature, s: GameState) -> bool:
+	return s.creatures.has(c.id)
+
+
+func test_battle_spells() -> bool:
+	var sim := _full_base(83)
+	_close_portal(sim)
+	var s := sim.state
+	var h := s.factions[0].heart
+	sim.add_stock(0, 500, 0)
+	sim.set_resources(0, s.factions[0].gold, 2000)
+	for i in Defs.TICK_RATE + 1:
+		sim.step()
+	check(s.arsenal.is_unlocked(0, Defs.Spell.TEAM_BUILDING) and s.arsenal.is_unlocked(0, Defs.Spell.MANDATORY_FUN),
+		"research unlocks the battle spells")
+	var p := h + Vector2i(7, 7)
+	var hound := _rested(sim, Defs.Creature.HELLHOUND, p)
+	var troll := _rested(sim, Defs.Creature.TROLL, p + Vector2i(1, 0))
+	_cast(sim, 0, Defs.Spell.TEAM_BUILDING, {"p": p})
+	check(s.arsenal.has_effect(hound.id, "team", s.tick) and s.arsenal.has_effect(troll.id, "team", s.tick),
+		"Team Building: everyone of yours in the square is boosted")
+	check(is_equal_approx(sim.spells.damage_mult(hound), float(Defs.spell_prop(Defs.Spell.TEAM_BUILDING, "boost"))), "they hit harder")
+	var angel := sim.spawn_creature(Defs.Creature.ANGEL, Defs.HEROES, p + Vector2i(2, 2), 2)
+	var base := sim.combat.modified_damage(hound.kind, hound.level, angel)
+	var before := angel.hp
+	sim.combat.hit(hound, angel)
+	check(before - angel.hp == int(base * 1.5), "a boosted hit deals 1.5x (%d)" % (before - angel.hp))
+	var paladin := sim.spawn_creature(Defs.Creature.PALADIN, Defs.HEROES, p + Vector2i(0, 2), 2)
+	_cast(sim, 0, Defs.Spell.MANDATORY_FUN, {"p": p + Vector2i(1, 1)})
+	check(s.arsenal.has_effect(paladin.id, "stun", s.tick) and s.arsenal.has_effect(angel.id, "stun", s.tick),
+		"Mandatory Fun dazes every enemy in the square")
+	check(not s.arsenal.has_effect(hound.id, "stun", s.tick), "...but not your own")
+	var struck := false
+	for i in int(Defs.spell_prop(Defs.Spell.MANDATORY_FUN, "daze_ticks")) - 2:
+		for e: Dictionary in _fx_of(sim.step(), "strike"):
+			struck = struck or int(e["id"]) in [paladin.id, angel.id]
+	check(not struck, "the dazed heroes never swing")
+	check(sim.combat.flanked(hound, paladin) or not s.creatures.has(paladin.id) or not s.arsenal.has_effect(paladin.id, "stun", s.tick),
+		"hits on a dazed enemy flank")
+	check(s.factions[0].souls < 2000, "the spells cost souls")
+	return true
+
+
+func test_combat_targeting() -> bool:
+	var sim := _full_base(84)
+	_close_portal(sim)
+	var s := sim.state
+	var h := s.factions[0].heart
+	var p := h + Vector2i(8, 8)
+	var hound := _rested(sim, Defs.Creature.HELLHOUND, p)
+	var fresh := sim.spawn_creature(Defs.Creature.ANGEL, Defs.HEROES, p + Vector2i(1, 0), 3)
+	var weak := sim.spawn_creature(Defs.Creature.ANGEL, Defs.HEROES, p + Vector2i(-2, 0), 3)
+	for c in [fresh, weak]:
+		sim.ai.brain(c)["wait"] = 1000
+	sim.emit({"t": GameState.Ev.HP, "id": weak.id, "hp": maxi(1, weak.hp / 6)})
+	sim.step()
+	var b := sim.ai.brain(hound)
+	check(sim.combat.better_target(hound, b, fresh) == weak, "fighters go for the weak enemy a step further away")
+	# Protect the Boss: an enemy at the Boss beats one a little closer to the fighter.
+	var guard := _rested(sim, Defs.Creature.TROLL, h + Vector2i(4, 4))
+	var near := sim.spawn_creature(Defs.Creature.CHERUB, Defs.HEROES, h + Vector2i(6, 6), 3)
+	var at_boss := sim.spawn_creature(Defs.Creature.CHERUB, Defs.HEROES, h + Vector2i(1, 2), 3)
+	for c in [near, at_boss]:
+		sim.ai.brain(c)["wait"] = 1000
+	sim.step()
+	check(sim.combat.better_target(guard, sim.ai.brain(guard), near) == at_boss, "fighters protect the Boss first")
+	# Hitting the Boss calls his fighters nearby.
+	var idle := _rested(sim, Defs.Creature.HELLHOUND, h + Vector2i(3, 6))
+	sim.ai.drop_job(idle, sim.ai.brain(idle))
+	sim.combat.hit_heart(at_boss, 0)
+	check(int(sim.ai.brain(idle)["job"].get("type", -1)) == CreatureAI.Job.COMBAT, "a hit on the Boss calls the fighters nearby")
+	return true
+
+
+func test_rival_personas() -> bool:
+	var host := Host.new()
+	host.auto_tick = false
+	host.setup(MapGen.generate(91, 56, 4), [0], KeeperAI.Level.NORMAL)
+	host.sim.rivals.configure("rusher,turtle")
+	var client := Client.new()
+	var _link := LocalLink.new(host, client)
+	host.step_once()
+	var st := host.sim.state
+	check(st.factions[0].persona == "", "the human has no persona")
+	check(st.factions[1].persona == "rusher" and st.factions[2].persona == "turtle", "the personas asked for (%s, %s)" % [
+		st.factions[1].persona, st.factions[2].persona])
+	check(st.factions[3].persona in ["poacher", "schemer"], "the third rival gets one nobody has (%s)" % st.factions[3].persona)
+	for f in 4:
+		check(client.state.factions[f].persona == st.factions[f].persona, "persona %d replicates" % f)
+	var rusher: KeeperAI = host.sim.keepers[1]
+	var turtle: KeeperAI = host.sim.keepers[2]
+	check(rusher.persona == "rusher" and int(rusher.tune["attack_at"]) < int(turtle.tune["attack_at"]), "the Rusher plans to attack first")
+	check(int(rusher.tune["attack_at"]) >= int(Rivals.MIN_ATTACK_AT[KeeperAI.Level.NORMAL]), "...but not before the level allows")
+	check(turtle.tune.get("fortify", false) and int(turtle.tune["attack_size"]) > int(KeeperAI.TUNING[KeeperAI.Level.NORMAL]["attack_size"]),
+		"the Turtle fortifies and waits for a bigger force")
+	check(int(KeeperAI.TUNING[KeeperAI.Level.NORMAL]["attack_at"]) == 13 * KeeperAI.MIN, "the level tables are untouched")
+	host.free()
+	client.free()
+	# Campaign: a mission names its rival.
+	var ms := MatchConfig.mission_state(7)
+	var sim := Simulation.new(ms)
+	sim.set_keeper_ai(1, KeeperAI.Level.NORMAL)
+	check(ms.factions[1].persona == "poacher", "mission 7's rival is the Poacher (%s)" % ms.factions[1].persona)
+	sim.set_keeper_ai(1, -1)
+	check(ms.factions[1].persona == "", "a keeper handed back to a human loses its persona")
+	# Easy stays gentle: an Easy Rusher waits longer than a Normal one.
+	var easy := KeeperAI.new(sim, 1, KeeperAI.Level.EASY)
+	easy.set_persona("rusher")
+	check(int(easy.tune["attack_at"]) >= 11 * KeeperAI.MIN, "an Easy Rusher still gives you 11 minutes")
+	return true
+
+
+func test_rival_strategies() -> bool:
+	# The Rusher raids early; the Turtle sits behind doors (same map, same plain rival).
+	var firsts := {}
+	for p in ["rusher", "turtle"]:
+		var s := MapGen.generate(93, MatchConfig.map_size("small"), 2)
+		s.next_wave = -1
+		var sim := Simulation.new(s)
+		sim.set_keeper_ai(0, KeeperAI.Level.NORMAL)
+		sim.set_keeper_ai(1, KeeperAI.Level.NORMAL)
+		sim.rivals.set_persona(0, "")
+		sim.rivals.set_persona(1, p)
+		var k: KeeperAI = sim.keepers[1]
+		var doors := 0
+		firsts[p] = -1
+		for i in 9 * 60 * Defs.TICK_RATE:
+			sim.step()
+			sim.take_notices()
+			if k.attacks > 0 and int(firsts[p]) < 0:
+				firsts[p] = s.tick
+				if p == "rusher":
+					break
+		for q: Vector2i in s.arsenal.traps:
+			if int(s.arsenal.traps[q]["f"]) == 1:
+				doors += 1
+		print("    %s: first attack %d, traps/doors %d; %s" % [p, firsts[p], doors, k.summary()])
+		check(sim.rejected[1] == 0, "%s: no invalid commands (%d)" % [p, sim.rejected[1]])
+		if p == "turtle":
+			check(doors > 0, "the Turtle puts doors and traps down")
+	check(int(firsts["rusher"]) > 0 and (int(firsts["turtle"]) < 0 or int(firsts["rusher"]) < int(firsts["turtle"])),
+		"the Rusher raids first (%d vs %d)" % [firsts["rusher"], firsts["turtle"]])
+	# The Schemer casts battle spells on fights its staff are in; the Poacher flags your knocked-out staff.
+	var s2 := MapGen.generate(94, 48, 2)
+	var sim2 := Simulation.new(s2)
+	sim2.set_keeper_ai(1, KeeperAI.Level.HARD)
+	sim2.rivals.set_persona(1, "schemer")
+	sim2.add_stock(1, 400, 0)
+	sim2.set_resources(1, 5000, 3000)
+	for i in Defs.TICK_RATE + 1:
+		sim2.step()
+	var h1 := s2.factions[1].heart
+	var mine := []
+	for n in 3:
+		var c := sim2.spawn_creature(Defs.Creature.HELLHOUND, 1, h1 + Vector2i(2, n - 1), 2)
+		var foe := sim2.spawn_creature(Defs.Creature.ANGEL, Defs.HEROES, h1 + Vector2i(3, n - 1), 2)
+		sim2.emit({"t": GameState.Ev.STATE, "id": c.id, "s": Defs.CState.FIGHT, "tg": foe.tile})
+		sim2.emit({"t": GameState.Ev.STATE, "id": foe.id, "s": Defs.CState.FIGHT, "tg": c.tile})
+		mine.append(c)
+	var k2: KeeperAI = sim2.keepers[1]
+	sim2._pending.clear()
+	check(k2._battle_spells(), "the Schemer casts a battle spell on the fight")
+	check(not sim2._pending.is_empty() and int(sim2._pending[0][1].get("c", -1)) == Simulation.Cmd.CAST, "...through a command")
+	var s3 := MapGen.generate(95, 48, 2)
+	var sim3 := Simulation.new(s3)
+	sim3.set_keeper_ai(1, KeeperAI.Level.NORMAL)
+	sim3.rivals.set_persona(1, "poacher")
+	var h3 := s3.factions[1].heart
+	var victim := sim3.spawn_creature(Defs.Creature.TROLL, 0, h3 + Vector2i(0, 2), 2)
+	sim3.ai.knock_down(victim)
+	var k3: KeeperAI = sim3.keepers[1]
+	sim3._pending.clear()
+	check(k3._poach(), "the Poacher plants its flag on your knocked-out staff")
+	return true
+
+
+func test_rival_taunts() -> bool:
+	var s := MapGen.generate(92, 48, 2)
+	var sim := Simulation.new(s)
+	sim.set_keeper_ai(1, KeeperAI.Level.NORMAL)
+	sim.rivals.set_persona(1, "rusher")
+	var raider := sim.spawn_creature(Defs.Creature.HELLHOUND, 1, s.factions[1].heart + Vector2i(0, 2), 2)
+	sim.raids.announce(raider, 0)
+	var evs := sim.step()
+	var t := _fx_of(evs, "taunt")
+	check(t.size() == 1 and int(t[0]["to"]) == 0 and String(t[0]["who"]) == "rusher" and String(t[0]["e"]) == "raid",
+		"a rival with a face phones in its raid")
+	var said := ""
+	for n in sim.take_notices():
+		if String(n["text"]).contains("raiding"):
+			said = String(n["say"])
+	check(said != "raided", "...and Head Office keeps quiet about it (%s)" % said)
+	check(not sim.rivals.taunt(1, 0, "raid"), "taunts don't repeat too soon")
+	check(not sim.rivals.taunt(0, 1, "raid"), "keepers without a persona don't taunt, nor are AI keepers taunted")
+	# Losing a fight to you.
+	var troll := _rested(sim, Defs.Creature.TROLL, raider.tile + Vector2i(1, 0))
+	sim.emit({"t": GameState.Ev.HP, "id": raider.id, "hp": 1})
+	sim.combat.hit(troll, raider)
+	check(_fx_of(sim.step(), "taunt").any(func(e: Dictionary) -> bool: return String(e["e"]) == "lose_fight"), "a rival who loses a fight has words")
+	# Introductions, once.
+	var intro := 0
+	while s.tick < Rivals.INTRO_TICKS + Rivals.INTRO_STAGGER * 2:
+		intro += _fx_of(sim.step(), "taunt").filter(func(e: Dictionary) -> bool: return String(e["e"]) == "intro").size()
+	check(intro == 1, "the rival introduces itself once (%d)" % intro)
+	# Losing its Boss; beating yours.
+	sim.combat.defeat_keeper(1, 0)
+	check(_fx_of(sim.step(), "taunt").any(func(e: Dictionary) -> bool: return String(e["e"]) == "boss_down"), "a rival whose Boss falls says goodbye")
+	var s2 := MapGen.generate(96, 48, 2)
+	var sim2 := Simulation.new(s2)
+	sim2.set_keeper_ai(1, KeeperAI.Level.NORMAL)
+	sim2.rivals.set_persona(1, "schemer")
+	sim2.combat.defeat_keeper(0, 1)
+	check(_fx_of(sim2.step(), "taunt").any(func(e: Dictionary) -> bool: return String(e["e"]) == "win" and int(e["to"]) == 0),
+		"a rival who closes your branch gloats")
+	# Poaching: one of your staff signing with the rival.
+	var s3 := MapGen.generate(97, 48, 2)
+	var sim3 := Simulation.new(s3)
+	sim3.set_keeper_ai(1, KeeperAI.Level.NORMAL)
+	sim3.rivals.set_persona(1, "poacher")
+	var hire := sim3.spawn_creature(Defs.Creature.SUCCUBUS, 0, s3.factions[0].heart + Vector2i(0, 2), 2)
+	for i in Rivals.POACH_SCAN_TICKS:
+		sim3.step()
+	sim3.emit({"t": GameState.Ev.OWNER, "id": hire.id, "f": 1})
+	var poached := false
+	for i in Rivals.POACH_SCAN_TICKS + 1:
+		poached = poached or _fx_of(sim3.step(), "taunt").any(func(e: Dictionary) -> bool: return String(e["e"]) == "poach")
+	check(poached, "the Poacher gloats over a signing")
+	# Every taunt has a voice line and a caption.
+	var texts: Variant = load(Narrator.RIVAL_TEXTS)
+	for p: String in Rivals.PERSONAS:
+		for e: String in Rivals.EVENTS:
+			var key := "rival_%s_%s" % [p, e]
+			check(texts is JSON and ((texts as JSON).data as Dictionary).has(key), "%s has captions" % key)
+			check(ResourceLoader.exists("res://assets/audio/voice/%s_1.ogg" % key), "%s has a voice take" % key)
+	return true
+
+
+func test_notoriety_bounds() -> bool:
+	var sim := _full_base(98)
+	var s := sim.state
+	sim.set_keeper_ai(1, KeeperAI.Level.NORMAL)
+	var low := sim.rivals.notoriety_of(0)
+	sim.set_resources(0, 20000, s.factions[0].souls)
+	var high := sim.rivals.notoriety_of(0)
+	check(high > low and high <= Defs.NOTORIETY_MAX and low >= 0, "notoriety grows with gold banked (%d -> %d)" % [low, high])
+	sim.set_resources(0, 10000000, s.factions[0].souls)
+	check(sim.rivals.notoriety_of(0) == Defs.NOTORIETY_MAX, "...up to a cap")
+	while s.tick % Defs.NOTORIETY_TICKS != 14:
+		sim.step()
+	check(s.factions[0].notoriety == Defs.NOTORIETY_MAX, "notoriety replicates on the faction")
+	# Audits: bigger with notoriety, never more than AUDIT_BUDGET_MAX, a little smaller when struggling;
+	# the first audit is the same for everyone.
+	var cost := func(ks: Array[int]) -> int:
+		var n := 0
+		for k in ks:
+			n += int(Defs.cprop(k, "wave_cost", 1))
+		return n
+	var heavy: int = cost.call(sim.heroes.wave_kinds(4, 0))
+	check(sim.rivals.audit_bonus(0) == Defs.AUDIT_BUDGET_MAX, "the audit bonus is capped")
+	sim.emit({"t": GameState.Ev.NOTORIETY, "f": 0, "n": 0})
+	var light: int = cost.call(sim.heroes.wave_kinds(4, 0))
+	check(sim.rivals.audit_bonus(0) == -1 and heavy > light, "a notorious branch gets a bigger audit (%d vs %d)" % [heavy, light])
+	check(cost.call(sim.heroes.wave_kinds(1, 0)) == Defs.WAVE_BUDGET_BASE + Defs.WAVE_BUDGET_STEP, "the first audit is the usual one")
+	# The AI's pressure is bounded both ways; Easy stays gentle.
+	sim.emit({"t": GameState.Ev.NOTORIETY, "f": 0, "n": 100})
+	sim.emit({"t": GameState.Ev.NOTORIETY, "f": 1, "n": 0})
+	check(is_equal_approx(sim.rivals.pressure(1), Rivals.PRESSURE_MAX), "a strong human gets the most pressure")
+	var k: KeeperAI = sim.keepers[1]
+	check(k._attack_size() > int(k.tune["attack_size"]) and k._regroup() < int(k.tune["regroup"]), "...bigger raids, sooner")
+	sim.set_keeper_ai(1, KeeperAI.Level.EASY)
+	check(sim.rivals.pressure(1) <= Rivals.EASY_PRESSURE_MAX + 0.001, "Easy keeps it gentle")
+	sim.emit({"t": GameState.Ev.NOTORIETY, "f": 0, "n": 0})
+	sim.emit({"t": GameState.Ev.NOTORIETY, "f": 1, "n": 100})
+	check(is_equal_approx(sim.rivals.pressure(1), Rivals.PRESSURE_MIN), "a struggling human gets breathing room")
+	k = sim.keepers[1]
+	check(k._attack_size() >= 2 and k._regroup() > int(k.tune["regroup"]), "...smaller raids, later, never none")
+	# A quiet, notorious branch gets its next audit sooner, but never inside the warning, and not
+	# much more than a third sooner.
+	sim.emit({"t": GameState.Ev.NOTORIETY, "f": 0, "n": 80})
+	sim.heroes.targets = [0]
+	sim.heroes.last_wave_at = s.tick
+	sim.emit({"t": GameState.Ev.WAVE, "n": 1, "next": s.tick + Defs.WAVE_INTERVAL_TICKS})
+	sim.rivals.last_fight[0] = -1000000
+	var was := s.next_wave
+	var t0 := s.tick
+	var inside := false
+	for i in 80:
+		s.tick += Defs.AUDIT_PULL_EVERY / 4
+		var before := s.next_wave
+		sim.rivals.pull_audit()
+		inside = inside or (s.next_wave != before and s.next_wave < s.tick + Defs.WAVE_WARNING_TICKS)
+		if s.tick >= s.next_wave - Defs.WAVE_WARNING_TICKS:
+			break
+	check(not inside, "never pulled inside the warning")
+	check(s.next_wave < was, "a quiet branch is audited sooner (%d -> %d)" % [was, s.next_wave])
+	check(s.next_wave >= t0 + int(Defs.WAVE_INTERVAL_TICKS * Defs.AUDIT_MIN_GAP), "...but not much sooner")
+	return true
+
+
+func test_replication_combat() -> bool:
+	var host := Host.new()
+	host.auto_tick = false
+	host.setup(MapGen.generate(99, 56, 2), [0], KeeperAI.Level.NORMAL)
+	host.sim.rivals.configure("schemer")
+	var client := Client.new()
+	var _link := LocalLink.new(host, client)
+	DevScenarios.apply("brawl", host.sim, 0)
+	host.sim.add_stock(0, 500, 0)
+	var s := host.sim.state
+	var mid := s.factions[0].heart
+	for i in 900:
+		host.step_once()
+		if i == 30:
+			for c: Creature in s.creatures.values():
+				if c.faction == 0 and c.state == Defs.CState.FIGHT:
+					mid = c.tile
+					break
+			client.send_command({"c": Simulation.Cmd.CAST, "s": Defs.Spell.TEAM_BUILDING, "p": mid})
+		if i == 60:
+			client.send_command({"c": Simulation.Cmd.CAST, "s": Defs.Spell.MANDATORY_FUN, "p": mid})
+		if i == 200:
+			client.send_command({"c": Simulation.Cmd.CAST, "s": Defs.Spell.RETREAT, "p": mid})
+		if i == 300:
+			host.sim.rivals.taunt(1, 0, "raid")
+	check(s.factions[1].persona == "schemer" or s.factions[1].persona == "rusher", "the rival has a persona")
+	check(client.state.factions[0].notoriety == s.factions[0].notoriety and client.state.factions[1].persona == s.factions[1].persona,
+		"persona and notoriety replicate")
+	check(client.state.compute_hash() == s.compute_hash(), "fights, drops, battle spells and taunts replicate exactly")
+	check(client.desync_count == 0, "no desyncs")
+	host.free()
+	client.free()
 	return true

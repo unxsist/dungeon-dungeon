@@ -15,6 +15,7 @@ par = 1320
 seed = 707
 start = {"gold": 2400, "souls": 340, "imps": 5, "research": 150}
 keeper = {"slot": 2, "name": "Fury & Associates", "ai": "normal", "gold": 2200, "imps": 5, "research": 60}
+rival = poacher
 new = {"mechanics": ["headhunting"], "spells": ["SICK_DAY"], "traps": ["SHREDDER"]}
 say_brief = cmp_wrath_brief
 say_won = cmp_wrath_won

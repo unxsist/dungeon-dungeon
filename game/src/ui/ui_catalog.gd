@@ -43,6 +43,13 @@ const SPELL_INFO := {
 		"flavour": "All-hands meeting. Attendance is mandatory, survival is not."},
 	Defs.Spell.SICK_DAY: {"icon": "spell_sick_day",
 		"flavour": "Doctor's note included."},
+	# COMBAT: battle spells.
+	Defs.Spell.RETREAT: {"icon": "spell_retreat", "short": "Retreat",
+		"flavour": "Not running away. Repositioning for long-term value."},
+	Defs.Spell.TEAM_BUILDING: {"icon": "spell_team_building", "short": "Team Building",
+		"flavour": "Nothing bonds a team like hitting someone else together."},
+	Defs.Spell.MANDATORY_FUN: {"icon": "spell_mandatory_fun", "short": "Mandatory Fun",
+		"flavour": "Attendance is compulsory. Enjoyment is monitored."},
 }
 
 ## Traps and doors for the Traps tab, keyed by Defs.Trap (rules in Defs.TRAP_PROPS; trap_text()
@@ -203,6 +210,13 @@ static func spell_text(spell: int) -> String:
 	var p: Dictionary = Defs.SPELL_PROPS.get(spell, {})
 	var r := int(p.get("radius", 0))
 	var square := "%dx%d" % [2 * r + 1, 2 * r + 1]
+	# COMBAT: battle spells.
+	if p.has("retreat"):
+		return "Your staff in a %s square drop the fight and fall back to the Lair or the Boss, ignoring enemies on the way (up to %s). A Rally Flag inside the square comes down too." % [square, _secs(Defs.RETREAT_TICKS)]
+	if p.has("boost"):
+		return "Your creatures in a %s square hit %s harder for %s." % [square, _pct(float(p["boost"]) - 1.0), _secs(p.get("boost_ticks", 0))]
+	if p.has("daze_ticks"):
+		return "Every enemy in a %s square is dazed for %s: they stand there seeing stars while your staff hit them (dazed enemies take flanking damage)." % [square, _secs(p["daze_ticks"])]
 	match String(p.get("target", "")):
 		"own_floor":
 			return "Creates a new imp on your territory. Imps dig, claim floor, haul gold and fortify walls. Every imp you have makes the next one cost more."
@@ -233,6 +247,8 @@ static func spell_how(spell: int) -> String:
 		"flag":
 			return "Click on any open floor, yours or a rival's, to plant the flag. Press the button again to call the meeting off."
 		"area":
+			if Defs.spell_prop(spell, "retreat", false):
+				return "Click on a fight: your staff in the square fall back."  # COMBAT
 			return "Click on the floor: everyone of yours in the square gets it."
 	return "Click on a floor tile."
 

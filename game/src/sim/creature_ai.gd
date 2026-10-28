@@ -187,8 +187,10 @@ func _tick_creature(c: Creature) -> void:
 
 	var jt: int = b["job"].get("type", -1)
 	# Imps with a colleague over the shoulder keep going.
+	# (COMBAT: a Strategic Retreat ignores enemies until it is home.)
 	if jt != Job.COMBAT and jt != Job.FLEE and not b["quit"] and not b.has("carry_id") \
-			and (jt < 0 or (state.tick + c.id) % Defs.COMBAT_SCAN_TICKS == 0) and _react_to_threats(c, b):
+			and (jt < 0 or (state.tick + c.id) % Defs.COMBAT_SCAN_TICKS == 0) \
+			and not state.arsenal.has_effect(c.id, "retreat", state.tick) and _react_to_threats(c, b):
 		return
 
 	var path: Array = b["path"]
@@ -680,6 +682,9 @@ func _decide_needs(c: Creature, b: Dictionary) -> void:
 		exit["type"] = Job.QUIT
 		_assign(b, exit)
 		return
+	# COMBAT: a Strategic Retreat takes the fighter home before anything else.
+	if sim.spells.retreat_job(c, b):
+		return
 	# --- Corporate events (fire drills, parties, power cuts, retreats) come first.
 	if sim.corp.decide(c, b):
 		return
@@ -1131,6 +1136,7 @@ func _start_flee(c: Creature, b: Dictionary, foe: Creature, cornered_fight := tr
 	drop_job(c, b)
 	_assign(b, {"type": Job.FLEE, "path": path})
 	b["wait"] = 0
+	sim.combat.show_flee(c)  # COMBAT: running for it shows
 	if c.state != Defs.CState.WALK:
 		_set_state(c, Defs.CState.WALK)
 	return true
@@ -1139,9 +1145,9 @@ func _start_flee(c: Creature, b: Dictionary, foe: Creature, cornered_fight := tr
 func _work_combat(c: Creature, b: Dictionary, job: Dictionary) -> void:
 	var foe := state.get_creature(job["target"])
 	if (state.tick + c.id) % Defs.COMBAT_SCAN_TICKS == 0:
-		# Switch to a closer enemy (e.g. one that just walked up).
-		var near := nearest_enemy(c, Defs.ENGAGE_RADIUS, b)
-		if near and (not foe or cheb(c.tile, near.tile) < cheb(c.tile, foe.tile)):
+		# COMBAT: switch to a better enemy: a closer one, a weak one, one at our Boss (Combat.better_target).
+		var near := sim.combat.better_target(c, b, foe)
+		if near and near != foe:
 			foe = near
 			job["target"] = near.id
 	if not foe or foe.faction == c.faction or foe.state == Defs.CState.HELD or foe.state == Defs.CState.DOWN \
@@ -1166,6 +1172,7 @@ func _work_combat(c: Creature, b: Dictionary, job: Dictionary) -> void:
 				b["work"] = int(Defs.cprop(c.kind, "attack_ticks", Defs.ATTACK_TICKS)) / 2
 			_set_state(c, Defs.CState.FIGHT, foe.tile)
 		b["work"] += 1
+		sim.combat.windup(c, b, int(Defs.cprop(c.kind, "attack_ticks", Defs.ATTACK_TICKS)), foe.tile)  # COMBAT: telegraph
 		if b["work"] >= int(Defs.cprop(c.kind, "attack_ticks", Defs.ATTACK_TICKS)):
 			b["work"] = 0
 			sim.combat.hit(c, foe)

@@ -44,8 +44,13 @@ func hit(attacker: Creature, victim: Creature, ranged := false) -> void:
 		return
 	var dmg := modified_damage(attacker.kind, attacker.level, victim)
 	dmg = sim.drama.hit_damage(attacker, dmg)  # DRAMA: hotheads, team players
+	# COMBAT: Team Building hits harder; so does anyone flanking a busy or dazed enemy.
+	var flank := flanked(attacker, victim)
+	dmg = maxi(1, int(dmg * sim.spells.damage_mult(attacker) * (Defs.FLANK_MULT if flank else 1.0)))
+	sim.rivals.on_fight(attacker.faction)
+	sim.rivals.on_fight(victim.faction)
 	sim.emit({"t": GameState.Ev.FX, "fx": "strike", "id": attacker.id, "victim": victim.id, "p": victim.tile, "dmg": dmg,
-		"ranged": ranged})
+		"ranged": ranged, "flank": flank})
 	_fight_notice(attacker, victim)
 	if victim.state == Defs.CState.DOWN:
 		_kill(victim, attacker)
@@ -86,6 +91,7 @@ func _fight_notice(a: Creature, v: Creature) -> void:
 
 func _knock_down(c: Creature, by: Creature) -> void:
 	sim.rules.on_creature_beaten(c, by)
+	sim.rivals.on_beaten(c, by.faction)  # COMBAT: a rival who loses a fight to you has words
 	if Defs.cprop(c.kind, "temp", false):
 		sim.staff.crumble(c, "Knocked out")
 		return
@@ -98,6 +104,7 @@ func _knock_down(c: Creature, by: Creature) -> void:
 func _kill(c: Creature, by: Creature) -> void:
 	if c.state != Defs.CState.DOWN:
 		sim.rules.on_creature_beaten(c, by)
+		sim.rivals.on_beaten(c, by.faction)  # COMBAT
 	sim.notice(c.faction, "Your %s was killed by %s." % [Defs.creature_title(c.kind), Defs.with_article(Defs.creature_title(by.kind))],
 		"", "killed", state.grid.idx(c.tile))
 	sim.despawn_creature(c, "death")
@@ -187,6 +194,9 @@ func hit_heart(attacker: Creature, f: int) -> void:
 	var dmg := Defs.attack_damage(attacker.kind, attacker.level)
 	var hp := maxi(0, fac.heart_hp - dmg)
 	var woke := state.tick - _heart_hit_at[f] >= Defs.BOSS_SLEEP_TICKS
+	# COMBAT: the keeper's fighters nearby come running to defend the Boss.
+	if woke or state.tick - _heart_hit_at[f] >= Defs.TICK_RATE * 2:
+		_defend_boss(f, attacker)
 	_heart_hit_at[f] = state.tick
 	_heart_hit_by[f] = attacker.faction
 	gain_xp(attacker, 1)
@@ -226,6 +236,7 @@ func defeat_keeper(f: int, by: int = Defs.HEROES) -> void:
 	for o in state.factions:
 		if o.alive:
 			sim.notice(o.id, "%s's Boss fell: the branch has been shut down by %s." % [fac.display_name, who], "", "keeper_defeated", at)
+	sim.rivals.on_keeper_defeated(f, by)  # COMBAT: rivals' last words, or their gloating
 	sim.rules.on_keeper_defeated(f)
 
 
@@ -280,3 +291,150 @@ func _drain(attacker: Creature, victim: Creature, dmg: int) -> void:
 	if hp > attacker.hp:
 		sim.emit({"t": GameState.Ev.HP, "id": attacker.id, "hp": hp})
 	sim.emit({"t": GameState.Ev.FX, "fx": "drain", "id": attacker.id, "victim": victim.id, "p": attacker.tile})
+
+
+# --- COMBAT: flanking, drop tactics, telegraphs, fleeing, targeting, defending the Boss ---------
+
+## Flanking: the victim is busy fighting someone else, or dazed, or the attacker was just dropped
+## into the fight (effect "flank").
+func flanked(attacker: Creature, victim: Creature) -> bool:
+	var a := state.arsenal
+	if a.has_effect(attacker.id, "flank", state.tick) or sim.abilities.stunned(victim):
+		return true
+	return victim.state == Defs.CState.FIGHT and victim.target != attacker.tile \
+		and CreatureAI.cheb(victim.target, attacker.tile) > 0
+
+
+## Heavy hitters (Defs.weight 2) wind up before a blow: FX "windup" Defs.WINDUP_TICKS before it lands.
+## Call after counting up b["work"] towards every (the hit lands when it reaches every).
+func windup(c: Creature, b: Dictionary, every: int, at: Vector2i) -> void:
+	if Defs.weight(c.kind) >= 2 and int(b["work"]) == every - Defs.WINDUP_TICKS:
+		sim.emit({"t": GameState.Ev.FX, "fx": "windup", "id": c.id, "p": at, "ticks": Defs.WINDUP_TICKS})
+
+
+## Daze o for ticks (effect "stun"): it drops what it was doing and sees stars. by: the keeper
+## (or Defs.HEROES) whose doing it is.
+func stun(o: Creature, ticks: int) -> void:
+	if not state.creatures.has(o.id) or o.state == Defs.CState.HELD or o.state == Defs.CState.DOWN \
+			or o.state == Defs.CState.CARRIED:
+		return
+	var until := state.tick + ticks
+	if state.arsenal.effect_until(o.id, "stun") >= until:
+		return
+	sim.emit({"t": GameState.Ev.EFFECT, "id": o.id, "e": "stun", "u": until})
+	var b := sim.ai.brain(o)
+	if Defs.is_hero(o.kind):
+		b["foe"] = -1
+		b["work"] = 0
+	elif o.faction != Defs.NEUTRAL:
+		sim.ai.drop_job(o, b)
+	if not o.is_moving(state.tick):
+		sim.ai._set_state(o, Defs.CState.DAZED)
+
+
+## Enemies of c's keeper standing within r of p (not held, carried or down; no sleeping neutrals),
+## by id.
+func enemies_near(f: int, p: Vector2i, r: int) -> Array[Creature]:
+	var out: Array[Creature] = []
+	for o: Creature in state.creatures.values():
+		if o.faction == f or o.state == Defs.CState.HELD or o.state == Defs.CState.DOWN or o.state == Defs.CState.CARRIED \
+				or CreatureAI.cheb(o.tile, p) > r:
+			continue
+		if o.faction == Defs.NEUTRAL and (o.state == Defs.CState.SLEEP or not sim.explore.is_combatant(o)):
+			continue
+		out.append(o)
+	out.sort_custom(func(x: Creature, y: Creature) -> bool: return x.id < y.id)
+	return out
+
+
+## Raids.on_dropped: a fighter dropped right next to enemies lands on them ("Surprise reorg!"): they
+## take its weight's splash and are dazed, and its own hits flank for a while. True if it did.
+func drop_splash(c: Creature) -> bool:
+	var foes := enemies_near(c.faction, c.tile, Defs.DROP_SPLASH_RADIUS)
+	if foes.is_empty():
+		return false
+	var w := Defs.weight(c.kind)
+	sim.emit({"t": GameState.Ev.FX, "fx": "drop_splash", "id": c.id, "p": c.tile, "f": c.faction, "n": foes.size(), "w": w})
+	sim.emit({"t": GameState.Ev.EFFECT, "id": c.id, "e": "flank", "u": state.tick + Defs.DROP_FLANK_TICKS})
+	for o in foes:
+		stun(o, int(Defs.DROP_STUN_TICKS[w]))
+		harm(o, int(Defs.DROP_DAMAGE[w]), c.faction, "a surprise reorg")
+	sim.rivals.on_fight(c.faction)
+	return true
+
+
+## A creature runs for it (fleeing, retreating, a raider heading home): the view shows it (effect
+## "flee"). Refreshed only when it is about to lapse, to keep the events down.
+func show_flee(c: Creature, ticks: int = Defs.FLEE_SHOW_TICKS) -> void:
+	if state.arsenal.effect_until(c.id, "flee") - state.tick < ticks / 2:
+		sim.emit({"t": GameState.Ev.EFFECT, "id": c.id, "e": "flee", "u": state.tick + ticks})
+
+
+## CreatureAI._work_combat: the enemy c should be fighting now, given its current foe cur (may be
+## null). Fighters gang up on the weak and protect their Boss (Defs TARGET_*): a nearby enemy scores
+## its distance + TARGET_HP_WEIGHT x its HP share, minus TARGET_GANG when it is already fighting
+## one of c's colleagues and TARGET_BOSS when it is close to c's Boss. Cowards stick to the
+## nearest. Returns cur unless another one scores TARGET_SWITCH better.
+func better_target(c: Creature, b: Dictionary, cur: Creature) -> Creature:
+	var radius := maxi(Defs.ENGAGE_RADIUS, int(Defs.cprop(c.kind, "range", 0)))
+	if CreatureAI.is_coward(c.kind):
+		var near := sim.ai.nearest_enemy(c, radius, b)
+		return near if near and (not cur or CreatureAI.cheb(c.tile, near.tile) < CreatureAI.cheb(c.tile, cur.tile)) else cur
+	var boss := Vector2i(-1, -1)
+	if c.faction >= 0 and c.faction < state.factions.size():
+		boss = state.factions[c.faction].heart
+	var ignore: Dictionary = b.get("ignore", {})
+	var best: Creature = null
+	var best_s := INF
+	var cur_s := INF
+	var groups: Dictionary = sim.ai._combatants
+	for fk: int in groups:
+		if fk == c.faction:
+			continue
+		for o: Creature in groups[fk]:
+			var d := CreatureAI.cheb(c.tile, o.tile)
+			if d > radius or o.state == Defs.CState.DOWN or o.state == Defs.CState.HELD or not state.creatures.has(o.id) \
+					or int(ignore.get(o.id, -1)) >= state.tick:
+				continue
+			var sc := target_score(c, o, d, boss)
+			if o == cur:
+				cur_s = sc
+			if sc < best_s:
+				best_s = sc
+				best = o
+	if not best or best == cur or best_s > cur_s - Defs.TARGET_SWITCH:
+		return cur
+	return best
+
+
+func target_score(c: Creature, o: Creature, d: int, boss: Vector2i) -> float:
+	var sc := float(d) + Defs.TARGET_HP_WEIGHT * clampf(float(o.hp) / float(Defs.max_hp(o.kind, o.level)), 0.0, 1.0)
+	if o.state == Defs.CState.FIGHT and o.target != c.tile:
+		sc -= Defs.TARGET_GANG
+	if boss.x >= 0 and CreatureAI.cheb(o.tile, boss) <= Defs.BOSS_GUARD_RADIUS:
+		sc -= Defs.TARGET_BOSS
+	return sc
+
+
+## The Boss is being hit: keeper f's fighters within Defs.BOSS_CALL_RADIUS that aren't already
+## fighting (or held, down, asleep, hurt, quitting) go for the attacker.
+func _defend_boss(f: int, attacker: Creature) -> void:
+	# (Easy AI keepers don't: their Bosses stay beatable.)
+	var kai: KeeperAI = sim.keepers.get(f)
+	if kai and kai.level == KeeperAI.Level.EASY:
+		return
+	var heart := state.factions[f].heart
+	var ids := state.creatures.keys()
+	ids.sort()
+	for id: int in ids:
+		var o: Creature = state.creatures[id]
+		if o.faction != f or not Raids.is_fighter(o.kind) or o.state == Defs.CState.HELD or o.state == Defs.CState.DOWN \
+				or o.state == Defs.CState.CARRIED or o.state == Defs.CState.SLEEP or CreatureAI.cheb(o.tile, heart) > Defs.BOSS_CALL_RADIUS \
+				or sim.abilities.stunned(o) or state.arsenal.has_effect(o.id, "retreat", state.tick) \
+				or o.hp < Defs.max_hp(o.kind, o.level) * Raids.RETREAT_HP:
+			continue
+		var ob := sim.ai.brain(o)
+		var jt: int = ob["job"].get("type", -1)
+		if jt == CreatureAI.Job.COMBAT or jt == CreatureAI.Job.FLEE or ob["quit"]:
+			continue
+		sim.ai.engage(o, ob, attacker)

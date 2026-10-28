@@ -179,6 +179,7 @@ var _flavour_at := -INF
 func setup(c: Client) -> void:
 	client = c
 	client.announce.connect(say)
+	client.events_applied.connect(_on_rival_events)  # COMBAT: rival keepers phone in
 	if client.is_ready():
 		_welcome()
 	else:
@@ -196,6 +197,7 @@ func _ready() -> void:
 	var f: Variant = load(TEXTS) if ResourceLoader.exists(TEXTS) else null
 	if f is JSON and (f as JSON).data is Dictionary:
 		_texts = (f as JSON).data
+	_load_rivals()  # COMBAT
 	var bus := AudioServer.get_bus_index(_player.bus)
 	print("Narrator: %d lines with text, bus %s at %.1f dB%s, master %.1f dB%s" % [_texts.size(), _player.bus,
 		AudioServer.get_bus_volume_db(bus), " (muted)" if AudioServer.is_bus_mute(bus) else "",
@@ -255,6 +257,9 @@ func may_speak(key: String) -> bool:
 ## Queue a line (ignored if the key has neither takes nor text, is cooling down, or does not
 ## speak with the current chatter setting).
 func say(key: String) -> void:
+	if key.begins_with(RIVAL_PREFIX):
+		_say_rival(key)  # COMBAT: another speaker
+		return
 	if not LINES.has(key) or (takes(key).is_empty() and texts(key).is_empty()):
 		return
 	if not may_speak(key):
@@ -402,3 +407,52 @@ func _speak(key: String) -> void:
 		_silent_until = _now + secs
 		print("Narrator (text only): ", key)
 	spoke.emit(key, text, maxf(secs, 1.5))
+
+
+# --- COMBAT: rival keepers, a second kind of speaker ----------------------------------------------
+# Rival branch managers (Rivals) taunt the player over the phone: FX "taunt" {f, to, who, e} for the
+# local keeper queues rival_<who>_<event> (takes and texts from the generated set:
+# voice/rival_<persona>_<event>_<n>.ogg and voice/rival_lines.json). They share the one voice
+# channel and its queue with Head Office, as big moments (RIVAL_PRIORITY never goes stale); the
+# host already throttles them. Subtitles leave them to the RivalCard (speaker()).
+
+const RIVAL_PREFIX := "rival_"
+const RIVAL_TEXTS := "res://assets/audio/voice/rival_lines.json"
+const RIVAL_PRIORITY := 3
+
+
+func _load_rivals() -> void:
+	add_to_group("narrator")
+	var f: Variant = load(RIVAL_TEXTS) if ResourceLoader.exists(RIVAL_TEXTS) else null
+	if f is JSON and (f as JSON).data is Dictionary:
+		_texts.merge((f as JSON).data)
+
+
+## The rival persona speaking a key (Rivals.PERSONAS), "" for Head Office.
+static func speaker(key: String) -> String:
+	if not key.begins_with(RIVAL_PREFIX):
+		return ""
+	var rest := key.trim_prefix(RIVAL_PREFIX)
+	for p: String in Rivals.PERSONAS:
+		if rest.begins_with(p + "_"):
+			return p
+	return ""
+
+
+func _on_rival_events(events: Array) -> void:
+	for ev: Dictionary in events:
+		if ev["t"] == GameState.Ev.FX and String(ev["fx"]) == "taunt" and int(ev.get("to", -1)) == client.faction:
+			say("%s%s_%s" % [RIVAL_PREFIX, String(ev.get("who", "")), String(ev.get("e", ""))])
+
+
+func _say_rival(key: String) -> void:
+	if takes(key).is_empty() and texts(key).is_empty():
+		return
+	if _current == key:
+		return
+	for q in _queue:
+		if q["key"] == key:
+			return
+	_queue.append({"key": key, "at": _now, "prio": RIVAL_PRIORITY})
+	_queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return a["prio"] > b["prio"] or (a["prio"] == b["prio"] and a["at"] < b["at"]))

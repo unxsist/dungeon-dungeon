@@ -120,6 +120,9 @@ func setup(c: Client, hand_controller: HandController) -> void:
 	warnings.setup(client, tooltip)
 	notices.tooltip = tooltip
 	_speed.use_tooltip(tooltip)
+	# COMBAT: sides readouts over fights and rival keepers' calls (fight_readout.gd, rival_card.gd).
+	FightReadout.mount(self)
+	RivalCard.mount(self)
 	tooltip.attach(_plate, func() -> Dictionary:
 		var me := client.my_faction()
 		return {"title": me.display_name if me else "Your branch", "icon": UiTheme.texture("res://assets/ui/logo_small.png"),

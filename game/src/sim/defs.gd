@@ -558,7 +558,9 @@ static func xp_to_next(level: int) -> int:
 
 ## Spells cost souls and unlock in this order as the Library's research points (cumulative,
 ## Faction.research) pass each threshold. Summon Imp is always available.
-enum Spell { SUMMON_IMP, OVERTIME, REVIEW, COFFEE, MEETING, SICK_DAY }
+enum Spell { SUMMON_IMP, OVERTIME, REVIEW, COFFEE, MEETING, SICK_DAY,
+	# COMBAT: battle spells (see Spells; numbers in the COMBAT block at the end of this file).
+	RETREAT, TEAM_BUILDING, MANDATORY_FUN }
 
 ## souls: cost (Summon Imp: summon_imp_cost). cooldown: ticks. research: points to unlock.
 ## target, what the hand clicks on:
@@ -582,6 +584,15 @@ const SPELL_PROPS := {
 		"target": "flag", "radius": 2, "raid": 10},
 	Spell.SICK_DAY: {"name": "Sick Day", "souls": 50, "cooldown": 15 * TICK_RATE, "research": 150,
 		"target": "own_down", "heal": 0.6},
+	# COMBAT: battle spells. retreat: your fighters in the square fall back to the Lair or the Boss
+	# (effect "retreat", at most RETREAT_TICKS). boost: your creatures in the square hit that much harder
+	# for boost_ticks (effect "team"). daze_ticks: enemies in the square are dazed (effect "stun").
+	Spell.RETREAT: {"name": "Strategic Retreat", "souls": 10, "cooldown": 6 * TICK_RATE, "research": 0,
+		"target": "area", "radius": 4, "retreat": true},
+	Spell.TEAM_BUILDING: {"name": "Team Building Exercise", "souls": 70, "cooldown": 25 * TICK_RATE, "research": 110,
+		"target": "area", "radius": 3, "boost": 1.5, "boost_ticks": 10 * TICK_RATE},
+	Spell.MANDATORY_FUN: {"name": "Mandatory Fun", "souls": 90, "cooldown": 30 * TICK_RATE, "research": 200,
+		"target": "tile", "radius": 2, "daze_ticks": 4 * TICK_RATE},
 }
 
 ## Traps and doors: blueprints on claimed floor, crafted in the Workshop with crafting
@@ -895,3 +906,63 @@ const REQUEST_PROPS := {
 		"check": "mood", "goal": 70, "secs": 150, "needs": "staff3", "ai": true, "reward": ["gold", 600],
 		"penalty": ["mood_hit", 8]},
 }
+
+
+# --- COMBAT: drop tactics, flanking, telegraphs, retreats, targeting, notoriety ------------------
+# Rules in Combat, Spells and Rivals (src/sim/rivals.gd); the view's juice in CombatFeel.
+
+## Weight classes (0 light, 1 medium, 2 heavy; default 1): a dropped creature's splash and the view's
+## hit-stop, knockback, impact sound and camera kick scale with it. Heavy hitters telegraph their
+## blows: an FX "windup" WINDUP_TICKS before the hit lands.
+const WEIGHT := {
+	Creature.IMP: 0, Creature.GOBLIN: 0, Creature.CHERUB: 0, Creature.GREMLIN: 0, Creature.SKELETON: 0,
+	Creature.TROLL: 2, Creature.PALADIN: 2, Creature.MINOTAUR: 2, Creature.ARCHANGEL: 2,
+}
+const WINDUP_TICKS := 8
+## Drop tactics: a fighter dropped within DROP_SPLASH_RADIUS of enemies lands on them ("Surprise
+## reorg!"): they take DROP_DAMAGE[weight] and are dazed (effect "stun") for DROP_STUN_TICKS[weight];
+## for DROP_FLANK_TICKS its own hits count as flanking.
+const DROP_SPLASH_RADIUS := 1
+const DROP_DAMAGE := [6, 12, 24]
+const DROP_STUN_TICKS := [20, 30, 45]
+const DROP_FLANK_TICKS := 4 * TICK_RATE
+## Flanking: a hit on an enemy that is busy fighting someone else (or dazed) deals FLANK_MULT damage.
+const FLANK_MULT := 1.3
+## Targeting: fighters weigh enemies by distance (tiles) + TARGET_HP_WEIGHT x the enemy's HP share,
+## minus TARGET_GANG for one already fighting a colleague and TARGET_BOSS for one within
+## BOSS_GUARD_RADIUS of their own Boss. They switch only for a target TARGET_SWITCH better.
+const TARGET_HP_WEIGHT := 3.0
+const TARGET_GANG := 1.5
+const TARGET_BOSS := 2.5
+const BOSS_GUARD_RADIUS := 5
+const TARGET_SWITCH := 1.0
+## A hit on the Boss calls the keeper's fighters within BOSS_CALL_RADIUS to defend him.
+const BOSS_CALL_RADIUS := 8
+## Fleeing creatures show it (effect "flee") this long; a Strategic Retreat lasts at most RETREAT_TICKS.
+const FLEE_SHOW_TICKS := 3 * TICK_RATE
+const RETREAT_TICKS := 15 * TICK_RATE
+
+## Notoriety (Faction.notoriety, 0..NOTORIETY_MAX): how much attention a keeper draws, refreshed every
+## NOTORIETY_TICKS from gold banked, staff, territory, rivals beaten, heroes beaten and minutes played.
+const NOTORIETY_TICKS := 5 * TICK_RATE
+const NOTORIETY_MAX := 100
+const NOTORIETY_RATES := {"gold": 1.0 / 400.0, "staff": 1.5, "tiles": 1.0 / 20.0, "beaten": 15.0, "heroes": 0.5,
+	"minute": 0.6}
+## Skirmish audits grow with the invaded keeper's notoriety: AUDIT_BUDGET_PER_NOTORIETY extra points per
+## point (at most AUDIT_BUDGET_MAX), one point less below AUDIT_EASY_BELOW. Paladins come a wave early
+## from AUDIT_PALADIN_EARLY. After the first audit, a quiet branch (no fights for AUDIT_QUIET_TICKS)
+## with at least AUDIT_QUIET_FROM notoriety sees the next audit AUDIT_PULL_TICKS sooner every
+## AUDIT_PULL_EVERY, down to AUDIT_MIN_GAP of the interval.
+const AUDIT_BUDGET_PER_NOTORIETY := 0.06
+const AUDIT_BUDGET_MAX := 6
+const AUDIT_EASY_BELOW := 15
+const AUDIT_PALADIN_EARLY := 50
+const AUDIT_QUIET_TICKS := 90 * TICK_RATE
+const AUDIT_QUIET_FROM := 30
+const AUDIT_PULL_TICKS := 15 * TICK_RATE
+const AUDIT_PULL_EVERY := 20 * TICK_RATE
+const AUDIT_MIN_GAP := 0.65
+
+
+static func weight(kind: int) -> int:
+	return int(WEIGHT.get(kind, 1))

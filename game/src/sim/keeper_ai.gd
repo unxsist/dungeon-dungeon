@@ -29,6 +29,10 @@ extends RefCounted
 ##    (Hard also snatches them back from a rival's HR booth or Lair after a while), mine gem seams
 ##    once the gold runs out (and from the start in a mining race), and size the Conference Room and
 ##    HR Office to hire Middle Managers and Legal Counsel.
+## COMBAT: a rival persona (Rivals.STRATEGY, set_persona) changes how it plays: the Turtle fortifies
+## and attacks late, the Rusher raids early with what it has, the Poacher guards your knocked-out
+## staff for its imps and runs a big HR Office, the Schemer casts battle spells and plants its flag
+## where you are weakest. Its aggression and raid size follow Rivals.pressure().
 ## Difficulty (Level) sets the reaction time, how big and how quickly it builds, how many imps
 ## it keeps, when and how hard it attacks, and how sloppy its planning is.
 
@@ -144,6 +148,11 @@ var _flag_until := -1
 var _down_since: Dictionary = {}
 ## Content: the starter portal the first tunnel leads to, until it is claimed.
 var _portal_at := Vector2i(-1, -1)
+## COMBAT: the rival persona (Rivals.PERSONAS key, "" none), and what our planted flag is for
+## ("raid", "poach"); the creature a poach flag guards.
+var persona := ""
+var _flag_kind := "raid"
+var _poach_id := -1
 
 
 func _init(simulation: Simulation, faction: int, lvl: int) -> void:
@@ -344,7 +353,8 @@ func _safe_spot() -> Vector2i:
 
 func _plan() -> void:
 	# Both spend souls, and commands only apply next step: one or the other per plan.
-	if not _summon():
+	# (COMBAT: the persona's own moves come first: spells, traps, poaching.)
+	if not _persona_plan() and not _summon():
 		_coffee()
 	_war()
 	_dig()
@@ -694,7 +704,7 @@ func _build() -> void:
 	# Grow the Treasury before the gold has nowhere to go.
 	var full := me.gold >= sim.gold_capacity(f) * 0.85
 	var queued := {}
-	for entry: Array in tune["order"] + OFFICE_ORDER[level]:
+	for entry: Array in tune["order"] + tune.get("office", OFFICE_ORDER[level]):
 		var room: int = entry[0]
 		var want: int = entry[1]
 		# Campaign hook: only the rooms the mission offers.
@@ -826,7 +836,7 @@ func _war() -> void:
 	if t < next_attack or stage.x < 0 or not state.factions[f].hand.is_empty() or not _threats().is_empty():
 		return
 	var force := _ready_fighters()
-	var size := int(tune["attack_size"])
+	var size := _attack_size()  # COMBAT: scaled by the pressure on us
 	var impatient := t >= int(tune["attack_at"]) + int(tune["patience"])
 	# Wait for a full strike force; once patience runs out, half of one will do.
 	if force.size() < size and not (impatient and force.size() * 2 >= size):
@@ -835,7 +845,7 @@ func _war() -> void:
 			_plant_flag(target)
 			if _flag_until >= 0:
 				attacks += 1
-				next_attack = t + int(tune["regroup"])
+				next_attack = t + _regroup()
 		return
 	var levels := 0
 	for c in force:
@@ -853,7 +863,7 @@ func _war() -> void:
 		_pick(c, spots[n % spots.size()])
 		n += 1
 	attacks += 1
-	next_attack = t + int(tune["regroup"])
+	next_attack = t + _regroup()
 
 
 ## An own walkable tile within Raids.RAID_RADIUS of the target's territory from which its
@@ -968,6 +978,7 @@ func _plant_flag(target: int) -> void:
 		return
 	_cmd({"c": Simulation.Cmd.CAST, "s": Defs.Spell.MEETING, "p": p})
 	_flag_until = state.tick + int(_ct("rally"))
+	_flag_kind = "raid"
 
 
 ## Take our flag down when its time is up, the target has fallen, or the branch is under attack
@@ -979,6 +990,9 @@ func _keep_flag(threats: Array[Creature]) -> void:
 		return
 	if _flag_until < 0:
 		return  # somebody else's flag (a human player sharing the keeper): leave it be
+	if _flag_kind == "poach":
+		_keep_poach_flag(threats)
+		return
 	var target := sim.spells.rival_boss_near(f, flag)
 	var home := false
 	for c in threats:
@@ -1017,6 +1031,10 @@ func flag_tile(target: int) -> Vector2i:
 			reaches_us = true
 			break
 		if best.x < 0 and int(dist[p]) >= 4 and CreatureAI.cheb(p, heart) >= 3:
+			best = p
+		# COMBAT: the Schemer looks for the side of the Boss with the fewest defenders.
+		elif tune.get("weak_side", false) and int(dist[p]) >= 3 and int(dist[p]) <= 6 and CreatureAI.cheb(p, heart) >= 3 \
+				and _defenders_near(target, p) < _defenders_near(target, best):
 			best = p
 		for d in Grid.DIRS8:
 			var q := p + d
@@ -1186,5 +1204,199 @@ func _beaten(o: int) -> bool:
 func _racing() -> bool:
 	for o: Dictionary in state.mission.get("obj", []):
 		if String(o.get("kind", "")) == "race":
+			return true
+	return false
+
+
+# --- COMBAT: rival personas and adaptive pressure ---------------------------------------------
+
+## Play as rival persona p (Rivals.STRATEGY; "" plain): the level's tuning with the persona's
+## changes on top. Before the first attack, the attack clock follows the new tuning.
+func set_persona(p: String) -> void:
+	persona = p
+	var base := (TUNING[level] as Dictionary).duplicate()
+	base.merge(CONTENT_TUNING[level])
+	var mods: Dictionary = Rivals.STRATEGY.get(p, {})
+	for k: String in mods:
+		var v: Variant = mods[k]
+		if k.ends_with("_mul"):
+			var key := k.trim_suffix("_mul")
+			base[key] = int(float(base[key]) * float(v)) if base[key] is int else float(base[key]) * float(v)
+		elif k.ends_with("_add"):
+			var key := k.trim_suffix("_add")
+			base[key] = base[key] + v
+		else:
+			base[k] = v
+	if p != "":
+		base["attack_at"] = maxi(int(base["attack_at"]), int(Rivals.MIN_ATTACK_AT[level]))
+		base["attack_size"] = maxi(3, int(base["attack_size"]))
+	tune = base
+	if attacks == 0:
+		next_attack = int(tune["attack_at"])
+
+
+## Strike force size, scaled by Rivals.pressure (a strong human gets bigger raids, a struggling
+## one smaller; never fewer than 2).
+func _attack_size() -> int:
+	var k := sim.rivals.pressure(f)
+	return maxi(2, roundi(int(tune["attack_size"]) * (1.0 + 0.6 * k)))
+
+
+## Time between attack waves, scaled by Rivals.pressure (shorter against a strong human, longer
+## against a struggling one).
+func _regroup() -> int:
+	var k := sim.rivals.pressure(f)
+	return int(int(tune["regroup"]) * (1.0 - (0.5 if k > 0.0 else 0.8) * k))
+
+
+## The persona's own move this plan (spells, a trap, a poach flag). True if it used the souls.
+func _persona_plan() -> bool:
+	if tune.get("fortify", false):
+		_fortify()
+	if tune.get("poach", false) and _poach():
+		return true
+	if tune.get("spells", false) and _battle_spells():
+		return true
+	return false
+
+
+## Keeper target's fighters within 3 tiles of p (Schemer: the flag goes where they are fewest).
+func _defenders_near(target: int, p: Vector2i) -> int:
+	if p.x < 0:
+		return 1 << 20
+	var n := 0
+	for c: Creature in state.creatures.values():
+		if c.faction == target and Raids.is_fighter(c.kind) and c.state != Defs.CState.DOWN \
+				and CreatureAI.cheb(c.tile, p) <= 3:
+			n += 1
+	return n
+
+
+## Turtle: doors in the corridors around the office and traps behind them, one blueprint per plan
+## once a Workshop crafts them (the mission permitting).
+func _fortify() -> void:
+	if sim.rooms_of(f, Defs.Room.WORKSHOP) == 0:
+		return
+	var doors := 0
+	var traps := 0
+	var waiting := 0
+	for p: Vector2i in state.arsenal.traps:
+		var rec: Dictionary = state.arsenal.traps[p]
+		if int(rec["f"]) != f:
+			continue
+		if Defs.is_door(int(rec["k"])):
+			doors += 1
+		else:
+			traps += 1
+		if int(rec["s"]) == Defs.TrapState.BLUEPRINT:
+			waiting += 1
+	if waiting >= 2:
+		return
+	var want_doors := 1 + level
+	var want_traps := 2 + level * 2
+	var g := state.grid
+	var heart := state.factions[f].heart
+	var best := Vector2i(-1, -1)
+	var best_d := FAR
+	for dy in range(-14, 15):
+		for dx in range(-14, 15):
+			var p := heart + Vector2i(dx, dy)
+			var d := maxi(absi(dx), absi(dy))
+			if d < 5 or not g.in_bounds(p) or Traps.placement_error(state, f, Defs.Trap.WOOD_DOOR, p) != "":
+				continue
+			if d < best_d:
+				best_d = d
+				best = p
+	if best.x < 0:
+		return
+	var kind := -1
+	if doors < want_doors:
+		kind = Defs.Trap.STEEL_DOOR if level == Level.HARD and Objectives.allows(state, "traps", Defs.Trap.STEEL_DOOR) \
+			else Defs.Trap.WOOD_DOOR
+	elif traps < want_traps:
+		kind = Defs.Trap.SHREDDER if traps % 2 == 1 else Defs.Trap.RED_TAPE
+		# Traps go one step further out than the door that shields them, where enemies queue up.
+		var out := best + (best - heart).sign()
+		if Traps.placement_error(state, f, kind, out) == "":
+			best = out
+	if kind < 0 or not Objectives.allows(state, "traps", kind):
+		return
+	_cmd({"c": Simulation.Cmd.PLACE_TRAP, "k": kind, "p": best})
+
+
+## Poacher: a rival's staff knocked out near our territory gets our rally flag planted on it, so
+## our fighters guard the spot while our imps carry it off to be onboarded. True if it cast.
+func _poach() -> bool:
+	if state.arsenal.rally_of(f).x >= 0 or not _can_cast(Defs.Spell.MEETING) or not _threats().is_empty():
+		return false
+	var g := state.grid
+	var ids := state.creatures.keys()
+	ids.sort()
+	for id: int in ids:
+		var c: Creature = state.creatures[id]
+		if c.faction == f or c.faction < 0 or c.faction >= state.factions.size() or c.state != Defs.CState.DOWN \
+				or int(Defs.cprop(c.kind, "wage", 0)) <= 0 or not g.is_walkable(c.tile) or not _territory_within(c.tile, 10):
+			continue
+		_cmd({"c": Simulation.Cmd.CAST, "s": Defs.Spell.MEETING, "p": c.tile})
+		_flag_until = state.tick + 30 * Defs.TICK_RATE
+		_flag_kind = "poach"
+		_poach_id = c.id
+		return true
+	return false
+
+
+## A poach flag comes down once its catch is carried off (or got up), its time is up, or home needs
+## the fighters.
+func _keep_poach_flag(threats: Array[Creature]) -> void:
+	var c := state.get_creature(_poach_id)
+	var done := not c or c.state != Defs.CState.DOWN or c.faction == f
+	var home := false
+	for t in threats:
+		if not Defs.creature_prop(t.kind, "worker") and CreatureAI.cheb(t.tile, state.factions[f].heart) <= HEART_GUARD + 4:
+			home = true
+	if done or home or state.tick >= _flag_until:
+		_cmd({"c": Simulation.Cmd.CAST, "s": Defs.Spell.MEETING, "off": true})
+		_flag_until = -1
+		_flag_kind = "raid"
+		_poach_id = -1
+
+
+## Schemer: battle spells on fights its staff are in: Team Building on a crowd of its fighters,
+## Mandatory Fun on a crowd of enemies, else a Performance Review on the enemy with most company.
+## True if it cast one.
+func _battle_spells() -> bool:
+	var mine: Array[Creature] = []
+	var foes: Array[Creature] = []
+	for c: Creature in state.creatures.values():
+		if c.state != Defs.CState.FIGHT:
+			continue
+		if c.faction == f:
+			mine.append(c)
+		elif c.faction != Defs.NEUTRAL:
+			foes.append(c)
+	if mine.is_empty() or foes.is_empty():
+		return false
+	var g := state.grid
+	var pairs := [[Defs.Spell.TEAM_BUILDING, mine, 3], [Defs.Spell.MANDATORY_FUN, foes, 2], [Defs.Spell.REVIEW, foes, 1]]
+	for pr: Array in pairs:
+		var s: int = pr[0]
+		var who: Array[Creature] = pr[1]
+		if not _can_cast(s) or state.factions[f].souls < int(Defs.spell_prop(s, "souls", 0)) + 20:
+			continue
+		var r := int(Defs.spell_prop(s, "radius", 1))
+		var best := Vector2i(-1, -1)
+		var best_n := 1 if s == Defs.Spell.REVIEW else 2
+		for c in who:
+			if not g.is_walkable(c.tile):
+				continue
+			var n := 0
+			for o in who:
+				if CreatureAI.cheb(o.tile, c.tile) <= r:
+					n += 1
+			if n > best_n or (best.x < 0 and n >= best_n):
+				best_n = n
+				best = c.tile
+		if best.x >= 0:
+			_cmd({"c": Simulation.Cmd.CAST, "s": s, "p": best})
 			return true
 	return false

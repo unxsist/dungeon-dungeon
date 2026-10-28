@@ -30,6 +30,11 @@ var defeated_at := -1
 ## attracts anyone yet).
 var next_recruit_tick := -1
 var recruit_block := ""
+# --- COMBAT ---
+## The rival persona running this keeper (Rivals.PERSONAS key; "" for humans and plain AIs).
+var persona := ""
+## How much attention the keeper draws (0..Defs.NOTORIETY_MAX, Rivals): audits and rivals scale with it.
+var notoriety := 0
 
 
 func to_dict() -> Dictionary:
@@ -38,6 +43,7 @@ func to_dict() -> Dictionary:
 		"heart": heart, "heart_hp": heart_hp, "hand": hand.duplicate(), "alive": alive,
 		"gate": gate, "ai": ai, "stats": stats.duplicate(), "defeated_by": defeated_by, "defeated_at": defeated_at,
 		"next_recruit": next_recruit_tick, "recruit_block": recruit_block,
+		"persona": persona, "notoriety": notoriety,  # COMBAT
 	}
 
 
@@ -61,4 +67,6 @@ static func from_dict(d: Dictionary) -> Faction:
 	f.defeated_at = d["defeated_at"]
 	f.next_recruit_tick = d.get("next_recruit", -1)
 	f.recruit_block = d.get("recruit_block", "")
+	f.persona = d.get("persona", "")  # COMBAT
+	f.notoriety = d.get("notoriety", 0)
 	return f

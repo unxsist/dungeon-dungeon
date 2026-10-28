@@ -54,6 +54,8 @@ var mutators: Mutators
 ## DRAMA: names, traits and career events (OfficeDrama); Head Office requests (HeadOffice).
 var drama: OfficeDrama
 var head_office: HeadOffice
+## COMBAT: rival keeper personas (taunts, KeeperAI strategies), notoriety and adaptive pressure.
+var rivals: Rivals
 ## faction -> KeeperAI for keepers run by the computer.
 var keepers: Dictionary = {}
 ## Per faction: commands that changed nothing (invalid, unaffordable or no-ops).
@@ -105,6 +107,7 @@ func _init(initial_state: GameState) -> void:
 	mutators = Mutators.new(self)  # REPLAY
 	drama = OfficeDrama.new(self)  # DRAMA
 	head_office = HeadOffice.new(self)
+	rivals = Rivals.new(self)  # COMBAT
 	_count_owned()
 
 
@@ -137,6 +140,7 @@ func step() -> Array:
 	drama.tick()  # DRAMA
 	head_office.tick()
 	rules.tick()
+	rivals.tick()  # COMBAT
 	# AI keepers decide last: their commands apply at the start of the next step, against
 	# exactly the state they looked at.
 	for f: int in keepers:
@@ -227,6 +231,8 @@ func set_keeper_ai(f: int, level: int) -> void:
 		keepers[f] = KeeperAI.new(self, f, level)
 	if state.factions[f].ai != level:
 		emit({"t": GameState.Ev.KEEPER, "f": f, "ai": level})
+	if rivals:
+		rivals.on_keeper(f, level)  # COMBAT: an AI keeper gets a rival persona
 
 
 ## Remove a creature: frees its bed, takes it out of hands, plays an exit effect.

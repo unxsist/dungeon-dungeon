@@ -49,6 +49,9 @@ enum Ev {
 	REQUEST,   ## {f, r} keeper f's Head Office request (HeadOffice; r empty: none)
 	OFFICE,    ## {d, n} office drama on (traits, career events) and the tick of the next request (-1: off)
 	OFFICE_FIRE, ## {i, u} an office fire on tile i since tick u (u < 0: put out)
+	# --- COMBAT: rival keeper personas and notoriety (Rivals) ---
+	RIVAL,     ## {f, p} keeper f is run by the rival persona p (Rivals.PERSONAS key, "" none)
+	NOTORIETY, ## {f, n} keeper f's notoriety (0..Defs.NOTORIETY_MAX)
 }
 
 var tick := 0
@@ -204,6 +207,11 @@ func apply(ev: Dictionary) -> void:
 				remains[ev["id"]] = {"k": ev["k"], "f": ev["f"], "p": ev["p"], "u": ev["u"], "by": ev["by"]}
 		Ev.PROFILE, Ev.REQUEST, Ev.OFFICE, Ev.OFFICE_FIRE:
 			_apply_drama(ev)
+		# COMBAT
+		Ev.RIVAL:
+			factions[ev["f"]].persona = ev["p"]
+		Ev.NOTORIETY:
+			factions[ev["f"]].notoriety = ev["n"]
 		Ev.FX:
 			pass
 

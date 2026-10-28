@@ -1,0 +1,98 @@
+{
+	"rival_turtle_intro": [
+		"Hi, neighbour. Barry Cade, Risk Aversion. Just calling to say my walls are very thick. So, please don't.",
+		"Barry Cade here. I've reinforced everything. Twice. Have a safe, uneventful quarter."
+	],
+	"rival_turtle_raid": [
+		"This is a carefully assessed, fully insured raid. Sorry in advance.",
+		"My team is coming over. It's been risk-assessed. Wear a hard hat."
+	],
+	"rival_turtle_lose_fight": [
+		"That was NOT in the risk assessment!",
+		"Ow. Okay. I'm logging that as an incident."
+	],
+	"rival_turtle_poach": [
+		"I've taken one of your staff into protective custody. It's safer here. Everything's safer here.",
+		"Your employee asked for a job with fewer hazards. I have zero hazards."
+	],
+	"rival_turtle_boss_down": [
+		"My walls! My lovely walls! I knew this would happen. I wrote it down!",
+		"Branch closed. Completely unforeseeable. Except I foresaw it. In detail."
+	],
+	"rival_turtle_win": [
+		"Your branch is closed. Should have bought insurance.",
+		"And that is why we wear hard hats."
+	],
+	"rival_rusher_intro": [
+		"Dash Brimstone, VP of Aggressive Growth! Move fast and break bosses! Yours, specifically!",
+		"Yo! Dash here. I'm disrupting your branch. Expect me early. Like, now."
+	],
+	"rival_rusher_raid": [
+		"Knock knock! It's growth! Hostile takeover, baby!",
+		"We're scaling into your office! Hustle!"
+	],
+	"rival_rusher_lose_fight": [
+		"Okay, that was a learning! We pivot!",
+		"Fail fast, right? Right?! Ugh."
+	],
+	"rival_rusher_poach": [
+		"Your guy just joined my startup. Unlimited vacation! Which is zero vacation.",
+		"Poached! He loved the ping-pong table."
+	],
+	"rival_rusher_boss_down": [
+		"No! My valuation!",
+		"Branch closed? It's not a failure, it's an exit!"
+	],
+	"rival_rusher_win": [
+		"Disrupted! Your branch is legacy now!",
+		"And that's how you ten-x a hostile takeover!"
+	],
+	"rival_poacher_intro": [
+		"Lucy Fur, Talent Acquisition. Lovely staff you have. Shame if they updated their profiles.",
+		"Hello, darling. Lucy Fur. I'm not calling about you. I'm calling about your staff."
+	],
+	"rival_poacher_raid": [
+		"My team is just popping round to look at your talent pool. Up close.",
+		"Consider this an aggressive recruitment drive."
+	],
+	"rival_poacher_lose_fight": [
+		"Rude. I'll be mentioning that in your reference.",
+		"Hm. Your people are tougher than their CVs suggest."
+	],
+	"rival_poacher_poach": [
+		"Your former employee says thank you. And goodbye.",
+		"Another one signed. They always do, eventually."
+	],
+	"rival_poacher_boss_down": [
+		"Fine. I'll put my own name in for a transfer.",
+		"Well. Someone will want to hire me. Someone always does."
+	],
+	"rival_poacher_win": [
+		"Don't worry, darling. I'll find all your staff lovely new homes.",
+		"Your branch is closed. Your staff, however, are mine."
+	],
+	"rival_schemer_intro": [
+		"Damien Synergy, Chief Strategy Officer. I've drawn up a plan for your branch. You're not in it.",
+		"Hello. Damien Synergy. Let's align our synergies. Mine are better."
+	],
+	"rival_schemer_raid": [
+		"Phase two of the strategy. You weren't briefed. That's the strategy.",
+		"I've scheduled a hostile takeover of your branch. Check your calendar."
+	],
+	"rival_schemer_lose_fight": [
+		"A setback. Fully anticipated. Slide forty-seven.",
+		"Interesting. I'll update the roadmap."
+	],
+	"rival_schemer_poach": [
+		"Your employee has been... reallocated. Synergy.",
+		"Headcount transferred. Do try to keep up."
+	],
+	"rival_schemer_boss_down": [
+		"This was all part of the plan. The plan was wrong.",
+		"Hm. Restructuring. Mine."
+	],
+	"rival_schemer_win": [
+		"Checkmate. Or, as we say in strategy: quarter closed.",
+		"Your branch has been optimised. Out of existence."
+	]
+}
