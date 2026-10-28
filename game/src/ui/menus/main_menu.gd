@@ -656,6 +656,8 @@ func _build_new_game() -> PanelContainer:
 	_seed_edit.text_submitted.connect(func(_t: String) -> void: _start_single())
 	seed_row.add_child(_seed_edit)
 	picker.seed_edit = _seed_edit  # QA: the preview draws the typed seed
+	if Session.parse_args().has("menu-seed"):
+		_seed_edit.text = String(Session.parse_args()["menu-seed"])  # QA: --menu-seed=N (screenshots)
 	picker.changed.connect(_update_summary)
 	var dice := Button.new()
 	dice.text = "Roll"

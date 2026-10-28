@@ -108,9 +108,9 @@ static func suggest(st: GameState, f: int) -> Array:
 	if wages > me.gold and pay_in <= SOON_SEC and recruits > 0:
 		add.call("Payday in %d s: %d gold short" % [pay_in, wages - me.gold], "Mark gold for your imps to dig")
 	if owed > 0:
-		add.call("%d staff are owed wages" % owed, "Unpaid staff strike, then quit")
+		add.call(("1 employee is owed wages" if owed == 1 else "%d staff are owed wages" % owed), "Unpaid staff strike, then quit")
 	elif unhappy > 0:
-		add.call("%d staff are unhappy" % unhappy, "Pay them, feed them, give them beds, slap less")
+		add.call(("1 employee is unhappy" if unhappy == 1 else "%d staff are unhappy" % unhappy), "Pay them, feed them, give them beds, slap less")
 	if not rooms.has(Defs.Room.TREASURY):
 		add.call("Build a Treasury", "Your Boss's desk only holds %d gold" % Defs.HEART_GOLD_CAPACITY)
 	if not rooms.has(Defs.Room.LAIR):

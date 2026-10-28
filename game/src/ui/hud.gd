@@ -1143,7 +1143,7 @@ func _process(delta: float) -> void:
 ## alerts: a fight off-screen, a pinned memo, minimap pings), --ui-grab=KIND|fighters (grabs
 ## from the Staff tab), --ui-expand=KIND (the Staff tab, with the first of that type picked),
 ## --ui-scale=X (Settings > UI scale for this run, 0.75-1.25; not saved), --ui-error (a refused order:
-## the Hell 95 box).
+## the Hell 95 box), --ui-fire (the "Terminate ...?" box for one of your staff).
 func dev(args: Dictionary) -> void:
 	if args.has("ui-scale"):
 		GameSettings.ui_scale = clampf(float(args["ui-scale"]), 0.75, 1.25)
@@ -1216,6 +1216,16 @@ func dev(args: Dictionary) -> void:
 		roster.cycle_kind(int(args["ui-expand"]))
 	if args.has("ui-error"):
 		show_notice("Not enough gold. A Lair tile costs 50.")
+	if args.has("ui-fire"):
+		# QA: the "Terminate ...?" box, for the first employee you could fire, over your portal.
+		var g := client.state.grid
+		for c: Creature in client.state.creatures.values():
+			if c.faction == client.faction and OfficeDrama.can_fire(client.state, c):
+				for i in g.kind.size():
+					if g.kind[i] == Defs.Tile.PORTAL and g.owner[i] == client.faction + 1:
+						ask_fire(c.id, g.pos(i))
+						break
+				break
 	if args.has("ui-help"):
 		_help.visible = true
 	if args.has("ui-memos"):

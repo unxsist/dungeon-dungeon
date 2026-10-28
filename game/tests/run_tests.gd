@@ -58,6 +58,7 @@ func _initialize() -> void:
 		"test_replication_combat",
 		# QA: integration fixes (prices under mutators, deliberate firing, memo pacing, ...)
 		"test_qa_strike_memo", "test_qa_budget_prices", "test_qa_mutator_traits", "test_qa_firing_needs_drama",
+		"test_qa_challenge_rules",
 	]
 	# -- --only=test_a,test_b runs a subset.
 	for a in OS.get_cmdline_user_args():
@@ -564,6 +565,19 @@ func test_qa_firing_needs_drama() -> bool:
 	sim.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal, "fire": true, "id": c.id})
 	sim.step()
 	check(sim.state.creatures.has(c.id) and not sim.state.factions[0].hand.has(c.id), "no drama: dropped, not fired")
+	return true
+
+
+func test_qa_challenge_rules() -> bool:
+	# Challenges: no office drama, no Head Office requests and plain AI rivals unless the level asks.
+	for id: String in Challenges.ids():
+		var s := Challenges.state(id)
+		var sim := Simulation.new(s)
+		for f in range(1, s.factions.size()):
+			sim.set_keeper_ai(f, KeeperAI.Level.NORMAL)
+		var personas := s.factions.map(func(fac: Faction) -> String: return fac.persona)
+		check(not s.drama and s.ho_next < 0 and personas.all(func(p: String) -> bool: return p == ""),
+			"%s: no drama, no requests, plain rivals (%s)" % [id, personas])
 	return true
 
 

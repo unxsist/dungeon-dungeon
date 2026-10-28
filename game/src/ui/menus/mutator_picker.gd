@@ -5,7 +5,7 @@ extends VBoxContainer
 ## switch each other off). Edits the setup dialog's settings dictionary in place ("layout",
 ## "mutators"), so MainMenu remembers them in GameSettings.last_match with the rest. Built from
 ## UiTheme variations and frames only, so the HellOS reskin applies.
-## Dev (screenshots): --menu-layout=ID and --menu-mutators=a,b preset the choices.
+## Dev (screenshots): --menu-layout=ID and --menu-mutators=a,b preset the choices; --menu-seed=N types a seed.
 
 ## A mutator was switched on or off (MainMenu locks the Audits box for Audit Season).
 signal changed

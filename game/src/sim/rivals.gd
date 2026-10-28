@@ -178,6 +178,11 @@ func _apply(f: int) -> void:
 ## A campaign mission's rival for slot f ([mission] rival = NAME is slot 2's; a keeper spec may
 ## carry its own "rival").
 func _mission_rival(f: int) -> String:
+	var cid := String(state.mission.get("challenge", ""))
+	if cid != "":
+		# QA: a challenge's rivals are plain (its numbers are tuned for that) unless it names one.
+		var cr := String((Challenges.level(cid)["mission"] as Dictionary).get("rival", "none"))
+		return cr if f == 1 and PERSONAS.has(cr) else "none"
 	var n := int(state.mission.get("n", 0))
 	if n <= 0:
 		return ""

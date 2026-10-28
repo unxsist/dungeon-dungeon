@@ -2,7 +2,7 @@ extends SceneTree
 ## Dev/QA tool: run a headless match between AI keepers and print progress.
 ##   godot --headless -s res://tests/ai_match.gd -- [--seed=N] [--size=small|medium|large|N]
 ##       [--keepers=N] [--ai=easy|normal|hard[,easy...]] [--minutes=N] [--no-heroes] [--idle=F]
-##       [--no-fog] [--no-events] [--audit=all] [--mirror] [--quiet]
+##       [--no-fog] [--no-events] [--audit=all] [--mirror] [--quiet] [--layout=ID] [--mutators=a,b] [--rival=a,b]
 ## Maps are made like a skirmish (MatchConfig.generate: points of interest, fog of war and
 ## corporate events unless --no-fog / --no-events).
 ## --idle=F leaves faction F without a keeper (a punching bag). Like in a real match, hero waves
@@ -53,6 +53,8 @@ func _initialize() -> void:
 		client.events_applied.connect(func(evs: Array) -> void: _mirror_events += evs.size())
 	else:
 		sim = Simulation.new(s)
+	if args.has("rival"):
+		sim.rivals.configure(String(args["rival"]))  # QA: --rival=a,b (Rivals.PERSONAS, one per AI keeper)
 	var levels := String(args.get("ai", "normal")).split(",")
 	var idle := int(args.get("idle", -1))
 	sim.heroes.targets.clear()
@@ -186,6 +188,12 @@ func _initialize() -> void:
 		seed, cfg["size"], keepers, args.get("ai", "normal"), s.ended_at >= 0, s.winner, s.tick / 1200.0,
 		avg / 1000.0, p99 / 1000.0, worst_us / 1000.0, worst_tick, over_budget, rejected, desyncs, stalls,
 		max_creatures, max_heroes, events_total, mem0 / 1048576.0, mem1 / 1048576.0, objs0, objs1, s.compute_hash()])
+	# QA: who played whom, and when each AI first attacked (minutes; -1 never).
+	var who: Array[String] = []
+	for fac in s.factions:
+		var fa: float = first_attack[fac.id] / 1200.0 if first_attack.has(fac.id) else -1.0
+		who.append("%d:%s:%s:%.1f" % [fac.id, fac.persona if fac.persona != "" else "-", "alive" if fac.alive else "out", fa])
+	print("KEEPERS layout=%s mutators=%s %s" % [s.layout, ",".join(s.mutators), " ".join(who)])
 	if host:
 		host.free()
 		client.free()
