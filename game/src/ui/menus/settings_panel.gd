@@ -1,6 +1,7 @@
 class_name SettingsPanel
 extends PanelContainer
-## Settings memo ("Form HR-27b") with tabs: Gameplay, Video, Audio, Controls and Accessibility.
+## Settings as HellOS's Control Panel: a sidebar (Gameplay, Video, Audio, Controls, Accessibility)
+## beside one form page at a time (each its own HR form: "Form HR-27b").
 ## Every change applies right away and is saved (GameSettings, AudioDirector buses, Keybinds);
 ## main.gd notices GameSettings.revision and applies the rest to the running match.
 
@@ -10,13 +11,17 @@ signal closed
 enum Tab { GAMEPLAY, VIDEO, AUDIO, CONTROLS, ACCESS }
 const TABS := [["Gameplay", "tab_gameplay"], ["Video", "tab_video"], ["Audio", "tab_audio"],
 	["Controls", "tab_controls"], ["Accessibility", "tab_access"]]
-const LABEL_W := 250.0
-const PAGE := Vector2(1100, 620)
+const LABEL_W := 230.0
+const PAGE := Vector2(940, 640)
+## Fallback icons for tabs whose HellOS art is missing.
+const TAB_FALLBACK := {"tab_audio": "bell", "tab_controls": "app_handbook", "tab_access": "uptime"}
 
 var tab := Tab.GAMEPLAY
 var _tabs: Array[Button] = []
 var _pages: Array[Control] = []
 var _sub: Label
+var _crumb: Label
+var _page_title: Label
 ## Video detail rows, refreshed when a preset is picked: name -> Callable(refresh)
 var _refreshers: Array[Callable] = []
 var _preset_row: HBoxContainer
@@ -28,44 +33,95 @@ var _conflict_head: Label
 
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", UiTheme.paper_panel(30))
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	add_child(vb)
+	add_theme_stylebox_override("panel", UiTheme.raised(0, 20))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 0)
+	add_child(row)
+	# The sidebar.
+	var side := PanelContainer.new()
+	var side_sb := UiTheme.flat(UiTheme.SURFACE, Color(0, 0, 0, 0), 0, 20, Vector4(16, 24, 16, 20))
+	side_sb.corner_radius_top_right = 0
+	side_sb.corner_radius_bottom_right = 0
+	side.add_theme_stylebox_override("panel", side_sb)
+	side.custom_minimum_size = Vector2(250, 0)
+	row.add_child(side)
+	var bar := VBoxContainer.new()
+	bar.add_theme_constant_override("separation", 4)
+	side.add_child(bar)
+	var app := HBoxContainer.new()
+	app.add_theme_constant_override("separation", 10)
+	bar.add_child(app)
+	var app_icon := TextureRect.new()
+	app_icon.texture = UiTheme.hellos("app_settings")
+	app_icon.custom_minimum_size = Vector2(34, 34)
+	app_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	app_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	app.add_child(app_icon)
 	var title := Label.new()
-	title.theme_type_variation = "Title"
-	title.text = "Settings"
-	title.add_theme_font_size_override("font_size", 38)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(title)
-	_sub = Label.new()
-	_sub.theme_type_variation = "Small"
-	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(_sub)
-
-	var bar := HBoxContainer.new()
-	bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	bar.add_theme_constant_override("separation", 6)
-	vb.add_child(bar)
+	title.theme_type_variation = "Heading"
+	title.text = "Control Panel"
+	title.add_theme_font_size_override("font_size", 22)
+	app.add_child(title)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 14)
+	bar.add_child(gap)
 	var group := ButtonGroup.new()
 	for i in TABS.size():
 		var b := Button.new()
 		b.text = TABS[i][0]
-		b.icon = UiTheme.texture("res://assets/ui/menu/%s.png" % TABS[i][1])
+		var tex := UiTheme.hellos(TABS[i][1])
+		if not tex:
+			tex = UiTheme.hellos(String(TAB_FALLBACK.get(TABS[i][1], "app_settings")))
+		b.icon = tex
 		b.expand_icon = true
-		b.add_theme_constant_override("icon_max_width", 30)
-		b.theme_type_variation = "TabButton"
+		b.add_theme_constant_override("icon_max_width", 24)
+		b.add_theme_constant_override("h_separation", 12)
+		b.add_theme_font_size_override("font_size", 17)
+		b.theme_type_variation = "NavButton"
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.toggle_mode = true
 		b.button_group = group
 		b.focus_mode = Control.FOCUS_NONE
-		# expand_icon leaves the icon out of the minimum size: make room for it.
-		b.custom_minimum_size = Vector2(UiTheme.font("title").get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x + 80, 50)
+		b.custom_minimum_size = Vector2(0, 44)
 		b.pressed.connect(show_tab.bind(i))
 		bar.add_child(b)
 		_tabs.append(b)
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bar.add_child(fill)
+	var ver := Label.new()
+	ver.theme_type_variation = "TextMuted"
+	ver.text = "HellOS 6.66 (build 666)\nLicensed to Branch 666"
+	ver.add_theme_font_size_override("font_size", 12)
+	bar.add_child(ver)
+	var line := ColorRect.new()
+	line.color = UiTheme.LINE
+	line.custom_minimum_size = Vector2(1, 0)
+	row.add_child(line)
 
+	# The page: breadcrumb, form number, the rows, Done.
+	var pad := MarginContainer.new()
+	for side_name in ["left", "right"]:
+		pad.add_theme_constant_override("margin_" + side_name, 30)
+	pad.add_theme_constant_override("margin_top", 24)
+	pad.add_theme_constant_override("margin_bottom", 22)
+	row.add_child(pad)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	pad.add_child(vb)
+	_crumb = Label.new()
+	_crumb.theme_type_variation = "Caption"
+	vb.add_child(_crumb)
+	_page_title = Label.new()
+	_page_title.theme_type_variation = "Title"
+	_page_title.add_theme_font_size_override("font_size", 32)
+	vb.add_child(_page_title)
+	_sub = Label.new()
+	_sub.theme_type_variation = "TextMuted"
+	_sub.add_theme_font_size_override("font_size", 15)
+	vb.add_child(_sub)
 	var well := PanelContainer.new()
-	well.add_theme_stylebox_override("panel", UiTheme.flat(Color(1, 0.98, 0.93, 0.6), UiTheme.TAN, 2, 12, Vector4(18, 14, 18, 14)))
+	well.add_theme_stylebox_override("panel", UiTheme.flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 0, Vector4(0, 6, 4, 6)))
 	vb.add_child(well)
 	well.custom_minimum_size = PAGE
 	for i in TABS.size():
@@ -84,13 +140,19 @@ func _ready() -> void:
 	_build_access(_pages[Tab.ACCESS].get_child(0))
 
 	var foot := HBoxContainer.new()
-	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot.alignment = BoxContainer.ALIGNMENT_END
 	foot.add_theme_constant_override("separation", 16)
 	vb.add_child(foot)
+	var saved := Label.new()
+	saved.theme_type_variation = "TextMuted"
+	saved.text = "Changes are saved as you go. HR keeps a copy."
+	saved.add_theme_font_size_override("font_size", 14)
+	saved.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(saved)
 	var back := Button.new()
 	back.text = "Done"
-	back.theme_type_variation = "BigButton"
-	back.custom_minimum_size = Vector2(240, 66)
+	back.theme_type_variation = "PrimaryButton"
+	back.custom_minimum_size = Vector2(180, 52)
 	back.pressed.connect(func() -> void:
 		_stop_listening()
 		closed.emit())
@@ -107,6 +169,8 @@ func show_tab(i: int) -> void:
 	_sub.text = ["Form HR-27b: Workplace Preferences", "Form IT-404: Display Requisition",
 		"Form AV-13: Noise Complaint", "Form KB-101: Keyboard Allocation",
 		"Form EQ-1: Reasonable Accommodations"][tab]
+	_page_title.text = String(TABS[tab][0])
+	_crumb.text = "HELLOS  ›  CONTROL PANEL  ›  " + String(TABS[tab][0]).to_upper()
 
 
 # --- Pages ------------------------------------------------------------------------
@@ -248,7 +312,7 @@ func _build_controls(page: VBoxContainer) -> void:
 		var action: StringName = a[0]
 		var l := Label.new()
 		l.theme_type_variation = "Bold"
-		l.add_theme_font_size_override("font_size", 18)
+		l.add_theme_font_size_override("font_size", 16)
 		l.text = a[1]
 		l.custom_minimum_size = Vector2(200, 0)
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -256,9 +320,10 @@ func _build_controls(page: VBoxContainer) -> void:
 		_conflict_labels[action] = l
 		for slot in 2:
 			var b := Button.new()
-			b.custom_minimum_size = Vector2(118, 42)
+			b.custom_minimum_size = Vector2(104, 38)
 			b.focus_mode = Control.FOCUS_NONE
-			b.add_theme_font_size_override("font_size", 17)
+			b.add_theme_font_override("font", UiTheme.font("mono"))
+			b.add_theme_font_size_override("font_size", 15)
 			b.pressed.connect(_listen.bind(action, slot, b))
 			b.tooltip_text = "Primary key" if slot == 0 else "Alternate key"
 			g.add_child(b)
@@ -268,7 +333,8 @@ func _build_controls(page: VBoxContainer) -> void:
 	page.add_child(hb)
 	var reset := Button.new()
 	reset.text = "Reset to defaults"
-	reset.custom_minimum_size = Vector2(240, 52)
+	reset.theme_type_variation = "GhostButton"
+	reset.custom_minimum_size = Vector2(200, 46)
 	reset.focus_mode = Control.FOCUS_NONE
 	reset.pressed.connect(func() -> void:
 		Keybinds.reset()
@@ -302,7 +368,7 @@ func _listen(action: StringName, slot: int, b: Button) -> void:
 	_stop_listening()
 	_listening = [action, slot, b]
 	b.text = "Press a key..."
-	b.modulate = Color(1.0, 0.85, 0.6)
+	b.modulate = Color(1.0, 0.8, 0.6)
 
 
 func _stop_listening() -> void:
@@ -369,12 +435,20 @@ func _refresh_keys() -> void:
 # --- Rows -----------------------------------------------------------------------------
 
 func _grid(page: Control, heading: String, columns := 3) -> GridContainer:
+	if page.get_child_count() > 0:
+		var gap := Control.new()
+		gap.custom_minimum_size = Vector2(0, 6)
+		page.add_child(gap)
 	var h := Label.new()
-	h.theme_type_variation = "Title"
-	h.text = heading
-	h.add_theme_font_size_override("font_size", 24)
-	h.add_theme_color_override("font_color", UiTheme.DEEP_RED)
+	h.theme_type_variation = "Caption"
+	h.text = heading.to_upper()
+	h.add_theme_font_size_override("font_size", 12)
+	h.add_theme_color_override("font_color", UiTheme.LAVA_HI)
 	page.add_child(h)
+	var rule := ColorRect.new()
+	rule.color = UiTheme.LINE
+	rule.custom_minimum_size = Vector2(0, 1)
+	page.add_child(rule)
 	var g := GridContainer.new()
 	g.columns = columns
 	g.add_theme_constant_override("h_separation", 16)
@@ -386,7 +460,7 @@ func _grid(page: Control, heading: String, columns := 3) -> GridContainer:
 func _label(parent: Control, text: String, tip := "") -> void:
 	var l := Label.new()
 	l.theme_type_variation = "Bold"
-	l.add_theme_font_size_override("font_size", 20)
+	l.add_theme_font_size_override("font_size", 17)
 	l.text = text
 	l.custom_minimum_size = Vector2(LABEL_W, 0)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -399,9 +473,8 @@ func _label(parent: Control, text: String, tip := "") -> void:
 
 func _note(parent: Control, text: String) -> void:
 	var l := Label.new()
-	l.theme_type_variation = "Small"
+	l.theme_type_variation = "TextMuted"
 	l.text = text
-	l.add_theme_color_override("font_color", UiTheme.MUTED)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.custom_minimum_size = Vector2(400, 0)
@@ -411,8 +484,8 @@ func _note(parent: Control, text: String) -> void:
 func _value_label(parent: Control) -> Label:
 	var v := Label.new()
 	v.theme_type_variation = "Small"
-	v.add_theme_font_override("font", UiTheme.font(600))
-	v.custom_minimum_size = Vector2(90, 0)
+	v.add_theme_font_override("font", UiTheme.font("tnum"))
+	v.custom_minimum_size = Vector2(80, 0)
 	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	parent.add_child(v)
 	return v
@@ -431,7 +504,7 @@ func _slider(parent: Control, text: String, lo: float, hi: float, step: float, v
 	s.max_value = hi
 	s.step = step
 	s.value = value
-	s.custom_minimum_size = Vector2(320, 30)
+	s.custom_minimum_size = Vector2(280, 30)
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	s.focus_mode = Control.FOCUS_NONE
 	parent.add_child(s)
@@ -463,7 +536,8 @@ func _slider_r(parent: Control, text: String, lo: float, hi: float, step: float,
 ## A tick box row; returns a refresher that re-reads `on` through the action's setting.
 func _check(parent: Control, text: String, on: bool, action: Callable, tip := "") -> Callable:
 	_label(parent, text, tip)
-	var c := CheckBox.new()
+	var c := CheckButton.new()
+	c.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	c.button_pressed = on
 	c.text = "On" if on else "Off"
 	c.focus_mode = Control.FOCUS_NONE
@@ -472,12 +546,11 @@ func _check(parent: Control, text: String, on: bool, action: Callable, tip := ""
 		action.call(v))
 	parent.add_child(c)
 	var hint := Label.new()
-	hint.theme_type_variation = "Small"
-	hint.add_theme_font_size_override("font_size", 14)
-	hint.add_theme_color_override("font_color", UiTheme.MUTED)
+	hint.theme_type_variation = "TextMuted"
+	hint.add_theme_font_size_override("font_size", 13)
 	hint.text = tip
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.custom_minimum_size = Vector2(270, 0)
+	hint.custom_minimum_size = Vector2(250, 0)
 	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	parent.add_child(hint)
 	return func() -> void:
@@ -499,18 +572,23 @@ static func _video_flag(text: String) -> bool:
 ## A row of toggle buttons (options: [[value, label], ...]); returns the button row.
 func _choice(parent: Control, text: String, options: Array, get_v: Callable, on_pick: Callable) -> HBoxContainer:
 	_label(parent, text)
+	var seg := PanelContainer.new()
+	seg.add_theme_stylebox_override("panel", UiTheme.flat(UiTheme.SURFACE, UiTheme.LINE, 1, 12, Vector4(4, 4, 4, 4)))
+	seg.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	parent.add_child(seg)
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 6)
-	parent.add_child(hb)
+	hb.add_theme_constant_override("separation", 4)
+	seg.add_child(hb)
 	var group := ButtonGroup.new()
 	for o: Array in options:
 		var b := Button.new()
 		b.text = String(o[1])
 		b.toggle_mode = true
 		b.button_group = group
+		b.theme_type_variation = "Segment"
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(maxf(64.0, 12.0 * String(o[1]).length() + 26.0), 46)
-		b.add_theme_font_size_override("font_size", 18)
+		b.custom_minimum_size = Vector2(maxf(56.0, 10.0 * String(o[1]).length() + 24.0), 38)
+		b.add_theme_font_size_override("font_size", 16)
 		b.set_meta("value", o[0])
 		var value: Variant = o[0]
 		b.pressed.connect(func() -> void: on_pick.call(value))
@@ -538,6 +616,7 @@ func _stepper(parent: Control, text: String, options: Array, get_v: Callable, on
 	parent.add_child(hb)
 	var shown := Label.new()
 	shown.theme_type_variation = "Bold"
+	shown.add_theme_font_size_override("font_size", 17)
 	shown.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	shown.custom_minimum_size = Vector2(170, 0)
 	shown.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -548,8 +627,9 @@ func _stepper(parent: Control, text: String, options: Array, get_v: Callable, on
 	var show := func() -> void: shown.text = String(options[at[0]][1])
 	for dir in [-1, 1]:
 		var b := Button.new()
-		b.text = "<" if dir < 0 else ">"
-		b.custom_minimum_size = Vector2(46, 46)
+		b.text = "‹" if dir < 0 else "›"
+		b.theme_type_variation = "IconButton"
+		b.custom_minimum_size = Vector2(40, 40)
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(func() -> void:
 			at[0] = posmod(at[0] + dir, options.size())

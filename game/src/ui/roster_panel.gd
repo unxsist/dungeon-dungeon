@@ -26,6 +26,9 @@ var client: Client
 var hand: HandController
 var tooltip: UiTooltip
 var selected_id := -1
+## The console's command panel: the tiles follow its columns and card size.
+var commands: CommandPanel
+var _wide := false
 
 var _grab_all: Button
 var _grab_count: Label
@@ -72,7 +75,44 @@ func _process(delta: float) -> void:
 	if _timer > 0.0:
 		return
 	_timer = REFRESH_SEC
+	_follow_layout()
 	_refresh()
+
+
+## Same columns and card size as the console's grids; wide cards get the wide tile layout.
+func _follow_layout() -> void:
+	if not commands:
+		return
+	columns = commands.columns
+	var wide := commands.card_size.x >= CommandButton.WIDE_MIN
+	if wide != _wide:
+		_wide = wide
+		# Rebuild the tiles in the other layout.
+		for kind: int in _rows.keys():
+			(_rows[kind]["button"] as Node).queue_free()
+		_rows.clear()
+		_restyle_tile(_grab_all)
+	for ch in get_children():
+		(ch as Control).custom_minimum_size = commands.card_size
+
+
+func _restyle_tile(b: Button) -> void:
+	var box: BoxContainer = b.get_child(0)
+	var parts: Array = [box.get_child(0), box.get_child(1)]
+	for p: Control in parts:
+		box.remove_child(p)
+	box.queue_free()
+	var nb := _layout_box(b)
+	for p: Control in parts:
+		nb.add_child(p)
+	var pic := parts[0] as TextureRect
+	pic.custom_minimum_size = Vector2(40, 40) if _wide else Vector2(28, 28)
+	pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER if _wide else Control.SIZE_EXPAND_FILL
+	var vb := parts[1] as VBoxContainer
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for l in vb.get_children():
+		if l is Label:
+			(l as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if _wide else HORIZONTAL_ALIGNMENT_CENTER
 
 
 # --- Grabbing -------------------------------------------------------------------------------
@@ -228,7 +268,7 @@ func _fill_row(row: Dictionary, kind: int, list: Array) -> void:
 			top = verb
 	var act: Label = row["act"]
 	act.text = "%d %s" % [counts[top], top] if counts.size() == 1 else "%d %s +" % [counts[top], top]
-	act.add_theme_color_override("font_color", UiTheme.BAD if trouble else UiTheme.INK.lightened(0.3))
+	act.add_theme_color_override("font_color", UiTheme.BAD if trouble else UiTheme.TEXT_2)
 	var bar: ProgressBar = row["mood"]
 	bar.visible = not worker
 	if not worker:
@@ -264,30 +304,32 @@ static func _short_activity(c: Creature) -> String:
 	return "busy"
 
 
-## A blank tile: [button, picture, name, small line, mood bar].
+## A blank tile: [button, picture, name, small line, mood bar]. Wide tiles put the portrait left
+## of the text, compact ones on top.
 func _tile() -> Array:
 	var b := Button.new()
 	b.toggle_mode = true
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = CommandButton.SIZE
+	b.theme_type_variation = "ToolCard"
+	b.custom_minimum_size = commands.card_size if commands else CommandButton.SIZE
 	b.button_mask = MOUSE_BUTTON_MASK_LEFT | MOUSE_BUTTON_MASK_RIGHT
-	var vb := VBoxContainer.new()
-	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	vb.offset_top = 3
-	vb.offset_bottom = -8
-	vb.offset_left = 6
-	vb.offset_right = -6
-	vb.add_theme_constant_override("separation", 0)
-	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(vb)
+	var box := _layout_box(b)
 	var pic := _pic(null, 28)
-	pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pic.size_flags_vertical = Control.SIZE_EXPAND_FILL if not _wide else Control.SIZE_SHRINK_CENTER
 	pic.size_flags_horizontal = Control.SIZE_FILL
-	vb.add_child(pic)
+	if _wide:
+		pic.custom_minimum_size = Vector2(40, 40)
+	box.add_child(pic)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 1 if _wide else 0)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(vb)
 	var title := Label.new()
 	title.theme_type_variation = "Bold"
-	title.add_theme_font_size_override("font_size", 13)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 14 if _wide else 13)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if _wide else HORIZONTAL_ALIGNMENT_CENTER
 	title.clip_text = true
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -296,22 +338,35 @@ func _tile() -> Array:
 	act.theme_type_variation = "Small"
 	act.add_theme_font_size_override("font_size", 12)
 	act.add_theme_constant_override("line_spacing", -4)
-	act.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	act.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if _wide else HORIZONTAL_ALIGNMENT_CENTER
 	act.clip_text = true
 	act.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	act.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(act)
 	var mood := ProgressBar.new()
 	mood.show_percentage = false
-	mood.custom_minimum_size = Vector2(0, 5)
+	mood.custom_minimum_size = Vector2(0, 4)
 	mood.max_value = 100
-	var fill := UiTheme.flat(UiTheme.GOOD, UiTheme.INK, 1, 3, Vector4.ZERO)
+	var fill := UiTheme.flat(UiTheme.GOOD, Color(0, 0, 0, 0), 0, 999, Vector4.ZERO)
 	mood.add_theme_stylebox_override("fill", fill)
-	mood.add_theme_stylebox_override("background", UiTheme.flat(Color("d9c49c"), UiTheme.INK, 1, 3, Vector4.ZERO))
 	mood.set_meta("fill", fill)
 	mood.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(mood)
 	return [b, pic, title, act, mood]
+
+
+func _layout_box(b: Button) -> BoxContainer:
+	var box: BoxContainer = HBoxContainer.new() if _wide else VBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	box.offset_top = 6 if _wide else 5
+	box.offset_bottom = -7
+	box.offset_left = 10 if _wide else 6
+	box.offset_right = -8 if _wide else -6
+	box.add_theme_constant_override("separation", 8 if _wide else 0)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(box)
+	b.move_child(box, 0)
+	return box
 
 
 func _make_row(kind: int) -> Dictionary:
@@ -324,17 +379,22 @@ func _make_row(kind: int) -> Dictionary:
 	b.gui_input.connect(_on_row_input.bind(kind))
 	add_child(b)
 	# Head count: an ink badge on the portrait's corner.
+	# Head count: a pill in the corner.
 	var count := Label.new()
-	count.add_theme_font_override("font", UiTheme.font("title"))
-	count.add_theme_font_size_override("font_size", 15)
-	count.add_theme_color_override("font_color", UiTheme.CREAM)
-	count.add_theme_stylebox_override("normal", UiTheme.flat(UiTheme.INK, UiTheme.CREAM, 2, 9, Vector4(7, 0, 7, 1)))
-	count.position = Vector2(CommandButton.SIZE.x - 34, 4)
+	count.theme_type_variation = "PillText"
+	count.add_theme_font_override("font", UiTheme.font("tnum"))
+	count.add_theme_color_override("font_color", UiTheme.TEXT)
+	count.add_theme_stylebox_override("normal", UiTheme.flat(UiTheme.SURFACE_3, UiTheme.LINE_2, 1, 999, Vector4(7, 0, 7, 1)))
 	count.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(count)
-	var owed := _pic(UiTheme.icon("broke"), 24)
+	var place := func() -> void:
+		count.reset_size()
+		count.position = Vector2(b.size.x - count.size.x - 6, 6)
+	b.resized.connect(place)
+	count.resized.connect(place)
+	var owed := _pic(UiTheme.icon("broke"), 20)
 	owed.position = Vector2(4, 4)
-	owed.size = Vector2(24, 24)
+	owed.size = Vector2(20, 20)
 	b.add_child(owed)
 	var row := {"button": b, "name": parts[2], "count": count, "act": parts[3], "mood": parts[4], "owed": owed}
 	_rows[kind] = row

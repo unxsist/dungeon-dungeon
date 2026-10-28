@@ -85,11 +85,11 @@ func _draw() -> void:
 		# A gold frame around the control, breathing.
 		var grow := 6.0 + pulse * 6.0
 		var frame := StyleBoxFlat.new()
-		frame.bg_color = Color(UiTheme.GOLD, 0.10 + 0.12 * pulse)
-		frame.border_color = Color(UiTheme.GOLD, 0.65 + 0.35 * pulse)
+		frame.bg_color = Color(UiTheme.LAVA_HI, 0.08 + 0.1 * pulse)
+		frame.border_color = Color(UiTheme.LAVA_HI, 0.65 + 0.35 * pulse)
 		frame.set_border_width_all(5)
 		frame.set_corner_radius_all(16)
-		frame.shadow_color = Color(UiTheme.RED, 0.35 * pulse)
+		frame.shadow_color = Color(UiTheme.LAVA, 0.45 * pulse)
 		frame.shadow_size = 10
 		draw_style_box(frame, r.grow(grow))
 		# The arrow sits above controls in the lower half of the screen, below the others.
@@ -102,8 +102,8 @@ func _draw() -> void:
 	var inner := Rect2(Vector2(EDGE, EDGE), size - Vector2(EDGE, EDGE) * 2.0)
 	if inner.has_point(p):
 		var ring := 26.0 + pulse * 8.0
-		draw_arc(p, ring, 0.0, TAU, 40, Color(UiTheme.GOLD, 0.9), 5.0, true)
-		draw_arc(p, ring + 9.0, 0.0, TAU, 40, Color(UiTheme.RED, 0.45 * (1.0 - pulse)), 4.0, true)
+		draw_arc(p, ring, 0.0, TAU, 40, Color(UiTheme.LAVA_HI, 0.95), 5.0, true)
+		draw_arc(p, ring + 9.0, 0.0, TAU, 40, Color(UiTheme.GOLD, 0.45 * (1.0 - pulse)), 4.0, true)
 		_draw_arrow(p + Vector2(0, -ring - 8.0 - absf(bob)), 0.0)
 	else:
 		var c := size / 2.0
@@ -115,8 +115,8 @@ func _draw() -> void:
 		var at := p + Vector2(0, 46)
 		at = Vector2(clampf(at.x, EDGE, size.x - EDGE), clampf(at.y, EDGE, size.y - EDGE))
 		var w := f.get_string_size(_label, HORIZONTAL_ALIGNMENT_CENTER, -1, 22).x
-		draw_string_outline(f, at - Vector2(w / 2.0, 0), _label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 8, UiTheme.INK)
-		draw_string(f, at - Vector2(w / 2.0, 0), _label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UiTheme.CREAM)
+		draw_string_outline(f, at - Vector2(w / 2.0, 0), _label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 8, UiTheme.BG)
+		draw_string(f, at - Vector2(w / 2.0, 0), _label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UiTheme.TEXT)
 
 
 ## The arrow with its tip at `tip`, pointing down when angle is 0.

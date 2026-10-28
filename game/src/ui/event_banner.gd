@@ -1,9 +1,10 @@
 class_name EventBanner
 extends Control
-## Big ribbon banner for the moments that matter (hero waves, raids, a branch closing): it
-## pops in under the resource bar with a sticker icon and a memo-slip subtitle, stays a few
-## seconds and folds away. Banners that arrive meanwhile wait their turn (at most a few).
-## A banner about a place (at) can be clicked to go there.
+## Big notification for the moments that matter (hero waves, raids, a branch closing), as a
+## HellOS alert card: an icon tile, an overline in the event's colour ("SECURITY ALERT"), the title
+## and a subtitle. It drops in under the header, stays a few seconds and folds away. Banners that
+## arrive meanwhile wait their turn (at most a few). A banner about a place (at) can be clicked to
+## go there.
 
 signal jump(tile: Vector2i)
 
@@ -11,19 +12,20 @@ const MAX_QUEUE := 3
 
 var _queue: Array = []
 var _busy := false
-var _stack: VBoxContainer
+var _stack: PanelContainer
 var _ribbon: PanelContainer
 var _icon: TextureRect
 var _title: Label
-var _slip: PanelContainer
+var _slip: Control
 var _sub: Label
+var _over: Label
+var _go: Label
 var _at := Vector2i(-1, -1)
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_stack = VBoxContainer.new()
-	_stack.add_theme_constant_override("separation", -10)
+	_stack = PanelContainer.new()
 	_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stack.visible = false
 	_stack.gui_input.connect(func(e: InputEvent) -> void:
@@ -31,46 +33,71 @@ func _ready() -> void:
 			jump.emit(_at)
 			_stack.accept_event())
 	add_child(_stack)
-	_ribbon = PanelContainer.new()
-	_ribbon.theme_type_variation = "Ribbon"
-	_ribbon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ribbon.z_index = 1
-	_stack.add_child(_ribbon)
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 14)
+	hb.add_theme_constant_override("separation", 16)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ribbon.add_child(hb)
+	_stack.add_child(hb)
+	# The icon on a tinted tile.
+	_ribbon = PanelContainer.new()
+	_ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ribbon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(_ribbon)
 	_icon = TextureRect.new()
-	_icon.custom_minimum_size = Vector2(72, 72)
+	_icon.custom_minimum_size = Vector2(52, 52)
 	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_icon.pivot_offset = Vector2(36, 36)
+	_icon.pivot_offset = Vector2(26, 26)
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(_icon)
+	_ribbon.add_child(_icon)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 0)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(vb)
+	_over = Label.new()
+	_over.theme_type_variation = "Caption"
+	_over.add_theme_font_size_override("font_size", 12)
+	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(_over)
 	_title = Label.new()
-	_title.theme_type_variation = "TitleLight"
-	_title.add_theme_font_size_override("font_size", 48)
-	_title.add_theme_constant_override("outline_size", 10)
-	_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_title.theme_type_variation = "Title"
+	_title.add_theme_font_size_override("font_size", 34)
 	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(_title)
-	_slip = PanelContainer.new()
-	var sb := UiTheme.flat(UiTheme.PAPER, UiTheme.INK, 3, 8, Vector4(22, 12, 22, 8))
-	sb.shadow_color = Color(0, 0, 0, 0.3)
-	sb.shadow_size = 4
-	sb.shadow_offset = Vector2(2, 4)
-	_slip.add_theme_stylebox_override("panel", sb)
-	_slip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_slip.rotation = -0.012
-	_slip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_stack.add_child(_slip)
+	vb.add_child(_title)
+	_slip = vb
 	_sub = Label.new()
-	_sub.theme_type_variation = "Bold"
-	_sub.add_theme_font_size_override("font_size", 21)
-	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sub.theme_type_variation = "Body"
+	_sub.add_theme_font_size_override("font_size", 17)
+	_sub.add_theme_color_override("font_color", UiTheme.TEXT_2)
 	_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_slip.add_child(_sub)
+	vb.add_child(_sub)
+	_go = Label.new()
+	_go.theme_type_variation = "TextAccent"
+	_go.text = "Go there  →"
+	_go.add_theme_font_size_override("font_size", 14)
+	_go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_go.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(_go)
+
+
+## The overline over a banner, by its icon: what kind of alert it is.
+static func overline(icon_name: String) -> String:
+	match icon_name:
+		"audit":
+			return "CALENDAR  ·  HEAVENLY COMPLIANCE"
+		"raid":
+			return "SECURITY ALERT"
+		"halo_broken":
+			return "AUDIT CLOSED"
+		"research":
+			return "R&D  ·  RELEASE NOTES"
+		"trophy":
+			return "COMPETITION UPDATE"
+	if icon_name.begins_with("ev_"):
+		return "MEMO FROM HEAD OFFICE"
+	if icon_name.begins_with("poi_"):
+		return "FACILITIES  ·  DISCOVERY"
+	return "NOTIFICATION"
 
 
 ## Queue a banner. tint colours the title (cream by default); at: the tile it is about.
@@ -92,39 +119,48 @@ func _next() -> void:
 	_at = b[5]
 	_stack.mouse_filter = Control.MOUSE_FILTER_STOP if _at.x >= 0 else Control.MOUSE_FILTER_IGNORE
 	_stack.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var tint: Color = b[3]
 	_title.text = b[0]
-	_title.add_theme_color_override("font_color", b[3])
-	_sub.text = b[1] + ("   (click to go there)" if _at.x >= 0 else "")
-	_slip.visible = b[1] != ""
+	_over.text = overline(String(b[2]))
+	_over.add_theme_color_override("font_color", tint)
+	_sub.text = b[1]
+	_sub.visible = b[1] != ""
+	_go.visible = _at.x >= 0
 	_icon.texture = UiTheme.icon(b[2])
+	var sb := UiTheme.raised(18, 16)
+	sb.border_color = Color(tint, 0.55)
+	sb.border_width_left = 4
+	sb.shadow_color = Color(0, 0, 0, 0.55)
+	_stack.add_theme_stylebox_override("panel", sb)
+	_ribbon.add_theme_stylebox_override("panel", UiTheme.flat(Color(tint, 0.14), Color(tint, 0.35), 1, 14, Vector4(8, 8, 8, 8)))
 	_stack.visible = true
 	_stack.reset_size()
 	var sz := _stack.get_combined_minimum_size()
 	_stack.size = sz
 	_stack.position = Vector2(-sz.x / 2.0, 0)
-	_stack.pivot_offset = Vector2(sz.x / 2.0, 30)
-	_stack.scale = Vector2(0.55, 0.55)
+	_stack.pivot_offset = Vector2(sz.x / 2.0, 0)
+	_stack.scale = Vector2(0.92, 0.92)
 	_stack.modulate.a = 0.0
-	_stack.rotation = -0.05
+	_stack.position.y = -18.0
 	_icon.rotation = 0.0
 	var tw := create_tween()
-	tw.tween_property(_stack, "scale", Vector2.ONE, 0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_stack, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(_stack, "modulate:a", 1.0, 0.18)
-	tw.parallel().tween_property(_stack, "rotation", 0.0, 0.45).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_stack, "position:y", 0.0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_icon, "rotation", 0.18, 0.12)
 	tw.tween_property(_icon, "rotation", -0.1, 0.16)
 	tw.tween_property(_icon, "rotation", 0.0, 0.2)
 	tw.tween_interval(float(b[4]))
-	tw.tween_property(_stack, "scale:y", 0.0, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(_stack, "modulate:a", 0.0, 0.25)
+	tw.tween_property(_stack, "position:y", -14.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(_stack, "modulate:a", 0.0, 0.22)
 	tw.tween_callback(_next)
 
 
 
 # --- Explore: corporate event announcements, the pinned event memo, discoveries -------------
 
-const CORP_TINT := Color("ffe08a")
-const FOUND_TINT := Color("c8f5d2")
+const CORP_TINT := Color("f5b82e")
+const FOUND_TINT := Color("3ecf8e")
 ## Discovery banners: Explore.FOUND key -> [title, subtitle, icon].
 const FOUND_BANNERS := {
 	"gem": ["GEM SEAM FOUND", "It never runs out. Mark it for digging", "poi_gem"],
@@ -154,13 +190,12 @@ func watch(c: Client) -> void:
 
 func _build_memo() -> void:
 	_memo = PanelContainer.new()
-	var sb := UiTheme.flat(UiTheme.PAPER, UiTheme.INK, 3, 10, Vector4(14, 6, 18, 6))
-	sb.shadow_color = Color(0, 0, 0, 0.3)
-	sb.shadow_size = 4
-	sb.shadow_offset = Vector2(2, 3)
+	var sb := UiTheme.flat(Color(UiTheme.SURFACE_2, 0.96), UiTheme.LINE_2, 1, 999, Vector4(8, 4, 20, 4))
+	sb.shadow_color = Color(0, 0, 0, 0.35)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 3)
 	_memo.add_theme_stylebox_override("panel", sb)
 	_memo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_memo.rotation = 0.01
 	_memo.visible = false
 	add_child(_memo)
 	var hb := HBoxContainer.new()
@@ -168,22 +203,23 @@ func _build_memo() -> void:
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_memo.add_child(hb)
 	_memo_icon = TextureRect.new()
-	_memo_icon.custom_minimum_size = Vector2(44, 44)
+	_memo_icon.custom_minimum_size = Vector2(32, 32)
 	_memo_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_memo_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_memo_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(_memo_icon)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", -4)
+	vb.add_theme_constant_override("separation", -2)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(vb)
 	_memo_title = Label.new()
-	_memo_title.theme_type_variation = "Title"
-	_memo_title.add_theme_font_size_override("font_size", 22)
+	_memo_title.theme_type_variation = "Bold"
+	_memo_title.add_theme_font_size_override("font_size", 16)
 	_memo_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(_memo_title)
 	_memo_sub = Label.new()
-	_memo_sub.theme_type_variation = "Small"
+	_memo_sub.theme_type_variation = "TextMuted"
+	_memo_sub.add_theme_font_size_override("font_size", 13)
 	_memo_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(_memo_sub)
 
@@ -221,8 +257,8 @@ func _process(_delta: float) -> void:
 	var running := st.tick >= st.corp_start
 	var secs := maxi(0, ceili(((st.corp_until if running else st.corp_start) - st.tick) / float(Defs.TICK_RATE)))
 	_memo_icon.texture = UiTheme.icon(CorpEvents.icon(e))
-	_memo_title.text = "%s  %d:%02d" % [CorpEvents.title(e).to_upper(), secs / 60, secs % 60]
+	_memo_title.text = "%s  ·  %d:%02d left" % [CorpEvents.title(e), secs / 60, secs % 60] if running else "%s  ·  in %d:%02d" % [CorpEvents.title(e), secs / 60, secs % 60]
 	_memo_sub.text = CorpEvents.subtitle(e) if running else "Starts soon: " + CorpEvents.subtitle(e)
 	var sz := _memo.get_combined_minimum_size()
 	_memo.size = sz
-	_memo.position = Vector2(-sz.x / 2.0, -92)
+	_memo.position = Vector2(-sz.x / 2.0, -84)

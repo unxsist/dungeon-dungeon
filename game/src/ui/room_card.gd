@@ -1,7 +1,7 @@
 class_name RoomCard
 extends PanelContainer
-## Info card for a room, a portal or the Boss (RoomInfo.describe) in the console's detail box:
-## icon, title, a progress bar (beds, snacks, gold, research, crafting, HP) and its lines in two
+## Info card for a room, a portal or the Boss (RoomInfo.describe) in the console's file box (a
+## HellOS card): icon, title, a meter (beds, snacks, gold, research, crafting, HP) and its lines in two
 ## columns. Shows while the pointer rests on the room; a click on the room pins it (× closes).
 
 signal closed
@@ -30,7 +30,7 @@ func _ready() -> void:
 	head.add_theme_constant_override("separation", 10)
 	vb.add_child(head)
 	_icon = TextureRect.new()
-	_icon.custom_minimum_size = Vector2(50, 50)
+	_icon.custom_minimum_size = Vector2(44, 44)
 	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	head.add_child(_icon)
@@ -40,14 +40,14 @@ func _ready() -> void:
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(info)
 	_title = Label.new()
-	_title.theme_type_variation = "Title"
-	_title.add_theme_font_size_override("font_size", 21)
+	_title.theme_type_variation = "Heading"
+	_title.add_theme_font_size_override("font_size", 19)
 	_title.clip_text = true
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	info.add_child(_title)
 	_sub = Label.new()
-	_sub.theme_type_variation = "Small"
-	_sub.add_theme_font_size_override("font_size", 14)
+	_sub.theme_type_variation = "TextMuted"
+	_sub.add_theme_font_size_override("font_size", 13)
 	_sub.clip_text = true
 	_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	info.add_child(_sub)
@@ -60,28 +60,27 @@ func _ready() -> void:
 	_close.pressed.connect(func() -> void: closed.emit())
 	head.add_child(_close)
 
-	_bar_box = Control.new()
-	_bar_box.custom_minimum_size = Vector2(0, 20)
-	vb.add_child(_bar_box)
+	# The meter: its value on the left, a slim bar beside it.
+	var bar_row := HBoxContainer.new()
+	bar_row.add_theme_constant_override("separation", 10)
+	vb.add_child(bar_row)
+	_bar_box = bar_row
+	_bar_text = Label.new()
+	_bar_text.theme_type_variation = "Small"
+	_bar_text.add_theme_font_override("font", UiTheme.font("tnum"))
+	_bar_text.add_theme_font_size_override("font_size", 13)
+	_bar_text.add_theme_color_override("font_color", UiTheme.TEXT)
+	bar_row.add_child(_bar_text)
 	_bar = ProgressBar.new()
 	_bar.show_percentage = false
 	_bar.max_value = 1.0
 	_bar.step = 0.001
-	_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_bar_fill = UiTheme.flat(UiTheme.GOOD, UiTheme.INK, 2, 7, Vector4.ZERO)
+	_bar.custom_minimum_size = Vector2(0, 6)
+	_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_bar_fill = UiTheme.flat(UiTheme.GOOD, Color(0, 0, 0, 0), 0, 999, Vector4.ZERO)
 	_bar.add_theme_stylebox_override("fill", _bar_fill)
-	_bar.add_theme_stylebox_override("background", UiTheme.flat(Color("d9c49c"), UiTheme.INK, 2, 7, Vector4.ZERO))
-	_bar_box.add_child(_bar)
-	_bar_text = Label.new()
-	_bar_text.theme_type_variation = "Bold"
-	_bar_text.add_theme_font_size_override("font_size", 14)
-	_bar_text.add_theme_color_override("font_color", UiTheme.CREAM)
-	_bar_text.add_theme_color_override("font_outline_color", UiTheme.INK)
-	_bar_text.add_theme_constant_override("outline_size", 5)
-	_bar_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_bar_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_bar_text.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_bar_box.add_child(_bar_text)
+	bar_row.add_child(_bar)
 
 	_lines = GridContainer.new()
 	_lines.columns = 2
@@ -89,9 +88,8 @@ func _ready() -> void:
 	_lines.add_theme_constant_override("v_separation", 0)
 	vb.add_child(_lines)
 	_body = Label.new()
-	_body.theme_type_variation = "Small"
+	_body.theme_type_variation = "TextMuted"
 	_body.add_theme_font_size_override("font_size", 13)
-	_body.add_theme_color_override("font_color", UiTheme.MUTED)
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_body.max_lines_visible = 2
 	_body.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -120,15 +118,15 @@ func show_info(d: Dictionary, pinned: bool) -> void:
 		hb.add_theme_constant_override("separation", 5)
 		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var ic := TextureRect.new()
-		ic.custom_minimum_size = Vector2(20, 20)
+		ic.custom_minimum_size = Vector2(18, 18)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		hb.add_child(ic)
 		var l := Label.new()
-		l.theme_type_variation = "Bold"
+		l.theme_type_variation = "Body"
 		l.add_theme_font_size_override("font_size", 13)
-		l.add_theme_constant_override("line_spacing", -3)
+		l.add_theme_constant_override("line_spacing", -2)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.max_lines_visible = 2
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL

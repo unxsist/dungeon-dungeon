@@ -143,21 +143,23 @@ func _used(i: int) -> void:
 		_next()
 
 
-## The paper "NEW" tag in the top-right corner of a button.
+## The "NEW" pill in the top-right corner of a button.
 static func _badge(b: Control) -> Control:
 	var tag := PanelContainer.new()
 	tag.name = "NewBadge"
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tag.add_theme_stylebox_override("panel", UiTheme.flat(UiTheme.RED, UiTheme.INK, 2, 6, Vector4(5, 0, 5, 1)))
+	var sb := UiTheme.flat(UiTheme.LAVA, UiTheme.BG, 2, 999, Vector4(7, 0, 7, 1))
+	sb.shadow_color = Color(UiTheme.LAVA, 0.45)
+	sb.shadow_size = 6
+	tag.add_theme_stylebox_override("panel", sb)
 	var l := Label.new()
 	l.text = "NEW"
-	l.add_theme_font_override("font", UiTheme.font("title"))
-	l.add_theme_font_size_override("font_size", 13)
-	l.add_theme_color_override("font_color", UiTheme.CREAM)
+	l.add_theme_font_override("font", UiTheme.font("caps"))
+	l.add_theme_font_size_override("font_size", 11)
+	l.add_theme_color_override("font_color", Color.WHITE)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tag.add_child(l)
 	tag.z_index = 5
-	tag.rotation = deg_to_rad(12.0)
 	b.add_child(tag)
 	tag.position = Vector2(maxf(0.0, b.size.x - 30.0), -8.0)
 	return tag

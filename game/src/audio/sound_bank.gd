@@ -145,6 +145,11 @@ const SOUNDS := {
 	"elevator_gate": {"vol": -9.0, "pitch": 0.06, "cd": 0.15, "max": 2, "bus": "UI"},
 	"elevator_hum": {"vol": -13.0, "pitch": 0.0, "cd": 0.2, "max": 1, "bus": "UI"},
 	"elevator_click": {"vol": -8.0, "pitch": 0.05, "cd": 0.05, "max": 2, "bus": "UI"},
+	# HELLOS: the fax machine (bad-news memos), the sign-in chime, the coffee break's lock screen.
+	"ui_fax": {"vol": -12.0, "pitch": 0.03, "cd": 20.0, "max": 1, "bus": "UI"},
+	"ui_signin": {"vol": -10.0, "pitch": 0.0, "cd": 2.0, "max": 1, "bus": "UI"},
+	"ui_lock": {"vol": -10.0, "pitch": 0.0, "cd": 0.3, "max": 1, "bus": "UI"},
+	"ui_unlock": {"vol": -10.0, "pitch": 0.0, "cd": 0.3, "max": 1, "bus": "UI"},
 	# --- Explore: points of interest (PoiView) and corporate events ---
 	"poi_found": {"vol": -4.0, "pitch": 0.0, "cd": 1.5, "max": 1, "bus": "UI"},
 	"crate_open": {"vol": -3.0, "pitch": 0.04, "cd": 0.5, "max": 1, "dist": 90.0},

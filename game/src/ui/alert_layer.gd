@@ -20,12 +20,12 @@ const BADGE_R := 30.0
 const EDGE_MARGIN := Vector4(56, 140, 56, 290)
 ## Alert kinds: colour and icon. Keys are narrator keys where there is one.
 const KINDS := {
-	"heart": [Color("ff4a3a"), "boss_hit"],
-	"raided": [Color("ff4a3a"), "raid"],
-	"fight": [Color("ffb23a"), "fight"],
-	"intruders": [Color("ff7a3a"), "fight"],
-	"down": [Color("ffd36a"), "foe"],
-	"wave": [Color("bfeeff"), "audit"],
+	"heart": [Color("ff4d5e"), "boss_hit"],
+	"raided": [Color("ff4d5e"), "raid"],
+	"fight": [Color("f5a524"), "fight"],
+	"intruders": [Color("ff6a47"), "fight"],
+	"down": [Color("f5b82e"), "foe"],
+	"wave": [Color("62c8ea"), "audit"],
 }
 
 var camera: Camera3D
@@ -140,13 +140,13 @@ func _draw() -> void:
 			if a.has("badge"):
 				var c: Vector2 = a["badge"]
 				draw_circle(c, BADGE_R + 4.0, Color(0, 0, 0, 0.25))
-				draw_circle(c, BADGE_R + 2.0, UiTheme.INK)
-				draw_circle(c, BADGE_R - 1.0, UiTheme.PAPER)
+				draw_circle(c, BADGE_R + 2.0, UiTheme.LINE_2)
+				draw_circle(c, BADGE_R, UiTheme.SURFACE_2)
 				draw_arc(c, BADGE_R - 3.0, 0.0, TAU, 36, KINDS[a["key"]][0], 3.0, true)
 			continue
 		var col: Color = KINDS[a["key"]][0]
 		var t := fmod(now * 1.2, 1.0)
 		var at: Vector2 = a["at"]
 		draw_arc(at, 22.0 + 30.0 * t, 0.0, TAU, 40, Color(col, 0.9 * (1.0 - t)), 5.0, true)
-		draw_arc(at, 20.0, 0.0, TAU, 32, Color(UiTheme.INK, 0.6), 6.0, true)
+		draw_arc(at, 20.0, 0.0, TAU, 32, Color(UiTheme.BG, 0.6), 6.0, true)
 		draw_arc(at, 20.0, 0.0, TAU, 32, col, 3.0, true)

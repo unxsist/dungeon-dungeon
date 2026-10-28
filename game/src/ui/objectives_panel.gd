@@ -38,7 +38,7 @@ var _flash := 0.0
 
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", UiTheme.paper_panel(14))
+	add_theme_stylebox_override("panel", UiTheme.card(14))
 	custom_minimum_size = Vector2(WIDTH, 0)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var vb := VBoxContainer.new()
@@ -54,13 +54,13 @@ func _ready() -> void:
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(_icon)
 	_title = Label.new()
-	_title.theme_type_variation = "Title"
-	_title.add_theme_font_size_override("font_size", 22)
+	_title.theme_type_variation = "Heading"
+	_title.add_theme_font_size_override("font_size", 20)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(_title)
 	_count = Label.new()
-	_count.theme_type_variation = "Small"
-	_count.add_theme_font_override("font", UiTheme.font(600))
+	_count.theme_type_variation = "PillText"
+	_count.add_theme_stylebox_override("normal", UiTheme.pill(UiTheme.TEXT_2, Vector4(8, 0, 8, 1)))
 	head.add_child(_count)
 	_fold = Button.new()
 	_fold.theme_type_variation = "RowButton"
@@ -82,7 +82,18 @@ func _ready() -> void:
 	_body.add_child(_actions)
 
 
+## Panel art by name: HellOS check boxes, the Impclip assistant for the advisor, else the
+## tutorial's art (res://assets/ui/tutorial/<file>.png).
 static func art(file: String) -> Texture2D:
+	match file:
+		"check_done", "check_empty":
+			return UiTheme.check(file == "check_done")
+		"advisor":
+			if UiTheme.hellos("impclip_think"):
+				return UiTheme.hellos("impclip_think")
+		"orientation":
+			if UiTheme.hellos("app_orientation"):
+				return UiTheme.hellos("app_orientation")
 	var p := ART + file + ".png"
 	return UiTheme.texture(p) if ResourceLoader.exists(p) else null
 
@@ -162,7 +173,7 @@ func _row(r: Dictionary) -> Control:
 	if tex == null:
 		tex = art("check_done" if done else "check_empty")
 	check.texture = tex
-	check.custom_minimum_size = Vector2(28, 28)
+	check.custom_minimum_size = Vector2(22, 22)
 	check.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	check.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	check.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -174,8 +185,8 @@ func _row(r: Dictionary) -> Control:
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(vb)
 	var t := Label.new()
-	t.theme_type_variation = "Title" if r.get("title", false) else "Bold"
-	t.add_theme_font_size_override("font_size", 20 if r.get("title", false) else 18)
+	t.theme_type_variation = "Heading" if r.get("title", false) else "Bold"
+	t.add_theme_font_size_override("font_size", 18 if r.get("title", false) else 17)
 	if r.get("title", false):
 		t.add_theme_color_override("font_color", UiTheme.DEEP_RED)
 	t.text = String(r.get("text", ""))
@@ -189,7 +200,7 @@ func _row(r: Dictionary) -> Control:
 	if hint != "" and not done:
 		var h := Label.new()
 		h.theme_type_variation = "Small"
-		h.add_theme_font_size_override("font_size", 15)
+		h.add_theme_font_size_override("font_size", 14)
 		h.text = hint
 		h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		h.custom_minimum_size = Vector2(WIDTH - 80, 0)
@@ -209,4 +220,4 @@ func _process(delta: float) -> void:
 	# A short glow when new objectives arrive.
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - delta * 1.5)
-		self_modulate = Color.WHITE.lerp(Color(1.25, 1.12, 0.8), _flash)
+		self_modulate = Color.WHITE.lerp(Color(1.35, 1.1, 1.0), _flash)

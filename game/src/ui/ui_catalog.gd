@@ -291,10 +291,10 @@ static func mood_word(mood: float) -> String:
 
 static func mood_color(mood: float) -> Color:
 	if mood >= Defs.MOOD_COMPLAIN:
-		return Color("4fae3f")
+		return UiTheme.GOOD
 	if mood >= Defs.MOOD_FIGHT:
-		return Color("f0a020")
-	return Color("d8342a")
+		return UiTheme.WARN
+	return UiTheme.BAD
 
 
 ## Icon for a notice, guessed from its text (notices are plain strings from the host).
@@ -320,6 +320,14 @@ static func notice_icon(text: String) -> String:
 	if "dig" in t:
 		return "dig"
 	return "warning"
+
+
+## An order the host turned down (the same texts AudioDirector buzzes at).
+static func is_refusal(text: String) -> bool:
+	for k in ["Not enough", "can only", "only be", "Rooms go on", "denied", "too much", "hand is full"]:
+		if text.contains(k):
+			return true
+	return false
 
 
 ## Bad news gets a red edge in the log.
