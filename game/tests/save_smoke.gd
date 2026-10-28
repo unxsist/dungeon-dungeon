@@ -357,7 +357,7 @@ func _ui() -> void:
 	var menu: Node = main.get_node("UI/MainMenu")
 	var cont: Button = menu._menu.get_node("Continue")
 	check(cont.visible, "Continue shows when there is a save")
-	check(String(cont.get_node("Caption").text).begins_with("Drawer 3"), "Continue picks the newest save (%s)" % cont.get_node("Caption").text)
+	check(String(cont.find_child("Caption", true, false).text).begins_with("Drawer 3"), "Continue picks the newest save (%s)" % cont.find_child("Caption", true, false).text)
 	cont.pressed.emit()
 	main = await _next_scene(main)
 	check(main.has_node("UI/Hud") and main._loaded, "Continue loads it")
