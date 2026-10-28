@@ -11,6 +11,8 @@ signal closed
 ## The polaroid's size, and the photo's place in it (fractions of the frame art).
 const PHOTO := Vector2(112, 118)
 const PHOTO_HOLE := Rect2(0.085, 0.085, 0.83, 0.65)
+## The stamped activity label's widest text.
+const ACTIVITY_MAX_W := 130.0
 
 var _portrait: TextureRect
 var _photo: TextureRect
@@ -107,6 +109,8 @@ func _ready() -> void:
 	_activity = Label.new()
 	_activity.theme_type_variation = "TextGood"
 	_activity.add_theme_font_size_override("font_size", 14)
+	_activity.clip_text = true
+	_activity.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_status.add_child(_activity)
 
 	# (The blurb is in the Staff tab's tooltip; the file has no room for it.)
@@ -221,6 +225,10 @@ func show_creature(c: Creature, pinned: bool) -> void:
 	_sub.text = "Level %d  ·  %s%s" % [c.level, Defs.creature_prop(c.kind, "name"), side]
 	var verb := UiCatalog.activity(c)
 	_activity.text = verb
+	# A long activity stops at ACTIVITY_MAX_W (the subtitle keeps some room).
+	var f := _activity.get_theme_font("font")
+	var w := f.get_string_size(verb, HORIZONTAL_ALIGNMENT_LEFT, -1, _activity.get_theme_font_size("font_size")).x + 2.0 if f else 100.0
+	_activity.custom_minimum_size.x = minf(w, ACTIVITY_MAX_W)
 	var alarming := c.state in [Defs.CState.FIGHT, Defs.CState.STRIKE, Defs.CState.DAZED, Defs.CState.DOWN]
 	var idle := c.state in [Defs.CState.IDLE, Defs.CState.SLEEP, Defs.CState.HELD]
 	var col := UiTheme.BAD if alarming else (UiTheme.TAN if idle else UiTheme.GOOD)

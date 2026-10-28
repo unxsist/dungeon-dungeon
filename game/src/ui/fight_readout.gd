@@ -128,6 +128,7 @@ func _process(delta: float) -> void:
 		panel.reset_size()
 		var p: Vector2 = shown[i][1] - Vector2(panel.size.x * 0.5, panel.size.y)
 		p.x = clampf(p.x, 8.0, size.x - panel.size.x - 8.0)
+		p.y = maxf(p.y, Hud.TOP_H + 10.0)  # never over the top bar
 		panel.position = p.round()
 
 

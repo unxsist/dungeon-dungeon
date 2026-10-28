@@ -5,18 +5,21 @@ extends UiRoot
 ## (UiTheme: oxblood lacquer and brass, paper cards). Reads the client mirror only; tools go
 ## through the HandController.
 ##
-##   top bar ........ a lacquer bar with a brass rail: the logo and branch plate, the resources
-##                    (ResourceBar), the Boss's health and the audit countdown (BranchStatus),
-##                    game speed, handbook and coffee break buttons
+##   top bar ........ a chunky lacquer bar with a brass rail: the logo and branch plate, the
+##                    resources as big painted icons with numbers in the display face (ResourceBar),
+##                    the Boss's portrait, painted health meter and uptime, the audit countdown
+##                    (BranchStatus), game speed and the handbook / coffee break glyph buttons
 ##   info line ...... a paper sign hanging under the bar's middle: the tool in hand and its hint,
 ##                    or what the pointer is on (a creature, a room) in one line
-##   console ........ the lacquer desk: left the site plan in a brass well (Minimap); centre a
-##                    column of lacquer nav plates (CommandPanel: Rooms, Spells, Traps, Staff =
-##                    RosterPanel, Goals = objectives_slot) beside a tray of paper tiles; right
-##                    the alert badges (WarningsStrip) and Head Office's memo slip (NoticeLog)
-##                    over the file box: the creature or room under the pointer or picked
-##                    (CreatureCard / RoomCard), else a digest of the goals (GoalsDigest), all on
-##                    paper. The hand's creatures sit on a brass plate on the console's edge.
+##   console ........ the lacquer desk, everything inside it: left the site plan in a square brass
+##                    well (Minimap); then a column of lacquer nav plates with icons (CommandPanel:
+##                    Rooms, Spells, Traps, Staff = RosterPanel, Goals = objectives_slot) beside two
+##                    rows of paper tool tiles on the leather; right the memo ticker (a sunken groove:
+##                    the alert badges (WarningsStrip), Head Office's newest memo and the fax,
+##                    NoticeLog) over the file box: the creature or room under the pointer or picked
+##                    (CreatureCard: a personnel file with a polaroid; RoomCard), else a digest of the
+##                    goals (GoalsDigest), all on paper. The file box takes the width the tray
+##                    leaves. The hand's creatures sit on a brass plate on the console's rail.
 ##   in the world ... edge arrows and rings (AlertLayer), event banners (EventBanner) under the
 ##                    info line, Head Office's subtitles over the console, the tutorial's pointer
 ##   modal .......... help (F1), the pause menu (Esc), the results screen; debug overlay (F3)

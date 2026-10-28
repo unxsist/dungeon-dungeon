@@ -83,6 +83,7 @@ func _ready() -> void:
 	UiTheme.paper(_history_panel)
 	_history_panel.visible = false
 	_history_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_history_panel.z_index = 2  # over Head Office's subtitles
 	_history_panel.size = HISTORY_SIZE
 	_history_panel.position = Vector2(-HISTORY_SIZE.x, -HISTORY_SIZE.y - 8)
 	_history_anchor.add_child(_history_panel)
@@ -132,7 +133,7 @@ func set_expanded(on: bool) -> void:
 
 ## The history is as tall as its memos, up to HISTORY_SIZE.
 func _fit_history() -> void:
-	var h := minf(HISTORY_SIZE.y, 80.0 + _history.get_combined_minimum_size().y)
+	var h := minf(HISTORY_SIZE.y, 124.0 + _history.get_combined_minimum_size().y)
 	_history_panel.size = Vector2(HISTORY_SIZE.x, h)
 	_history_panel.position = Vector2(-HISTORY_SIZE.x, -h - 10)
 

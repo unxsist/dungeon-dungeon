@@ -182,12 +182,12 @@ func _layout_checks(hud: Node) -> void:
 		var tray: Rect2 = Rect2(inv * hud.commands.global_position, hud.commands.size)
 		var file_box: Control = hud.card.get_parent()
 		var file: Rect2 = Rect2(inv * file_box.global_position, file_box.size)
-		check(console.end.y >= view.y - 8 and console.size.y <= 210 and console.size.x >= view.x - 20,
+		check(console.end.y >= view.y - 8 and console.size.y <= 280 and console.size.x >= view.x - 20,
 			"x%.2f: the console runs along the bottom" % ui_scale)
 		check(map.end.x < tray.position.x and tray.end.x < file.position.x and file.end.x <= view.x,
 			"x%.2f: site plan, tabs and file box sit side by side (%d..%d, %d..%d, %d..%d of %d)" % [
 			ui_scale, map.position.x, map.end.x, tray.position.x, tray.end.x, file.position.x, file.end.x, view.x])
-		check(map.position.y > view.y - 260 and tray.position.y > view.y - 260, "x%.2f: nothing climbs above the console's tab row" % ui_scale)
+		check(map.position.y >= console.position.y and tray.position.y >= console.position.y, "x%.2f: nothing climbs above the console" % ui_scale)
 	GameSettings.ui_scale = 1.0
 	await process_frame
 	# Pointing at the console (tutorial, campaign unlocks).
