@@ -14,6 +14,9 @@ pitch = Branch 13 wants everything you have. Close them with the Rally Flag befo
 par = 1200
 seed = 606
 start = {"gold": 2400, "souls": 320, "imps": 5, "research": 45}
+; QA: a plain rival (no persona). The balance in docs/CAMPAIGN.md was measured with one; a random
+; persona made the mission a coin toss (M12 Normal: 1 win in 2, 2 in 2 with a plain rival).
+rival = none
 keeper = {"slot": 2, "name": "Branch 13", "ai": "off", "gold": 1500, "imps": 3, "boss": 0.6}
 new = {"mechanics": ["rivals"], "spells": ["MEETING", "REVIEW", "RETREAT"]}
 say_brief = cmp_envy_brief
