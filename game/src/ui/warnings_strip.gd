@@ -99,7 +99,7 @@ func _make_chip(key: String) -> Button:
 	b.add_child(pic)
 	var count := Label.new()
 	count.theme_type_variation = "KbdText"
-	count.add_theme_font_size_override("font_size", 11)
+	count.add_theme_font_size_override("font_size", 12)
 	count.add_theme_color_override("font_color", Color.WHITE)
 	count.add_theme_stylebox_override("normal", UiTheme.bubble())
 	count.position = Vector2(BADGE - 14, -6)

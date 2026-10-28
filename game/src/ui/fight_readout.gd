@@ -70,7 +70,7 @@ func _make_card() -> Dictionary:
 	row.add_child(right)
 	var cap := Label.new()
 	cap.theme_type_variation = "Caption"
-	cap.add_theme_font_size_override("font_size", 13)
+	cap.add_theme_font_size_override("font_size", 14)
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(cap)

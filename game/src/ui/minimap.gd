@@ -15,6 +15,9 @@ var rig: CameraRig:
 	get:
 		return hand.rig if hand else null
 
+## paint-float: in a round frame, only this far from the centre takes the mouse (0: the whole square).
+var round_radius := 0.0
+
 var _img: Image
 var _tex: ImageTexture
 var _timer := 0.0
@@ -278,6 +281,12 @@ func _draw_view() -> void:
 	pts.append(pts[0])
 	draw_polyline(pts, UiTheme.INK, 4.0, true)
 	draw_polyline(pts, Color("fff3dc"), 2.0, true)
+
+
+func _has_point(p: Vector2) -> bool:
+	if round_radius <= 0.0:
+		return Rect2(Vector2.ZERO, size).has_point(p)
+	return p.distance_to(size * 0.5) <= round_radius
 
 
 func _gui_input(event: InputEvent) -> void:

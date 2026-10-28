@@ -11,11 +11,16 @@ extends PanelContainer
 const BAR_SEC := 3.0
 const BARS := 20
 ## The health meter's size (narrow: a big UI scale).
-const HP_BAR := Vector2(220, 28)
+const HP_BAR := Vector2(170, 28)
 const HP_BAR_NARROW := Vector2(110, 26)
 
 var client: Client
 var tooltip: UiTooltip
+## paint-float: a frame for each widget (the Boss, the audit: two floating capsules), set before
+## it enters the tree; null draws none (one row on a bar).
+var capsule: StyleBox
+## The capsules' height.
+var capsule_h := 58.0
 
 var _heart_bar: Control
 var _heart_value: Label
@@ -43,8 +48,9 @@ var _t := 0.0
 func _ready() -> void:
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_filter = Control.MOUSE_FILTER_IGNORE if capsule else Control.MOUSE_FILTER_STOP
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 10)
+	hb.add_theme_constant_override("separation", 14 if capsule else 10)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hb)
 
@@ -53,6 +59,7 @@ func _ready() -> void:
 	heart_box.theme_type_variation = "Kpi"
 	heart_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	heart_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_frame(heart_box)
 	hb.add_child(heart_box)
 	var heart := HBoxContainer.new()
 	heart.add_theme_constant_override("separation", 8)
@@ -79,13 +86,14 @@ func _ready() -> void:
 	_state_label = Label.new()
 
 	_wave_sep = Control.new()
-	_wave_sep.custom_minimum_size = Vector2(12, 0)
+	_wave_sep.custom_minimum_size = Vector2(0 if capsule else 12, 0)
 	_wave_sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(_wave_sep)
 	_wave_box = PanelContainer.new()
 	_wave_box.theme_type_variation = "Kpi"
 	_wave_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_wave_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_frame(_wave_box)
 	hb.add_child(_wave_box)
 	var wave := HBoxContainer.new()
 	wave.add_theme_constant_override("separation", 8)
@@ -96,7 +104,7 @@ func _ready() -> void:
 	var wv := VBoxContainer.new()
 	wv.add_theme_constant_override("separation", -7)
 	wv.alignment = BoxContainer.ALIGNMENT_CENTER
-	wv.custom_minimum_size = Vector2(160, 0)
+	wv.custom_minimum_size = Vector2(150, 0)
 	wv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wave.add_child(wv)
 	_wave_value = Label.new()
@@ -106,7 +114,7 @@ func _ready() -> void:
 	wv.add_child(_wave_value)
 	_wave_caption = Label.new()
 	_wave_caption.theme_type_variation = "Caption"
-	_wave_caption.add_theme_font_size_override("font_size", 11)
+	_wave_caption.add_theme_font_size_override("font_size", 13)
 	_wave_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wv.add_child(_wave_caption)
 	_wave_caption.visible = false
@@ -116,18 +124,28 @@ func _ready() -> void:
 		hb.add_child(n)
 
 
+## A widget's own capsule (paint-float), taking the mouse (its tooltip).
+func _frame(box: PanelContainer) -> void:
+	if not capsule:
+		return
+	box.add_theme_stylebox_override("panel", capsule)
+	box.custom_minimum_size.y = capsule_h
+	box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	box.mouse_filter = Control.MOUSE_FILTER_STOP
+
+
 ## Narrow screens (a big UI scale): a shorter meter.
 func set_compact(on: bool) -> void:
 	_heart_bar.custom_minimum_size = HP_BAR_NARROW if on else HP_BAR
 	_heart_value.custom_minimum_size.x = 0.0 if on else 70.0
-	(_wave_value.get_parent() as Control).custom_minimum_size.x = 0.0 if on else 160.0
-	_wave_sep.custom_minimum_size.x = 0.0 if on else 12.0
+	(_wave_value.get_parent() as Control).custom_minimum_size.x = 0.0 if on else 150.0
+	_wave_sep.custom_minimum_size.x = 0.0 if on or capsule else 12.0
 
 
 func setup(c: Client, tip: UiTooltip) -> void:
 	client = c
 	tooltip = tip
-	tooltip.attach(self, func() -> Dictionary:
+	var says := func() -> Dictionary:
 		var me := client.my_faction()
 		var lines := []
 		if me:
@@ -137,7 +155,12 @@ func setup(c: Client, tip: UiTooltip) -> void:
 			lines.append(["audit", "Next audit: wave %d" % (client.state.wave + 1)])
 			body += "\n\nThe Heavenly Compliance Department books an audit (a hero wave) through your Pearly Gate now and then. You get a warning first. Declining is not an option."
 		return {"title": "The Boss & Audits", "icon": UiTheme.icon("boss"), "body": body, "lines": lines,
-			"hint": "Space: go to the Boss."})
+			"hint": "Space: go to the Boss."}
+	if capsule:
+		tooltip.attach(get_child(0).get_child(0), says)
+		tooltip.attach(_wave_box, says)
+	else:
+		tooltip.attach(self, says)
 
 
 func _icon(icon_name: String, px: float) -> TextureRect:
@@ -259,3 +282,8 @@ func _caption(text: String, color: Color) -> void:
 		_wave_caption.text = text
 		_wave_caption.visible = text != ""
 	_wave_caption.add_theme_color_override("font_color", color)
+
+
+## What the Boss's tooltip hangs on (dev: --ui-tip=boss).
+func tip_target() -> Control:
+	return get_child(0).get_child(0) if capsule else self

@@ -163,8 +163,8 @@ func _hud_checks(hud: Node, client: Client) -> void:
 	check(slip.mouse_filter == Control.MOUSE_FILTER_STOP and jumped == [me.heart], "clicking a pinned memo jumps there")
 
 
-## The DK2-style layout: a top bar, one bottom console, nothing else on the screen's edges; it
-## still fits at a big UI scale.
+## The floating layout: clusters in the corners and the tray at the bottom, nothing along the
+## screen's edges, the world between them; it still fits at a big UI scale.
 func _layout_checks(hud: Node) -> void:
 	for ui_scale in [1.0, 1.25]:
 		GameSettings.ui_scale = ui_scale
@@ -172,22 +172,27 @@ func _layout_checks(hud: Node) -> void:
 		await process_frame
 		await process_frame
 		var view: Vector2 = hud.size
-		var top: Rect2 = hud._top.get_rect()
-		var bar_need: float = (hud._top.get_child(0) as Control).get_combined_minimum_size().x + 44.0
-		check(top.position.y < 10 and top.size.x >= view.x - 20 and top.size.y <= 70 and bar_need <= top.size.x,
-			"x%.2f: one slim top bar across the screen, its contents fit (%d of %d)" % [ui_scale, bar_need, top.size.x])
-		var console: Rect2 = hud._console_bg.get_rect()
-		var map: Rect2 = hud._map_frame.get_rect()
 		var inv: Transform2D = hud.get_global_transform().affine_inverse()
-		var tray: Rect2 = Rect2(inv * hud.commands.global_position, hud.commands.size)
-		var file_box: Control = hud.card.get_parent()
-		var file: Rect2 = Rect2(inv * file_box.global_position, file_box.size)
-		check(console.end.y >= view.y - 8 and console.size.y <= 280 and console.size.x >= view.x - 20,
-			"x%.2f: the console runs along the bottom" % ui_scale)
+		var rect := func(c: Control) -> Rect2: return Rect2(inv * c.global_position, c.size)
+		var top_l: Rect2 = rect.call(hud._top)
+		var top_r: Rect2 = rect.call(hud._top_right)
+		var map: Rect2 = rect.call(hud._map_frame)
+		var tray: Rect2 = rect.call(hud.commands)
+		var file: Rect2 = rect.call(hud._right)
+		var screen := Rect2(Vector2.ZERO, view).grow(-8.0)
+		var floating := true
+		for r: Rect2 in [top_l, top_r, map, tray, file]:
+			floating = floating and screen.encloses(r) and r.size.x < view.x * 0.7
+		check(floating, "x%.2f: every cluster floats clear of the screen's edges, none runs across it" % ui_scale)
+		check(top_l.end.y <= hud.TOP_H + 2 and top_r.end.y <= hud.TOP_H + 2 and top_l.end.x + 10 <= top_r.position.x,
+			"x%.2f: the top's clusters sit in its corners with a gap between them (%d..%d)" % [ui_scale, top_l.end.x, top_r.position.x])
 		check(map.end.x < tray.position.x and tray.end.x < file.position.x and file.end.x <= view.x,
-			"x%.2f: site plan, tabs and file box sit side by side (%d..%d, %d..%d, %d..%d of %d)" % [
+			"x%.2f: site plan, tray and file sit side by side (%d..%d, %d..%d, %d..%d of %d)" % [
 			ui_scale, map.position.x, map.end.x, tray.position.x, tray.end.x, file.position.x, file.end.x, view.x])
-		check(map.position.y >= console.position.y and tray.position.y >= console.position.y, "x%.2f: nothing climbs above the console" % ui_scale)
+		check(tray.size.y <= 310 and map.position.y > view.y * 0.6 and tray.position.y > view.y * 0.6,
+			"x%.2f: the bottom clusters stay low (tray %d high)" % [ui_scale, tray.size.y])
+		check(hud.mouse_filter == Control.MOUSE_FILTER_IGNORE and hud._top.mouse_filter == Control.MOUSE_FILTER_IGNORE
+			and hud._right.mouse_filter == Control.MOUSE_FILTER_IGNORE, "x%.2f: the world takes the mouse between the clusters" % ui_scale)
 	GameSettings.ui_scale = 1.0
 	await process_frame
 	# Pointing at the console (tutorial, campaign unlocks).

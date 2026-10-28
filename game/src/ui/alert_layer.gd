@@ -15,9 +15,9 @@ const MERGE_TILES := 5
 const PING_SEC := 2.0
 const ARROW_PX := 76.0
 const BADGE_R := 30.0
-## Arrows stay inside this margin (left, top, right, bottom), clear of the HUD's top bar, info
-## line and console.
-const EDGE_MARGIN := Vector4(56, 140, 56, 290)
+## Arrows stay inside this margin (left, top, right, bottom), clear of the HUD's top capsules, info
+## line and bottom clusters (the default; the Hud sets edge_margin from its layout).
+const EDGE_MARGIN := Vector4(56, 140, 56, 330)
 ## Alert kinds: colour and icon. Keys are narrator keys where there is one.
 const KINDS := {
 	"heart": [Color("ff4d5e"), "boss_hit"],
@@ -28,6 +28,7 @@ const KINDS := {
 	"wave": [Color("62c8ea"), "audit"],
 }
 
+var edge_margin := EDGE_MARGIN
 var camera: Camera3D
 var grid: Grid
 ## {tile, key, until, pinged, button}
@@ -95,8 +96,8 @@ func _process(_delta: float) -> void:
 	var vp_rect := camera.get_viewport().get_visible_rect()
 	var to_local := get_global_transform_with_canvas().affine_inverse()
 	var area := Rect2(Vector2.ZERO, size)
-	var inner := Rect2(area.position + Vector2(EDGE_MARGIN.x, EDGE_MARGIN.y),
-		area.size - Vector2(EDGE_MARGIN.x + EDGE_MARGIN.z, EDGE_MARGIN.y + EDGE_MARGIN.w))
+	var m := edge_margin
+	var inner := Rect2(area.position + Vector2(m.x, m.y), area.size - Vector2(m.x + m.z, m.y + m.w))
 	var centre := inner.get_center()
 	for a: Dictionary in alerts:
 		var b: TextureButton = a["button"]

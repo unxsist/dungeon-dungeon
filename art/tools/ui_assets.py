@@ -274,6 +274,9 @@ PAINT = {
     "hud_meter": ("paint_controls/bar_track.png", "x48", (24, 12, 24, 12), {}),
     "hud_meter_fill": ("paint_controls/bar_fill.png", "x36", (16, 9, 16, 9), {}),
     "hud_ticker": ("paint_controls/bar_track.png", "x96", (40, 22, 40, 22), {}),
+    # paint-float: the round site plan's brass bezel (the DK2 console pass's porthole, art/inbox/ui/console;
+    # the art notes repaints it in the kit's finish).
+    "hud_map_bezel": ("console/bezel.png", 512, None, {}),
     **{n: (f"paint_hud_glyphs/{n}.png", 128, None, {}) for n in ["hud_coin", "hud_glyph_pause", "hud_glyph_play", "hud_glyph_ff",
                                                                   "hud_glyph_fff", "hud_glyph_help", "hud_glyph_menu", "hud_hand"]},
     # DOCS: Head Office's paperwork: the desk blotter, letterhead,
@@ -337,6 +340,14 @@ PAINT = {
                                                             "mi_host", "mi_join", "mi_phone", "mi_shred", "mi_memo", "mi_back",
                                                             "mi_spinner"]},
 }
+# paint-float: the floating HUD's pieces get a soft drop shadow baked around them (<name>_float.png): the
+# piece's own silhouette, blurred, offset down, under the piece, on a canvas FLOAT_PAD (UI units) bigger on
+# every side; its slice margins grow by the same (UiTheme.paint_float() sets the matching expand margins).
+FLOAT = ["plate", "panel_dark", "logo_plate", "card", "sign", "hud_map_bezel", "tooltip", "btn_secondary", "icon_btn", "menu_small"]
+FLOAT_PAD = 14
+# Shadow: blur sigma and downward offset in UI units, opacity.
+FLOAT_SHADOW = (6.0, 5.0, 0.55)
+
 # Derived button states: ImageMagick -modulate (brightness, saturation, hue) and an alpha factor.
 PAINT_STATES = {"hover": ("112,108,100", 1.0), "pressed": ("86,100,100", 1.0), "disabled": ("80,20,100", 0.7)}
 
@@ -359,6 +370,16 @@ def _clean_edges(path: pathlib.Path, m: tuple) -> None:
                       "-geometry", f"+{x}+{t}", "-compose", "copy", "-composite"]
     if bands:
         magick(p, *bands, p)
+
+
+def _float(src: pathlib.Path, dst: pathlib.Path) -> None:
+    """The piece over its own soft shadow, on a canvas 2 * FLOAT_PAD (UI units, so 4 * at 2x) bigger."""
+    pad = FLOAT_PAD * 2
+    sigma, dy, alpha = FLOAT_SHADOW
+    magick(str(src), "-bordercolor", "none", "-border", str(pad),
+           "(", "+clone", "-alpha", "extract", "-blur", f"0x{sigma * 2:g}", "-evaluate", "multiply", str(alpha),
+           "-background", "black", "-alpha", "shape", "-roll", f"+0+{int(dy * 2)}", ")",
+           "+swap", "-compose", "over", "-composite", str(dst))
 
 
 def paint(only: list[str] | None = None) -> None:
@@ -415,6 +436,15 @@ def paint(only: list[str] | None = None) -> None:
             for state, (mod, alpha) in {**PAINT_STATES, **opts.get("state_mods", {})}.items():
                 magick(str(dst), "-modulate", mod, "-channel", "A", "-evaluate", "multiply", str(alpha), "+channel",
                        str(out / f"{name}_{state}.png"))
+    for name in FLOAT:
+        if (only and name not in only) or not (out / f"{name}.png").exists():
+            continue
+        _float(out / f"{name}.png", out / f"{name}_float.png")
+        row = dict(table[name])
+        row["size"] = [row["size"][0] + 2 * FLOAT_PAD, row["size"][1] + 2 * FLOAT_PAD]
+        if "margins" in row:
+            row["margins"] = [int(v) + FLOAT_PAD for v in row["margins"]]
+        table[f"{name}_float"] = row
     # The selected tool tile: the tile with its glow frame laid over it.
     if (out / "tile.png").exists() and (out / "tile_glow.png").exists() and (not only or "tile" in only or "tile_glow" in only):
         # (A warmer sheet, and the glow frame laid on twice: it must read at a glance in the tray.)

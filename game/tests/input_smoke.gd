@@ -206,22 +206,26 @@ func _run() -> void:
 	await _wait(0.3)
 	check(g.is_marked_by(c, f) and not g.is_marked_by(far, f), "a quick click marks the tile under the click, not the last hovered one")
 
-	# 4. Right next to the console: the world, not the HUD. On the console: nothing in the world.
-	var console: Control = hud.get("_console_bg")
-	var top := console.get_global_rect().position.y
-	# (The console's tab plates stick up above it in the middle: aim beside them.)
+	# 4. Between the floating clusters and right next to the tray: the world, not the HUD. On the
+	# tray: nothing in the world.
+	var console: Control = hud.commands.get_child(1)  # the tray's frame (paint-float)
+	var tray_r := console.get_global_rect()
+	var top := tray_r.position.y
+	var map_r := (hud.get("_map_frame") as Control).get_global_rect()
+	# (The tray's tab plates stand on it in the middle: aim beside them, or between the clusters.)
 	var beside := Vector2(-1, -1)
-	for x in [1500.0, 1400.0, 400.0, 1650.0, 300.0]:
-		_move(Vector2(x, top - 10))
+	for at: Vector2 in [Vector2((map_r.end.x + tray_r.position.x) * 0.5, tray_r.get_center().y), Vector2(1500.0, top - 10),
+			Vector2(1400.0, top - 10), Vector2(400.0, top - 10), Vector2(300.0, top - 10)]:
+		_move(at)
 		await _frame()
 		await _frame()
 		if root.gui_get_hovered_control() == null:
-			beside = Vector2(x, top - 10)
+			beside = at
 			break
-	check(beside.x >= 0, "a spot just above the console without HUD on it")
+	check(beside.x >= 0, "a spot between the clusters without HUD on it")
 	var hit := HandController.raycast_tile(g, cam.project_ray_origin(beside), cam.project_ray_normal(beside))
 	var edge: Vector2i = hit.get("tile", Vector2i(-1, -1))
-	check(g.in_bounds(edge), "a tile shows just above the console")
+	check(g.in_bounds(edge), "a tile shows between the clusters")
 	if g.in_bounds(edge):
 		sim.emit({"t": GameState.Ev.TILE, "p": edge, "k": Defs.Tile.EARTH, "o": -1, "h": 0, "e": g.get_elev(edge)})
 		await _wait(0.3)
@@ -234,16 +238,16 @@ func _run() -> void:
 		_move(beside)
 		await _frame()
 		await _frame()
-		check(root.gui_get_hovered_control() == null, "no HUD control under the pointer just above the console")
+		check(root.gui_get_hovered_control() == null, "no HUD control under the pointer between the clusters")
 		_button(beside, true)
 		_button(beside, false)
 		await _wait(0.3)
-		check(g.is_marked_by(edge, f), "a click just above the console marks the rock there (%s)" % edge)
+		check(g.is_marked_by(edge, f), "a click between the clusters marks the rock there (%s)" % edge)
 	var marks_before := 0
 	for i in g.marks.size():
 		if g.marks[i] & (1 << f):
 			marks_before += 1
-	# (On the console's own leather, not on one of its buttons.)
+	# (On the tray's own lacquer, not on one of its buttons.)
 	var r := console.get_global_rect()
 	var on_console := Vector2(-1, -1)
 	for at: Vector2 in [Vector2(r.position.x + 5, r.get_center().y), Vector2(r.end.x - 5, r.get_center().y),
@@ -254,7 +258,7 @@ func _run() -> void:
 		if root.gui_get_hovered_control() == console:
 			on_console = at
 			break
-	check(on_console.x >= 0, "a spot on the console's leather")
+	check(on_console.x >= 0, "a spot on the tray's lacquer")
 	_button(on_console, true)
 	_button(on_console, false)
 	await _wait(0.3)
@@ -262,7 +266,7 @@ func _run() -> void:
 	for i in g.marks.size():
 		if g.marks[i] & (1 << f):
 			marks_after += 1
-	check(marks_after == marks_before and not hand.dragging(), "a click on the console reaches nothing in the world")
+	check(marks_after == marks_before and not hand.dragging(), "a click on the tray reaches nothing in the world")
 
 	# 5. Build mode: a drag over claimed floor builds the room, ending where the button came up.
 	var la := _block_on_screen(g, cam, me.heart, Vector2i(3, 2), [a, b, c, edge])

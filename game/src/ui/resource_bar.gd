@@ -1,6 +1,6 @@
 class_name ResourceBar
 extends PanelContainer
-## The resources on the HUD's top bar: gold (and the vault's capacity), souls, research, crafting
+## The resources in the HUD's top-left capsule: gold (and the vault's capacity), souls, research, crafting
 ## and the payday countdown, each a big painted icon and a number in the display face on the
 ## lacquer; a small stamped word under the number only when there's news (the vault is FULL, the
 ## wage bill is SHORT). Each has a tooltip (the vault's capacity, the wage bill); numbers tick up
@@ -11,7 +11,7 @@ var client: Client
 var tooltip: UiTooltip
 
 ## The icons' size on the bar.
-const ICON := 44.0
+const ICON := 40.0
 
 var _items: Dictionary = {}  # key -> {box, value: Label, caption: Label, icon: TextureRect, text}
 var _cap := 0
@@ -24,14 +24,14 @@ func _ready() -> void:
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 18)
+	hb.add_theme_constant_override("separation", 14)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hb)
-	_add(hb, "gold", "gold", "", 78)
+	_add(hb, "gold", "gold", "", 62)
 	_add(hb, "souls", "soul", "", 44)
-	_add(hb, "research", "research", "", 36)
-	_add(hb, "craft", "craft", "", 36)
-	_add(hb, "payday", "clock", "", 56)
+	_add(hb, "research", "research", "", 30)
+	_add(hb, "craft", "craft", "", 30)
+	_add(hb, "payday", "clock", "", 52)
 
 
 func setup(c: Client, tip: UiTooltip) -> void:
@@ -70,7 +70,7 @@ func _add(parent: Control, key: String, icon_name: String, caption: String, min_
 	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	parent.add_child(box)
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 8)
+	hb.add_theme_constant_override("separation", 6)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(hb)
 	var ic := TextureRect.new()
@@ -90,7 +90,7 @@ func _add(parent: Control, key: String, icon_name: String, caption: String, min_
 	hb.add_child(vb)
 	var v := Label.new()
 	v.theme_type_variation = "Value"
-	v.add_theme_font_size_override("font_size", 29)
+	v.add_theme_font_size_override("font_size", 27)
 	v.text = "-"
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(v)
@@ -98,7 +98,7 @@ func _add(parent: Control, key: String, icon_name: String, caption: String, min_
 	cap.theme_type_variation = "Caption"
 	cap.text = caption
 	cap.visible = caption != ""
-	cap.add_theme_font_size_override("font_size", 11)
+	cap.add_theme_font_size_override("font_size", 13)
 	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(cap)
 	_items[key] = {"box": box, "value": v, "caption": cap, "icon": ic, "text": vb}
@@ -139,7 +139,7 @@ func _set_value(key: String, text: String, color := UiTheme.TEXT) -> void:
 ## Narrow screens (a big UI scale): tighter spacing.
 func set_compact(on: bool) -> void:
 	var hb := get_child(0) as HBoxContainer
-	hb.add_theme_constant_override("separation", 8 if on else 18)
+	hb.add_theme_constant_override("separation", 6 if on else 14)
 
 
 ## The small word under a value ("" hides it).

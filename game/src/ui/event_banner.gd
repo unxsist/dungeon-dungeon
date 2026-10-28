@@ -78,7 +78,7 @@ func _ready() -> void:
 	slip.add_child(vb)
 	_over = Label.new()
 	_over.theme_type_variation = "Caption"
-	_over.add_theme_font_size_override("font_size", 13)
+	_over.add_theme_font_size_override("font_size", 14)
 	_over.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_over.add_theme_color_override("font_color", UiTheme.INK_BAD)
 	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE

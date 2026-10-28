@@ -53,7 +53,7 @@ const LINE_2 := Color("c8902a")
 ## Text on lacquer: cream, parchment, muted tan.
 const TEXT := Color("f6ebd3")
 const TEXT_2 := Color("e6d2ac")
-const TEXT_3 := Color("c4a07e")
+const TEXT_3 := Color("d6b690")
 ## The ember accent (selection, call to action), and its hover / pressed shades.
 const LAVA := Color("e8452c")
 const LAVA_HI := Color("ff7a2e")
@@ -71,7 +71,7 @@ const TAN := Color("c9ae7e")
 ## Ink: text, secondary, muted.
 const INK := Color("2b1610")
 const INK_2 := Color("5a3f30")
-const INK_3 := Color("8a6e58")
+const INK_3 := Color("75584a")
 ## States on paper.
 const INK_GOOD := Color("2e7d32")
 const INK_WARN := Color("a8620a")
@@ -195,12 +195,45 @@ static func paint_tex(piece: String) -> Texture2D:
 	var it: ImageTexture = null
 	if ResourceLoader.exists(path):
 		var img: Image = (load(path) as Texture2D).get_image()
-		if not img.has_mipmaps():
-			img.generate_mipmaps()  # ICONS: shrinks cleanly (the 2D filter is mipmapped)
+		if _mipmapped(piece):
+			if not img.has_mipmaps():
+				img.generate_mipmaps()  # ICONS: shrinks cleanly (the 2D filter is mipmapped)
+		elif img.has_mipmaps():
+			img.clear_mipmaps()
 		it = ImageTexture.create_from_image(img)
 		it.set_size_override(img.get_size() / 2)
 	_textures[key] = it
 	return it
+
+
+## paint-float: whether a kit piece gets mipmaps. 9-slice frames don't: their corners always draw
+## at 0.5-1x of the 2x art (1080p-4K), where a mipmapped (trilinear) filter blends in the half-size
+## level and blurs every frame (badly at 1440p); plain linear stays crisp. Pictures drawn far below
+## their size (icons, glyphs, mascots) keep them, except the big ones drawn near their size.
+static func _mipmapped(piece: String) -> bool:
+	if UiPaintSlices.TABLE.get(piece, {}).has("margins"):
+		return false
+	return not (piece.begins_with("hud_map_bezel") or piece == "frame_photo")
+
+
+## Pad (UI units) around a floating piece for its baked drop shadow (art/tools/ui_assets.py FLOAT_PAD).
+const FLOAT_PAD := 14.0
+
+
+## A floating HUD frame: the kit piece over its own soft drop shadow (<piece>_float, made by
+## ui_assets.py), drawn so the piece itself fills the control and the shadow spills around it.
+## pad: content padding (negative: the piece's slice margins).
+static func paint_float(piece: String, pad := Vector4(-1, -1, -1, -1), tint := Color.WHITE) -> StyleBoxTexture:
+	var m: Array = UiPaintSlices.TABLE.get(piece, {}).get("margins", [8, 8, 8, 8])
+	var p := Vector4(pad.x if pad.x >= 0 else m[0], pad.y if pad.y >= 0 else m[1], pad.z if pad.z >= 0 else m[2], pad.w if pad.w >= 0 else m[3])
+	if not paint_tex(piece + "_float"):
+		return paint(piece, p, tint)
+	var sb := paint(piece + "_float", p, tint)
+	sb.expand_margin_left = FLOAT_PAD
+	sb.expand_margin_top = FLOAT_PAD
+	sb.expand_margin_right = FLOAT_PAD
+	sb.expand_margin_bottom = FLOAT_PAD
+	return sb
 
 
 ## A painted 9-slice frame: the kit piece with its margins (UiPaintSlices), content padding pad
@@ -485,18 +518,18 @@ static func _build(on_paper: bool) -> Theme:
 	t.set_constant("outline_size", "TitleLight", 9)
 	_label(t, "Heading", font("heading"), 22, fg, shadow)
 	_label(t, "Value", font("title"), 24, fg, shadow)
-	_label(t, "Caption", font("caps"), 12, fg3)
+	_label(t, "Caption", font("caps"), 13, fg3)
 	_label(t, "Small", font(500), 16, fg2)
 	_label(t, "Body", font(500), 18, fg)
 	_label(t, "Bold", font(700), 18, fg)
 	_label(t, "Mono", font("mono"), 15, fg2)
-	_label(t, "KbdText", font(800), 12, INK)
+	_label(t, "KbdText", font(800), 13, INK)
 	_label(t, "TextGood", font(700), 16, INK_GOOD if on_paper else GOOD)
 	_label(t, "TextWarn", font(700), 16, INK_WARN if on_paper else WARN)
 	_label(t, "TextBad", font(700), 16, INK_BAD if on_paper else BAD)
 	_label(t, "TextAccent", font(700), 16, LAVA_LO if on_paper else LAVA_HI)
-	_label(t, "TextMuted", font(500), 15, fg3)
-	_label(t, "PillText", font(800), 12, fg2)
+	_label(t, "TextMuted", font(600), 16, fg3)
+	_label(t, "PillText", font(800), 14, fg2)
 	_label(t, "RetroText", font(600), 16, INK)
 	# On document pages.
 	_label(t, "DocTitle", font("title"), 40, DOC_INK)
@@ -633,7 +666,7 @@ static func _build(on_paper: bool) -> Theme:
 	# Bars: a brass-rimmed groove and a glossy fill (tinted: green by default).
 	t.set_stylebox("background", "ProgressBar", bar_track())
 	t.set_stylebox("fill", "ProgressBar", bar_fill(GOOD))
-	t.set_font_size("font_size", "ProgressBar", 12)
+	t.set_font_size("font_size", "ProgressBar", 14)
 
 	# Inputs: sunken paper fields, ink text.
 	var edit := paint("input", Vector4(14, 8, 14, 9))
