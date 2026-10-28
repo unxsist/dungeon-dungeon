@@ -7,7 +7,7 @@ extends Node3D
 ## requests. Only your own branch's drama shows.
 
 const SYNC_SEC := 0.25
-const LETTER_PX := 0.0042
+const LETTER_PX := 0.0024
 ## FX -> [text (%d: amount), colour, outline, life, scale, sound]
 const FLOATS := {
 	"drama_promoted": ["PROMOTED!", Color(1.0, 0.85, 0.3), Color(0.3, 0.12, 0.0), 2.4, 1.2, ""],
@@ -97,7 +97,9 @@ func _place_letters() -> void:
 		var pup := wv.creatures.get_puppet(id) if wv.creatures else null
 		s.visible = pup != null and pup.visible
 		if pup:
-			s.position = pup.global_position + Vector3(0, 3.4 + 0.12 * sin(_t * 3.0 + id), 0)
+			var c := client.state.get_creature(id)
+			var big := c != null and int(Defs.creature_prop(c.kind, "hp")) >= 150
+			s.position = pup.global_position + Vector3(0, (4.6 if big else 4.0) + 0.12 * sin(_t * 3.0 + id), 0)
 			s.rotation.z = 0.12 * sin(_t * 2.0 + id)
 
 

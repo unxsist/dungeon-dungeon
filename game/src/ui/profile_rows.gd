@@ -49,7 +49,10 @@ func show_creature(c: Creature) -> void:
 	_id = c.id
 	for ch in get_children():
 		ch.queue_free()
-	var two := c.traits.size() > 1
+	# One chip alone gets the whole effect; with company, the short version.
+	var status := int(c.career.get("eotm", 0) > 0) + int(int(c.career.get("letter", 0)) > 0) \
+		+ int(int(c.career.get("sick", 0)) > tick) + int(c.career.has("intern"))
+	var two := c.traits.size() + status > 1
 	for t: String in c.traits:
 		if not Defs.TRAIT_PROPS.has(t):
 			continue

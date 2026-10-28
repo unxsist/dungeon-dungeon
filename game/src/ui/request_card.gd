@@ -187,7 +187,7 @@ func _fill(r: Dictionary, s: String) -> void:
 	_title.text = String(r["title"])
 	_body.text = String(r["text"])
 	_reward.text = "Reward: %s" % r.get("rtext", "")
-	_penalty.text = "If you fail: %s" % r.get("ptext", "")
+	_penalty.text = "Penalty: %s" % r.get("ptext", "")
 	var offer := s == "offer"
 	var active := s == "active"
 	var done := s == "won" or s == "lost" or s == "declined"

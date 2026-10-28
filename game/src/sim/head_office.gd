@@ -17,11 +17,11 @@ extends RefCounted
 
 const REWARD_TEXT := {
 	"gold": "+%d gold", "souls": "+%d souls", "research": "+%d research", "free_hire": "A free hire",
-	"audit_delay": "Next audit %d s later",
+	"audit_delay": "Audit %d s later",
 }
 const PENALTY_TEXT := {
-	"pay_cut": "%d%% pay cut (your gold)", "surprise_audit": "A surprise audit", "mood_hit": "Morale -%d",
-	"restructuring": "Restructuring (someone goes)",
+	"pay_cut": "-%d%% of your gold", "surprise_audit": "A surprise audit", "mood_hit": "Morale -%d",
+	"restructuring": "Someone gets cut",
 }
 const NEPHEWS: Array[String] = ["Chad Archangelo", "Tyler Seraphson", "Brayden Halo-Smythe", "Kyle Cloudsworth",
 	"Hunter Harpington", "Connor Cherubini"]
