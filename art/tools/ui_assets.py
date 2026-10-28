@@ -52,6 +52,8 @@ def cut(path: pathlib.Path) -> list[str]:
 # name, and the HellOS art (the Impclip assistant, avatars, app tiles, the spinner, retro bits).
 # (Points of interest keep their paper stickers: they float over the 3D dungeon.)
 HELLOS_ICONS = ["hellos_kpi", "hellos_rooms", "hellos_spells", "hellos_traps", "hellos_status", "hellos_events"]
+# Generated but not shipped (transparency holes; the HellOS mark stands in for Head Office).
+HELLOS_SKIP = ["head_office", "stamp_approved"]
 HELLOS_ART = ["hellos_apps", "hellos_specials", "hellos_extra", "hellos_fix"]
 
 
@@ -59,7 +61,7 @@ HELLOS_ART = ["hellos_apps", "hellos_specials", "hellos_extra", "hellos_fix"]
 # these sources get their enclosed holes filled with the shape's colour.
 FILL_HOLES = {
     "head_office": "#F5B82E", "avatar_facilities": "#9C8B82", "avatar_rnd": "#62C8EA", "avatar_payroll": "#FF8A3D",
-    "avatar_hr": "#E8452C", "avatar_compliance": "#F3E9DC", "spell_heal": "#3ECF8E", "app_career": "#9C8B82",
+    "avatar_hr": "#E8452C", "avatar_compliance": "#F3E9DC", "spell_heal": "#3ECF8E",
 }
 
 
@@ -102,6 +104,8 @@ def hellos() -> None:
     (OUT / "hellos").mkdir(parents=True, exist_ok=True)
     for group in HELLOS_ART:
         for f in sorted((SRC / group).glob("*.png")):
+            if f.stem.startswith("avatar_") or f.stem in HELLOS_SKIP:
+                continue  # (chat avatars are composed in code from the flat icons: UiTheme.avatar)
             size = "768x768" if f.stem == "signature" else "512x512"
             magick(*cut(source(f)), "-resize", size, str(OUT / "hellos" / f.name))
 
