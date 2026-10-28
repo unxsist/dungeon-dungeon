@@ -26,30 +26,34 @@ static func _find_director(from: Node) -> AudioDirector:
 	return found[0] as AudioDirector
 
 
-## A paper card arriving: drops in from a little above with a wobble, fading up (to the scale fit()
-## gave it).
+## A paper card arriving: drops in from a little above with a wobble, fading up.
 static func flutter_in(c: Control, delay := 0.0) -> void:
-	var k: float = c.get_meta("fit", 1.0)
 	c.pivot_offset = c.size * 0.5
 	c.modulate.a = 0.0
-	c.scale = Vector2(0.92, 0.92) * k
+	c.scale = Vector2(0.92, 0.92)
 	c.rotation = deg_to_rad(-2.5)
 	var tw := c.create_tween().set_parallel(true).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(c, "modulate:a", 1.0, 0.18).set_delay(delay)
-	tw.tween_property(c, "scale", Vector2(k, k), 0.32).set_delay(delay)
+	tw.tween_property(c, "scale", Vector2.ONE, 0.32).set_delay(delay)
 	tw.tween_property(c, "rotation", 0.0, 0.4).set_delay(delay)
 
 
-## Shrink a centred window that is bigger than the screen space (area, minus a margin) to fit it,
-## around its centre (a big setup form at UI scale 1.25). Remembers the scale for flutter_in().
-static func fit(c: Control, area: Vector2, margin := 24.0) -> void:
+## Fit a window that sits in a centring container (whose own parent is no container) into the
+## screen space `area`: when the window is bigger than the area (minus a margin), the container is
+## scaled down to fit it (the setup forms and the binder at UI scale 1.25). A container would undo a
+## scale on the window itself the next time it sorts.
+static func fit(c: Control, area: Vector2, margin := 20.0) -> void:
+	var box := c.get_parent() as Control
+	if not box:
+		return
 	var need := c.get_combined_minimum_size()
 	var k := 1.0
 	if need.x > 0.0 and need.y > 0.0:
 		k = minf(1.0, minf((area.x - margin * 2.0) / need.x, (area.y - margin * 2.0) / need.y))
-	c.set_meta("fit", k)
-	c.pivot_offset = c.size * 0.5
-	c.scale = Vector2(k, k)
+	box.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	box.scale = Vector2(k, k)
+	box.position = Vector2.ZERO
+	box.size = area / k
 
 
 ## Buttons of a column sliding in from the left, one after the other.

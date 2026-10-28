@@ -50,17 +50,10 @@ static func plate(text: String, icon_name: String, caption: String, w: float, h 
 	tag.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(tag)
-	var go := TextureRect.new()
+	var go := tilted("chevron", Vector2(26, 26), -90.0)
 	go.name = "Go"
-	go.texture = UiTheme.paint_tex("chevron")
-	go.custom_minimum_size = Vector2(26, 26)
-	go.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	go.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	go.pivot_offset = Vector2(13, 13)
-	go.rotation = -PI * 0.5
 	go.modulate.a = 0.0
-	go.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(go)
 	b.mouse_entered.connect(func() -> void:
 		if not b.disabled:
@@ -112,6 +105,25 @@ static func socket(icon_name: String, px: float) -> TextureRect:
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	s.add_child(ic)
 	return s
+
+
+## A kit picture turned by deg (a wax seal set at an angle, the chevron pointing right), in a holder
+## so a container laying it out keeps the turn (containers reset their children's rotation).
+static func tilted(piece: String, px: Vector2, deg: float) -> Control:
+	var holder := Control.new()
+	holder.custom_minimum_size = px
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var r := TextureRect.new()
+	r.texture = UiTheme.paint_tex(piece)
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	r.size = px
+	r.pivot_offset = px * 0.5
+	r.rotation = deg_to_rad(deg)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(r)
+	holder.resized.connect(func() -> void: r.position = (holder.size - px) * 0.5)
+	return holder
 
 
 ## Normal / hover / pressed / disabled from a plate and its lit version.

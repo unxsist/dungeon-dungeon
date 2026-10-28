@@ -318,7 +318,9 @@ func _process(delta: float) -> void:
 	# The sign swings a little on its chain; the Imp sips.
 	_sign.pivot_offset = Vector2(_sign.size.x * 0.5, 0)
 	_sign.rotation = sin(_t * 1.4) * 0.018
-	_mascot.rotation = sin(_t * 0.9) * 0.008
+	for page: Control in [_stack, _settings, _files]:
+		if page.visible:
+			MenuFx.fit(page, size)  # (the window may have been resized)
 
 
 func _unhandled_input(event: InputEvent) -> void:

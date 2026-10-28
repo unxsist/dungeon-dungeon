@@ -13,7 +13,7 @@ enum Tab { GAMEPLAY, VIDEO, AUDIO, CONTROLS, ACCESS }
 const TABS := [["Gameplay", "mi_gameplay"], ["Video", "mi_video"], ["Audio", "mi_audio"],
 	["Controls", "mi_controls"], ["Accessibility", "mi_access"]]
 const LABEL_W := 250.0
-const PAGE := Vector2(930, 600)
+const PAGE := Vector2(930, 640)
 ## The binder art at its own size (1x; its rings must not stretch): 9-slice margins in px.
 const BINDER := "res://assets/ui/paint/menu_binder.png"
 const BINDER_MARGINS := Vector4(226, 64, 74, 64)
@@ -50,9 +50,9 @@ func _ready() -> void:
 	sb.texture_margin_right = BINDER_MARGINS.z
 	sb.texture_margin_bottom = BINDER_MARGINS.w
 	sb.content_margin_left = 262
-	sb.content_margin_top = 58
+	sb.content_margin_top = 70
 	sb.content_margin_right = 104
-	sb.content_margin_bottom = 56
+	sb.content_margin_bottom = 72
 	binder.add_theme_stylebox_override("panel", sb)
 	binder.z_index = 1
 	row.add_child(binder)
@@ -120,14 +120,8 @@ func _ready() -> void:
 	_sub.add_theme_font_size_override("font_size", 19)
 	_sub.add_theme_color_override("font_color", UiTheme.INK_2)
 	titles.add_child(_sub)
-	var seal := TextureRect.new()
-	seal.texture = UiTheme.paint_tex("wax_seal")
-	seal.custom_minimum_size = Vector2(80, 80)
-	seal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	seal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var seal := MenuPlates.tilted("wax_seal", Vector2(80, 80), 10.0)
 	seal.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	seal.pivot_offset = Vector2(40, 40)
-	seal.rotation = deg_to_rad(10)
 	head.add_child(seal)
 	vb.add_child(HSeparator.new())
 	var well := MarginContainer.new()

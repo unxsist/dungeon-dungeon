@@ -53,6 +53,8 @@ var _bubble: Label
 var _tail: TextureRect
 var _foot: Control
 var _polaroid: Control
+## Dims the dungeon behind an open dialog.
+var _scrim: ColorRect
 var _t := 0.0
 var _leaving := false
 var _quip := 0
@@ -137,6 +139,11 @@ func _ready() -> void:
 	_foot = _build_foot()
 	_build_stage()
 
+	_scrim = ColorRect.new()
+	_scrim.color = Color(UiTheme.BG, 0.6)
+	_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_scrim)
 	_dialogs = CenterContainer.new()
 	_dialogs.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_dialogs.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -290,6 +297,7 @@ func _layout() -> void:
 	_stage.scale = Vector2(k, k)
 	_stage.position = size - STAGE * k
 	_polaroid.scale = Vector2(k, k)
+	_polaroid.position = Vector2(64 + CARD_W + 30, 300) * k
 	_foot.scale = Vector2(k, k)
 	_foot.pivot_offset = _foot.size * Vector2(0.5, 1.0)
 
@@ -397,7 +405,7 @@ func _hover(b: Button) -> void:
 
 ## Quit asks first, on a pink slip.
 func _confirm_quit() -> void:
-	Hell95Dialog.ask(self, "Clocking out?", "Are you sure you want to leave the office?\nYour soul will be kept on file.",
+	Hell95Dialog.ask(self, "Clocking out?", "Leave the office for today?\nYour soul will be kept on file.",
 		["Clock out", "Stay"], func(i: int) -> void:
 			if i == 0:
 				get_tree().quit())
@@ -406,11 +414,8 @@ func _confirm_quit() -> void:
 ## The newest save as a snapshot clipped to a card next to Continue (shown on hover), and its caption.
 func _build_polaroid(cont: Button) -> Control:
 	var slot := SaveSlots.latest()
-	var p := PanelContainer.new()
+	var p := Control.new()
 	p.name = "Snapshot"
-	p.add_theme_stylebox_override("panel", UiTheme.paint("card", Vector4(18, 18, 18, 16)))
-	UiTheme.paper(p)
-	p.position = Vector2(64 + CARD_W + 26, 318)
 	p.rotation = deg_to_rad(2.0)
 	p.z_index = 5
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -418,11 +423,16 @@ func _build_polaroid(cont: Button) -> Control:
 	add_child(p)
 	if slot == "":
 		return p
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UiTheme.paint("card", Vector4(18, 18, 18, 16)))
+	UiTheme.paper(card)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(card)
 	var meta := SaveSlots.meta(slot)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_child(vb)
+	card.add_child(vb)
 	var img := TextureRect.new()
 	img.texture = SaveSlots.thumbnail(slot)
 	img.custom_minimum_size = Vector2(340, 191)
@@ -442,8 +452,8 @@ func _build_polaroid(cont: Button) -> Control:
 	clip.texture = UiTheme.paint_tex("paperclip")
 	clip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	clip.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	clip.size = Vector2(40, 70)
-	clip.position = Vector2(30, -26)
+	clip.size = Vector2(34, 64)
+	clip.position = Vector2(300, -22)
 	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(clip)
 	var tag: Label = cont.find_child("Caption", true, false) as Label
@@ -515,14 +525,8 @@ func _dialog(title_text: String, sub_text: String, form := "FORM 1") -> Array:
 	s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	s.custom_minimum_size = Vector2(560, 0)
 	head.add_child(s)
-	var seal := TextureRect.new()
-	seal.texture = UiTheme.paint_tex("wax_seal")
-	seal.custom_minimum_size = Vector2(84, 84)
-	seal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	seal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var seal := MenuPlates.tilted("wax_seal", Vector2(84, 84), -12.0)
 	seal.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	seal.rotation = deg_to_rad(-8)
-	seal.pivot_offset = Vector2(42, 42)
 	top.add_child(seal)
 	vb.add_child(HSeparator.new())
 	return [p, vb]
@@ -893,6 +897,7 @@ func _set_front(on: bool) -> void:
 	_column.visible = on
 	_stage.visible = on
 	_foot.visible = on
+	_scrim.visible = not on
 	if not on:
 		_polaroid.visible = false
 
@@ -940,7 +945,8 @@ func open_settings() -> void:
 
 
 ## A dialog by name (dev flag --menu-dialog): skirmish (new), multiplayer, host, join, load,
-## credits, career, settings[:TAB], continue (the newest save's photo next to Continue).
+## credits, career, settings[:TAB], continue (the newest save's photo next to Continue), quit (the
+## pink slip that asks first).
 func open_dialog(dialog_name: String) -> void:
 	var parts := dialog_name.split(":")
 	match parts[0]:
@@ -962,6 +968,8 @@ func open_dialog(dialog_name: String) -> void:
 			open_settings()
 			if parts.size() > 1:
 				_settings.show_tab(int(parts[1]))
+		"quit":
+			_confirm_quit()
 		"continue":
 			var cont: Button = _menu.get_node("Continue")
 			_polaroid.visible = cont.visible
@@ -980,6 +988,9 @@ func _process(delta: float) -> void:
 	_mascot.scale = Vector2(1.0, 1.0 + sin(_t * 2.0 + 0.6) * 0.006)
 	if _hovered == "" and _t > _pose_until and _mascot.texture != UiTheme.paint_tex("mascot_present"):
 		_mascot.texture = UiTheme.paint_tex("mascot_present")
+	for d: Control in _dialogs.get_children():
+		if d.visible:
+			MenuFx.fit(d, size)  # (the window may have been resized)
 	_quip_t += delta
 	if _hovered == "" and _quip_t > QUIP_EVERY and _stage.visible:
 		_next_quip()
