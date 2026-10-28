@@ -48,6 +48,8 @@ var explore: Explore
 var corp: CorpEvents
 ## HR Office, Shredding & Recycling, Conference Room and Server Room (remains, captives, meetings, fires).
 var room_rules: RoomRules
+## REPLAY: skirmish mutators (rule changes picked in the setup; GameState.mutators).
+var mutators: Mutators
 ## faction -> KeeperAI for keepers run by the computer.
 var keepers: Dictionary = {}
 ## Per faction: commands that changed nothing (invalid, unaffordable or no-ops).
@@ -96,6 +98,7 @@ func _init(initial_state: GameState) -> void:
 	explore = Explore.new(self)
 	corp = CorpEvents.new(self)
 	room_rules = RoomRules.new(self)
+	mutators = Mutators.new(self)  # REPLAY
 	_count_owned()
 
 
@@ -124,6 +127,7 @@ func step() -> Array:
 	_tick_intruders()
 	explore.tick()
 	corp.tick()
+	mutators.tick()  # REPLAY
 	rules.tick()
 	# AI keepers decide last: their commands apply at the start of the next step, against
 	# exactly the state they looked at.
@@ -314,7 +318,7 @@ func recruit_candidates(f: int) -> Array[int]:
 				ok = false
 		if ok:
 			candidates.append(kind)
-	return candidates
+	return mutators.recruit_filter(candidates)  # REPLAY: Bring Your Pet to Work
 
 
 ## Why the faction's portals can't recruit right now (Faction.recruit_block), "" when they can.
@@ -392,7 +396,7 @@ func _tick_payday() -> void:
 	var t := state.tick
 	if t > 0 and t % Defs.PAYDAY_TICKS == 0:
 		for c: Creature in state.creatures.values():
-			var wage: int = Defs.cprop(c.kind, "wage", 0)
+			var wage: int = mutators.wage(c.kind)  # REPLAY: Unpaid Internship, Mandatory Overtime
 			if wage > 0:
 				ai.add_owed(c, wage)
 		for f in state.factions.size():
@@ -470,6 +474,9 @@ func _run_command(f: int, cmd: Dictionary) -> void:
 	# Campaign hook: a mission only offers some rooms, spells and traps.
 	if not Objectives.allows_command(state, cmd):
 		notice(f, "Head Office hasn't approved that for this branch yet.", "", "no_unlock")
+		return
+	if not Mutators.allows_command(state, cmd):  # REPLAY: mutators (Paper-Thin Walls: no doors)
+		notice(f, "Fire code: no doors in an office with paper-thin walls.", "", "no_unlock")
 		return
 	match cmd.get("c", -1):
 		Cmd.MARK_DIG:
@@ -551,7 +558,7 @@ func _cmd_build_room(f: int, cmd: Dictionary) -> void:
 		return
 	var g := state.grid
 	var fac := state.factions[f]
-	var cost: int = Defs.room_prop(room, "cost")
+	var cost: int = mutators.room_cost(room)  # REPLAY: Budget Cuts
 	var gold := fac.gold
 	var built := 0
 	var broke := false

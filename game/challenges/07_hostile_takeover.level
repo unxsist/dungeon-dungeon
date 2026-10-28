@@ -1,0 +1,64 @@
+; Challenge: Hostile Takeover. The idea: raids. A strike force of five seasoned fighters against
+; Branch 13, whose Boss is at 60%. A dug corridor runs straight to their office. Plant the Rally
+; Flag near their Boss (or drop your fighters there) and close the branch inside six minutes.
+
+[mission]
+id = hostile_takeover
+title = Hostile Takeover
+region = Assessment Room 7
+pitch = Five fighters, one weakened rival and six minutes. Close Branch 13.
+seed = 9107
+par = 200
+start = {"gold": 1200, "souls": 400, "imps": 4, "research": 60}
+keeper = {"slot": 2, "name": "Branch 13", "ai": "off", "gold": 1500, "imps": 4, "boss": 0.6}
+medals = {"by": "time", "gold": 75, "silver": 120}
+say_brief = chl_intro
+
+[briefing]
+Branch 13 is under-performing, under-staffed and, as of this memo, under new management: yours. They just don't know it yet.
+
+You have five seasoned fighters. Plant the Rally Flag on their floor near their Boss (Spells tab) and everyone marches over, fights whoever is in the way and holds a very hostile meeting with the Boss until he falls. Performance Reviews soften up the welcoming committee.
+
+Their manager is napping. He wakes up after a minute. Close the branch within six.
+
+[debrief_won]
+Branch 13 is now under new management. Its old management is under the lava.
+
+[debrief_lost]
+Branch 13 is still trading. The board would like to discuss your future, briefly.
+
+[objectives]
+primary = {"id": "close", "kind": "close", "n": 1, "slot": 2, "text": "Close Branch 13", "hint": "Spells tab: Rally Flag on their floor near their Boss. Their office is down the corridor east"}
+fail = {"kind": "time", "secs": 360, "text": "Six minutes and Branch 13 is still trading. The board has questions."}
+
+[triggers]
+on = {"when": {"time": 2}, "do": [{"memo": "Branch 13's Boss is down the corridor east. Spells tab: plant the Rally Flag next to him.", "at": "d"}]}
+on = {"when": {"time": 60}, "do": [{"ai": 2, "level": "easy"}, {"memo": "Branch 13's manager woke up. He is not a morning person."}]}
+
+[markers]
+h = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 1, "level": 3}
+t = {"tile": "floor", "claim": true, "spawn": "TROLL", "owner": 1, "level": 3}
+d = {"tile": "floor", "claim": true, "spawn": "GOBLIN", "owner": 2, "level": 1}
+e = {"tile": "floor", "claim": true, "spawn": "HELLHOUND", "owner": 2, "level": 2}
+
+[map]
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%$$%%%%%####%%%%$$$%%%%%%%%%%%%%%%
+%%%,LLL,BBB,%$$%%%%%####%%%%$$$%%%,LLL,TTT,%%%
+%%%,LLL,BBB,%%%%%%%%####%%%%%%%%%%,LLL,TTT,%%%
+%%%,LLL,BBB,%%%%%%%%####%%%%%%%%%%,LLL,TTT,%%%
+%%%,,,,,,,,,%%%%%%%%####%%%%%%%%%%,,,,,,,,,%%%
+%%%%%%,,,%%%%%%%%%%%####%%%%%%%%%%%%%,,,%%%%%%
+%%%%%,,,,,%%%%%%%%%%####%%%%%%%%%%%%,,,,,%%%%%
+%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%,,,,,%%%%%
+%%%%%,,1,,..........................,,2,,%%%%%
+%%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%,,,,,%%%%%
+%%%%%,,,,,%%%%%%%%%%####%%%%%%%%%%%%,,,,,%%%%%
+%%%%,,,,,,,%%%%%%%%%####%%%%%%%%%%%d,d,,e,%%%%
+%%%%hthth,,%%%%%%%%%####%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%####%%...%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%$$$%%####%%.P.%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%$$$%%####%%...%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%####%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

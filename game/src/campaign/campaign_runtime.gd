@@ -63,6 +63,8 @@ static func intercept(owner: Node, args: Dictionary, boot: Dictionary) -> bool:
 
 
 static func on_session_started(owner: Node, c: Client, h: Node, w: Node, n: Node) -> void:
+	if ChallengeRuntime.on_session_started(owner, c, h, w, n):  # REPLAY: challenges run their own runtime
+		return
 	if c == null or not c.is_ready() or c.state.mission.is_empty():
 		return
 	var rt := CampaignRuntime.new()

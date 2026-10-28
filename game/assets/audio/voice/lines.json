@@ -559,5 +559,20 @@
 	],
 	"server_meltdown": [
 		"A server has melted down. IT Support would have been cheaper."
+	],
+	"chl_intro": [
+		"Welcome to the Employee Assessment Centre. You will be timed, judged, and filed. Good luck. We don't mean it."
+	],
+	"chl_gold": [
+		"Gold. Frame it. Head Office certainly won't."
+	],
+	"chl_silver": [
+		"Silver. Second place in Hell is still a very warm place."
+	],
+	"chl_bronze": [
+		"Bronze. Technically, a medal. Technically."
+	],
+	"chl_failed": [
+		"Assessment failed. HR has added a note to your file. It's a long note."
 	]
 }

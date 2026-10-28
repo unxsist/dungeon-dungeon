@@ -84,6 +84,9 @@ const LINES := {
 	# Rooms part.
 	"hr_hero": [60.0, 1], "hr_processed": [60.0, 1], "temp_hired": [45.0, 1],
 	"server_fire": [45.0, 2], "server_meltdown": [45.0, 2],
+	# REPLAY: challenges (the start and the medal).
+	"chl_intro": [999.0, 1, true], "chl_gold": [0.0, 4, true], "chl_silver": [0.0, 4, true], "chl_bronze": [0.0, 4, true],
+	"chl_failed": [0.0, 4, true],
 }
 const STALE := 6.0  # seconds a queued line may wait
 const GAP := 0.6  # silence between two lines

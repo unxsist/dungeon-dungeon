@@ -1,0 +1,56 @@
+; Challenge: Quarterly Targets. The idea: mining. A race against Branch 13 (Easy AI) on a mirrored
+; site: the first branch to mine 4,000 gold wins. Gold veins, a Treasury to keep it in, five imps each.
+
+[mission]
+id = quarterly_targets
+title = Quarterly Targets
+region = Assessment Room 5
+pitch = Branch 13 has the same site, the same imps and the same target. Mine 4,000 gold first.
+seed = 9105
+par = 200
+start = {"gold": 600, "souls": 300, "imps": 5}
+keeper = {"slot": 2, "name": "Branch 13", "ai": "easy", "gold": 600, "souls": 300, "imps": 5}
+medals = {"by": "time", "gold": 130, "silver": 170}
+say_brief = chl_intro
+
+[briefing]
+Quarter end. Head Office has set you and Branch 13 the same target: 4,000 gold mined. The first branch to hit it gets the bonus. The other one gets a performance review.
+
+Mark gold veins for digging, summon more imps with souls (they work, they don't complain), and keep the Treasury big enough to hold it all.
+
+Branch 13 is run by a manager who has done this before, slowly.
+
+[debrief_won]
+Target hit, bonus banked. Branch 13 has been sent on a motivational course.
+
+[debrief_lost]
+Branch 13 hit the target first. They will not stop talking about it at the Christmas party.
+
+[objectives]
+primary = {"id": "race", "kind": "race", "n": 4000, "stat": "gold", "text": "Mine 4,000 gold before Branch 13", "hint": "Mark gold for digging; more imps dig faster (Spells tab: Summon Imp)", "fail_text": "{rival} hit the target first. Your quarter has been reviewed."}
+
+[triggers]
+on = {"when": {"time": 2}, "do": [{"memo": "First to mine 4,000 gold wins. Gold veins glitter; mark them for digging."}]}
+
+[markers]
+
+[map]
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%$$$%%%%%%%####%%%%%%%$$$%%%%%%%%%%
+%%%%%%%%%$$$$%%%%%%%####%%%%%%%$$$$%%%%%%%%%
+%%%%%%%%%%$$%%%%%%%%%##%%%%%%%%%$$%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%,,,,,%%%%%%%%$$%%%%%%$$%%%%%%%%,,,,,%%%%
+%%%%,,,,,%%%%%%%%$$%%%%%%$$%%%%%%%%,,,,,%%%%
+%%%%,,1,,,,o,%%%%%%%%%%%%%%%%%%,o,,,,2,,%%%%
+%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%,,,,,%%%%
+%%%%,,,,,%%%%%%%%%%%%%%%%%%%%%%%%%%,,,,,%%%%
+%%%%%,%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%,%%%%%
+%%%,TTT,%%%%$$$%%%%%####%%%%%$$$%%%%,TTT,%%%
+%%%,TTT,%%%%$$$$%%%%####%%%%$$$$%%%%,TTT,%%%
+%%%%%%%%%%%%%$$%%%%%%##%%%%%%$$%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%$$%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%$$%%%
+%%$$$%%%%%%%%%$$$%%%%%%%%%%$$$%%%%%%%%%$$$%%
+%%%%%%%%%%%%%%$$%%%%%%%%%%%%$$%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

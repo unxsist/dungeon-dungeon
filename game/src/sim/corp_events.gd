@@ -400,9 +400,10 @@ func speed_mult(c: Creature) -> float:
 
 ## Gold multiplier for mining (Black Friday).
 func gold_mult() -> float:
+	var k := sim.mutators.gold_mult() if sim.mutators else 1.0  # REPLAY: Budget Cuts
 	if state.corp_event == "black_friday" and _started:
-		return float(_prop("black_friday", "gold", 2.0))
-	return 1.0
+		return float(_prop("black_friday", "gold", 2.0)) * k
+	return k
 
 
 # --- Helpers --------------------------------------------------------------------------------

@@ -127,7 +127,7 @@ func remove_cmd(f: int, cmd: Dictionary) -> void:
 		return
 	if int(rec["s"]) != Defs.TrapState.BLUEPRINT:
 		var fac := state.factions[f]
-		var refund := int(int(Defs.trap_prop(rec["k"], "craft")) * Defs.TRAP_REFUND)
+		var refund := int((sim.mutators.craft_cost(rec["k"]) if sim.mutators else int(Defs.trap_prop(rec["k"], "craft"))) * Defs.TRAP_REFUND)  # REPLAY
 		sim.add_stock(f, fac.research, fac.craft + refund)
 	_remove(p, "dismantle")
 
@@ -188,7 +188,7 @@ func _craft() -> void:
 		if best.x < 0:
 			continue
 		var kind: int = state.arsenal.traps[best]["k"]
-		var cost: int = Defs.trap_prop(kind, "craft")
+		var cost: int = sim.mutators.craft_cost(kind) if sim.mutators else Defs.trap_prop(kind, "craft")  # REPLAY: Hellfire Sale
 		if fac.craft < cost:
 			continue
 		sim.add_stock(fac.id, fac.research, fac.craft - cost)
