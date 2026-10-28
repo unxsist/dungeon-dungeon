@@ -395,8 +395,23 @@ def painted_icons(only: list[str] | None = None) -> None:
             _painted_one(SRC / "paint_icons" / f"{kpi}.png", name)
 
 
+# ICONS: creature portraits in a polished brass ring (the kit's `ring`) instead of the old white sticker
+# rim: the round portraits as they were (art/inbox/ui/portraits_src/, from `portraits` and the staff
+# passes), clipped inside their ink ring, the brass ring laid over.
+def portrait_rims() -> None:
+    n = 256
+    ring = ROOT / "game/assets/ui/paint/ring.png"
+    for f in sorted((SRC / "portraits_src").glob("*.png")):
+        magick(str(f), "-resize", f"{n}x{n}",
+               "(", "-size", f"{n}x{n}", "xc:black", "-fill", "white", "-draw", f"circle {n / 2},{n / 2} {n / 2},{n / 2 - 110}", ")",
+               "-alpha", "off", "-compose", "copy_opacity", "-composite",
+               "(", str(ring), "-resize", f"{n}x{n}", ")", "-compose", "over", "-composite",
+               str(OUT / "portraits" / f.name))
+
+
 STEPS = {"paint": paint, "cursors": cursors, "icons": icons, "hellos_icons": lambda: icons(HELLOS_ICONS), "hellos": hellos, "frames": frames, "console": console, "singles": singles,
-         "portraits": portraits, "painted_icons": painted_icons}  # ICONS: painted_icons last (it wins)
+         "portraits": portraits, "painted_icons": painted_icons,
+         "portrait_rims": portrait_rims}  # ICONS: painted_icons last (it wins)
 
 if __name__ == "__main__":
     # Every step, or only the ones named: python3 art/tools/ui_assets.py icons hellos
