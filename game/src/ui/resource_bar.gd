@@ -1,15 +1,14 @@
 class_name ResourceBar
 extends PanelContainer
-## The KPI chips in the HUD's header (HellOS): gold (with a capacity meter), souls, research,
-## crafting and the payday countdown. Each chip has a tooltip; numbers tick up and down instead of
-## jumping. Draws no frame of its own. (Head counts are on the console's Staff page.)
+## The resources on the HUD's top bar: gold (and the vault's capacity), souls, research, crafting
+## and the payday countdown, each a painted icon, a number and a small caption on the lacquer.
+## Each has a tooltip; numbers tick up and down instead of jumping. Draws no frame of its own.
+## (Head counts are on the console's Staff page.)
 
 var client: Client
 var tooltip: UiTooltip
 
 var _items: Dictionary = {}  # key -> {box, value: Label, caption: Label, icon: TextureRect, text}
-var _gold_bar: ProgressBar
-var _gold_fill: StyleBoxFlat
 var _cap := 0
 var _pulse := 0.0
 ## Shown numbers ease towards the real ones.
@@ -20,20 +19,10 @@ func _ready() -> void:
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 6)
+	hb.add_theme_constant_override("separation", 10)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hb)
 	_add(hb, "gold", "gold", "GOLD", 92)
-	_gold_bar = ProgressBar.new()
-	_gold_bar.show_percentage = false
-	_gold_bar.custom_minimum_size = Vector2(0, 3)
-	_gold_bar.max_value = 1.0
-	_gold_bar.step = 0.001
-	_gold_fill = UiTheme.flat(UiTheme.GOLD, Color(0, 0, 0, 0), 0, 2, Vector4.ZERO)
-	_gold_bar.add_theme_stylebox_override("fill", _gold_fill)
-	_gold_bar.add_theme_stylebox_override("background", UiTheme.flat(UiTheme.SURFACE_3, Color(0, 0, 0, 0), 0, 2, Vector4.ZERO))
-	_gold_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	(_items["gold"]["text"] as VBoxContainer).add_child(_gold_bar)
 	_add(hb, "souls", "soul", "SOULS", 52)
 	_add(hb, "research", "research", "RESEARCH", 64)
 	_add(hb, "craft", "craft", "CRAFTING", 64)
@@ -80,30 +69,30 @@ func _add(parent: Control, key: String, icon_name: String, caption: String, min_
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(hb)
 	var ic := TextureRect.new()
-	ic.texture = UiTheme.icon(icon_name)
-	ic.custom_minimum_size = Vector2(28, 28)
+	ic.texture = UiTheme.kpi_icon(icon_name)
+	ic.custom_minimum_size = Vector2(34, 34)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ic.pivot_offset = Vector2(14, 14)
+	ic.pivot_offset = Vector2(17, 17)
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(ic)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 0)
+	vb.add_theme_constant_override("separation", -4)
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.custom_minimum_size = Vector2(min_w, 0)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(vb)
 	var v := Label.new()
 	v.theme_type_variation = "Value"
-	v.add_theme_font_size_override("font_size", 19)
+	v.add_theme_font_size_override("font_size", 22)
 	v.text = "-"
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(v)
 	var cap := Label.new()
 	cap.theme_type_variation = "Caption"
 	cap.text = caption
-	cap.add_theme_font_size_override("font_size", 10)
+	cap.add_theme_font_size_override("font_size", 9)
 	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(cap)
 	_items[key] = {"box": box, "value": v, "caption": cap, "icon": ic, "text": vb}
@@ -163,8 +152,6 @@ func _process(delta: float) -> void:
 	var full := me.gold >= _cap
 	_set_value("gold", UiTheme.num(_roll("gold", me.gold, delta)), UiTheme.TEXT if not full else UiTheme.WARN)
 	(_items["gold"]["caption"] as Label).text = "OF %s" % UiTheme.num(_cap) + ("  · FULL" if full else "")
-	_gold_bar.value = clampf(float(me.gold) / maxf(1.0, _cap), 0.0, 1.0)
-	_gold_fill.bg_color = UiTheme.WARN if full else UiTheme.GOLD
 	_set_value("souls", UiTheme.num(_roll("souls", me.souls, delta)))
 	_set_value("research", UiTheme.num(_roll("research", me.research, delta)))
 	_set_value("craft", UiTheme.num(_roll("craft", me.craft, delta)))

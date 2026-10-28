@@ -38,7 +38,8 @@ var _flash := 0.0
 
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", UiTheme.card(14))
+	add_theme_stylebox_override("panel", UiTheme.paper_card(14))
+	UiTheme.paper(self)
 	custom_minimum_size = Vector2(WIDTH, 0)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var vb := VBoxContainer.new()
@@ -60,7 +61,7 @@ func _ready() -> void:
 	head.add_child(_title)
 	_count = Label.new()
 	_count.theme_type_variation = "PillText"
-	_count.add_theme_stylebox_override("normal", UiTheme.pill(UiTheme.TEXT_2, Vector4(8, 0, 8, 1)))
+	_count.add_theme_stylebox_override("normal", UiTheme.pill(UiTheme.TAN, Vector4(8, 0, 8, 1), true))
 	head.add_child(_count)
 	_fold = Button.new()
 	_fold.theme_type_variation = "RowButton"
@@ -82,18 +83,12 @@ func _ready() -> void:
 	_body.add_child(_actions)
 
 
-## Panel art by name: HellOS check boxes, the Impclip assistant for the advisor, else the
-## tutorial's art (res://assets/ui/tutorial/<file>.png).
+## Panel art by name: the painted check boxes, else the tutorial's art
+## (res://assets/ui/tutorial/<file>.png: the advisor imp, Orientation Day...).
 static func art(file: String) -> Texture2D:
 	match file:
 		"check_done", "check_empty":
 			return UiTheme.check(file == "check_done")
-		"advisor":
-			if UiTheme.hellos("impclip_think"):
-				return UiTheme.hellos("impclip_think")
-		"orientation":
-			if UiTheme.hellos("app_orientation"):
-				return UiTheme.hellos("app_orientation")
 	var p := ART + file + ".png"
 	return UiTheme.texture(p) if ResourceLoader.exists(p) else null
 

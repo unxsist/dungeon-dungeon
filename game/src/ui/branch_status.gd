@@ -1,15 +1,16 @@
 class_name BranchStatus
 extends PanelContainer
-## The Boss and audit widgets of the HUD's header (HellOS). The Boss (the Heart internally) is a
-## service with an uptime monitor: "Boss uptime 87%", a status pill (Operational / Degraded / Major
-## outage) and a strip of bars, one per few seconds of recent history, like a status page. His icon
-## wakes up and shakes while he takes hits. The next Heavenly audit (hero wave) is a calendar
-## invite: "Audit · in 4:20", "Starting soon" in the warning window, "In progress · 5 auditors"
-## while heroes are about; it hides when waves are off.
+## The Boss and audit widgets on the HUD's top bar. The Boss (the Heart internally): his painted
+## head, "Boss uptime 87%" and a health bar (green, amber after hits, red when low; a pale ghost of
+## the last hits drains after it). His head wakes up and shakes while he takes hits. The next
+## Heavenly audit (hero wave): a halo, "in 4:20", "Starting soon" in the warning window, "5 on
+## site" while heroes are about; it hides when waves are off.
 
-## Seconds of history per uptime bar, and bars shown.
+## Kept for older callers: the uptime history is gone (the bar shows the HP).
 const BAR_SEC := 3.0
 const BARS := 20
+## The health bar's size.
+const HP_BAR := Vector2(150, 14)
 
 var client: Client
 var tooltip: UiTooltip
@@ -32,6 +33,8 @@ var _slot_min := 1.0
 var _slot_t := 0.0
 var _last_hp := -1
 var _hit_glow := 0.0
+## The fill's pale ghost: where the HP was a moment ago (drains after a hit).
+var _ghost := 1.0
 var _t := 0.0
 
 
@@ -52,7 +55,7 @@ func _ready() -> void:
 	heart.add_theme_constant_override("separation", 8)
 	heart.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	heart_box.add_child(heart)
-	_heart_icon = _icon("boss", 32)
+	_heart_icon = _icon("boss", 36)
 	heart.add_child(_heart_icon)
 	var hv := VBoxContainer.new()
 	hv.add_theme_constant_override("separation", 1)
@@ -76,18 +79,17 @@ func _ready() -> void:
 	_heart_value.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(_heart_value)
 	_state_pill = PanelContainer.new()
-	_state_pill.theme_type_variation = "PillGood"
-	_state_pill.add_theme_stylebox_override("panel", UiTheme.pill(UiTheme.GOOD, Vector4(7, 0, 7, 1)))
+	_state_pill.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	_state_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_state_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(_state_pill)
 	_state_label = Label.new()
-	_state_label.theme_type_variation = "TextGood"
-	_state_label.add_theme_font_size_override("font_size", 11)
+	_state_label.theme_type_variation = "Caption"
+	_state_label.add_theme_font_size_override("font_size", 9)
 	_state_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_state_pill.add_child(_state_label)
 	_heart_bar = Control.new()
-	_heart_bar.custom_minimum_size = Vector2(BARS * 6 + 46, 12)
+	_heart_bar.custom_minimum_size = HP_BAR
 	_heart_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_heart_bar.draw.connect(_draw_uptime)
 	hv.add_child(_heart_bar)
@@ -104,9 +106,7 @@ func _ready() -> void:
 	wave.add_theme_constant_override("separation", 8)
 	wave.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_wave_box.add_child(wave)
-	_wave_icon = _icon("audit", 28)
-	if UiTheme.hellos("calendar"):
-		_wave_icon.texture = UiTheme.hellos("calendar")
+	_wave_icon = _icon("audit", 34)
 	wave.add_child(_wave_icon)
 	var wv := VBoxContainer.new()
 	wv.add_theme_constant_override("separation", 0)
@@ -119,15 +119,13 @@ func _ready() -> void:
 	wtop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wv.add_child(wtop)
 	_wave_dot = Control.new()
-	_wave_dot.custom_minimum_size = Vector2(8, 8)
+	_wave_dot.custom_minimum_size = Vector2(0, 8)
 	_wave_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_wave_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_wave_dot.draw.connect(func() -> void:
-		_wave_dot.draw_circle(Vector2(4, 4), 3.5, _wave_dot.get_meta("color", UiTheme.LAVA)))
 	wtop.add_child(_wave_dot)
 	_wave_value = Label.new()
 	_wave_value.theme_type_variation = "Value"
-	_wave_value.add_theme_font_size_override("font_size", 17)
+	_wave_value.add_theme_font_size_override("font_size", 20)
 	_wave_value.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wtop.add_child(_wave_value)
 	_wave_caption = Label.new()
@@ -155,7 +153,7 @@ func setup(c: Client, tip: UiTooltip) -> void:
 
 func _icon(icon_name: String, px: float) -> TextureRect:
 	var ic := TextureRect.new()
-	ic.texture = UiTheme.icon(icon_name)
+	ic.texture = UiTheme.kpi_icon(icon_name)
 	ic.custom_minimum_size = Vector2(px, px)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -165,30 +163,19 @@ func _icon(icon_name: String, px: float) -> TextureRect:
 	return ic
 
 
-## The uptime strip: one rounded bar per slot (green, amber when he took hits, red when low), the
-## newest on the right; empty slots are grey.
+## The health bar: the painted groove, a pale ghost of recent damage, the fill in the state's colour.
 func _draw_uptime() -> void:
-	var w := 4.0
-	var gap := 2.0
-	var h := _heart_bar.size.y
-	for i in BARS:
-		var k := i - (BARS - _history.size())
-		var col := Color(UiTheme.SURFACE_3)
-		if k >= 0:
-			col = _state_color(_history[k])
-		var x := i * (w + gap)
-		_heart_bar.draw_rect(Rect2(x, 0, w, h), col)
-	# The live bar: the current slot so far.
-	var now := _state_color(_slot_min)
-	var x0 := BARS * (w + gap) + 4.0
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(now, 0.18)
-	sb.border_color = now
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(3)
-	_heart_bar.draw_style_box(sb, Rect2(x0, 0, _heart_bar.size.x - x0, h))
-	var frac := clampf(_slot_min, 0.0, 1.0)
-	_heart_bar.draw_rect(Rect2(x0 + 2, 2, (_heart_bar.size.x - x0 - 4) * frac, h - 4), now)
+	var r := Rect2(Vector2.ZERO, _heart_bar.size)
+	_heart_bar.draw_style_box(UiTheme.bar_track(), r)
+	var me := client.my_faction() if client and client.is_ready() else null
+	var frac := clampf(float(me.heart_hp) / Defs.HEART_HP, 0.0, 1.0) if me else 1.0
+	var inner := r.grow(-2.0)
+	var ghost := maxf(frac, _ghost)
+	if ghost > frac + 0.002:
+		_heart_bar.draw_style_box(UiTheme.bar_fill(Color("fff0d0")), Rect2(inner.position, Vector2(maxf(10.0, inner.size.x * ghost), inner.size.y)))
+	if frac > 0.0:
+		var col := _state_color(minf(frac, 1.0 if _hit_glow <= 0.0 else 0.99))
+		_heart_bar.draw_style_box(UiTheme.bar_fill(col.lightened(0.2)), Rect2(inner.position, Vector2(maxf(10.0, inner.size.x * frac), inner.size.y)))
 
 
 static func _state_color(frac: float) -> Color:
@@ -212,6 +199,7 @@ func _process(delta: float) -> void:
 		_hit_glow = 1.0
 	_last_hp = me.heart_hp
 	_hit_glow = maxf(0.0, _hit_glow - delta * 0.6)
+	_ghost = maxf(frac, move_toward(_ghost, frac, delta * 0.25) if _hit_glow < 0.5 else _ghost)
 	# Uptime history.
 	_slot_min = minf(_slot_min, frac)
 	_slot_t += delta
@@ -225,17 +213,16 @@ func _process(delta: float) -> void:
 	_heart_value.text = "%d%%" % ceili(frac * 100.0)
 	var col := _state_color(minf(frac, 1.0 if _hit_glow <= 0.0 else 0.99))
 	_heart_value.add_theme_color_override("font_color", UiTheme.TEXT if col == UiTheme.GOOD else col)
-	var state := "Operational" if col == UiTheme.GOOD else ("Degraded" if col == UiTheme.WARN else "Major outage")
+	var state := "· OPERATIONAL" if col == UiTheme.GOOD else ("· DEGRADED" if col == UiTheme.WARN else "· MAJOR OUTAGE")
 	if _state_label.text != state:
 		_state_label.text = state
-		_state_label.add_theme_color_override("font_color", col)
-		_state_pill.add_theme_stylebox_override("panel", UiTheme.pill(col, Vector4(7, 0, 7, 1)))
+		_state_label.add_theme_color_override("font_color", UiTheme.TEXT_3 if col == UiTheme.GOOD else col)
 	var beat := 1.0 + (0.12 if frac < 0.35 else 0.0) * maxf(0.0, sin(_t * 9.0))
 	_heart_icon.scale = Vector2.ONE * beat
 	_heart_icon.rotation = sin(_t * 40.0) * 0.12 * _hit_glow
 	# He wakes up while he's being hit.
 	var awake := _hit_glow > 0.0
-	_heart_icon.texture = UiTheme.icon("boss_hit" if awake else "boss")
+	_heart_icon.modulate = Color(1.25, 0.85, 0.8) if awake else Color.WHITE
 	_heart_caption.text = "BOSS UNDER ATTACK" if awake else "BOSS UPTIME"
 	_heart_caption.add_theme_color_override("font_color", UiTheme.BAD if awake else UiTheme.TEXT_3)
 

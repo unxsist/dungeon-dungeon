@@ -1,8 +1,9 @@
 class_name CreatureCard
 extends PanelContainer
-## Personnel file for one creature in the console's file box (a HellOS profile card): avatar,
-## title, level, a status pill for what it's doing, HP (level-scaled) and experience, mood /
-## energy / food as slim meters with their values, wage and wages owed, in two columns. Works for heroes and
+## Personnel file for one creature in the console's file box (a paper card; the Hud makes it a
+## paper surface): portrait, title, level, a stamped label for what it's doing, HP (level-scaled)
+## and experience, mood / energy / food as painted meters with their values, wage and wages owed,
+## in two columns. Works for heroes and
 ## rival keepers' creatures too (no needs, no wage; the side shows in the subtitle).
 
 signal closed
@@ -25,14 +26,14 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 4)
+	vb.add_theme_constant_override("separation", 2)
 	add_child(vb)
 
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 10)
 	vb.add_child(head)
 	_portrait = TextureRect.new()
-	_portrait.custom_minimum_size = Vector2(58, 58)
+	_portrait.custom_minimum_size = Vector2(52, 52)
 	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	head.add_child(_portrait)
@@ -80,7 +81,7 @@ func _ready() -> void:
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 18)
-	grid.add_theme_constant_override("v_separation", 5)
+	grid.add_theme_constant_override("v_separation", 1)
 	vb.add_child(grid)
 	for bar_name in ["HP", "XP", "Mood", "Energy", "Food"]:
 		var hb := HBoxContainer.new()
@@ -93,11 +94,11 @@ func _ready() -> void:
 		l.custom_minimum_size = Vector2(48, 0)
 		hb.add_child(l)
 		var pb := ProgressBar.new()
-		pb.custom_minimum_size = Vector2(0, 6)
+		pb.custom_minimum_size = Vector2(0, 10)
 		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		pb.show_percentage = false
-		var fill := UiTheme.flat(UiTheme.GOOD, Color(0, 0, 0, 0), 0, 999, Vector4.ZERO)
+		var fill := UiTheme.bar_fill(UiTheme.GOOD)
 		pb.add_theme_stylebox_override("fill", fill)
 		pb.set_meta("fill", fill)
 		hb.add_child(pb)
@@ -117,7 +118,7 @@ func _ready() -> void:
 	_money_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_child(_money_row)
 	var coin := TextureRect.new()
-	coin.texture = UiTheme.icon("gold")
+	coin.texture = UiTheme.kpi_icon("gold")
 	coin.custom_minimum_size = Vector2(22, 22)
 	coin.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	coin.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -130,7 +131,7 @@ func _ready() -> void:
 	_owed = Label.new()
 	_owed.theme_type_variation = "TextBad"
 	_owed.add_theme_font_size_override("font_size", 12)
-	_owed.add_theme_stylebox_override("normal", UiTheme.pill(UiTheme.BAD, Vector4(8, 0, 8, 1)))
+	_owed.add_theme_stylebox_override("normal", UiTheme.pill(UiTheme.BAD, Vector4(8, 0, 8, 1), true))
 	_money_row.add_child(_owed)
 	set_meta("drama", ProfileRows.mount(vb, _title, _sub))  # DRAMA: name, job title, traits
 
@@ -154,12 +155,12 @@ func show_creature(c: Creature, pinned: bool) -> void:
 	_activity.text = "● " + verb
 	var alarming := c.state in [Defs.CState.FIGHT, Defs.CState.STRIKE, Defs.CState.DAZED, Defs.CState.DOWN]
 	var idle := c.state in [Defs.CState.IDLE, Defs.CState.SLEEP, Defs.CState.HELD]
-	var col := UiTheme.BAD if alarming else (UiTheme.TEXT_2 if idle else UiTheme.GOOD)
-	_activity.add_theme_color_override("font_color", col)
-	_status.add_theme_stylebox_override("panel", UiTheme.pill(col, Vector4(8, 0, 9, 1)))
+	var col := UiTheme.BAD if alarming else (UiTheme.TAN if idle else UiTheme.GOOD)
+	_activity.add_theme_color_override("font_color", UiTheme.INK_BAD if alarming else (UiTheme.INK_2 if idle else UiTheme.INK_GOOD))
+	_status.add_theme_stylebox_override("panel", UiTheme.pill(col, Vector4(8, 0, 9, 1), true))
 	_blurb.text = UiCatalog.CREATURE_BLURBS.get(c.kind, "")
 	var max_hp := float(Defs.max_hp(c.kind, c.level))
-	_set_bar("HP", c.hp / max_hp, UiTheme.LAVA_HI if c.hp > 0 else UiTheme.TEXT_3, "%d / %d" % [c.hp, int(max_hp)] if c.hp > 0 else "Knocked out")
+	_set_bar("HP", c.hp / max_hp, UiTheme.LAVA_HI if c.hp > 0 else UiTheme.INK_3, "%d / %d" % [c.hp, int(max_hp)] if c.hp > 0 else "Knocked out")
 	var xp_row: bool = not Defs.is_hero(c.kind) and not Defs.creature_prop(c.kind, "worker")
 	(_bars["XP"][0] as Control).visible = xp_row
 	if xp_row:
@@ -187,5 +188,5 @@ func show_creature(c: Creature, pinned: bool) -> void:
 func _set_bar(bar_name: String, value: float, color: Color, text: String) -> void:
 	var pb: ProgressBar = _bars[bar_name][1]
 	pb.value = clampf(value, 0.0, 1.0) * 100.0
-	(pb.get_meta("fill") as StyleBoxFlat).bg_color = color
+	(pb.get_meta("fill") as StyleBoxTexture).modulate_color = color.lightened(0.08)
 	(_bars[bar_name][2] as Label).text = text

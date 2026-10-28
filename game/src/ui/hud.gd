@@ -1,21 +1,22 @@
 class_name Hud
 extends UiRoot
 ## In-game HUD, laid out like Dungeon Keeper 2's (a slim top bar and one bottom console, and an
-## otherwise clean view of the dungeon) and dressed as HellOS, Hell, Inc.'s corporate software.
-## Reads the client mirror only; tools go through the HandController.
+## otherwise clean view of the dungeon), painted as the furniture of a demonic CEO's office
+## (UiTheme: oxblood lacquer and brass, paper cards). Reads the client mirror only; tools go
+## through the HandController.
 ##
-##   top bar ........ the app header: HellOS mark and branch switcher, KPI chips (ResourceBar),
-##                    the Boss's uptime monitor and the audit invite (BranchStatus), game speed,
-##                    handbook and coffee break buttons
-##   info line ...... a pill under the header's middle: the tool in hand and its hint, or what
-##                    the pointer is on (a creature, a room) in one line
-##   console ........ the workspace: left the Site Plan widget (Minimap); centre an app-nav
-##                    sidebar (CommandPanel: Rooms, Spells, Traps, Staff = RosterPanel, Goals =
-##                    objectives_slot) beside a page of cards; right the notification badges
-##                    (WarningsStrip) and @HeadOffice's memo toasts (NoticeLog) over the file box:
-##                    the creature or room under the pointer or picked (CreatureCard / RoomCard),
-##                    else a digest of the goals (GoalsDigest). The hand's creatures stack as
-##                    avatars on the console's edge.
+##   top bar ........ a lacquer bar with a brass rail: the logo and branch plate, the resources
+##                    (ResourceBar), the Boss's health and the audit countdown (BranchStatus),
+##                    game speed, handbook and coffee break buttons
+##   info line ...... a paper sign hanging under the bar's middle: the tool in hand and its hint,
+##                    or what the pointer is on (a creature, a room) in one line
+##   console ........ the lacquer desk: left the site plan in a brass well (Minimap); centre a
+##                    column of lacquer nav plates (CommandPanel: Rooms, Spells, Traps, Staff =
+##                    RosterPanel, Goals = objectives_slot) beside a tray of paper tiles; right
+##                    the alert badges (WarningsStrip) and Head Office's memo slip (NoticeLog)
+##                    over the file box: the creature or room under the pointer or picked
+##                    (CreatureCard / RoomCard), else a digest of the goals (GoalsDigest), all on
+##                    paper. The hand's creatures sit on a brass plate on the console's edge.
 ##   in the world ... edge arrows and rings (AlertLayer), event banners (EventBanner) under the
 ##                    info line, Head Office's subtitles over the console, the tutorial's pointer
 ##   modal .......... help (F1), the pause menu (Esc), the results screen; debug overlay (F3)
@@ -37,7 +38,7 @@ const FOG_HOVER_SEC := 1.4
 const TOP_H := 54.0
 const CONSOLE_H := 200.0
 const MAP_PX := 200.0
-const MAP_PAD := 8.0
+const MAP_PAD := 12.0
 const DETAIL_W := 450.0
 const EDGE := 12.0
 ## Narrower than this (a big UI scale), the nav sidebar folds to icons.
@@ -210,8 +211,7 @@ func _ready() -> void:
 	add_child(results)
 
 
-## The slim top bar, the app header: HellOS mark and branch switcher, KPIs, the Boss and audits,
-## speed and menus.
+## The slim top bar: logo and branch plate, resources, the Boss and audits, speed and menus.
 func _build_top() -> void:
 	_top = PanelContainer.new()
 	_top.name = "TopBar"
@@ -227,17 +227,9 @@ func _build_top() -> void:
 	bar.add_theme_constant_override("separation", 8)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top.add_child(bar)
-	var logo := TextureRect.new()
-	logo.texture = UiTheme.hellos("hellos_mark")
-	logo.custom_minimum_size = Vector2(32, 32)
-	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_child(logo)
-	# The branch switcher (there is only the one branch; Head Office likes the dropdown).
+	# The branch's name plate, with the company's devil medallion.
 	_plate = PanelContainer.new()
-	_plate.add_theme_stylebox_override("panel", UiTheme.plate_panel())
+	_plate.add_theme_stylebox_override("panel", UiTheme.paint("logo_plate", Vector4(46, 4, 22, 5)))
 	_plate.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_plate.mouse_filter = Control.MOUSE_FILTER_STOP
 	bar.add_child(_plate)
@@ -249,22 +241,11 @@ func _build_top() -> void:
 	plate_text.add_theme_constant_override("separation", -2)
 	plate_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate_row.add_child(plate_text)
-	var ws := Label.new()
-	ws.theme_type_variation = "Caption"
-	ws.text = "HELL, INC."
-	ws.add_theme_font_size_override("font_size", 9)
-	plate_text.add_child(ws)
 	_branch = Label.new()
-	_branch.theme_type_variation = "Bold"
-	_branch.add_theme_font_size_override("font_size", 16)
+	_branch.theme_type_variation = "Heading"
+	_branch.add_theme_font_size_override("font_size", 17)
 	_branch.text = "Branch"
 	plate_text.add_child(_branch)
-	var chevron := Label.new()
-	chevron.text = "⌄"
-	chevron.theme_type_variation = "TextMuted"
-	chevron.add_theme_font_size_override("font_size", 18)
-	chevron.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	plate_row.add_child(chevron)
 	bar.add_child(_rule(30))
 
 	resources = ResourceBar.new()
@@ -289,11 +270,10 @@ func _build_top() -> void:
 	add_child(_speed)
 
 
-## A thin vertical rule for the header.
+## A gap in the header (the lacquer needs no rules).
 func _rule(h: float) -> Control:
-	var r := ColorRect.new()
-	r.color = UiTheme.LINE
-	r.custom_minimum_size = Vector2(1, h)
+	var r := Control.new()
+	r.custom_minimum_size = Vector2(6, h)
 	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r
@@ -313,12 +293,13 @@ func _build_console() -> void:
 	_console_bg.offset_bottom = 0
 	add_child(_console_bg)
 
-	# The Site Plan widget: a card with a title row over the map, standing on the console's edge.
+	# The site plan: a sunken brass-rimmed well with a caption over the map, standing on the
+	# console's edge.
 	var map_w := MAP_PX + MAP_PAD * 2.0
-	var map_h := MAP_PX + MAP_PAD * 2.0 + 24.0
+	var map_h := MAP_PX + MAP_PAD * 2.0 + 21.0
 	_map_frame = PanelContainer.new()
 	_map_frame.name = "SitePlan"
-	_map_frame.add_theme_stylebox_override("panel", UiTheme.card(MAP_PAD, UiTheme.SURFACE, 14))
+	_map_frame.add_theme_stylebox_override("panel", UiTheme.paint("well", Vector4(MAP_PAD, MAP_PAD + 1, MAP_PAD, MAP_PAD)))
 	_map_frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	_map_frame.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_map_frame.offset_left = EDGE
@@ -327,27 +308,22 @@ func _build_console() -> void:
 	_map_frame.offset_top = -EDGE - map_h
 	add_child(_map_frame)
 	var map_col := VBoxContainer.new()
-	map_col.add_theme_constant_override("separation", 4)
+	map_col.add_theme_constant_override("separation", 2)
 	map_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_map_frame.add_child(map_col)
 	var map_head := HBoxContainer.new()
 	map_head.add_theme_constant_override("separation", 6)
-	map_head.custom_minimum_size = Vector2(0, 20)
+	map_head.custom_minimum_size = Vector2(0, 18)
 	map_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	map_col.add_child(map_head)
 	var map_title := Label.new()
-	map_title.theme_type_variation = "Bold"
-	map_title.text = "Site Plan"
-	map_title.add_theme_font_size_override("font_size", 14)
+	map_title.theme_type_variation = "Caption"
+	map_title.text = "SITE PLAN"
+	map_title.add_theme_font_size_override("font_size", 12)
+	map_title.add_theme_color_override("font_color", UiTheme.GOLD)
+	map_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	map_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	map_head.add_child(map_title)
-	var live := Label.new()
-	live.theme_type_variation = "Caption"
-	live.text = "● LIVE"
-	live.add_theme_font_size_override("font_size", 10)
-	live.add_theme_color_override("font_color", UiTheme.LAVA_HI)
-	live.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	map_head.add_child(live)
 	minimap = Minimap.new()
 	minimap.custom_minimum_size = Vector2(MAP_PX, MAP_PX)
 	map_col.add_child(minimap)
@@ -384,11 +360,10 @@ func _build_console() -> void:
 	goals_scroll.add_child(objectives_slot)
 	commands.set_page(CommandPanel.Tab.GOALS, goals_scroll)
 
-	# The hand: an avatar stack on the console's edge, over the nav.
+	# The hand: portraits on a brass name plate on the console's edge, over the nav.
 	_hand_box = PanelContainer.new()
 	_hand_box.name = "InHand"
-	_hand_box.theme_type_variation = "Toast"
-	_hand_box.add_theme_stylebox_override("panel", UiTheme.flat(UiTheme.SURFACE_2, UiTheme.LINE_2, 1, 999, Vector4(12, 3, 6, 3)))
+	_hand_box.add_theme_stylebox_override("panel", UiTheme.paint("plate", Vector4(24, 5, 18, 6)))
 	_hand_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hand_box.visible = false
 	add_child(_hand_box)
@@ -399,6 +374,7 @@ func _build_console() -> void:
 	_hand_caption = Label.new()
 	_hand_caption.theme_type_variation = "Caption"
 	_hand_caption.add_theme_font_size_override("font_size", 11)
+	_hand_caption.add_theme_color_override("font_color", UiTheme.GOLD)
 	_hand_caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hand_row.add_child(_hand_caption)
 	_hand_grid = HBoxContainer.new()
@@ -426,13 +402,15 @@ func _build_console() -> void:
 	right.add_child(box)
 
 	digest = GoalsDigest.new()
-	digest.add_theme_stylebox_override("panel", UiTheme.card(12))
+	digest.add_theme_stylebox_override("panel", UiTheme.paper_card(14))
+	UiTheme.paper(digest)
 	digest.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	digest.watch(objectives_slot)
 	digest.open_goals.connect(func() -> void: commands.show_tab(CommandPanel.Tab.GOALS))
 	box.add_child(digest)
 	card = CreatureCard.new()
-	card.add_theme_stylebox_override("panel", UiTheme.card(12))
+	card.add_theme_stylebox_override("panel", UiTheme.paint("card", Vector4(14, 9, 14, 7)))
+	UiTheme.paper(card)
 	card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	card.visible = false
 	card.closed.connect(func() -> void:
@@ -440,7 +418,8 @@ func _build_console() -> void:
 		roster.selected_id = -1)
 	box.add_child(card)
 	room_card = RoomCard.new()
-	room_card.add_theme_stylebox_override("panel", UiTheme.card(12))
+	room_card.add_theme_stylebox_override("panel", UiTheme.paint("card", Vector4(14, 10, 14, 8)))
+	UiTheme.paper(room_card)
 	room_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	room_card.visible = false
 	room_card.closed.connect(func() -> void: pinned_room = Vector2i(-1, -1))
@@ -557,13 +536,10 @@ func show_console_tab(tab: Variant) -> void:
 func _build_banner() -> void:
 	_banner = PanelContainer.new()
 	_banner.name = "InfoLine"
-	var sb := UiTheme.flat(Color(UiTheme.SURFACE_2, 0.96), UiTheme.LINE_2, 1, 999, Vector4(8, 4, 18, 4))
-	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_size = 10
-	sb.shadow_offset = Vector2(0, 3)
-	_banner.add_theme_stylebox_override("panel", sb)
+	_banner.add_theme_stylebox_override("panel", UiTheme.paint("sign" if UiTheme.paint_tex("sign") else "tooltip", Vector4(26, 9, 30, 8)))
+	UiTheme.paper(_banner)
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(_banner, Control.PRESET_CENTER_TOP, Vector2(0, TOP_H + 8), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
+	_place(_banner, Control.PRESET_CENTER_TOP, Vector2(0, TOP_H - 2), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
 	add_child(_banner)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
@@ -705,7 +681,8 @@ func _hover_room() -> Dictionary:
 func _build_help() -> Control:
 	var memo := PanelContainer.new()
 	memo.theme_type_variation = "CardRaised"
-	memo.add_theme_stylebox_override("panel", UiTheme.raised(26, 18))
+	memo.add_theme_stylebox_override("panel", UiTheme.paper_raised(30))
+	UiTheme.paper(memo)
 	memo.set_anchors_preset(Control.PRESET_CENTER)
 	memo.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	memo.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -724,7 +701,7 @@ func _build_help() -> Control:
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(head)
 	var ic := TextureRect.new()
-	ic.texture = UiTheme.hellos("app_handbook")
+	ic.texture = UiTheme.kpi_icon("research")
 	ic.custom_minimum_size = Vector2(44, 44)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -743,10 +720,7 @@ func _build_help() -> Control:
 	title.text = "Keyboard shortcuts"
 	title.add_theme_font_size_override("font_size", 30)
 	titles.add_child(title)
-	var rule := ColorRect.new()
-	rule.color = UiTheme.LINE
-	rule.custom_minimum_size = Vector2(0, 1)
-	vb.add_child(rule)
+	vb.add_child(HSeparator.new())
 	var rows := [
 		["Left drag", "mark earth or gold to dig"],
 		["Left click", "pick up your creature / room info"],
@@ -786,7 +760,6 @@ func _build_help() -> Control:
 		k.theme_type_variation = "KbdText"
 		k.text = r[0]
 		k.add_theme_font_size_override("font_size", 14)
-		k.add_theme_color_override("font_color", UiTheme.TEXT)
 		cap.add_child(k)
 		var d := Label.new()
 		d.theme_type_variation = "Body"

@@ -11,7 +11,7 @@ var _title: Label
 var _sub: Label
 var _close: Button
 var _bar: ProgressBar
-var _bar_fill: StyleBoxFlat
+var _bar_fill: StyleBoxTexture
 var _bar_text: Label
 var _bar_box: Control
 var _lines: GridContainer
@@ -69,16 +69,16 @@ func _ready() -> void:
 	_bar_text.theme_type_variation = "Small"
 	_bar_text.add_theme_font_override("font", UiTheme.font("tnum"))
 	_bar_text.add_theme_font_size_override("font_size", 13)
-	_bar_text.add_theme_color_override("font_color", UiTheme.TEXT)
+	_bar_text.add_theme_color_override("font_color", UiTheme.INK)
 	bar_row.add_child(_bar_text)
 	_bar = ProgressBar.new()
 	_bar.show_percentage = false
 	_bar.max_value = 1.0
 	_bar.step = 0.001
-	_bar.custom_minimum_size = Vector2(0, 6)
+	_bar.custom_minimum_size = Vector2(0, 11)
 	_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_bar_fill = UiTheme.flat(UiTheme.GOOD, Color(0, 0, 0, 0), 0, 999, Vector4.ZERO)
+	_bar_fill = UiTheme.bar_fill(UiTheme.GOOD)
 	_bar.add_theme_stylebox_override("fill", _bar_fill)
 	bar_row.add_child(_bar)
 
@@ -110,7 +110,7 @@ func show_info(d: Dictionary, pinned: bool) -> void:
 	_bar_box.visible = not bar.is_empty()
 	if not bar.is_empty():
 		_bar.value = clampf(float(bar[0]), 0.0, 1.0)
-		_bar_fill.bg_color = bar[1]
+		_bar_fill.modulate_color = (bar[1] as Color).lightened(0.08)
 		_bar_text.text = bar[2]
 	var lines: Array = d.get("lines", [])
 	while _rows.size() < lines.size():
@@ -139,9 +139,9 @@ func show_info(d: Dictionary, pinned: bool) -> void:
 		(row[0] as Control).visible = i < lines.size()
 		if i < lines.size():
 			var line: Array = lines[i]
-			(row[1] as TextureRect).texture = UiTheme.icon(line[0]) if line[0] is String else line[0]
+			(row[1] as TextureRect).texture = UiTheme.kpi_icon(line[0]) if line[0] is String else line[0]
 			(row[2] as Label).text = line[1]
-			(row[2] as Label).add_theme_color_override("font_color", line[2] if line.size() > 2 else UiTheme.INK)
+			(row[2] as Label).add_theme_color_override("font_color", UiTheme.ink_of(line[2]) if line.size() > 2 else UiTheme.INK)
 	# Long lists of lines take one column each and leave no room for the blurb.
 	_lines.columns = 1 if lines.size() <= 2 else 2
 	_body.text = d.get("body", "")

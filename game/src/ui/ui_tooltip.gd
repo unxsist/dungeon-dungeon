@@ -1,6 +1,6 @@
 class_name UiTooltip
 extends PanelContainer
-## Rich HellOS tooltip (a raised card) drawn inside the HUD (so it scales with it and shows in screenshots).
+## Rich tooltip (a paper index card, its own paper surface) drawn inside the HUD (so it scales with it and shows in screenshots).
 ## attach(control, provider): provider() returns
 ##   {title, body, icon (Texture2D), lines: [[icon_name, text, color?], ...], hint}
 ## The tooltip never takes the mouse (every part ignores it, so it can't steal the hover from
@@ -26,6 +26,7 @@ var _last: Dictionary = {}
 
 func _ready() -> void:
 	theme_type_variation = "Tooltip"
+	UiTheme.paper(self)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_level = false
 	visible = false
@@ -52,7 +53,7 @@ func _ready() -> void:
 	_body = Label.new()
 	_body.theme_type_variation = "Body"
 	_body.add_theme_font_size_override("font_size", 16)
-	_body.add_theme_color_override("font_color", UiTheme.TEXT_2)
+	_body.add_theme_color_override("font_color", UiTheme.INK_2)
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_body.custom_minimum_size = Vector2(WIDTH - 36, 0)
 	vb.add_child(_body)
@@ -120,10 +121,10 @@ func _refresh() -> bool:
 		if i >= lines.size():
 			continue
 		var line: Array = lines[i]
-		(row[1] as TextureRect).texture = UiTheme.icon(line[0]) if line[0] is String else line[0]
+		(row[1] as TextureRect).texture = UiTheme.kpi_icon(line[0]) if line[0] is String else line[0]
 		var l: Label = row[2]
 		l.text = line[1]
-		l.add_theme_color_override("font_color", line[2] if line.size() > 2 else UiTheme.INK)
+		l.add_theme_color_override("font_color", UiTheme.ink_of(line[2]) if line.size() > 2 else UiTheme.INK)
 	_lines.visible = not lines.is_empty()
 	_hint.text = d.get("hint", "")
 	_hint.visible = _hint.text != ""

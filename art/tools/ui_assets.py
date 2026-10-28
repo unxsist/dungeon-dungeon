@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build game-ready UI art from the generated sources in art/inbox/ui/.
 
-    python3 art/tools/ui_assets.py [step ...]   (steps: cursors icons hellos_icons hellos frames console singles portraits)
+    python3 art/tools/ui_assets.py [step ...]   (steps: cursors icons hellos_icons hellos frames console singles portraits paint)
 
 Writes into game/assets/ui/:
   icons/<name>.png      trimmed, square, 256 px (resources, rooms, spells, status)
@@ -9,6 +9,9 @@ Writes into game/assets/ui/:
                         console / topbar / slot / tab_off / plate
   logo.png, logo_small.png, mascot.png, memo.png, results_victory.png, results_defeat.png
   portraits/<creature>.png  round badge portraits cut from art/inbox/<creature>/sheet.png
+  paint/<name>.png      the painted UI kit (the art notes, "Executive Lacquer"): 9-slice frames,
+                        buttons in every state, controls and small icons at 2x, plus src/ui/ui_paint_slices.gd
+                        (UiPaintSlices: the 9-slice margins and sizes in UI units, read by UiTheme.paint())
 and game/assets/cursors/cursor_<name>.png (128 px; prints the hotspots for HandController.CURSORS).
 Needs ImageMagick 7 (`magick`).
 """
@@ -39,9 +42,12 @@ def magick(*args: str) -> None:
 
 def bbox(path: pathlib.Path) -> str:
     """Crop geometry of the visible art: ignores the faint alpha haze the generator leaves around it."""
-    out = subprocess.run(["magick", str(path), "-alpha", "extract", "-threshold", "8%", "-format", "%@", "info:"],
-                         check=True, capture_output=True, text=True)
-    return out.stdout.strip()
+    # (A transparent border first: art that fills the canvas edge to edge trims by its corners otherwise.)
+    out = subprocess.run(["magick", str(path), "-alpha", "extract", "-threshold", "8%", "-bordercolor", "black", "-border", "1",
+                          "-format", "%@", "info:"], check=True, capture_output=True, text=True)
+    import re
+    w, h, x, y = (int(v) for v in re.match(r"(\d+)x(\d+)\+(-?\d+)\+(-?\d+)", out.stdout.strip()).groups())
+    return f"{w}x{h}+{max(0, x - 1)}+{max(0, y - 1)}"
 
 
 def cut(path: pathlib.Path) -> list[str]:
@@ -196,12 +202,163 @@ def cursors() -> None:
         print(f'cursor {name}: Vector2({hot[0]}, {hot[1]})')
 
 
-STEPS = {"cursors": cursors, "icons": icons, "hellos_icons": lambda: icons(HELLOS_ICONS), "hellos": hellos, "frames": frames, "console": console, "singles": singles,
+# --- The painted kit ("Executive Lacquer") ---------------------------------
+# name -> (source in art/inbox/ui/, width at 2x in px, 9-slice margins (left, top, right, bottom) in UI
+# units (1x) or None for a plain picture, options). Options:
+#   "edges": rebuild the straight edges between the corners from their middle column/row, so the
+#            stretched parts are perfectly uniform (the generator wobbles a little);
+#   "states": derive hover / pressed / disabled variants (<name>_hover.png, ...; "state_mods" overrides
+#             PAINT_STATES per piece);
+#   "patch": (l, t, r, b, y) px at 2x: repaint the plain centre inside those insets in the colour at
+#            (middle, y);
+#   "fill": a colour for holes the generator punched into a plain centre (see FILL_HOLES).
+# The width may be an ImageMagick geometry instead ("x48": 48 px high at 2x).
+PAINT = {
+    # Chrome
+    "console": ("paint_bars/console.png", 1024, (26, 26, 26, 6), {}),
+    "topbar": ("paint_bars/topbar.png", "x64", (19, 3, 19, 16), {}),
+    "well": ("paint_bars/well.png", 384, (30, 30, 30, 30), {}),
+    "panel_dark": ("paint_bars/panel_dark.png", 512, (24, 24, 24, 24), {}),
+    "plate": ("paint_bars/plate.png", 384, (22, 10, 22, 10), {}),
+    "ribbon": ("paint_bars/ribbon.png", 768, (70, 9, 70, 10), {}),
+    # Paper
+    "card": ("paint_paper/card.png", 512, (14, 14, 14, 14), {}),
+    "card_raised": ("paint_paper/card_raised.png", 512, (18, 18, 18, 18), {}),
+    "tooltip": ("paint_paper/tooltip.png", 384, (10, 10, 10, 10), {}),
+    "memo": ("paint_paper/memo.png", 307, (18, 17, 6, 4), {}),
+    "page": ("paint_paper/page.png", 640, (13, 31, 13, 13), {}),
+    "folder": ("paint_paper/folder.png", 512, (68, 28, 15, 15), {}),
+    # Buttons
+    "btn_primary": ("paint_buttons/btn_primary.png", 320, (18, 15, 18, 15), {"states": True}),
+    "btn_secondary": ("paint_buttons/btn_secondary.png", 320, (18, 15, 18, 15), {"states": True}),
+    "btn_danger": ("paint_buttons/btn_danger.png", 320, (18, 15, 18, 15), {"states": True}),
+    "btn_ghost": ("paint_buttons/btn_ghost.png", 320, (18, 15, 18, 15), {"states": True}),
+    "nav_off": ("paint_buttons/nav_off.png", 256, (11, 10, 11, 10), {"states": True}),
+    "nav_on": ("paint_buttons/nav_on.png", 256, (11, 10, 11, 10), {"states": True}),
+    "icon_btn": ("paint_buttons/icon_btn.png", 128, (16, 16, 16, 16), {"states": True}),
+    "keycap": ("paint_buttons/keycap.png", 64, (7, 6, 7, 8), {}),
+    # Tiles and small frames
+    "tile": ("paint_tiles/tile.png", 256, (12, 12, 12, 12), {"states": True, "state_mods": {"hover": ("106,104,100", 1.0), "disabled": ("90,45,100", 1.0)}}),
+    "tile_glow": ("paint_tiles/tile_glow.png", 256, (12, 12, 12, 12), {}),
+    "slot": ("paint_tiles/slot.png", 256, (18, 18, 18, 18), {}),
+    "ring": ("paint_tiles/ring.png", 128, None, {}),
+    "frame_photo": ("paint_tiles/frame_photo.png", 256, None, {}),
+    "badge_round": ("paint_tiles/badge_round.png", 96, None, {"states": True}),
+    "badge_round_warn": ("paint_tiles/badge_round_warn.png", 96, None, {"states": True}),
+    "shutter": ("paint_tiles/shutter.png", 256, (0, 0, 0, 6), {}),
+    # Controls
+    "bar_track": ("paint_controls/bar_track.png", "x24", (6, 5, 6, 5), {}),
+    "bar_fill": ("paint_controls/bar_fill.png", "x20", (5, 4, 5, 4), {}),
+    "check_off": ("paint_controls/check_off.png", 64, None, {"fill": "#F4E3C6"}),
+    "check_on": ("paint_controls/check_on.png", 64, None, {}),
+    "knob": ("paint_controls/knob.png", 56, None, {}),
+    "scroll_grabber": ("paint_controls/scroll_grabber.png", 16, (3, 5, 3, 5), {}),
+    "input": ("paint_controls/input.png", 384, (10, 10, 10, 10), {}),
+    "chip": ("paint_controls/chip.png", 152, (11, 10, 11, 10), {}),
+    "chevron": ("paint_controls/chevron.png", 48, None, {}),
+    # Office objects
+    "pink_slip": ("paint_extra/pink_slip.png", 512, (12, 30, 12, 12), {"fill": "#ECC5C1", "patch": (6, 58, 6, 6, 40)}),
+    "sign": ("paint_extra/sign.png", 320, (24, 12, 24, 5), {}),
+    "logo_plate": ("paint_extra/logo_plate.png", 416, (36, 10, 13, 10), {}),
+    "stamp_denied": ("paint_extra/stamp_denied.png", 384, None, {}),
+    "stamp_approved": ("paint_extra/stamp_approved.png", 384, None, {}),
+    "fax": ("paint_extra/fax.png", 192, None, {}),
+    # Small painted icons (the HUD's own; the ICONS pass repaints the rest)
+    **{n: (f"paint_icons/{n}.png", 256, None, {}) for n in ["kpi_gold", "kpi_soul", "kpi_research", "kpi_craft", "kpi_clock",
+                                                            "kpi_boss", "kpi_audit", "padlock", "new_badge", "wax_seal",
+                                                            "paperclip", "pin"]},
+}
+# Derived button states: ImageMagick -modulate (brightness, saturation, hue) and an alpha factor.
+PAINT_STATES = {"hover": ("112,108,100", 1.0), "pressed": ("86,100,100", 1.0), "disabled": ("80,20,100", 0.7)}
+
+
+def _clean_edges(path: pathlib.Path, m: tuple) -> None:
+    """Rebuild the straight edge bands between the corners from their middle column / row, so
+    stretching them is seamless. m = margins in px at 2x."""
+    info = subprocess.run(["magick", "identify", "-format", "%w %h", str(path)], check=True, capture_output=True, text=True)
+    w, h = (int(v) for v in info.stdout.split())
+    l, t, r, b = m
+    p = str(path)
+    bands = []
+    if w - l - r > 2:
+        for y, bh in ((0, t), (h - b, b)):
+            bands += ["(", p, "-crop", f"1x{bh}+{w // 2}+{y}", "+repage", "-scale", f"{w - l - r}x{bh}!", ")",
+                      "-geometry", f"+{l}+{y}", "-compose", "copy", "-composite"]
+    if h - t - b > 2:
+        for x, bw in ((0, l), (w - r, r)):
+            bands += ["(", p, "-crop", f"{bw}x1+{x}+{h // 2}", "+repage", "-scale", f"{bw}x{h - t - b}!", ")",
+                      "-geometry", f"+{x}+{t}", "-compose", "copy", "-composite"]
+    if bands:
+        magick(p, *bands, p)
+
+
+def paint(only: list[str] | None = None) -> None:
+    """The painted kit into game/assets/ui/paint/ and the slice table paint/slices.json."""
+    import json
+    out = OUT / "paint"
+    out.mkdir(parents=True, exist_ok=True)
+    table_path = ROOT / "art/work/ui_paint_slices.json"
+    table_path.parent.mkdir(parents=True, exist_ok=True)
+    table = json.loads(table_path.read_text()) if table_path.exists() else {}
+    for name, (src, width, margins, opts) in PAINT.items():
+        if only and name not in only:
+            continue
+        f = SRC / src
+        if not f.exists():
+            print("missing", f)
+            continue
+        dst = out / f"{name}.png"
+        if opts.get("fill"):
+            FILL_HOLES[f.stem] = opts["fill"]
+        magick(*cut(source(f)), "-resize", width if isinstance(width, str) else f"{width}x", str(dst))
+        if opts.get("patch"):
+            # Repaint the plain centre (l, t, r, b insets in px at 2x) in the paper colour just
+            # inside its top edge: the generator sometimes smudges a blank middle.
+            l, t, r, b, at = opts["patch"]
+            info = subprocess.run(["magick", "identify", "-format", "%w %h", str(dst)], check=True, capture_output=True, text=True)
+            w, h = (int(v) for v in info.stdout.split())
+            col = subprocess.run(["magick", str(dst), "-format", f"%[pixel:p{{{w // 2},{at}}}]", "info:"], check=True,
+                                 capture_output=True, text=True).stdout.strip()
+            magick(str(dst), "-fill", col, "-draw", f"rectangle {l},{t} {w - r - 1},{h - b - 1}", str(dst))
+        if margins and opts.get("edges"):
+            _clean_edges(dst, tuple(int(v * 2) for v in margins))
+        info = subprocess.run(["magick", "identify", "-format", "%w %h", str(dst)], check=True, capture_output=True, text=True)
+        w, h = (int(v) for v in info.stdout.split())
+        table[name] = {"size": [w / 2, h / 2]}
+        if margins:
+            table[name]["margins"] = list(margins)
+        if opts.get("states"):
+            for state, (mod, alpha) in {**PAINT_STATES, **opts.get("state_mods", {})}.items():
+                magick(str(dst), "-modulate", mod, "-channel", "A", "-evaluate", "multiply", str(alpha), "+channel",
+                       str(out / f"{name}_{state}.png"))
+    # The selected tool tile: the tile with its glow frame laid over it.
+    if (out / "tile.png").exists() and (out / "tile_glow.png").exists() and (not only or "tile" in only or "tile_glow" in only):
+        # (A warmer sheet, and the glow frame laid on twice: it must read at a glance in the tray.)
+        glow = ["(", str(out / "tile_glow.png"), "-resize", "%dx%d!" % tuple(int(v * 2) for v in table["tile"]["size"]), ")"]
+        magick(str(out / "tile.png"), "-modulate", "103,118,98", *glow, "-compose", "over", "-composite",
+               *glow, "-compose", "over", "-composite", str(out / "tile_on.png"))
+        magick(str(out / "tile_on.png"), "-modulate", "108,105,100", str(out / "tile_on_hover.png"))
+        table["tile_on"] = dict(table["tile"])
+    table_path.write_text(json.dumps(table, indent=1, sort_keys=True) + "\n")
+    # The same table as GDScript for UiTheme.paint() (no data file to export).
+    rows = "\n".join(f'\t"{k}": {{"size": [{v["size"][0]:g}, {v["size"][1]:g}]' +
+                     (f', "margins": [{", ".join(str(int(x)) for x in v["margins"])}]' if "margins" in v else "") + "},"
+                     for k, v in sorted(table.items()))
+    (ROOT / "game/src/ui/ui_paint_slices.gd").write_text(
+        "class_name UiPaintSlices\nextends RefCounted\n## The painted kit's pieces: size and 9-slice margins (left, top, right, bottom) in UI\n"
+        "## units. Written by art/tools/ui_assets.py paint; don't edit by hand (change PAINT there).\n\n"
+        f"const TABLE := {{\n{rows}\n}}\n")
+
+
+STEPS = {"paint": paint, "cursors": cursors, "icons": icons, "hellos_icons": lambda: icons(HELLOS_ICONS), "hellos": hellos, "frames": frames, "console": console, "singles": singles,
          "portraits": portraits}
 
 if __name__ == "__main__":
     # Every step, or only the ones named: python3 art/tools/ui_assets.py icons hellos
     import sys
-    for step in sys.argv[1:] or list(STEPS):
-        STEPS[step]()
+    if sys.argv[1:2] == ["paint"]:
+        paint(sys.argv[2:] or None)  # python3 art/tools/ui_assets.py paint [card tile ...]: only those pieces
+    else:
+        for step in sys.argv[1:] or list(STEPS):
+            STEPS[step]()
     print("UI assets written to", OUT)

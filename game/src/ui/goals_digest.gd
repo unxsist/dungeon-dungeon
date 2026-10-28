@@ -103,7 +103,7 @@ func _header(p: ObjectivesPanel, first: bool) -> Control:
 	if p.count != "":
 		var c := Label.new()
 		c.theme_type_variation = "PillText"
-		c.add_theme_stylebox_override("normal", UiTheme.pill(UiTheme.TEXT_2, Vector4(8, 0, 8, 1)))
+		c.add_theme_stylebox_override("normal", UiTheme.pill(UiTheme.TAN, Vector4(8, 0, 8, 1), true))
 		c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		c.text = p.count
 		hb.add_child(c)
@@ -114,7 +114,7 @@ func _header(p: ObjectivesPanel, first: bool) -> Control:
 		all.focus_mode = Control.FOCUS_NONE
 		all.text = "All goals →"
 		all.add_theme_font_size_override("font_size", 13)
-		all.add_theme_color_override("font_color", UiTheme.LAVA_HI)
+		all.add_theme_color_override("font_color", UiTheme.DEEP_RED)
 		all.pressed.connect(func() -> void: open_goals.emit())
 		hb.add_child(all)
 	return hb
@@ -138,7 +138,7 @@ func _row(p: ObjectivesPanel, r: Dictionary, with_hint: bool) -> Control:
 	t.theme_type_variation = "Bold"
 	t.add_theme_font_size_override("font_size", 15)
 	if r.get("title", false):
-		t.add_theme_color_override("font_color", UiTheme.LAVA_HI)
+		t.add_theme_color_override("font_color", UiTheme.DEEP_RED)
 	t.text = String(r.get("text", ""))
 	t.clip_text = true
 	t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -177,7 +177,7 @@ func _actions(p: ObjectivesPanel) -> Control:
 		b.add_theme_font_size_override("font_size", 13)
 		b.custom_minimum_size = Vector2(0, 26)
 		for st in ["normal", "hover", "pressed", "hover_pressed"]:
-			var sb := (b.get_theme_stylebox(st, "GhostButton") as StyleBoxFlat).duplicate() as StyleBoxFlat
+			var sb := (b.get_theme_stylebox(st, "GhostButton") as StyleBox).duplicate() as StyleBox
 			sb.content_margin_top = 2
 			sb.content_margin_bottom = 3
 			b.add_theme_stylebox_override(st, sb)

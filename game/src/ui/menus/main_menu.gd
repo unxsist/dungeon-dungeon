@@ -195,10 +195,8 @@ func _ready() -> void:
 			_say(QUIPS[_quip]))
 	add_child(_mascot)
 	var bubble := PanelContainer.new()
-	var bsb := UiTheme.raised(20, 18)
-	bsb.bg_color = Color("fff6e6")
-	bsb.border_color = Color("e8d6b8")
-	bubble.add_theme_stylebox_override("panel", bsb)
+	bubble.add_theme_stylebox_override("panel", UiTheme.paper_card(20))
+	UiTheme.paper(bubble)
 	bubble.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	bubble.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	bubble.grow_vertical = Control.GROW_DIRECTION_BEGIN
