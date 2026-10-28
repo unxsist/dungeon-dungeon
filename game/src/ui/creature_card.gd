@@ -62,8 +62,6 @@ func _ready() -> void:
 	_activity = Label.new()
 	_activity.theme_type_variation = "TextGood"
 	_activity.add_theme_font_size_override("font_size", 13)
-	_activity.clip_text = true
-	_activity.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_status.add_child(_activity)
 	_close = Button.new()
 	_close.text = "×"

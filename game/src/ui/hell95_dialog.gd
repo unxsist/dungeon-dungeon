@@ -156,12 +156,12 @@ func _center() -> void:
 		first.grab_focus()
 
 
-## Toasts sit under the header's middle, clear of the info line.
+## Toasts sit under the header's middle, clear of the info line and of event banners.
 func _place_toast() -> void:
 	var p := get_parent() as Control
 	size = get_combined_minimum_size()
 	if p:
-		position = Vector2(roundf((p.size.x - size.x) * 0.5), 112.0)
+		position = Vector2(roundf((p.size.x - size.x) * 0.5), 290.0)
 
 
 func _pop() -> void:

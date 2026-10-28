@@ -232,7 +232,7 @@ func _promotion(completed: int) -> Control:
 	vb.add_theme_constant_override("separation", -4)
 	vb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(vb)
-	vb.add_child(HellosDoc.label("Promoted! (Downwards.)", "DocHeading", 24, HellosDoc.STAMP_RED))
+	vb.add_child(HellosDoc.label("PROMOTED! Downwards, naturally.", "DocHeading", 24, HellosDoc.STAMP_RED))
 	vb.add_child(HellosDoc.label("You are now %s." % Campaign.rank_title(completed), "DocBody", 18))
 	return panel
 

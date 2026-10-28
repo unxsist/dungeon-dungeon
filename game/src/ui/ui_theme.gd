@@ -8,15 +8,19 @@ extends RefCounted
 ## Every UI root sets `theme = UiTheme.get_theme()`; widgets pick variations by name
 ## (theme_type_variation = "Card", "Pill", "Title", "Value", ...). The variations:
 ##   panels   Card (= PanelContainer), CardRaised (popovers, dialogs), PanelDark (glass over the
-##            world), Well (a sunken area), Chip, Pill / PillGood / PillWarn / PillBad / PillAccent,
-##            Toast, Avatar (round; set clip_children to crop a picture), Kbd (a key cap),
-##            Ribbon (an accent banner), Tooltip, DialogRetro / DialogRetroTitle (Hell 95)
+##            world), Well (a sunken area), Kpi (a header stat), Chip, Pill / PillGood / PillWarn /
+##            PillBad / PillAccent / PillInfo, Toast, Avatar (round; UiTheme.avatar() builds one with
+##            an icon), Kbd (a key cap), Ribbon (an accent banner), Tooltip, DialogRetro /
+##            DialogRetroTitle (Hell 95; Hell95Dialog builds the whole box)
 ##   docs     DocPage, DocKpi; labels DocTitle, DocHeading, DocBody, DocMuted, DocValue (HellosDoc)
 ##   labels   Title, TitleLight, Heading, Value, Caption (tracked caps), Small, Body, Bold, Mono,
 ##            KbdText, PillText, TextGood / TextWarn / TextBad / TextAccent / TextMuted, RetroText
 ##   buttons  Button (secondary), BigButton / PrimaryButton (lava), GhostButton, DangerButton,
-##            RowButton (flat list rows), TabButton (underlined tabs), ConsoleTab (app nav),
-##            NavButton (sidebar entries), ButtonRetro
+##            RowButton (flat list rows), TabButton (underlined tabs), ConsoleTab, NavButton
+##            (sidebar entries), ToolCard (a selectable card: console tools, app tiles), Segment
+##            (segmented controls), IconButton (square header buttons), ButtonRetro
+##   helpers  card(), raised(), pill(color), kbd(), avatar(tex, color), check(done), state_color(),
+##            HellosDoc (document pages), HellosSpinner (the pentagram), Hell95Dialog
 ## The old palette names (INK, PAPER, CREAM, ...) are kept and mean what they meant on the paper
 ## look: INK is the text colour, PAPER the card colour, so older code reads right on the dark UI.
 ##
