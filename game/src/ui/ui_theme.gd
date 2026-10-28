@@ -216,6 +216,12 @@ static func _mipmapped(piece: String) -> bool:
 	return not (piece.begins_with("hud_map_bezel") or piece == "frame_photo")
 
 
+## A kit piece's name if it is installed, else the fallback's (paint-float: the HUD's own pieces
+## replace stand-ins from the kit once they are painted).
+static func kit(piece: String, fallback: String) -> String:
+	return piece if UiPaintSlices.TABLE.has(piece) and paint_tex(piece) else fallback
+
+
 ## Pad (UI units) around a floating piece for its baked drop shadow (art/tools/ui_assets.py FLOAT_PAD).
 const FLOAT_PAD := 14.0
 
@@ -580,7 +586,7 @@ static func _build(on_paper: bool) -> Theme:
 	_variation(t, "Well", "PanelContainer")
 	t.set_stylebox("panel", "Well", paint("well", _pad(14)))
 	_variation(t, "Tooltip", "PanelContainer")
-	t.set_stylebox("panel", "Tooltip", paint("tooltip", Vector4(18, 14, 18, 16)))
+	t.set_stylebox("panel", "Tooltip", paint_float("tooltip", Vector4(18, 14, 18, 16)))  # paint-float: a soft shadow under it
 	_variation(t, "DialogRetro", "PanelContainer")
 	t.set_stylebox("panel", "DialogRetro", paint("card_raised", _pad(20)))
 	_variation(t, "DialogRetroTitle", "PanelContainer")

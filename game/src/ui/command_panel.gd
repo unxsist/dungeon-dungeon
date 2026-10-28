@@ -123,7 +123,7 @@ func _ready() -> void:
 	tray.name = "Tray"
 	tray.tabs = _tabs
 	tray.show_behind_parent = true  # the tab plates stand in front of its rim
-	tray.add_theme_stylebox_override("panel", UiTheme.paint_float("icon_btn", TRAY_FRAME + Vector4(TRAY_PAD, TRAY_PAD, TRAY_PAD, TRAY_PAD)))
+	tray.add_theme_stylebox_override("panel", UiTheme.paint_float(UiTheme.kit("hud_tray", "icon_btn"), TRAY_FRAME + Vector4(TRAY_PAD, TRAY_PAD, TRAY_PAD, TRAY_PAD)))
 	tray.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tray.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tray.mouse_filter = Control.MOUSE_FILTER_STOP

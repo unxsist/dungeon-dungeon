@@ -313,7 +313,7 @@ func _capsule(capsule_name: String) -> PanelContainer:
 
 
 static func _capsule_box() -> StyleBox:
-	return UiTheme.paint_float("btn_secondary", Vector4(20, 4, 20, 6))
+	return UiTheme.paint_float(UiTheme.kit("hud_capsule", "btn_secondary"), Vector4(20, 4, 20, 6))
 
 
 ## A gap in the header (kept for older callers).
@@ -428,7 +428,7 @@ func _build_console() -> void:
 	# machine (the memo history).
 	_ticker = PanelContainer.new()
 	_ticker.name = "Ticker"
-	_ticker.add_theme_stylebox_override("panel", UiTheme.paint_float("btn_secondary", Vector4(10, 4, 8, 5)))
+	_ticker.add_theme_stylebox_override("panel", UiTheme.paint_float(UiTheme.kit("hud_capsule", "btn_secondary"), Vector4(10, 4, 8, 5)))
 	_ticker.custom_minimum_size = Vector2(0, TICKER_H)
 	_ticker.mouse_filter = Control.MOUSE_FILTER_STOP
 	_right.add_child(_ticker)
@@ -448,7 +448,7 @@ func _build_console() -> void:
 
 	# The file box: the paper cards float (the digest hugs the bottom, as tall as its goals).
 	digest = GoalsDigest.new()
-	digest.add_theme_stylebox_override("panel", UiTheme.paint_float("card", Vector4(18, 12, 18, 10)))
+	digest.add_theme_stylebox_override("panel", UiTheme.paint_float(UiTheme.kit("hud_file", "card"), Vector4(18, 12, 18, 10)))
 	UiTheme.paper(digest)
 	digest.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	digest.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -456,7 +456,7 @@ func _build_console() -> void:
 	digest.open_goals.connect(func() -> void: commands.show_tab(CommandPanel.Tab.GOALS))
 	box.add_child(digest)
 	card = CreatureCard.new()
-	card.add_theme_stylebox_override("panel", UiTheme.paint_float("card", Vector4(14, 12, 16, 10)))
+	card.add_theme_stylebox_override("panel", UiTheme.paint_float(UiTheme.kit("hud_file", "card"), Vector4(14, 12, 16, 10)))
 	UiTheme.paper(card)
 	card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	card.visible = false
@@ -465,7 +465,7 @@ func _build_console() -> void:
 		roster.selected_id = -1)
 	box.add_child(card)
 	room_card = RoomCard.new()
-	room_card.add_theme_stylebox_override("panel", UiTheme.paint_float("card", Vector4(16, 12, 16, 10)))
+	room_card.add_theme_stylebox_override("panel", UiTheme.paint_float(UiTheme.kit("hud_file", "card"), Vector4(16, 12, 16, 10)))
 	UiTheme.paper(room_card)
 	room_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	room_card.visible = false

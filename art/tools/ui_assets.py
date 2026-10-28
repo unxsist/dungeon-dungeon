@@ -217,6 +217,7 @@ def cursors() -> None:
 #   "fill": a colour for holes the generator punched into a plain centre (see FILL_HOLES);
 #   "flop": mirror it left to right (MENUS: the binder tabs stick out to the right);
 #   "solid": make the inside fully opaque (alpha over 50% -> 100%; MENUS: the generator left a see-through centre).
+#   "fallback": the source to use while the piece's own isn't there yet (paint-float);
 #   "nocut": keep the whole canvas (no crop to the opaque box); "scale": resize by this factor instead.
 # The width may be an ImageMagick geometry instead ("x48": 48 px high at 2x).
 PAINT = {
@@ -276,7 +277,11 @@ PAINT = {
     "hud_ticker": ("paint_controls/bar_track.png", "x96", (40, 22, 40, 22), {}),
     # paint-float: the round site plan's brass bezel (the DK2 console pass's porthole, art/inbox/ui/console;
     # the art notes repaints it in the kit's finish).
-    "hud_map_bezel": ("console/bezel.png", 512, None, {}),
+    # (Until art/inbox/ui/paint_float/ has the kit's own: "fallback" is the source to use meanwhile.)
+    "hud_map_bezel": ("paint_float/hud_map_bezel.png", 512, None, {"fallback": "console/bezel.png"}),
+    "hud_capsule": ("paint_float/hud_capsule.png", 384, (24, 20, 24, 20), {"edges": True}),
+    "hud_tray": ("paint_float/hud_tray.png", 640, (30, 30, 30, 30), {"edges": True}),
+    "hud_file": ("paint_float/hud_file.png", 512, (18, 18, 18, 18), {"edges": True}),
     **{n: (f"paint_hud_glyphs/{n}.png", 128, None, {}) for n in ["hud_coin", "hud_glyph_pause", "hud_glyph_play", "hud_glyph_ff",
                                                                   "hud_glyph_fff", "hud_glyph_help", "hud_glyph_menu", "hud_hand"]},
     # DOCS: Head Office's paperwork: the desk blotter, letterhead,
@@ -343,7 +348,8 @@ PAINT = {
 # paint-float: the floating HUD's pieces get a soft drop shadow baked around them (<name>_float.png): the
 # piece's own silhouette, blurred, offset down, under the piece, on a canvas FLOAT_PAD (UI units) bigger on
 # every side; its slice margins grow by the same (UiTheme.paint_float() sets the matching expand margins).
-FLOAT = ["plate", "panel_dark", "logo_plate", "card", "sign", "hud_map_bezel", "tooltip", "btn_secondary", "icon_btn", "menu_small"]
+FLOAT = ["plate", "panel_dark", "logo_plate", "card", "sign", "hud_map_bezel", "tooltip", "btn_secondary", "icon_btn", "menu_small",
+         "hud_capsule", "hud_tray", "hud_file"]
 FLOAT_PAD = 14
 # Shadow: blur sigma and downward offset in UI units, opacity.
 FLOAT_SHADOW = (6.0, 5.0, 0.55)
@@ -403,6 +409,8 @@ def paint(only: list[str] | None = None) -> None:
         if only and name not in only:
             continue
         f = SRC / src
+        if not f.exists() and opts.get("fallback"):
+            f = SRC / opts["fallback"]
         if not f.exists():
             print("missing", f)
             continue
