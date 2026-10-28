@@ -195,6 +195,8 @@ static func paint_tex(piece: String) -> Texture2D:
 	var it: ImageTexture = null
 	if ResourceLoader.exists(path):
 		var img: Image = (load(path) as Texture2D).get_image()
+		if not img.has_mipmaps():
+			img.generate_mipmaps()  # ICONS: shrinks cleanly (the 2D filter is mipmapped)
 		it = ImageTexture.create_from_image(img)
 		it.set_size_override(img.get_size() / 2)
 	_textures[key] = it
