@@ -1,7 +1,8 @@
 class_name PauseMenu
 extends Control
-## Esc menu ("Coffee Break"), a HellOS lock screen: the clock, "Screen locked", your badge set to
-## Away, then Back to work (unlock), Save, Load, Settings, Handbook, Main menu and Quit.
+## Esc menu ("Coffee Break"): the branch is out to lunch. The OUT TO LUNCH sign hangs over a leather
+## folio of painted plates (Back to work, then Save, Load, Settings, Handbook, Main menu and Quit),
+## and the Imp has his feet up with a coffee beside it.
 ## Pauses the tree in single player; in LAN games the world keeps running (and there is no
 ## saving yet). Save and Load open the filing cabinet (SaveLoadPanel) through the match's
 ## SaveDirector (main.gd sets `director`). Leaving a match that changed since its last save
@@ -19,10 +20,12 @@ var director: SaveDirector
 var client: Client
 var _paused_tree := false
 var _main: VBoxContainer
-var _stack: VBoxContainer
+## The coffee break page (the sign, the folio, the Imp); hidden while Settings or the files are up.
+var _stack: Control
 var _settings: SettingsPanel
 var _files: SaveLoadPanel
 var _card: PanelContainer
+var _sign: TextureRect
 var _save_btn: Button
 var _load_btn: Button
 var _note: Label
@@ -31,14 +34,12 @@ var _confirm_text: Label
 var _confirm_go: Callable
 var _mascot: TextureRect
 var _t := 0.0
-var _clock: Label
-var _date: Label
 var _grid: GridContainer
 var _rules: VBoxContainer
 
 const NOTES := [
 	"Your staff pretend to work.",
-	"Coffee is hot. The coffee is always hot. It's Hell.",
+	"The coffee is hot. It's always hot. It's Hell.",
 	"Somewhere, an imp is napping on the clock.",
 	"Fifteen minutes, then back to the grind(stone).",
 ]
@@ -49,128 +50,82 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
-	dim.color = Color(UiTheme.BG, 0.8)
+	dim.color = Color(UiTheme.BG, 0.74)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
-
-	# Impclip keeps an eye on things while you're away.
-	_mascot = TextureRect.new()
-	_mascot.texture = UiTheme.hellos("impclip_idle")
-	_mascot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_mascot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_mascot.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_mascot.offset_left = -230
-	_mascot.offset_right = -70
-	_mascot.offset_top = -290
-	_mascot.offset_bottom = -60
-	_mascot.pivot_offset = Vector2(80, 230)
-	_mascot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_mascot)
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
-	_stack = VBoxContainer.new()
-	_stack.add_theme_constant_override("separation", 6)
-	center.add_child(_stack)
-
-	# The lock screen: a padlock, the time, the date.
-	var lock := TextureRect.new()
-	lock.texture = UiTheme.hellos("lock") if UiTheme.hellos("lock") else UiTheme.icon("spell_locked")
-	lock.custom_minimum_size = Vector2(44, 44)
-	lock.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	lock.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	lock.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_stack.add_child(lock)
-	var locked := Label.new()
-	locked.theme_type_variation = "Caption"
-	locked.text = "SCREEN LOCKED  ·  COFFEE BREAK"
-	locked.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_stack.add_child(locked)
-	_clock = Label.new()
-	_clock.theme_type_variation = "Title"
-	_clock.add_theme_font_size_override("font_size", 112)
-	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_stack.add_child(_clock)
-	_date = Label.new()
-	_date.theme_type_variation = "Body"
-	_date.add_theme_font_size_override("font_size", 20)
-	_date.add_theme_color_override("font_color", UiTheme.TEXT_2)
-	_date.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_stack.add_child(_date)
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 18)
-	_stack.add_child(gap)
+	var page := HBoxContainer.new()
+	page.name = "CoffeeBreak"
+	page.add_theme_constant_override("separation", 6)
+	center.add_child(page)
+	_stack = page
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", -26)
+	page.add_child(col)
+	# The sign hangs over the folio (its chain reaches up out of view).
+	_sign = TextureRect.new()
+	_sign.texture = UiTheme.paint_tex("menu_lunch_sign")
+	_sign.custom_minimum_size = Vector2(500, 358)
+	_sign.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_sign.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_sign.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_sign.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(_sign)
 
 	_card = PanelContainer.new()
-	_card.add_theme_stylebox_override("panel", UiTheme.raised(24, 20))
+	_card.name = "Folio"
+	_card.add_theme_stylebox_override("panel", UiTheme.paint("panel_dark", Vector4(30, 30, 30, 30)))
 	_card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_stack.add_child(_card)
+	col.add_child(_card)
+	_sign.z_index = 1  # (over the folio's top edge)
 	_main = VBoxContainer.new()
 	_main.add_theme_constant_override("separation", 14)
 	_card.add_child(_main)
-	# Your badge, set to Away.
-	var me := HBoxContainer.new()
-	me.add_theme_constant_override("separation", 12)
-	_main.add_child(me)
-	var photo := TextureRect.new()
-	photo.texture = UiTheme.portrait(Defs.Creature.IMP)
-	photo.custom_minimum_size = Vector2(46, 46)
-	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	me.add_child(photo)
-	var who := VBoxContainer.new()
-	who.add_theme_constant_override("separation", -2)
-	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	me.add_child(who)
-	var name_l := Label.new()
-	name_l.theme_type_variation = "Bold"
-	name_l.text = "Keeper, Branch 666"
-	who.add_child(name_l)
-	_note = Label.new()
-	_note.theme_type_variation = "TextMuted"
-	_note.add_theme_font_size_override("font_size", 14)
-	_note.text = NOTES[0]
-	who.add_child(_note)
-	var away := PanelContainer.new()
-	away.theme_type_variation = "PillWarn"
-	away.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	me.add_child(away)
-	var away_l := Label.new()
-	away_l.theme_type_variation = "TextWarn"
-	away_l.text = "● Away"
-	away_l.add_theme_font_size_override("font_size", 13)
-	away.add_child(away_l)
+	var back := MenuPlates.plate("Back to work", "mi_coffee", NOTES[0], 620.0, 96.0)
+	back.name = "Resume"
+	back.pressed.connect(close)
+	_main.add_child(back)
+	_note = back.find_child("Caption", true, false) as Label
 	# QA: the match's rules (site layout and mutators), as in the top bar's pills but spelled out.
 	_rules = VBoxContainer.new()
 	_rules.name = "MatchRules"
 	_rules.add_theme_constant_override("separation", 6)
 	_main.add_child(_rules)
-	var back := _button("Back to work", "app_continue", close)
-	back.theme_type_variation = "PrimaryButton"
-	back.custom_minimum_size = Vector2(520, 56)
-	back.add_theme_font_size_override("font_size", 20)
 	_grid = GridContainer.new()
 	_grid.columns = 2
-	_grid.add_theme_constant_override("h_separation", 10)
-	_grid.add_theme_constant_override("v_separation", 10)
+	_grid.add_theme_constant_override("h_separation", 12)
+	_grid.add_theme_constant_override("v_separation", 12)
 	_main.add_child(_grid)
-	_save_btn = _button("Save", "app_save", func() -> void: _open_files(SaveLoadPanel.Mode.SAVE), _grid)
-	_load_btn = _button("Load", "app_load", func() -> void: _open_files(SaveLoadPanel.Mode.LOAD), _grid)
-	_button("Settings", "app_settings", show_settings, _grid)
-	_button("Employee handbook", "app_handbook", func() -> void:
+	_save_btn = _button("Save", "mi_save", func() -> void: _open_files(SaveLoadPanel.Mode.SAVE), _grid)
+	_load_btn = _button("Load", "mi_load", func() -> void: _open_files(SaveLoadPanel.Mode.LOAD), _grid)
+	_button("Settings", "mi_settings", show_settings, _grid)
+	_button("Handbook", "mi_handbook", func() -> void:
 		close()
 		handbook.emit(), _grid)
-	_button("Quit to main menu", "app_quit", func() -> void:
+	_button("Main menu", "mi_back", func() -> void:
 		_leave(func() -> void:
 			_unpause()
 			quit_to_menu.emit()), _grid)
-	_button("Quit to desktop", "app_quit", func() -> void:
+	_button("Quit to desktop", "mi_quit", func() -> void:
 		_leave(func() -> void: get_tree().quit()), _grid)
 
 	_confirm = _build_confirm()
 	_main.add_child(_confirm)
+
+	# The Imp on his break, feet up, beside the folio.
+	_mascot = TextureRect.new()
+	_mascot.texture = UiTheme.paint_tex("menu_lunch")
+	_mascot.custom_minimum_size = Vector2(430, 540)
+	_mascot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_mascot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_mascot.size_flags_vertical = Control.SIZE_SHRINK_END
+	_mascot.pivot_offset = Vector2(215, 540)
+	_mascot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page.add_child(_mascot)
 
 	_settings = SettingsPanel.new()
 	_settings.visible = false
@@ -192,23 +147,20 @@ func _ready() -> void:
 
 
 func _button(text: String, icon_name: String, action: Callable, into: Container = null) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.icon = UiTheme.hellos(icon_name)
-	b.expand_icon = true
-	b.add_theme_constant_override("icon_max_width", 26)
-	b.add_theme_font_size_override("font_size", 17)
+	var b := MenuPlates.small(text, icon_name, 64.0, 24)
+	b.custom_minimum_size = Vector2(304, 64)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(255, 50)
-	b.focus_mode = Control.FOCUS_NONE
-	b.pressed.connect(action)
+	b.pressed.connect(func() -> void:
+		MenuFx.squash(b)
+		action.call())
 	(into if into else _main).add_child(b)
 	return b
 
 
 func _build_confirm() -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiTheme.flat(Color(UiTheme.WARN, 0.1), Color(UiTheme.WARN, 0.6), 1, 12, Vector4(14, 10, 14, 10)))
+	p.add_theme_stylebox_override("panel", UiTheme.paint("memo", Vector4(46, 16, 22, 14)))
+	UiTheme.paper(p)
 	p.visible = false
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
@@ -283,7 +235,7 @@ func open(pause_tree: bool) -> void:
 		# The thumbnail for a save from this menu: the dungeon as it was, without the menu.
 		await director.prepare_thumbnail()
 	visible = true
-	MenuFx.flutter_in(_card)
+	_show(_stack)
 	MenuFx.sfx(self, "ui_lock")
 
 
@@ -320,7 +272,7 @@ func show_settings() -> void:
 	_stack.visible = false
 	_mascot.visible = false
 	_settings.visible = true
-	MenuFx.flutter_in(_settings)
+	_show(_settings)
 
 
 func _open_files(m: SaveLoadPanel.Mode) -> void:
@@ -329,7 +281,14 @@ func _open_files(m: SaveLoadPanel.Mode) -> void:
 	_files.save_fn = func(slot: String) -> Error: return await director.save_to(slot)
 	_files.visible = true
 	_files.open(m)
-	MenuFx.flutter_in(_files)
+	_show(_files)
+
+
+## A page arriving: shrunk to fit short screens (UI scale), then fluttering in.
+func _show(c: Control) -> void:
+	(func() -> void:
+		MenuFx.fit(c, size)
+		MenuFx.flutter_in(c)).call_deferred()
 
 
 func _back() -> void:
@@ -356,12 +315,10 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	_t += delta
-	_mascot.rotation = sin(_t * 1.3) * 0.03
-	var now := Time.get_datetime_dict_from_system()
-	_clock.text = "%02d:%02d" % [int(now.get("hour", 0)), int(now.get("minute", 0))]
-	var days := ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
-	var months := ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
-	_date.text = "%s, %d %s  ·  The furnace is idling" % [days[int(now.get("weekday", 0))], int(now.get("day", 1)), months[clampi(int(now.get("month", 1)) - 1, 0, 11)]]
+	# The sign swings a little on its chain; the Imp sips.
+	_sign.pivot_offset = Vector2(_sign.size.x * 0.5, 0)
+	_sign.rotation = sin(_t * 1.4) * 0.018
+	_mascot.rotation = sin(_t * 0.9) * 0.008
 
 
 func _unhandled_input(event: InputEvent) -> void:

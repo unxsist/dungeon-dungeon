@@ -1,11 +1,13 @@
 class_name MainMenu
 extends UiRoot
-## The front door, HellOS's sign-in desktop over a live attract-mode dungeon: an OS menu bar
-## (the clock, "3 unread memos"), the Hell, Inc. logo, and the sign-in card: your employee badge,
-## Continue (the newest save), and the apps: Career (CampaignScreen, when the campaign is in this
-## build), Skirmish (a match against AI rivals), Orientation Day (the tutorial), Multiplayer (LAN
-## host / join; Steam later), then Load, Settings and Quit (a Hell 95 box asks first). Impclip, the
-## office assistant, has something to say (click him for more).
+## The front door over a live attract-mode dungeon: the Hell, Inc. logo plate, the menu as lacquer
+## plates with a brass icon socket and a sub-caption (Continue: the newest save; Career, when the
+## campaign is in this build; Skirmish, a match against AI rivals; Challenges; Orientation Day, the
+## tutorial; Multiplayer, LAN host / join, Steam later), then Load, Settings and Quit as small brass
+## plates (Quit asks first, on a pink slip). On the right the Imp, the branch manager, presents it all
+## with his clipboard: he points at what you hover and has a line for it, and a new joke every so
+## often (click him for one). The setup dialogs are forms on letterhead; Settings is the binder,
+## Load the filing cabinet.
 ## Emits start(boot) with a boot dictionary for main.gd, or load_slot(slot) for a save:
 ##   {"mode": "single", + MatchConfig keys} | {"mode": "tutorial"}
 ##   | {"mode": "host", "port": P, + MatchConfig keys} | {"mode": "join", "address": A, "port": P}
@@ -15,10 +17,15 @@ signal start(boot: Dictionary)
 signal load_slot(slot: String)
 
 const CAMPAIGN_SCREEN := "res://src/campaign/campaign_screen.gd"
-## The sign-in card's width.
-const CARD_W := 600.0
+## The menu column's width and a plate's height (design units at 1080 high).
+const CARD_W := 640.0
+const PLATE_H := 92.0
+## The Imp's stage (bottom right): its design size; it and the column shrink on short screens.
+const STAGE := Vector2(1060, 1080)
+## Seconds between the Imp's jokes when nobody is pointing at anything.
+const QUIP_EVERY := 11.0
 
-var _menu: HFlowContainer
+var _menu: VBoxContainer
 var _extras: HBoxContainer
 var _dialogs: CenterContainer
 var _settings: SettingsPanel
@@ -34,199 +41,101 @@ var _seed_edit: LineEdit
 var _summary: Label
 ## The setup dialogs' Audits boxes (Audit Season ticks and locks them).
 var _audit_boxes: Array[CheckButton] = []
-var _bubble_panel: Control
 ## Settings being edited in the New Game / Host LAN dialogs (MatchConfig keys).
 var _cfg := MatchConfig.defaults()
-var _bubble: Label
-var _mascot: TextureRect
+## The front page: the logo and menu column (left), the Imp and his bubble (the stage, right).
+var _column: VBoxContainer
 var _logo: TextureRect
-## The sign-in card (the menu lives in it).
-var _sign: Control
-var _osbar: Control
-var _clock: Label
+var _stage: Control
+var _mascot: TextureRect
+var _bubble_panel: PanelContainer
+var _bubble: Label
+var _tail: TextureRect
+var _foot: Control
 var _polaroid: Control
 var _t := 0.0
 var _leaving := false
 var _quip := 0
-var _memo := 0
+var _quip_t := 0.0
 var _mascot_kick := 0.0
+## The plate under the pointer ("" none), and when the Imp goes back to presenting.
+var _hovered := ""
+var _pose_until := 0.0
 
 const QUIPS := [
-	"It looks like you're trying to run a branch of Hell!\nWould you like help with that?",
-	"It looks like you're trying to summon a demon!\nHave you tried turning it off and on again?",
-	"Quarterly torment targets won't meet themselves!",
-	"Remember: unpaid interns are still interns.",
-	"HR says morale is \"fine\". HR is a succubus.",
-	"First day? Orientation Day is mandatory.\nAnd unpaid.",
+	"The Boss is asleep.\nLet's keep it that way.",
+	"Quarterly torment targets\nwon't meet themselves!",
+	"Remember: unpaid interns\nare still interns.",
+	"HR says morale is \"fine\".\nHR is a succubus.",
 	"Synergy! Leverage! Brimstone!\nI love Mondays.",
-	"The Boss is asleep. Let's keep it that way.",
-	"Heaven sends auditors.\nWe send them home. In pieces.",
+	"Heaven sends auditors.\nWe send them home.",
 	"Free coffee in the Break Room!\n(The coffee is lava.)",
+	"The fire exits are decorative.\nPlease do not use them.",
+	"Casual Friday is cancelled.\nIt was never going to happen.",
+	"Your soul has been renewed\nfor another eternity.",
 ]
-## The unread memos, read out by Impclip when you click the bell.
-const MEMOS := [
-	"Memo 1 of 3: The fire exits are decorative.\nPlease do not use them.",
-	"Memo 2 of 3: Casual Friday is cancelled.\nIt was never going to happen.",
-	"Memo 3 of 3: Your soul has been renewed\nfor another eternity. No action needed.",
-]
-## App tiles: colour behind each app's icon.
-const APP_COLORS := {
-	"Career": Color("3a2416"), "Skirmish": Color("4a1814"), "Tutorial": Color("1d3a2c"),
-	"Multiplayer": Color("1d2e44"), "Continue": Color("ff6a47"),
+## What the Imp says about the plate under the pointer.
+const HOVER_LINES := {
+	"Continue": "Your desk is just as you left it.\nStill on fire.",
+	"Career": "In Hell, a promotion\nmeans going DOWN.",
+	"Skirmish": "You versus the other branches.\nCrush them. Legally.",
+	"Challenges": "Short assessments.\nMedals for the overachievers.",
+	"Tutorial": "First day? Orientation\nis mandatory. And unpaid.",
+	"Multiplayer": "Bring colleagues.\nBackstabbing encouraged.",
+	"Load": "Something in the\nfiling cabinet for you?",
+	"Settings": "Adjust your workplace.\nWithin reason.",
+	"Quit": "Leaving early?\nI'll make a note of that.",
 }
 
 
 func _ready() -> void:
-	# Darken the live dungeon behind the desktop, most on the left where the card sits.
-	var shade := TextureRect.new()
-	var grad := GradientTexture2D.new()
-	grad.fill = GradientTexture2D.FILL_RADIAL
-	grad.fill_from = Vector2(0.72, 0.5)
-	grad.fill_to = Vector2(1.3, 1.15)
-	var g := Gradient.new()
-	g.set_color(0, Color(UiTheme.BG, 0.1))
-	g.set_color(1, Color(UiTheme.BG, 0.92))
-	grad.gradient = g
-	shade.texture = grad
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	shade.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(shade)
-	var left := TextureRect.new()
-	var lgrad := GradientTexture2D.new()
-	var lg := Gradient.new()
-	lg.set_color(0, Color(UiTheme.BG, 0.85))
-	lg.set_color(1, Color(UiTheme.BG, 0.0))
-	lg.add_point(0.6, Color(UiTheme.BG, 0.6))
-	lgrad.gradient = lg
-	lgrad.width = 256
-	lgrad.height = 4
-	left.texture = lgrad
-	left.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	left.stretch_mode = TextureRect.STRETCH_SCALE
-	left.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	left.offset_right = 1100
-	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(left)
+	var args := Session.parse_args()
+	if args.has("ui-scale"):
+		GameSettings.ui_scale = clampf(float(args["ui-scale"]), 0.75, 1.25)  # (dev: screenshots at another UI scale)
+		_fit()
+	# The live dungeon stays bright on the right; the left darkens under the menu, the bottom a little.
+	add_child(_shade(Vector2(0, 0.5), Vector2(1, 0.5), [[0.0, 0.88], [0.32, 0.62], [0.62, 0.0]]))
+	add_child(_shade(Vector2(0.5, 1), Vector2(0.5, 0), [[0.0, 0.55], [0.3, 0.0]]))
 
-	_osbar = _build_osbar()
-	_logo = _art("res://assets/ui/logo.png", Vector2(84, 76), Vector2(440, 220))
-	_logo.pivot_offset = _logo.size * 0.5
+	_column = VBoxContainer.new()
+	_column.name = "Column"
+	_column.add_theme_constant_override("separation", 10)
+	_column.position = Vector2(64, 22)
+	_column.custom_minimum_size = Vector2(CARD_W, 0)
+	add_child(_column)
+	_logo = TextureRect.new()
+	_logo.texture = UiTheme.paint_tex("menu_logo")
+	_logo.custom_minimum_size = Vector2(CARD_W, 290)
+	_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_column.add_child(_logo)
 
-	_sign = PanelContainer.new()
-	_sign.name = "SignIn"
-	_sign.add_theme_stylebox_override("panel", UiTheme.raised(26, 20))
-	_sign.position = Vector2(84, 318)
-	_sign.custom_minimum_size = Vector2(CARD_W, 0)
-	add_child(_sign)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 14)
-	_sign.add_child(col)
-	var over := Label.new()
-	over.theme_type_variation = "Caption"
-	over.text = "SIGN IN TO HELL, INC."
-	col.add_child(over)
-	col.add_child(_badge())
-	var rule := ColorRect.new()
-	rule.color = UiTheme.LINE
-	rule.custom_minimum_size = Vector2(0, 1)
-	col.add_child(rule)
-
-	_menu = HFlowContainer.new()
-	_menu.add_theme_constant_override("h_separation", 12)
-	_menu.add_theme_constant_override("v_separation", 12)
-	col.add_child(_menu)
-	var cont := _button("Continue", "app_continue", _continue, "", "Continue")
+	_menu = VBoxContainer.new()
+	_menu.name = "Menu"
+	_menu.add_theme_constant_override("separation", 10)
+	_column.add_child(_menu)
+	var cont := _button("Continue", "mi_continue", _continue, "Back to work", "Continue")
 	cont.visible = not SaveSlots.latest().is_empty()
-	_button("Career", "app_career", _open_career, "Down the corporate ladder", "Career")
-	_button("Skirmish", "app_skirmish", func() -> void: _open(_new_dialog), "You vs. AI rival branches", "Skirmish")
-	_button("Challenges", "", func() -> void: ChallengeScreen.open_on(self), "Medals in short assessments", "Challenges", UiTheme.icon("challenges"))  # REPLAY
-	_button("Orientation Day", "app_orientation", func() -> void: _go({"mode": "tutorial"}), "Your first day on the job",
-		"Tutorial")
-	_button("Multiplayer", "app_multiplayer", func() -> void: _open(_multi_dialog), "LAN: you and colleagues", "Multiplayer")
+	_button("Career", "mi_career", _open_career, "Down the corporate ladder", "Career")
+	_button("Skirmish", "mi_skirmish", func() -> void: _open(_new_dialog), "You vs. AI rival branches", "Skirmish")
+	_button("Challenges", "mi_challenges", func() -> void: ChallengeScreen.open_on(self), "Medals in short assessments", "Challenges")  # REPLAY
+	_button("Orientation Day", "mi_orientation", func() -> void: _go({"mode": "tutorial"}), "Your first day on the job", "Tutorial")
+	_button("Multiplayer", "mi_multiplayer", func() -> void: _open(_multi_dialog), "LAN: you and colleagues", "Multiplayer")
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 4)
+	_column.add_child(gap)
 	_extras = HBoxContainer.new()
-	_extras.add_theme_constant_override("separation", 10)
-	_extras.custom_minimum_size = Vector2(CARD_W - 52, 0)
-	_menu.add_child(_extras)
-	_small_button("Load", "app_load", func() -> void: _open(_files), "Load")
-	_small_button("Settings", "app_settings", open_settings, "Settings")
-	_small_button("Quit", "app_quit", _confirm_quit, "Quit")
-	# The unread memos: Impclip reads them out.
-	var memos := Button.new()
-	memos.name = "Memos"
-	memos.theme_type_variation = "RowButton"
-	memos.focus_mode = Control.FOCUS_NONE
-	memos.icon = UiTheme.hellos("bell")
-	memos.expand_icon = true
-	memos.add_theme_constant_override("icon_max_width", 20)
-	memos.text = "3 unread memos from Head Office"
-	memos.add_theme_font_size_override("font_size", 15)
-	memos.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	memos.pressed.connect(func() -> void:
-		_say(MEMOS[_memo % MEMOS.size()])
-		_memo += 1
-		memos.text = "%d unread memo%s from Head Office" % [maxi(0, 3 - _memo), "" if 3 - _memo == 1 else "s"] if _memo < 3 else "Inbox zero. Suspicious.")
-	col.add_child(memos)
+	_extras.name = "Extras"
+	_extras.add_theme_constant_override("separation", 14)
+	_column.add_child(_extras)
+	_small_button("Load", "mi_load", func() -> void: _open(_files), "Load")
+	_small_button("Settings", "mi_settings", open_settings, "Settings")
+	_small_button("Quit", "mi_quit", _confirm_quit, "Quit")
 	_polaroid = _build_polaroid(cont)
 
-	var foot := Label.new()
-	foot.text = "HellOS 6.66  ·  Franchise licence #666  ·  Not affiliated with Heaven, LLC"
-	foot.theme_type_variation = "TextMuted"
-	foot.add_theme_font_size_override("font_size", 14)
-	foot.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	foot.position = Vector2(86, -40)
-	add_child(foot)
-
-	# Impclip, the office assistant, bottom right with a speech bubble (click him for more).
-	_mascot = TextureRect.new()
-	_mascot.texture = UiTheme.hellos("impclip_idle")
-	_mascot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_mascot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_mascot.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_mascot.offset_left = -330
-	_mascot.offset_top = -400
-	_mascot.offset_right = -90
-	_mascot.offset_bottom = -60
-	_mascot.pivot_offset = Vector2(120, 330)
-	_mascot.mouse_filter = Control.MOUSE_FILTER_STOP
-	_mascot.gui_input.connect(func(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed:
-			_quip = (_quip + 1) % QUIPS.size()
-			_say(QUIPS[_quip]))
-	add_child(_mascot)
-	var bubble := PanelContainer.new()
-	bubble.add_theme_stylebox_override("panel", UiTheme.paper_card(20))
-	UiTheme.paper(bubble)
-	bubble.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	bubble.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	bubble.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	bubble.offset_right = -300
-	bubble.offset_bottom = -330
-	bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bubble)
-	_bubble_panel = bubble
-	var bcol := VBoxContainer.new()
-	bcol.add_theme_constant_override("separation", 8)
-	bubble.add_child(bcol)
-	_bubble = Label.new()
-	_bubble.theme_type_variation = "Bold"
-	_bubble.add_theme_font_size_override("font_size", 19)
-	_bubble.add_theme_color_override("font_color", Color("2a1414"))
-	_quip = 0 if randf() < 0.5 else randi() % QUIPS.size()
-	_bubble.text = QUIPS[_quip]
-	bcol.add_child(_bubble)
-	var hint := Label.new()
-	hint.theme_type_variation = "Small"
-	hint.text = "Impclip, your office assistant  ·  click me"
-	hint.add_theme_font_size_override("font_size", 13)
-	hint.add_theme_color_override("font_color", Color("8a6a5a"))
-	bcol.add_child(hint)
-	var tail := Polygon2D.new()
-	tail.polygon = PackedVector2Array([Vector2(0, 0), Vector2(30, 0), Vector2(52, 30)])
-	tail.color = Color("fff6e6")
-	tail.set_meta("bubble", bubble)
-	bubble.add_child(tail)
-	bubble.set_meta("tail", tail)
+	_foot = _build_foot()
+	_build_stage()
 
 	_dialogs = CenterContainer.new()
 	_dialogs.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -253,263 +162,256 @@ func _ready() -> void:
 	if Session.has_meta("menu_notice"):
 		var why := String(Session.get_meta("menu_notice"))
 		Session.remove_meta("menu_notice")
-		Hell95Dialog.ask(self, "Hell 95 - Connection", "That didn't work:\n%s" % why, ["OK"], func(_i: int) -> void: pass)
+		Hell95Dialog.ask(self, "Connection", "That didn't work:\n%s" % why, ["OK"], func(_i: int) -> void: pass)
 	_intro()
 
 
-## The OS menu bar across the top: HellOS, its menus (decoration), the memos, the clock.
-func _build_osbar() -> Control:
-	var bar := PanelContainer.new()
-	bar.add_theme_stylebox_override("panel", UiTheme.topbar_panel())
-	bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	bar.offset_bottom = 38
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bar)
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 22)
-	bar.add_child(hb)
-	var mark := TextureRect.new()
-	mark.texture = UiTheme.hellos("hellos_mark")
-	mark.custom_minimum_size = Vector2(22, 22)
-	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hb.add_child(mark)
-	for i in 6:
-		var m := Label.new()
-		m.text = ["HellOS", "File", "Edit", "Damnation", "Window", "Help"][i]
-		m.theme_type_variation = "Bold" if i == 0 else "Small"
-		m.add_theme_font_size_override("font_size", 15)
-		m.add_theme_color_override("font_color", UiTheme.TEXT if i == 0 else UiTheme.TEXT_2)
-		hb.add_child(m)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.add_child(spacer)
-	for t in ["Wi-Fire  ▲▲▲", "Soul battery 666%"]:
-		var l := Label.new()
-		l.text = t
-		l.theme_type_variation = "Small"
-		l.add_theme_font_size_override("font_size", 14)
-		hb.add_child(l)
-	_clock = Label.new()
-	_clock.theme_type_variation = "Bold"
-	_clock.add_theme_font_override("font", UiTheme.font("tnum"))
-	_clock.add_theme_font_size_override("font_size", 15)
-	hb.add_child(_clock)
-	return bar
-
-
-## The employee badge: your photo, rank and number, signed in.
-func _badge() -> Control:
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 16)
-	var photo := TextureRect.new()
-	photo.texture = UiTheme.portrait(Defs.Creature.IMP)
-	photo.custom_minimum_size = Vector2(64, 64)
-	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	hb.add_child(photo)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 0)
-	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.add_child(vb)
-	var hello := Label.new()
-	hello.theme_type_variation = "Title"
-	hello.text = _greeting()
-	hello.add_theme_font_size_override("font_size", 34)
-	vb.add_child(hello)
-	var who := Label.new()
-	who.theme_type_variation = "TextMuted"
-	who.text = "Keeper, Branch 666  ·  Employee no. 000000666"
-	who.add_theme_font_size_override("font_size", 15)
-	vb.add_child(who)
-	var pill := PanelContainer.new()
-	pill.theme_type_variation = "PillGood"
-	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hb.add_child(pill)
-	var on := Label.new()
-	on.theme_type_variation = "TextGood"
-	on.text = "● Signed in"
-	on.add_theme_font_size_override("font_size", 13)
-	pill.add_child(on)
-	return hb
-
-
-## "Good morning." by the player's clock (Hell keeps everyone's hours).
-static func _greeting() -> String:
-	var h := int(Time.get_time_dict_from_system().get("hour", 12))
-	if h < 5:
-		return "Working late?"
-	if h < 12:
-		return "Good morning."
-	if h < 18:
-		return "Good afternoon."
-	return "Good evening."
-
-
-func _art(path: String, at: Vector2, sz: Vector2) -> TextureRect:
+## A darkening gradient over the dungeon (a functional scrim, not art): [offset, alpha] stops.
+func _shade(from: Vector2, to: Vector2, stops: Array) -> TextureRect:
 	var r := TextureRect.new()
-	r.texture = UiTheme.texture(path)
+	var tex := GradientTexture2D.new()
+	tex.fill_from = from
+	tex.fill_to = to
+	tex.width = 256
+	tex.height = 256
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array()
+	g.colors = PackedColorArray()
+	for s: Array in stops:
+		g.add_point(s[0], Color(UiTheme.BG, s[1]))
+	tex.gradient = g
+	r.texture = tex
+	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	r.position = at
-	r.size = sz
+	r.stretch_mode = TextureRect.STRETCH_SCALE
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(r)
 	return r
 
 
-## The opening: the card slides up, the logo drops in, the apps cascade, Impclip pops up.
+## The footer: the franchise licence between two brass rules.
+func _build_foot() -> Control:
+	var hb := HBoxContainer.new()
+	hb.name = "Foot"
+	hb.add_theme_constant_override("separation", 16)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	hb.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	hb.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	hb.offset_bottom = -14
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(hb)
+	for i in 3:
+		if i == 1:
+			var l := Label.new()
+			l.text = "Franchise licence #666  ·  Not affiliated with Heaven, LLC"
+			l.theme_type_variation = "Small"
+			l.add_theme_font_override("font", UiTheme.font(700))
+			l.add_theme_font_size_override("font_size", 17)
+			l.add_theme_color_override("font_color", UiTheme.TEXT_3)
+			l.add_theme_color_override("font_outline_color", Color(UiTheme.BG, 0.8))
+			l.add_theme_constant_override("outline_size", 5)
+			hb.add_child(l)
+			continue
+		var rule := TextureRect.new()
+		rule.texture = UiTheme.paint_tex("menu_rule")
+		rule.custom_minimum_size = Vector2(120, 4)
+		rule.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		rule.stretch_mode = TextureRect.STRETCH_SCALE
+		rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(rule)
+	return hb
+
+
+## The Imp (bottom right) and his speech bubble, on a stage that keeps its design size.
+func _build_stage() -> void:
+	_stage = Control.new()
+	_stage.name = "Stage"
+	_stage.size = STAGE
+	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_stage)
+	_mascot = TextureRect.new()
+	_mascot.name = "Imp"
+	_mascot.texture = UiTheme.paint_tex("mascot_wave")
+	_mascot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_mascot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_mascot.size = Vector2(600, 860)
+	_mascot.position = Vector2(STAGE.x - 640, STAGE.y - 840)
+	_mascot.pivot_offset = Vector2(300, 850)
+	_mascot.mouse_filter = Control.MOUSE_FILTER_STOP
+	_mascot.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			_next_quip(true))
+	_stage.add_child(_mascot)
+
+	_bubble_panel = PanelContainer.new()
+	_bubble_panel.name = "Bubble"
+	_bubble_panel.add_theme_stylebox_override("panel", UiTheme.paint("menu_bubble", Vector4(40, 26, 40, 30)))
+	UiTheme.paper(_bubble_panel)
+	_bubble_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage.add_child(_bubble_panel)
+	_bubble = Label.new()
+	_bubble.add_theme_font_override("font", UiTheme.font("title"))
+	_bubble.add_theme_font_size_override("font_size", 36)
+	_bubble.add_theme_color_override("font_color", UiTheme.INK)
+	_bubble.add_theme_constant_override("line_spacing", -2)
+	_bubble.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_quip = 0 if randf() < 0.5 else randi() % QUIPS.size()
+	_bubble.text = QUIPS[_quip]
+	_bubble_panel.add_child(_bubble)
+	# The tail tucks under the bubble's bottom edge and points down at the Imp's head.
+	_tail = TextureRect.new()
+	_tail.texture = UiTheme.paint_tex("menu_bubble_tail")
+	_tail.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_tail.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_tail.size = Vector2(80, 100)
+	_tail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage.add_child(_tail)
+	_stage.move_child(_tail, _bubble_panel.get_index())
+	_place_bubble()
+
+
+## The bubble sits above-left of the Imp's head, its tail at the bottom right.
+func _place_bubble() -> void:
+	_bubble_panel.reset_size()
+	var bs := _bubble_panel.get_combined_minimum_size()
+	var anchor := Vector2(STAGE.x - 470, 205)  # the bubble's bottom-right corner, over the Imp's horns
+	_bubble_panel.position = anchor - bs
+	_bubble_panel.pivot_offset = Vector2(bs.x * 0.85, bs.y)
+	_tail.position = Vector2(anchor.x - 150, anchor.y - 14)
+
+
+## Keep the column and the stage at design size on tall screens, scaled down to fit short ones.
+func _layout() -> void:
+	var k := minf(1.0, minf(size.y / 1080.0, size.x / 1920.0 * 1.12))
+	_column.scale = Vector2(k, k)
+	_column.position = Vector2(64, 22) * k
+	_stage.scale = Vector2(k, k)
+	_stage.position = size - STAGE * k
+	_polaroid.scale = Vector2(k, k)
+	_foot.scale = Vector2(k, k)
+	_foot.pivot_offset = _foot.size * Vector2(0.5, 1.0)
+
+
+## The opening: the logo drops in, the plates slide in one after the other, the Imp pops up waving.
 func _intro() -> void:
-	var to_y := _logo.position.y
-	_logo.position.y = to_y - 40
 	_logo.modulate.a = 0.0
+	_logo.pivot_offset = Vector2(CARD_W * 0.5, 145)
+	_logo.scale = Vector2(0.86, 0.86)
 	var tw := _logo.create_tween().set_parallel(true)
-	tw.tween_property(_logo, "position:y", to_y, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(0.1)
-	tw.tween_property(_logo, "modulate:a", 1.0, 0.3).set_delay(0.1)
-	var card_y := _sign.position.y
-	_sign.position.y = card_y + 30
-	_sign.modulate.a = 0.0
-	var ct := _sign.create_tween().set_parallel(true)
-	ct.tween_property(_sign, "position:y", card_y, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	ct.tween_property(_sign, "modulate:a", 1.0, 0.3)
+	tw.tween_property(_logo, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(0.05)
+	tw.tween_property(_logo, "modulate:a", 1.0, 0.25).set_delay(0.05)
+	var i := 0
+	for c: Control in _menu.get_children() + _extras.get_children():
+		if not c.visible:
+			continue
+		c.modulate.a = 0.0
+		c.create_tween().tween_property(c, "modulate:a", 1.0, 0.25).set_delay(0.2 + i * 0.05)
+		i += 1
 	_mascot.modulate.a = 0.0
-	_mascot.scale = Vector2(0.6, 0.6)
+	_mascot.scale = Vector2(0.7, 0.7)
 	var mt := _mascot.create_tween().set_parallel(true)
-	mt.tween_property(_mascot, "modulate:a", 1.0, 0.3).set_delay(0.5)
-	mt.tween_property(_mascot, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(0.5)
+	mt.tween_property(_mascot, "modulate:a", 1.0, 0.25).set_delay(0.35)
+	mt.tween_property(_mascot, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(0.35)
+	_pose_until = 2.2  # waves hello, then presents
 	_bubble_panel.modulate.a = 0.0
-	_bubble_panel.create_tween().tween_property(_bubble_panel, "modulate:a", 1.0, 0.25).set_delay(0.9)
-	# The sign-in chime, once per run (coming back from a match is no fresh login).
+	_tail.modulate.a = 0.0
+	for n: Control in [_bubble_panel, _tail]:
+		n.create_tween().tween_property(n, "modulate:a", 1.0, 0.25).set_delay(0.85)
 	if not Session.has_meta("signed_in"):
 		Session.set_meta("signed_in", true)
 		get_tree().create_timer(0.25).timeout.connect(func() -> void: MenuFx.sfx(self, "ui_signin"))
 
 
-func _say(text: String) -> void:
-	_bubble.text = text
-	_bubble_panel.reset_size()
-	_bubble_panel.pivot_offset = _bubble_panel.size * Vector2(0.85, 1.0)
-	_bubble_panel.scale = Vector2(0.9, 0.9)
-	_bubble_panel.create_tween().tween_property(_bubble_panel, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_mascot_kick = 1.0
-	_mascot.texture = UiTheme.hellos("impclip_point" if text.begins_with("Memo") else "impclip_think")
-	MenuFx.sfx(self, "ui_hover")
+## The Imp says something, in a pose ("present", "wave", "think", "point"), with a little hop.
+func _say(text: String, pose := "think") -> void:
+	if _bubble.text != text:
+		_bubble.text = text
+		_place_bubble()
+		_bubble_panel.scale = Vector2(0.92, 0.92)
+		_bubble_panel.create_tween().tween_property(_bubble_panel, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_pose(pose, 2.6)
+	_quip_t = 0.0
 
 
-## An app: an icon on a coloured tile, its name and a caption. Continue is the wide primary one.
-func _button(text: String, icon_name: String, action: Callable, caption := "", node_name := "", tex: Texture2D = null) -> Button:
-	var primary := node_name == "Continue"
-	var b := Button.new()
+func _pose(pose: String, secs: float) -> void:
+	var tex := UiTheme.paint_tex("mascot_" + pose)
+	if tex and _mascot.texture != tex:
+		_mascot.texture = tex
+		_mascot_kick = 1.0
+	_pose_until = _t + secs
+
+
+func _next_quip(clicked := false) -> void:
+	_quip = (_quip + 1) % QUIPS.size()
+	_say(QUIPS[_quip], "wave" if clicked and _quip % 3 == 0 else "think" if clicked else "present")
+	if clicked:
+		MenuFx.sfx(self, "ui_hover")
+
+
+## A menu plate (MenuPlates.plate): the brass socket with its icon, the title and a caption under
+## it. The caption label is named "Caption" (Continue's names the newest save; _build_polaroid fills
+## it in).
+func _button(text: String, icon_name: String, action: Callable, caption := "", node_name := "") -> Button:
+	var b := MenuPlates.plate(text, icon_name, caption, CARD_W, PLATE_H)
 	b.name = node_name if node_name != "" else text
-	b.theme_type_variation = "PrimaryButton" if primary else "ToolCard"
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(CARD_W - 52, 66) if primary else Vector2((CARD_W - 52 - 12) / 2.0, 84)
 	b.pressed.connect(func() -> void:
 		MenuFx.squash(b)
 		action.call())
-	var hb := HBoxContainer.new()
-	hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hb.offset_left = 14
-	hb.offset_right = -14
-	hb.add_theme_constant_override("separation", 14)
-	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(hb)
-	var tile := PanelContainer.new()
-	tile.add_theme_stylebox_override("panel", UiTheme.flat(APP_COLORS.get(node_name, UiTheme.SURFACE_3) if not primary else Color(1, 1, 1, 0.16),
-		Color(1, 1, 1, 0.08), 1, 12, Vector4(7, 7, 7, 7)))
-	tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(tile)
-	var ic := TextureRect.new()
-	ic.texture = tex if tex != null else UiTheme.hellos(icon_name)
-	ic.custom_minimum_size = Vector2(36, 36) if primary else Vector2(42, 42)
-	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tile.add_child(ic)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 0)
-	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(vb)
-	var t := Label.new()
-	t.name = "Title"
-	t.theme_type_variation = "Heading"
-	t.text = text
-	t.add_theme_font_size_override("font_size", 22 if primary else 19)
-	if primary:
-		t.add_theme_color_override("font_color", Color("fff6ee"))
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(t)
-	# The caption (Continue's names the save; _build_polaroid fills it in).
-	var tag := Label.new()
-	tag.name = "Caption"
-	tag.text = caption
-	tag.theme_type_variation = "TextMuted"
-	tag.add_theme_font_size_override("font_size", 14)
-	if primary:
-		tag.add_theme_color_override("font_color", Color(1, 0.95, 0.9, 0.8))
-	tag.clip_text = true
-	tag.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(tag)
-	if primary:
-		var go := Label.new()
-		go.text = "↵"
-		go.theme_type_variation = "Heading"
-		go.add_theme_color_override("font_color", Color("fff6ee"))
-		go.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hb.add_child(go)
-	_hover_nudge(b)
+	_hover(b)
 	_menu.add_child(b)
 	return b
 
 
 func _small_button(text: String, icon_name: String, action: Callable, node_name: String) -> Button:
-	var b := Button.new()
+	var b := MenuPlates.small(text, icon_name)
 	b.name = node_name
-	b.text = text
-	b.theme_type_variation = "GhostButton"
-	b.focus_mode = Control.FOCUS_NONE
-	b.icon = UiTheme.hellos(icon_name)
-	b.expand_icon = true
-	b.add_theme_constant_override("icon_max_width", 24)
-	b.add_theme_font_size_override("font_size", 16)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size = Vector2(0, 46)
 	b.pressed.connect(func() -> void:
 		MenuFx.squash(b)
 		action.call())
+	_hover(b)
 	_extras.add_child(b)
 	return b
 
 
-func _hover_nudge(b: Button) -> void:
+## Hovering a plate: the Imp points at it and has a line for it (Continue also shows the newest
+## save's photo).
+func _hover(b: Button) -> void:
 	b.mouse_entered.connect(func() -> void:
+		if b.disabled:
+			return
+		_hovered = String(b.name)
 		if b.name == "Continue":
-			_polaroid.visible = true)
+			_polaroid.visible = true
+		_say(String(HOVER_LINES.get(String(b.name), QUIPS[_quip])), "point")
+		MenuFx.sfx(self, "ui_hover"))
 	b.mouse_exited.connect(func() -> void:
+		if _hovered == String(b.name):
+			_hovered = ""
 		if b.name == "Continue":
-			_polaroid.visible = false)
+			_polaroid.visible = false
+		_pose_until = minf(_pose_until, _t + 0.8))
 
 
-## Quit asks first, in a Hell 95 box.
+## Quit asks first, on a pink slip.
 func _confirm_quit() -> void:
-	Hell95Dialog.ask(self, "Shut Down HellOS", "Are you sure you want to shut down?\nYour soul will be kept on file.",
-		["Shut down", "Cancel"], func(i: int) -> void:
+	Hell95Dialog.ask(self, "Clocking out?", "Are you sure you want to leave the office?\nYour soul will be kept on file.",
+		["Clock out", "Stay"], func(i: int) -> void:
 			if i == 0:
 				get_tree().quit())
 
 
-## The newest save as a file preview next to Continue (shown on hover), and its caption.
+## The newest save as a snapshot clipped to a card next to Continue (shown on hover), and its caption.
 func _build_polaroid(cont: Button) -> Control:
 	var slot := SaveSlots.latest()
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiTheme.raised(10, 14))
-	p.position = Vector2(84 + CARD_W + 20, 330)
+	p.name = "Snapshot"
+	p.add_theme_stylebox_override("panel", UiTheme.paint("card", Vector4(18, 18, 18, 16)))
+	UiTheme.paper(p)
+	p.position = Vector2(64 + CARD_W + 26, 318)
+	p.rotation = deg_to_rad(2.0)
 	p.z_index = 5
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.visible = false
@@ -523,19 +425,27 @@ func _build_polaroid(cont: Button) -> Control:
 	p.add_child(vb)
 	var img := TextureRect.new()
 	img.texture = SaveSlots.thumbnail(slot)
-	img.custom_minimum_size = Vector2(320, 180)
+	img.custom_minimum_size = Vector2(340, 191)
 	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if not img.texture:
-		img.texture = UiTheme.texture("res://assets/ui/logo_small.png")
+		img.texture = UiTheme.paint_tex("menu_logo_small")
 		img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	vb.add_child(img)
 	var l := Label.new()
 	l.theme_type_variation = "Bold"
-	l.add_theme_font_size_override("font_size", 15)
+	l.add_theme_font_size_override("font_size", 18)
 	l.text = "%s  ·  %s in office" % [String(meta.get("title", "")), SaveGame.time_text(int(meta.get("tick", 0)))]
 	vb.add_child(l)
+	var clip := TextureRect.new()
+	clip.texture = UiTheme.paint_tex("paperclip")
+	clip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	clip.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	clip.size = Vector2(40, 70)
+	clip.position = Vector2(30, -26)
+	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(clip)
 	var tag: Label = cont.find_child("Caption", true, false) as Label
 	if tag:
 		tag.text = "%s  ·  %s" % [SaveSlots.title(slot), SaveSlots.date_text(int(meta.get("saved", 0)))]
@@ -568,64 +478,82 @@ func _go(boot: Dictionary) -> void:
 	_leave(func() -> void: start.emit(boot))
 
 
-## A HellOS app window: a breadcrumb, the title and a line under it, then the content.
-func _dialog(title_text: String, sub_text: String) -> Array:
+## A form on letterhead in a brass frame: the form number, the title, a line under it and the
+## wax seal in the corner; then the content (paper: everything in it reads in ink).
+func _dialog(title_text: String, sub_text: String, form := "FORM 1") -> Array:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiTheme.raised(32, 20))
-	p.custom_minimum_size = Vector2(640, 0)
+	p.add_theme_stylebox_override("panel", UiTheme.paint("card_raised", Vector4(48, 38, 48, 36)))
+	UiTheme.paper(p)
+	p.custom_minimum_size = Vector2(700, 0)
 	_dialogs.add_child(p)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 18)
 	p.add_child(vb)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 18)
+	vb.add_child(top)
 	var head := VBoxContainer.new()
-	head.add_theme_constant_override("separation", 2)
-	vb.add_child(head)
+	head.add_theme_constant_override("separation", 0)
+	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(head)
 	var crumb := Label.new()
 	crumb.theme_type_variation = "Caption"
-	crumb.text = "HELLOS  ›  " + title_text.get_slice(":", 0).to_upper()
+	crumb.text = "HELL, INC.  ·  " + form
+	crumb.add_theme_font_size_override("font_size", 14)
+	crumb.add_theme_color_override("font_color", UiTheme.INK_BAD)
 	head.add_child(crumb)
 	var t := Label.new()
 	t.theme_type_variation = "Title"
 	t.text = title_text
-	t.add_theme_font_size_override("font_size", 36)
+	t.add_theme_font_size_override("font_size", 50)
 	head.add_child(t)
 	var s := Label.new()
-	s.theme_type_variation = "TextMuted"
+	s.theme_type_variation = "Body"
 	s.text = sub_text
-	s.add_theme_font_size_override("font_size", 16)
+	s.add_theme_font_size_override("font_size", 19)
+	s.add_theme_color_override("font_color", UiTheme.INK_2)
 	s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	s.custom_minimum_size = Vector2(560, 0)
 	head.add_child(s)
-	var rule := ColorRect.new()
-	rule.color = UiTheme.LINE
-	rule.custom_minimum_size = Vector2(0, 1)
-	vb.add_child(rule)
+	var seal := TextureRect.new()
+	seal.texture = UiTheme.paint_tex("wax_seal")
+	seal.custom_minimum_size = Vector2(84, 84)
+	seal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	seal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	seal.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	seal.rotation = deg_to_rad(-8)
+	seal.pivot_offset = Vector2(42, 42)
+	top.add_child(seal)
+	vb.add_child(HSeparator.new())
 	return [p, vb]
 
 
 func _row_buttons(vb: VBoxContainer, ok_text: String, ok: Callable, back := Callable()) -> void:
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_END
-	hb.add_theme_constant_override("separation", 12)
+	hb.add_theme_constant_override("separation", 14)
 	vb.add_child(hb)
 	var cancel := Button.new()
 	cancel.text = "Back" if back.is_valid() else "Cancel"
-	cancel.theme_type_variation = "GhostButton"
-	cancel.custom_minimum_size = Vector2(140, 52)
+	cancel.theme_type_variation = "Button"
+	cancel.add_theme_font_override("font", UiTheme.font("title"))
+	cancel.add_theme_font_size_override("font_size", 24)
+	cancel.custom_minimum_size = Vector2(170, 60)
 	cancel.pressed.connect(back if back.is_valid() else _close_dialogs)
 	hb.add_child(cancel)
 	if ok_text == "":
 		return
 	var go := Button.new()
 	go.text = ok_text
-	go.theme_type_variation = "PrimaryButton"
-	go.custom_minimum_size = Vector2(220, 52)
+	go.theme_type_variation = "BigButton"
+	go.add_theme_font_size_override("font_size", 28)
+	go.custom_minimum_size = Vector2(250, 60)
 	go.pressed.connect(ok)
 	hb.add_child(go)
 
 
 func _build_new_game() -> PanelContainer:
-	var d := _dialog("Skirmish: New Branch", "Head office needs a few details before your grand opening.")
+	var d := _dialog("Skirmish: New Branch", "Head Office needs a few details before your grand opening.", "FORM SK-1: BRANCH OPENING")
 	var vb: VBoxContainer = d[1]
 	var grid := _setup_grid(vb)
 	_choice_row(grid, "Site", "size", [["small", "Small"], ["medium", "Medium"], ["large", "Large"]])
@@ -637,11 +565,11 @@ func _build_new_game() -> PanelContainer:
 	var label := _row_label(grid, "Seed")
 	label.tooltip_text = "Same seed, same map. Leave empty for a fresh one."
 	var seed_row := HBoxContainer.new()
-	seed_row.add_theme_constant_override("separation", 8)
+	seed_row.add_theme_constant_override("separation", 10)
 	grid.add_child(seed_row)
 	_seed_edit = LineEdit.new()
 	_seed_edit.placeholder_text = "random"
-	_seed_edit.custom_minimum_size = Vector2(250, 46)
+	_seed_edit.custom_minimum_size = Vector2(250, 50)
 	_seed_edit.max_length = 9
 	_seed_edit.text_changed.connect(func(t: String) -> void:
 		var digits := ""
@@ -659,14 +587,15 @@ func _build_new_game() -> PanelContainer:
 	picker.changed.connect(_update_summary)
 	var dice := Button.new()
 	dice.text = "Roll"
-	dice.theme_type_variation = "GhostButton"
+	dice.theme_type_variation = "Button"
 	dice.tooltip_text = "Pick a seed for me"
-	dice.custom_minimum_size = Vector2(80, 46)
+	dice.custom_minimum_size = Vector2(96, 50)
 	dice.focus_mode = Control.FOCUS_NONE
 	dice.pressed.connect(func() -> void: _seed_edit.text = str(randi() % 100000))
 	seed_row.add_child(dice)
 	_summary = Label.new()
-	_summary.theme_type_variation = "TextMuted"
+	_summary.theme_type_variation = "Body"
+	_summary.add_theme_color_override("font_color", UiTheme.INK_2)
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_summary.custom_minimum_size = Vector2(440, 0)
 	vb.add_child(_summary)
@@ -717,8 +646,8 @@ func _remember(cfg: Dictionary) -> void:
 func _setup_grid(vb: VBoxContainer) -> GridContainer:
 	var grid := GridContainer.new()
 	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 18)
-	grid.add_theme_constant_override("v_separation", 12)
+	grid.add_theme_constant_override("h_separation", 22)
+	grid.add_theme_constant_override("v_separation", 14)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	vb.add_child(grid)
 	return grid
@@ -726,12 +655,11 @@ func _setup_grid(vb: VBoxContainer) -> GridContainer:
 
 func _row_label(grid: GridContainer, text: String) -> Label:
 	var l := Label.new()
-	l.theme_type_variation = "Bold"
-	l.add_theme_font_size_override("font_size", 17)
-	l.add_theme_color_override("font_color", UiTheme.TEXT_2)
+	l.theme_type_variation = "Heading"
+	l.add_theme_font_size_override("font_size", 24)
 	l.text = text
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	l.custom_minimum_size = Vector2(110, 0)
+	l.custom_minimum_size = Vector2(120, 0)
 	l.mouse_filter = Control.MOUSE_FILTER_PASS
 	grid.add_child(l)
 	return l
@@ -743,13 +671,9 @@ func _choice_row(grid: GridContainer, title: String, key: String, options: Array
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
 	grid.add_child(hb)
-	# The options as a segmented control.
-	var seg := PanelContainer.new()
-	seg.add_theme_stylebox_override("panel", UiTheme.flat(UiTheme.SURFACE, UiTheme.LINE, 1, 12, Vector4(4, 4, 4, 4)))
-	hb.add_child(seg)
 	var segs := HBoxContainer.new()
-	segs.add_theme_constant_override("separation", 4)
-	seg.add_child(segs)
+	segs.add_theme_constant_override("separation", 6)
+	hb.add_child(segs)
 	var group := ButtonGroup.new()
 	for o: Array in options:
 		var b := Button.new()
@@ -757,10 +681,11 @@ func _choice_row(grid: GridContainer, title: String, key: String, options: Array
 		b.toggle_mode = true
 		b.button_group = group
 		b.theme_type_variation = "Segment"
-		b.add_theme_font_size_override("font_size", 17)
+		b.add_theme_font_override("font", UiTheme.font("title"))
+		b.add_theme_font_size_override("font_size", 22)
 		b.focus_mode = Control.FOCUS_NONE
 		b.button_pressed = str(_cfg.get(key)) == str(o[0])
-		b.custom_minimum_size = Vector2(108 if String(str(o[1])).length() > 2 else 56, 42)
+		b.custom_minimum_size = Vector2(118 if String(str(o[1])).length() > 2 else 62, 48)
 		var value: Variant = o[0]
 		b.set_meta("key", key)
 		b.set_meta("value", value)
@@ -770,7 +695,8 @@ func _choice_row(grid: GridContainer, title: String, key: String, options: Array
 		segs.add_child(b)
 	if caption != "":
 		var c := Label.new()
-		c.theme_type_variation = "TextMuted"
+		c.theme_type_variation = "Body"
+		c.add_theme_color_override("font_color", UiTheme.INK_3)
 		c.text = caption
 		c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		hb.add_child(c)
@@ -793,25 +719,26 @@ func _audits_row(grid: GridContainer, mutators := false) -> void:
 
 ## Multiplayer: host or join on the LAN; Steam is coming.
 func _build_multiplayer() -> PanelContainer:
-	var d := _dialog("Multiplayer", "Run rival branches with colleagues. Mutual backstabbing encouraged.")
+	var d := _dialog("Multiplayer", "Run rival branches with colleagues. Mutual backstabbing encouraged.", "FORM MP-2: INTER-BRANCH RELATIONS")
 	var vb: VBoxContainer = d[1]
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb.add_theme_constant_override("separation", 14)
+	hb.add_theme_constant_override("separation", 18)
 	vb.add_child(hb)
-	_mp_card(hb, "Host LAN", "staff", "Open a branch on your network. The AI minds empty desks.", func() -> void: _open(_host_dialog))
-	_mp_card(hb, "Join LAN", "exit", "Walk into a colleague's branch by address.", func() -> void: _open(_join_dialog))
-	var steam := _mp_card(hb, "Steam", "clock", "Online with friends. Legal is still reading the contract.", Callable())
-	steam.modulate.a = 0.6
+	_mp_card(hb, "Host LAN", "mi_host", "Open a branch on your network. The AI minds empty desks.", func() -> void: _open(_host_dialog))
+	_mp_card(hb, "Join LAN", "mi_join", "Walk into a colleague's branch by address.", func() -> void: _open(_join_dialog))
+	var steam := _mp_card(hb, "Steam", "mi_phone", "Online with friends. Legal is still reading the contract.", Callable())
 	steam.disabled = true
-	var sticker := Label.new()
-	sticker.text = "Coming soon"
-	sticker.theme_type_variation = "TextWarn"
-	sticker.add_theme_font_size_override("font_size", 12)
-	sticker.add_theme_stylebox_override("normal", UiTheme.pill(UiTheme.WARN, Vector4(8, 1, 8, 2)))
-	sticker.position = Vector2(12, 12)
-	sticker.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	steam.add_child(sticker)
+	var soon := Label.new()
+	soon.theme_type_variation = "PillText"
+	soon.text = "COMING SOON"
+	soon.add_theme_font_size_override("font_size", 14)
+	soon.add_theme_color_override("font_color", UiTheme.INK_BAD)
+	soon.add_theme_stylebox_override("normal", UiTheme.pill(UiTheme.WARN, Vector4(10, 2, 10, 3), true))
+	soon.position = Vector2(14, 14)
+	soon.rotation = deg_to_rad(-4)
+	soon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	steam.add_child(soon)
 	_row_buttons(vb, "", Callable())
 	return d[0]
 
@@ -820,39 +747,40 @@ func _mp_card(parent: Control, title: String, icon_name: String, text: String, a
 	var b := Button.new()
 	b.name = title.replace(" ", "")
 	b.theme_type_variation = "ToolCard"
-	b.custom_minimum_size = Vector2(200, 220)
+	b.custom_minimum_size = Vector2(230, 270)
 	b.focus_mode = Control.FOCUS_NONE
 	if action.is_valid():
 		b.pressed.connect(action)
 	var vb := VBoxContainer.new()
 	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	vb.offset_left = 14
-	vb.offset_right = -14
-	vb.offset_top = 14
-	vb.offset_bottom = -14
+	vb.offset_left = 16
+	vb.offset_right = -16
+	vb.offset_top = 16
+	vb.offset_bottom = -16
+	vb.add_theme_constant_override("separation", 8)
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(vb)
-	var icon := TextureRect.new()
-	icon.texture = UiTheme.icon(icon_name)
-	icon.custom_minimum_size = Vector2(64, 64)
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(icon)
+	var s := MenuPlates.socket(icon_name, 104.0)
+	s.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vb.add_child(s)
 	var t := Label.new()
 	t.theme_type_variation = "Heading"
 	t.text = title
+	t.add_theme_font_size_override("font_size", 28)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(t)
-	var s := Label.new()
-	s.theme_type_variation = "TextMuted"
-	s.text = text
-	s.add_theme_font_size_override("font_size", 14)
-	s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	s.custom_minimum_size = Vector2(190, 0)
-	vb.add_child(s)
+	var l := Label.new()
+	l.theme_type_variation = "Body"
+	l.text = text
+	l.add_theme_font_size_override("font_size", 16)
+	l.add_theme_color_override("font_color", UiTheme.INK_2)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.custom_minimum_size = Vector2(196, 0)
+	vb.add_child(l)
+	if not action.is_valid():
+		vb.modulate.a = 0.62
 	parent.add_child(b)
 	return b
 
@@ -874,7 +802,8 @@ func _explore_rows(grid: GridContainer) -> void:
 
 
 func _build_host() -> PanelContainer:
-	var d := _dialog("Host a LAN game", "Open a branch for colleagues on your network (port %d). The AI minds empty desks until they arrive." % EnetLinks.DEFAULT_PORT)
+	var d := _dialog("Host a LAN game", "Open a branch for colleagues on your network (port %d). The AI minds empty desks until they arrive." % EnetLinks.DEFAULT_PORT,
+		"FORM MP-2a: OPEN HOUSE")
 	var vb: VBoxContainer = d[1]
 	var grid := _setup_grid(vb)
 	_choice_row(grid, "Keepers", "keepers", [[2, "2"], [3, "3"], [4, "4"]])
@@ -896,12 +825,14 @@ func _build_host() -> PanelContainer:
 
 
 func _build_join() -> PanelContainer:
-	var d := _dialog("Join a LAN game", "Enter the host's address. Bring your own stapler.")
+	var d := _dialog("Join a LAN game", "Enter the host's address. Bring your own stapler.", "FORM MP-2b: VISITOR PASS")
 	var vb: VBoxContainer = d[1]
 	_address = LineEdit.new()
 	_address.text = "127.0.0.1"
 	_address.placeholder_text = "192.168.1.20"
-	_address.custom_minimum_size = Vector2(0, 56)
+	_address.custom_minimum_size = Vector2(0, 64)
+	_address.add_theme_font_override("font", UiTheme.font("title"))
+	_address.add_theme_font_size_override("font_size", 30)
 	_address.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_address.text_submitted.connect(func(_t: String) -> void: _join())
 	vb.add_child(_address)
@@ -922,10 +853,10 @@ func _join() -> void:
 
 ## Career without the campaign in this build: a polite memo.
 func _build_career_soon() -> PanelContainer:
-	var d := _dialog("Career", "Your career path is being drafted by a committee. It will be ready next quarter (any quarter now).")
+	var d := _dialog("Career", "Your career path is being drafted by a committee. It will be ready next quarter (any quarter now).", "FORM CR-0: PENDING")
 	var vb: VBoxContainer = d[1]
 	var img := TextureRect.new()
-	img.texture = UiTheme.hellos("app_career")
+	img.texture = UiTheme.paint_tex("mi_career")
 	img.custom_minimum_size = Vector2(0, 150)
 	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -957,13 +888,11 @@ func _open_career() -> void:
 	MenuFx.sfx(self, "ui_whoosh")
 
 
-## Show or hide the front page (the sign-in card, logo, Impclip and his bubble).
+## Show or hide the front page (the logo and menu column, the Imp and his bubble).
 func _set_front(on: bool) -> void:
-	_menu.visible = on
-	_bubble_panel.visible = on
-	_logo.visible = on
-	_sign.visible = on
-	_mascot.visible = on
+	_column.visible = on
+	_stage.visible = on
+	_foot.visible = on
 	if not on:
 		_polaroid.visible = false
 
@@ -978,7 +907,9 @@ func _open(dialog: Control) -> void:
 		_files.open(SaveLoadPanel.Mode.LOAD)
 	_sync_choices(dialog)
 	_update_summary()
-	(func() -> void: MenuFx.flutter_in(dialog)).call_deferred()
+	(func() -> void:
+		MenuFx.fit(dialog, size)
+		MenuFx.flutter_in(dialog)).call_deferred()
 	MenuFx.sfx(self, "ui_whoosh")
 
 
@@ -1032,21 +963,26 @@ func open_dialog(dialog_name: String) -> void:
 			if parts.size() > 1:
 				_settings.show_tab(int(parts[1]))
 		"continue":
-			_polaroid.visible = _menu.get_node("Continue").visible
+			var cont: Button = _menu.get_node("Continue")
+			_polaroid.visible = cont.visible
+			if cont.visible:
+				cont.mouse_entered.emit()
 
 
 func _process(delta: float) -> void:
 	_t += delta
-	# Impclip bobs, and hops when he says something.
-	_mascot_kick = maxf(0.0, _mascot_kick - delta * 2.0)
-	_mascot.rotation = sin(_t * 1.6) * 0.03 + sin(_t * 18.0) * 0.06 * _mascot_kick
-	var bob := sin(_t * 2.2) * 4.0 - 14.0 * _mascot_kick
-	_mascot.offset_top = -400.0 + bob
-	_mascot.offset_bottom = -60.0 + bob
-	var tail: Polygon2D = _bubble_panel.get_meta("tail")
-	tail.position = Vector2(_bubble_panel.size.x - 70, _bubble_panel.size.y - 2)
-	var now := Time.get_datetime_dict_from_system()
-	_clock.text = "%s %02d:%02d" % [["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][int(now.get("weekday", 0))], int(now.get("hour", 0)), int(now.get("minute", 0))]
+	_layout()
+	# The Imp breathes and bobs, hops when he has something new to say, and goes back to presenting
+	# the menu when nothing is pointed at; every so often he has a new joke.
+	_mascot_kick = maxf(0.0, _mascot_kick - delta * 2.4)
+	_mascot.rotation = sin(_t * 1.3) * 0.012 + sin(_t * 16.0) * 0.03 * _mascot_kick
+	_mascot.position.y = STAGE.y - 840 + sin(_t * 2.0) * 5.0 - 18.0 * sin(_mascot_kick * PI)
+	_mascot.scale = Vector2(1.0, 1.0 + sin(_t * 2.0 + 0.6) * 0.006)
+	if _hovered == "" and _t > _pose_until and _mascot.texture != UiTheme.paint_tex("mascot_present"):
+		_mascot.texture = UiTheme.paint_tex("mascot_present")
+	_quip_t += delta
+	if _hovered == "" and _quip_t > QUIP_EVERY and _stage.visible:
+		_next_quip()
 
 
 func _unhandled_input(event: InputEvent) -> void:

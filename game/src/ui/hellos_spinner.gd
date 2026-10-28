@@ -1,7 +1,7 @@
 class_name HellosSpinner
 extends TextureRect
-## HellOS's busy indicator: the pentagram, turning (with a little hitch at each point, like the
-## spinners of old office software). Size it with custom_minimum_size.
+## The busy indicator: Head Office's brass pentagram seal, turning (with a little hitch at each
+## point, like a clockwork dial). Size it with custom_minimum_size.
 
 ## Turns per second.
 @export var speed := 0.6
@@ -9,7 +9,9 @@ var _t := 0.0
 
 
 func _ready() -> void:
-	texture = UiTheme.hellos("pentagram")
+	texture = UiTheme.paint_tex("mi_spinner")
+	if not texture:
+		texture = UiTheme.hellos("pentagram")
 	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
