@@ -1,8 +1,8 @@
 class_name CampaignArt
 extends RefCounted
 ## The campaign's art (res://assets/ui/campaign/: generated, plus
-## HQ's level photos from TowerPhotos) and a few shared bits of its look: the grade
-## stamp, stars, the polaroid.
+## HQ's level photos from TowerPhotos) and a few shared bits of its look: the grade stamp's
+## fallback, stars, grant icons. (The paperwork itself is HellosDoc's.)
 
 const DIR := "res://assets/ui/campaign/"
 const STAMP_RED := Color("c8281e")
@@ -99,21 +99,6 @@ static func picture(t: Texture2D, size: Vector2) -> TextureRect:
 	return r
 
 
-## The vignette in a white paper frame with a soft shadow, slightly tilted.
-static func polaroid(n: int, side: float, tilt_deg: float) -> Control:
-	var frame := PanelContainer.new()
-	var sb := UiTheme.flat(Color.WHITE, Color(UiTheme.INK, 0.5), 2, 6, Vector4(10, 10, 10, 10))
-	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_size = 8
-	sb.shadow_offset = Vector2(4, 6)
-	frame.add_theme_stylebox_override("panel", sb)
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.add_child(picture(vignette(n), Vector2(side, side)))
-	frame.pivot_offset = Vector2(side, side) / 2.0 + Vector2(10, 10)
-	frame.rotation = deg_to_rad(tilt_deg)
-	return frame
-
-
 ## The unlock icon of a grant name (as written in level files), or null.
 static func grant_icon(cat: String, name: String) -> Texture2D:
 	var n := name.to_lower()
@@ -131,51 +116,6 @@ static func grant_icon(cat: String, name: String) -> Texture2D:
 			var k := LevelLoader.creature_id(name)
 			return UiTheme.portrait(k) if k >= 0 else null
 	return null
-
-
-## What mission n introduces, as a strip of chips on a highlighted paper slip: a heading (in
-## the stamp red) and one chip per thing: icon, name and a caption (the category, or for a
-## mechanic its one-line explanation). Empty when the mission introduces nothing.
-static func new_strip(n: int, heading: String, width: float, compact := false) -> Control:
-	var items := Campaign.new_items(n)
-	if items.is_empty():
-		return null
-	var box := PanelContainer.new()
-	box.name = "NewStrip"
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_stylebox_override("panel", UiTheme.flat(Color(UiTheme.GOLD, 0.16), Color(UiTheme.GOLD, 0.85), 2, 10, Vector4(14, 8, 14, 10)))
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
-	box.add_child(vb)
-	vb.add_child(label(heading, "Title", 20 if compact else 22, UiTheme.DEEP_RED))
-	var flow := HFlowContainer.new()
-	flow.add_theme_constant_override("h_separation", 18)
-	flow.add_theme_constant_override("v_separation", 8)
-	flow.custom_minimum_size = Vector2(width, 0)
-	vb.add_child(flow)
-	var chip_w := 228.0 if not compact else 200.0
-	for item in items:
-		var chip := HBoxContainer.new()
-		chip.add_theme_constant_override("separation", 8)
-		chip.custom_minimum_size = Vector2(chip_w, 0)
-		var tex: Texture2D = item["icon"]
-		if tex:
-			var pic := picture(tex, Vector2(40, 40) if not compact else Vector2(34, 34))
-			pic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-			chip.add_child(pic)
-		var text := VBoxContainer.new()
-		text.add_theme_constant_override("separation", -2)
-		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		chip.add_child(text)
-		text.add_child(label(String(item["name"]), "Bold", 17 if not compact else 16))
-		var cap: String = String(item["blurb"]) if String(item["blurb"]) != "" else CATEGORY_CAPTION.get(String(item["cat"]), "")
-		if cap != "" and not (compact and String(item["cat"]) == "mechanics"):
-			var c := label(cap, "Small", 14, UiTheme.MUTED)
-			c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			c.custom_minimum_size = Vector2(chip_w - 50, 0)
-			text.add_child(c)
-		flow.add_child(chip)
-	return box
 
 
 const CATEGORY_CAPTION := {"rooms": "Room", "creatures": "Staff", "spells": "Spell", "traps": "Trap / door",

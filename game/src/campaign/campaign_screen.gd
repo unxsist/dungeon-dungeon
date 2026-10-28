@@ -6,11 +6,12 @@ extends Control
 ## mission, B1 to B12, down to the Executive Suite at the core, with the player's paper imp riding
 ## the elevator car down the shaft. Pick a level with the mouse (hover shows its card, click rides
 ## there, double-click starts), the wheel (down = deeper) or the arrow keys; Enter starts the
-## mission the car stopped at. The panels are HellOS: on the left the Personnel File as an HR
-## profile (rank, career progress, stars, the access Head Office has cleared you for, Main menu,
-## Reset career); on the right the mission card as a ticket (key, status, the pitch, acceptance
-## criteria = objectives, stretch goals = bonus, rewards, best grade, Start/Replay); at the top
-## the level indicator.
+## mission the car stopped at. The panels are Head Office's paperwork (HellosDoc, the painted kit):
+## on the left the Personnel File, a manila folder holding your ID photo, rank and insignia, career
+## progress, stars and the access Head Office has cleared you for (Main menu, Reset career); on the
+## right the mission card, a work order on brass-framed paper (key, status stamp, the pitch, the
+## objectives and stretch goals, rewards, best grade, Start/Replay); at the top the brass floor
+## dial over the shaft; at the bottom the key hints on a brass plate.
 ##
 ## Dev flags (read here): --campaign-overview stays on the whole cross-section,
 ## --campaign-themes=a,b,... dresses levels 1, 2, ... in those themes (art review),
@@ -23,6 +24,8 @@ signal start_mission(boot: Dictionary)
 signal closed
 
 const SIDE_W := 452.0
+## The floor dial's width (UI units).
+const DIAL_W := 220.0
 const MARGIN := 30.0
 ## The opening glide from the street down to the car (seconds).
 const GLIDE := 1.6
@@ -51,6 +54,7 @@ var _indicator: PanelContainer
 var _ind_num: Label
 var _ind_up: Label
 var _ind_down: Label
+var _needle: TextureRect
 var _hint: Control
 var _reset_btn: Button
 var _reset_armed := 0.0
@@ -229,7 +233,8 @@ func _build_ui() -> void:
 
 	_card = PanelContainer.new()
 	_card.name = "Card"
-	_card.add_theme_stylebox_override("panel", UiTheme.raised(22, 18))
+	_card.add_theme_stylebox_override("panel", UiTheme.paint("card_raised", Vector4(30, 26, 30, 28)))
+	UiTheme.paper(_card)
 	_card.custom_minimum_size = Vector2(SIDE_W, 0)
 	_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_card)
@@ -239,7 +244,7 @@ func _build_ui() -> void:
 
 	_hint = PanelContainer.new()
 	_hint.name = "Hint"
-	_hint.add_theme_stylebox_override("panel", UiTheme.flat(Color(UiTheme.SURFACE_2, 0.94), UiTheme.LINE_2, 1, 999, Vector4(16, 5, 16, 6)))
+	_hint.add_theme_stylebox_override("panel", UiTheme.paint("plate", Vector4(30, 8, 30, 10)))
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var keys := HBoxContainer.new()
 	keys.add_theme_constant_override("separation", 8)
@@ -248,8 +253,8 @@ func _build_ui() -> void:
 		var cap := PanelContainer.new()
 		cap.theme_type_variation = "Kbd"
 		keys.add_child(cap)
-		cap.add_child(CampaignArt.label(pair[0], "KbdText", 13))
-		var l := CampaignArt.label(pair[1], "Small", 15)
+		cap.add_child(CampaignArt.label(pair[0], "KbdText", 15))
+		var l := CampaignArt.label(pair[1], "Bold", 17, UiTheme.TEXT)
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		keys.add_child(l)
 	add_child(_hint)
@@ -260,45 +265,75 @@ func _title() -> Control:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 0)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(CampaignArt.label("HELLOS  ›  CAREER", "Caption", 12, UiTheme.LAVA_HI))
-	vb.add_child(CampaignArt.label("Hell, Inc. Headquarters", "Title", 36))
-	vb.add_child(CampaignArt.label("The corporate ladder. In Hell, promotion means going down.", "TextMuted", 15))
+	vb.add_child(CampaignArt.label("CAREER", "Caption", 14, UiTheme.GOLD))
+	vb.add_child(CampaignArt.label("Hell, Inc. Headquarters", "TitleLight", 44))
+	var sub := CampaignArt.label("The corporate ladder. In Hell, promotion means going down.", "Bold", 17, UiTheme.TEXT_2)
+	sub.add_theme_color_override("font_outline_color", Color("2a1210"))
+	sub.add_theme_constant_override("outline_size", 6)
+	vb.add_child(sub)
 	return vb
 
 
-## The elevator's level indicator: a dark display with the level in lava digits (G, B1..B12, HQ)
-## and arrows that light while the car rides.
+## The elevator's level indicator: the brass floor dial over the lift door, its needle swinging from
+## G to HQ as the car rides, and under it a brass plate with the level (G, B1..B12, HQ) between
+## arrows that light while the car moves.
 func _floor_indicator() -> PanelContainer:
 	var p := PanelContainer.new()
 	p.name = "Indicator"
-	var sb := UiTheme.flat(Color(UiTheme.BG, 0.95), UiTheme.LINE_2, 1, 14, Vector4(18, 4, 18, 6))
-	sb.shadow_color = Color(0, 0, 0, 0.5)
-	sb.shadow_size = 12
-	sb.shadow_offset = Vector2(0, 4)
-	p.add_theme_stylebox_override("panel", sb)
+	p.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", -10)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(vb)
+	# The dial and its needle and hub cap, laid out as in the painting (DIAL_* in its units).
+	var dial := Control.new()
+	dial.custom_minimum_size = Vector2(DIAL_W, DIAL_W * 118.0 / 210.0)
+	dial.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	dial.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(dial)
+	var k := DIAL_W / 210.0
+	var face := CampaignArt.picture(UiTheme.paint_tex("docs_floor_dial"), dial.custom_minimum_size)
+	face.size = dial.custom_minimum_size
+	dial.add_child(face)
+	_needle = CampaignArt.picture(UiTheme.paint_tex("docs_dial_needle"), Vector2(15.6, 64.2) * k)
+	_needle.stretch_mode = TextureRect.STRETCH_SCALE
+	_needle.size = _needle.custom_minimum_size
+	_needle.position = Vector2(97.5, 30.3) * k
+	_needle.pivot_offset = Vector2(105.3 - 97.5, 102.0 - 30.3) * k
+	dial.add_child(_needle)
+	var hub := CampaignArt.picture(UiTheme.paint_tex("docs_dial_hub"), Vector2(25.2, 25.2) * k)
+	hub.size = hub.custom_minimum_size
+	hub.position = Vector2(92.7, 89.4) * k
+	dial.add_child(hub)
+	var plate := PanelContainer.new()
+	plate.add_theme_stylebox_override("panel", UiTheme.paint("plate", Vector4(26, 2, 26, 6)))
+	plate.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(plate)
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 14)
+	hb.add_theme_constant_override("separation", 10)
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	p.add_child(hb)
-	_ind_down = CampaignArt.label("▼", "Title", 22, Color(UiTheme.LAVA_HI, 0.2))
+	plate.add_child(hb)
+	_ind_down = CampaignArt.label("▼", "Title", 18, Color(UiTheme.LAVA_HI, 0.25))
 	_ind_down.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var mid := VBoxContainer.new()
-	mid.add_theme_constant_override("separation", -6)
-	mid.alignment = BoxContainer.ALIGNMENT_CENTER
-	var cap := CampaignArt.label("LEVEL", "Caption", 11, UiTheme.TEXT_3)
-	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mid.add_child(cap)
-	_ind_num = CampaignArt.label("1", "Mono", 42, UiTheme.LAVA_HI)
+	var cap := CampaignArt.label("LEVEL", "Caption", 12, UiTheme.GOLD)
+	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_ind_num = CampaignArt.label("1", "Title", 34, UiTheme.TEXT)
 	_ind_num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_ind_num.custom_minimum_size = Vector2(80, 0)
-	mid.add_child(_ind_num)
-	_ind_up = CampaignArt.label("▲", "Title", 22, Color(UiTheme.LAVA_HI, 0.2))
+	_ind_num.custom_minimum_size = Vector2(64, 0)
+	_ind_up = CampaignArt.label("▲", "Title", 18, Color(UiTheme.LAVA_HI, 0.25))
 	_ind_up.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(_ind_down)
-	hb.add_child(mid)
+	hb.add_child(cap)
+	hb.add_child(_ind_num)
 	hb.add_child(_ind_up)
 	return p
+
+
+## The needle's angle (degrees from straight up) for level lv (0 the street .. count() + 1 the core).
+static func needle_angle(lv: float) -> float:
+	return lerpf(-78.0, 78.0, clampf(lv / float(Campaign.count() + 1), 0.0, 1.0))
 
 
 func _on_passing(n: int) -> void:
@@ -310,45 +345,48 @@ func _update_indicator(n: int) -> void:
 		return
 	_ind_num.text = TowerView.level_name(n)
 	var going := tower.target_floor - n if tower.riding else 0
-	_ind_down.add_theme_color_override("font_color", Color(UiTheme.LAVA_HI, 1.0 if going > 0 else 0.2))
-	_ind_up.add_theme_color_override("font_color", Color(UiTheme.LAVA_HI, 1.0 if going < 0 else 0.2))
+	_ind_down.add_theme_color_override("font_color", Color(UiTheme.LAVA_HI, 1.0 if going > 0 else 0.25))
+	_ind_up.add_theme_color_override("font_color", Color(UiTheme.LAVA_HI, 1.0 if going < 0 else 0.25))
 
 
 # --- The Personnel File -------------------------------------------------------------
 
 func _personnel_file() -> PanelContainer:
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiTheme.raised(22, 18))
+	var p := HellosDoc.folder(22)
 	p.custom_minimum_size = Vector2(SIDE_W, 0)
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 4)
+	p.add_child(col)
+	col.add_child(HellosDoc.folder_tab("PERSONNEL FILE"))
+	var sheet := HellosDoc.sheet(22)
+	col.add_child(sheet)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
-	p.add_child(vb)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 10)
-	vb.add_child(head)
-	head.add_child(CampaignArt.label("PERSONNEL FILE", "Caption", 12))
-	var fill := Control.new()
-	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(fill)
-	var on := CampaignArt.label("● Active", "TextGood", 12)
-	on.add_theme_stylebox_override("normal", UiTheme.pill(UiTheme.GOOD, Vector4(8, 0, 8, 1)))
-	head.add_child(on)
+	sheet.add_child(vb)
 
+	# The ID photo clipped on, the rank, the insignia.
 	var done := Campaign.completed_count(career)
 	var who := HBoxContainer.new()
-	who.add_theme_constant_override("separation", 14)
+	who.add_theme_constant_override("separation", 16)
 	vb.add_child(who)
-	who.add_child(CampaignArt.picture(UiTheme.portrait(Defs.Creature.IMP), Vector2(68, 68)))
+	var face := UiTheme.texture("res://assets/ui/rivals/portrait_manager.png")
+	if face == null:
+		face = UiTheme.portrait(Defs.Creature.IMP)
+	who.add_child(HellosDoc.photo(face, 96, "", -4.0, "clip"))
 	var rank := VBoxContainer.new()
 	rank.add_theme_constant_override("separation", 0)
 	rank.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	who.add_child(rank)
-	var rt := CampaignArt.label(Campaign.rank_title(done), "Heading", 21)
+	rank.add_child(HellosDoc.overline("Employee of Branch 666"))
+	var rt := HellosDoc.label(Campaign.rank_title(done), "DocTitle", 27)
 	rt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	rt.custom_minimum_size = Vector2(250, 0)
+	rt.custom_minimum_size = Vector2(200, 0)
 	rank.add_child(rt)
-	rank.add_child(CampaignArt.label("Branch 666  ·  Employee no. 000000666", "TextMuted", 13))
+	rank.add_child(HellosDoc.label("Employee no. 000000666", "DocMuted", 14))
+	var badge := CampaignArt.picture(CampaignArt.rank_badge(done), Vector2(70, 70))
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	who.add_child(badge)
 	var next_rank := ""
 	var ri := Campaign.rank_index(done)
 	if ri + 1 < Campaign.RANKS.size():
@@ -356,21 +394,17 @@ func _personnel_file() -> PanelContainer:
 		next_rank = "Next: %s, %d mission%s away" % [Campaign.RANKS[ri + 1][1], need, "" if need == 1 else "s"]
 	else:
 		next_rank = "Rock bottom. Congratulations."
-	var nr := CampaignArt.label(next_rank, "Small", 13)
+	var nr := HellosDoc.label(next_rank, "DocBody", 16, UiTheme.INK_2)
 	nr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	nr.custom_minimum_size = Vector2(250, 0)
-	rank.add_child(nr)
-	var badge := CampaignArt.picture(CampaignArt.rank_badge(done), Vector2(56, 56))
-	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	who.add_child(badge)
+	nr.custom_minimum_size = Vector2(SIDE_W - 90, 0)
+	vb.add_child(nr)
 
-	# Career progress: the bar and two KPI tiles.
+	# Career progress: the bar and two KPI cards.
 	var prog := HBoxContainer.new()
 	prog.add_theme_constant_override("separation", 8)
 	vb.add_child(prog)
-	prog.add_child(CampaignArt.label("CAREER PROGRESS", "Caption", 11))
-	var pct := CampaignArt.label("%d%%" % roundi(100.0 * done / Campaign.count()), "Small", 13)
-	pct.add_theme_font_override("font", UiTheme.font("tnum"))
+	prog.add_child(HellosDoc.label("CAREER PROGRESS", "Caption", 12, UiTheme.INK_3))
+	var pct := HellosDoc.label("%d%%" % roundi(100.0 * done / Campaign.count()), "DocHeading", 17)
 	pct.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	prog.add_child(pct)
@@ -378,32 +412,24 @@ func _personnel_file() -> PanelContainer:
 	bar.max_value = Campaign.count()
 	bar.value = done
 	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(0, 8)
-	bar.add_theme_stylebox_override("fill", UiTheme.flat(UiTheme.LAVA, Color(0, 0, 0, 0), 0, 999, Vector4.ZERO))
+	bar.custom_minimum_size = Vector2(0, 14)
+	bar.add_theme_stylebox_override("fill", UiTheme.bar_fill(UiTheme.LAVA_HI))
 	vb.add_child(bar)
 	var stats := HBoxContainer.new()
 	stats.add_theme_constant_override("separation", 10)
 	vb.add_child(stats)
-	for r: Array in [["Levels cleared", "%d / %d" % [done, Campaign.count()], "trophy"],
-			["Stars earned", "%d / %d" % [Campaign.total_stars(career), Campaign.count() * 3], "spell_review"]]:
-		var tile := PanelContainer.new()
-		tile.theme_type_variation = "Kpi"
-		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		stats.add_child(tile)
-		var tv := VBoxContainer.new()
-		tv.add_theme_constant_override("separation", -2)
-		tile.add_child(tv)
-		tv.add_child(CampaignArt.label(String(r[0]).to_upper(), "Caption", 10))
-		var v := CampaignArt.label(r[1], "Value", 22)
-		tv.add_child(v)
+	stats.add_child(HellosDoc.kpi("trophy", "Levels cleared", "%d / %d" % [done, Campaign.count()], 160))
+	var stars := HellosDoc.kpi("star", "Stars earned", "%d / %d" % [Campaign.total_stars(career), Campaign.count() * 3], 160)
+	((stars.get_child(0) as HBoxContainer).get_child(0) as TextureRect).texture = HellosDoc.star(true)
+	stats.add_child(stars)
+	for k in stats.get_children():
+		(k as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-	# What Head Office has cleared you for, as access chips.
-	var access := HBoxContainer.new()
-	vb.add_child(access)
-	access.add_child(CampaignArt.label("ACCESS GRANTED", "Caption", 11))
+	# What Head Office has cleared you for: the icons, on the sheet.
+	vb.add_child(HellosDoc.label("ACCESS GRANTED", "Caption", 12, UiTheme.INK_3))
 	var grid := HFlowContainer.new()
-	grid.add_theme_constant_override("h_separation", 4)
-	grid.add_theme_constant_override("v_separation", 4)
+	grid.add_theme_constant_override("h_separation", 2)
+	grid.add_theme_constant_override("v_separation", 2)
 	vb.add_child(grid)
 	var names := Campaign.offered_names(mini(Campaign.next_mission(career), Campaign.count() + 1))
 	for cat in Campaign.CATEGORIES:
@@ -412,31 +438,26 @@ func _personnel_file() -> PanelContainer:
 				continue
 			var t := CampaignArt.grant_icon(cat, name)
 			if t:
-				var chip := PanelContainer.new()
-				chip.add_theme_stylebox_override("panel", UiTheme.flat(UiTheme.SURFACE, UiTheme.LINE, 1, 8, Vector4(4, 4, 4, 4)))
+				var chip := CampaignArt.picture(t, Vector2(34, 34))
 				chip.tooltip_text = MissionDebrief._grant_name(cat, name)
 				chip.mouse_filter = Control.MOUSE_FILTER_PASS
-				chip.add_child(CampaignArt.picture(t, Vector2(26, 26)))
 				grid.add_child(chip)
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 10)
-	vb.add_child(buttons)
+	col.add_child(buttons)
 	var back := Button.new()
 	back.text = "Main menu"
-	back.icon = UiTheme.icon("exit")
-	back.expand_icon = true
-	back.theme_type_variation = "GhostButton"
-	back.add_theme_constant_override("icon_max_width", 22)
 	back.focus_mode = Control.FOCUS_NONE
-	back.add_theme_font_size_override("font_size", 16)
+	back.add_theme_font_size_override("font_size", 18)
+	back.custom_minimum_size = Vector2(160, 52)
 	back.pressed.connect(func() -> void: closed.emit())
 	buttons.add_child(back)
 	_reset_btn = Button.new()
 	_reset_btn.text = "Reset career"
 	_reset_btn.theme_type_variation = "RowButton"
 	_reset_btn.focus_mode = Control.FOCUS_NONE
-	_reset_btn.add_theme_font_size_override("font_size", 14)
-	_reset_btn.add_theme_color_override("font_color", UiTheme.TEXT_3)
+	_reset_btn.add_theme_font_size_override("font_size", 15)
+	_reset_btn.add_theme_color_override("font_color", UiTheme.INK_2)
 	_reset_btn.pressed.connect(_on_reset)
 	buttons.add_child(_reset_btn)
 	return p
@@ -444,7 +465,7 @@ func _personnel_file() -> PanelContainer:
 
 func _rule() -> Control:
 	var line := ColorRect.new()
-	line.color = UiTheme.LINE
+	line.color = Color(UiTheme.TAN, 0.9)
 	line.custom_minimum_size = Vector2(0, 1)
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return line
@@ -454,8 +475,8 @@ func _on_reset() -> void:
 	if _reset_armed <= 0.0:
 		_reset_armed = 4.0
 		_reset_btn.text = "Really? Click again to shred it"
-		_reset_btn.add_theme_color_override("font_color", UiTheme.BAD)
-		_reset_btn.add_theme_color_override("font_hover_color", UiTheme.BAD)
+		_reset_btn.add_theme_color_override("font_color", UiTheme.INK_BAD)
+		_reset_btn.add_theme_color_override("font_hover_color", UiTheme.INK_BAD)
 		return
 	Campaign.reset_career()
 	career = Campaign.load_career()
@@ -506,7 +527,7 @@ func _place_indicator() -> void:
 	if tower and tower.camera and _vp.size.x > 0:
 		var p := tower.camera.unproject_position(Vector3(TowerView.CAR_X, tower.camera.position.y, 0.0))
 		x = p.x / float(_vp.size.x) * size.x
-	_indicator.position = Vector2(x - _indicator.size.x / 2.0, 16)
+	_indicator.position = Vector2(x - _indicator.size.x / 2.0, 6)
 
 
 func _place_card() -> void:
@@ -557,8 +578,8 @@ func _show_card(n: int) -> void:
 	_place_card()
 
 
-## The mission card, as a ticket: its key (B3-0003), a status pill, the title and pitch, the
-## acceptance criteria (objectives) and stretch goals (bonus), the reward, the best grade, Start.
+## The mission card, a work order on brass-framed paper: its key (B3-0333) and status stamp, the
+## title and pitch, the fields, the objectives and stretch goals, the reward, the best grade, Start.
 func _fill_card(n: int) -> void:
 	for c in _card.get_children():
 		_card.remove_child(c)
@@ -576,71 +597,93 @@ func _fill_card(n: int) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	vb.add_child(head)
-	head.add_child(CampaignArt.label("B%d-%04d" % [n, n * 111], "Mono", 13, UiTheme.TEXT_3))
-	var where := CampaignArt.label("Level B%d  ·  %s" % [n, String(m.get("region", ""))], "TextMuted", 13)
+	var where := HellosDoc.label("Level B%d  ·  %s" % [n, String(m.get("region", ""))], "Caption", 13, UiTheme.INK_BAD)
 	where.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	where.clip_text = true
 	where.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	head.add_child(where)
-	var status := "Done" if done else ("To do" if open else "Locked")
-	var col := UiTheme.GOOD if done else (UiTheme.INFO if open else UiTheme.TEXT_3)
-	var pill := CampaignArt.label(status, "PillText", 12, col)
-	pill.add_theme_stylebox_override("normal", UiTheme.pill(col, Vector4(9, 1, 9, 2)))
-	head.add_child(pill)
-	var t := CampaignArt.label(String(m.get("title", "")), "Title", 30)
+	head.add_child(HellosDoc.label("WORK ORDER B%d-%04d" % [n, n * 111], "Caption", 12, UiTheme.INK_3))
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 10)
+	vb.add_child(title_row)
+	var t := HellosDoc.label(String(m.get("title", "")), "DocTitle", 38)
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	t.custom_minimum_size = Vector2(SIDE_W - 50, 0)
-	vb.add_child(t)
-	var pitch := CampaignArt.label(String(m.get("pitch", "")), "Body", 16)
-	pitch.add_theme_color_override("font_color", UiTheme.TEXT_2)
+	t.custom_minimum_size = Vector2(SIDE_W - 190, 0)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_row.add_child(t)
+	# The status, stamped: done (APPROVED), to do (a red pill), locked (the padlock).
+	var status := "Done" if done else ("To do" if open else "Locked")
+	if done:
+		var st := HellosDoc.stamp("APPROVED", HellosDoc.STAMP_GREEN, -8.0, 20)
+		st.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		title_row.add_child(st)
+		(st.get_child(1) as Label).text = status
+	elif not open:
+		var lock_box := VBoxContainer.new()
+		lock_box.add_theme_constant_override("separation", -4)
+		lock_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		lock_box.add_child(CampaignArt.picture(UiTheme.paint_tex("padlock"), Vector2(48, 60)))
+		var ll := HellosDoc.label(status, "Caption", 12, UiTheme.INK_3)
+		ll.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lock_box.add_child(ll)
+		title_row.add_child(lock_box)
+	else:
+		var pill := HellosDoc.label(status, "PillText", 14, UiTheme.INK_BAD)
+		pill.add_theme_stylebox_override("normal", UiTheme.pill(UiTheme.BAD, Vector4(12, 3, 12, 4), true))
+		pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		title_row.add_child(pill)
+	var pitch := HellosDoc.label(String(m.get("pitch", "")), "DocBody", 18)
 	pitch.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	pitch.custom_minimum_size = Vector2(SIDE_W - 50, 0)
+	pitch.custom_minimum_size = Vector2(SIDE_W - 60, 0)
 	vb.add_child(pitch)
-	# The ticket's fields.
+	# The work order's fields.
 	var fields := GridContainer.new()
 	fields.columns = 2
 	fields.add_theme_constant_override("h_separation", 14)
-	fields.add_theme_constant_override("v_separation", 2)
+	fields.add_theme_constant_override("v_separation", 0)
 	vb.add_child(fields)
 	for f: Array in [["Assignee", "You"], ["Priority", "Highest (eternal)"], ["Reporter", "Head Office"]]:
-		fields.add_child(CampaignArt.label(f[0], "TextMuted", 13))
-		fields.add_child(CampaignArt.label(f[1], "Small", 13))
+		fields.add_child(HellosDoc.label(String(f[0]).to_upper(), "Caption", 12, UiTheme.INK_3))
+		fields.add_child(HellosDoc.label(f[1], "Bold", 16, UiTheme.INK_2))
 	if done:
 		var hb := HBoxContainer.new()
-		hb.add_theme_constant_override("separation", 10)
-		hb.add_child(CampaignArt.stars(int(career["stars"].get(n, 1)), 26))
-		var best := CampaignArt.label("Best grade: %s" % String(career["grades"].get(n, "")), "Heading", 18, UiTheme.LAVA_HI)
+		hb.add_theme_constant_override("separation", 12)
+		for i in 3:
+			hb.add_child(CampaignArt.picture(HellosDoc.star(i < int(career["stars"].get(n, 1))), Vector2(34, 34)))
+		var best := HellosDoc.label("Best grade", "Caption", 12, UiTheme.INK_3)
 		best.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		best.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		best.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		hb.add_child(best)
+		hb.add_child(HellosDoc.grade_stamp(String(career["grades"].get(n, "C")), 64))
 		vb.add_child(hb)
 
 	if not open:
 		var lock := HBoxContainer.new()
 		lock.add_theme_constant_override("separation", 10)
-		lock.add_child(CampaignArt.picture(UiTheme.icon("spell_locked"), Vector2(36, 36)))
-		var l := CampaignArt.label("Locked: under excavation until \"%s\" is done." % Campaign.title(n - 1), "Bold", 16, UiTheme.TEXT_2)
+		var l := HellosDoc.label("Locked: under excavation until \"%s\" is done." % Campaign.title(n - 1), "DocHeading", 18, UiTheme.INK_2)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size = Vector2(SIDE_W - 110, 0)
-		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		l.custom_minimum_size = Vector2(SIDE_W - 70, 0)
 		lock.add_child(l)
+		vb.add_child(_rule())
 		vb.add_child(lock)
 		return
 
 	vb.add_child(_rule())
-	vb.add_child(CampaignArt.label("ACCEPTANCE CRITERIA", "Caption", 11))
+	vb.add_child(HellosDoc.label("OBJECTIVES", "Caption", 12, UiTheme.INK_3))
 	for spec: Dictionary in lv["objectives"]["primary"]:
-		vb.add_child(_goal_row(UiTheme.check(false), String(spec.get("text", "")), false))
+		vb.add_child(HellosDoc.check_row(String(spec.get("text", "")), false, false, SIDE_W - 60, 17))
 	if not (lv["objectives"]["bonus"] as Array).is_empty():
-		vb.add_child(CampaignArt.label("STRETCH GOALS", "Caption", 11))
+		vb.add_child(HellosDoc.label("STRETCH GOALS", "Caption", 12, UiTheme.INK_WARN))
 	for spec: Dictionary in lv["objectives"]["bonus"]:
-		vb.add_child(_goal_row(CampaignArt.tex("star_empty"), String(spec.get("text", "")), true))
+		vb.add_child(HellosDoc.check_row(String(spec.get("text", "")), false, true, SIDE_W - 60, 16))
 	var grants: Dictionary = m.get("grants", {})
 	if Campaign.clears_anything(grants):
 		# "Reward" and the icons wrap within the card; the names go underneath.
 		var g := HFlowContainer.new()
 		g.add_theme_constant_override("h_separation", 6)
 		g.add_theme_constant_override("v_separation", 4)
-		var rl := CampaignArt.label("REWARD", "Caption", 11)
+		var rl := HellosDoc.label("REWARD", "Caption", 12, UiTheme.INK_3)
 		rl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		g.add_child(rl)
 		var icons := 0
@@ -648,28 +691,23 @@ func _fill_card(n: int) -> void:
 			for name: String in grants.get(cat, []):
 				var tex := CampaignArt.grant_icon(cat, name)
 				if tex:
-					var chip := PanelContainer.new()
-					chip.add_theme_stylebox_override("panel", UiTheme.flat(UiTheme.SURFACE, UiTheme.LINE, 1, 8, Vector4(4, 4, 4, 4)))
+					var chip := CampaignArt.picture(tex, Vector2(38, 38))
 					chip.tooltip_text = MissionDebrief._grant_name(cat, name)
 					chip.mouse_filter = Control.MOUSE_FILTER_PASS
-					chip.add_child(CampaignArt.picture(tex, Vector2(28, 28)))
 					g.add_child(chip)
 					icons += 1
 		vb.add_child(g)
 		# The names only when there are few (every icon has its name as a tooltip).
 		if icons <= 4:
-			var gl := CampaignArt.label(", ".join(Campaign.grant_titles(n)), "TextMuted", 13)
+			var gl := HellosDoc.label(", ".join(Campaign.grant_titles(n)), "DocMuted", 15)
 			gl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			gl.custom_minimum_size = Vector2(SIDE_W - 60, 0)
 			vb.add_child(gl)
 	var go := Button.new()
 	go.text = "Replay mission" if done else "Start mission"
-	go.icon = UiTheme.hellos("app_continue")
-	go.expand_icon = true
-	go.add_theme_constant_override("icon_max_width", 26)
-	go.theme_type_variation = "PrimaryButton"
-	go.add_theme_font_size_override("font_size", 20)
-	go.custom_minimum_size = Vector2(0, 54)
+	go.theme_type_variation = "BigButton"
+	go.add_theme_font_size_override("font_size", 28)
+	go.custom_minimum_size = Vector2(0, 66)
 	go.focus_mode = Control.FOCUS_NONE
 	go.pressed.connect(_start.bind(n))
 	vb.add_child(go)
@@ -681,37 +719,24 @@ func _fill_suite(vb: VBoxContainer) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	vb.add_child(head)
-	var where := CampaignArt.label("The Core  ·  Head Office", "TextMuted", 13)
+	var where := HellosDoc.label("The Core  ·  Head Office", "Caption", 13, UiTheme.INK_BAD)
 	where.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(where)
-	var col := UiTheme.GOOD if done else UiTheme.TEXT_3
-	var pill := CampaignArt.label("Invited" if done else "Restricted", "PillText", 12, col)
-	pill.add_theme_stylebox_override("normal", UiTheme.pill(col, Vector4(9, 1, 9, 2)))
+	var pill := HellosDoc.label("Invited" if done else "Restricted", "PillText", 14, UiTheme.INK_GOOD if done else UiTheme.INK_3)
+	pill.add_theme_stylebox_override("normal", UiTheme.pill(UiTheme.GOOD if done else UiTheme.TAN, Vector4(12, 3, 12, 4), true))
 	head.add_child(pill)
-	vb.add_child(CampaignArt.label("The Executive Suite", "Title", 30))
-	var l := CampaignArt.label("The corner office of the Chief Executive Overlord, at the bottom of everything, at 6,660°C. Floor-to-ceiling views of the molten core, a throne with horns and a globe nobody spins. The Chairman of the Board is right underneath. Avoid eye contact.",
-		"Body", 16)
-	l.add_theme_color_override("font_color", UiTheme.TEXT_2)
+	vb.add_child(HellosDoc.label("The Executive Suite", "DocTitle", 38))
+	var l := HellosDoc.label("The corner office of the Chief Executive Overlord, at the bottom of everything, at 6,660°C. Floor-to-ceiling views of the molten core, a throne with horns and a globe nobody spins. The Chairman of the Board is right underneath. Avoid eye contact.",
+		"DocBody", 18)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(SIDE_W - 50, 0)
+	l.custom_minimum_size = Vector2(SIDE_W - 60, 0)
 	vb.add_child(l)
 	vb.add_child(_rule())
-	var s := CampaignArt.label("The key is yours. Mind the horns on the chair." if done
-		else "Clear every level above it to be invited down.", "Bold", 16, UiTheme.TEXT if done else UiTheme.TEXT_3)
+	var s := HellosDoc.label("The key is yours. Mind the horns on the chair." if done
+		else "Clear every level above it to be invited down.", "DocHeading", 18, UiTheme.INK if done else UiTheme.INK_3)
 	s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	s.custom_minimum_size = Vector2(SIDE_W - 50, 0)
+	s.custom_minimum_size = Vector2(SIDE_W - 60, 0)
 	vb.add_child(s)
-
-
-func _goal_row(icon: Texture2D, text: String, bonus: bool) -> Control:
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 10)
-	hb.add_child(CampaignArt.picture(icon, Vector2(20, 20)))
-	var l := CampaignArt.label(text, "Body", 15, UiTheme.TEXT if not bonus else UiTheme.TEXT_2)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(SIDE_W - 90, 0)
-	hb.add_child(l)
-	return hb
 
 
 # --- Every frame and the keyboard ------------------------------------------------------------
@@ -726,14 +751,18 @@ func _process(delta: float) -> void:
 	_fit_viewport()
 	if tower and tower.riding:
 		_update_indicator(roundi(TowerView.level_at(tower.car.position.y)))
+	# The needle follows the car (with a little brass wobble when it stops).
+	if _needle and tower and tower.car:
+		var want := needle_angle(TowerView.level_at(tower.car.position.y))
+		_needle.rotation_degrees = lerpf(_needle.rotation_degrees, want, minf(1.0, delta * 9.0))
 	if _indicator:
 		_place_indicator()
 	if _reset_armed > 0.0:
 		_reset_armed -= delta
 		if _reset_armed <= 0.0 and _reset_btn:
 			_reset_btn.text = "Reset career"
-			_reset_btn.add_theme_color_override("font_color", UiTheme.TEXT_3)
-			_reset_btn.add_theme_color_override("font_hover_color", UiTheme.TEXT)
+			_reset_btn.add_theme_color_override("font_color", UiTheme.INK_2)
+			_reset_btn.add_theme_color_override("font_hover_color", UiTheme.INK)
 
 
 func _unhandled_input(event: InputEvent) -> void:

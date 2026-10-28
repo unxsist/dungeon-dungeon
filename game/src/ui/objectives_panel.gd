@@ -168,7 +168,7 @@ func _row(r: Dictionary) -> Control:
 	if tex == null:
 		tex = art("check_done" if done else "check_empty")
 	check.texture = tex
-	check.custom_minimum_size = Vector2(22, 22)
+	check.custom_minimum_size = Vector2(26, 26)
 	check.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	check.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	check.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -180,10 +180,10 @@ func _row(r: Dictionary) -> Control:
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(vb)
 	var t := Label.new()
-	t.theme_type_variation = "Heading" if r.get("title", false) else "Bold"
-	t.add_theme_font_size_override("font_size", 18 if r.get("title", false) else 17)
+	t.theme_type_variation = "Title" if r.get("title", false) else "Bold"
+	t.add_theme_font_size_override("font_size", 20 if r.get("title", false) else 18)
 	if r.get("title", false):
-		t.add_theme_color_override("font_color", UiTheme.DEEP_RED)
+		t.add_theme_color_override("font_color", UiTheme.INK_BAD)
 	t.text = String(r.get("text", ""))
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.custom_minimum_size = Vector2(WIDTH - 80, 0)
@@ -195,7 +195,7 @@ func _row(r: Dictionary) -> Control:
 	if hint != "" and not done:
 		var h := Label.new()
 		h.theme_type_variation = "Small"
-		h.add_theme_font_size_override("font_size", 14)
+		h.add_theme_font_size_override("font_size", 15)
 		h.text = hint
 		h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		h.custom_minimum_size = Vector2(WIDTH - 80, 0)

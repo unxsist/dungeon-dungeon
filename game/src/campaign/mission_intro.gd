@@ -11,6 +11,8 @@ extends Control
 ## A full-rect overlay on the HUD that never takes the mouse.
 
 const POINT_SECS := 7.0
+## The NEW badge's size (UI units).
+const BADGE_PX := 40.0
 const KIND_OF := {"rooms": "room", "spells": "spell", "traps": "trap", "creatures": "staff"}
 const TAB_OF := {"rooms": "rooms", "spells": "spells", "traps": "traps", "creatures": "staff"}
 
@@ -143,25 +145,20 @@ func _used(i: int) -> void:
 		_next()
 
 
-## The "NEW" pill in the top-right corner of a button.
+## The painted "NEW" badge (the kit's new_badge) in the top-right corner of a button.
 static func _badge(b: Control) -> Control:
-	var tag := PanelContainer.new()
+	var tag := TextureRect.new()
 	tag.name = "NewBadge"
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := UiTheme.flat(UiTheme.LAVA, UiTheme.BG, 2, 999, Vector4(7, 0, 7, 1))
-	sb.shadow_color = Color(UiTheme.LAVA, 0.45)
-	sb.shadow_size = 6
-	tag.add_theme_stylebox_override("panel", sb)
-	var l := Label.new()
-	l.text = "NEW"
-	l.add_theme_font_override("font", UiTheme.font("caps"))
-	l.add_theme_font_size_override("font_size", 11)
-	l.add_theme_color_override("font_color", Color.WHITE)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tag.add_child(l)
+	tag.texture = UiTheme.paint_tex("new_badge")
+	tag.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tag.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tag.size = Vector2(BADGE_PX, BADGE_PX)
+	tag.pivot_offset = tag.size / 2.0
+	tag.rotation = deg_to_rad(10.0)
 	tag.z_index = 5
 	b.add_child(tag)
-	tag.position = Vector2(maxf(0.0, b.size.x - 30.0), -8.0)
+	tag.position = Vector2(maxf(0.0, b.size.x - BADGE_PX + 10.0), -14.0)
 	return tag
 
 
@@ -189,7 +186,7 @@ func _process(delta: float) -> void:
 		var badge: Variant = item["badge"]
 		if badge is Control and is_instance_valid(badge) and is_instance_valid(item["button"]):
 			var b: Control = item["button"]
-			(badge as Control).position = Vector2(maxf(0.0, b.size.x - 30.0), -8.0)
+			(badge as Control).position = Vector2(maxf(0.0, b.size.x - BADGE_PX + 10.0), -14.0)
 			(badge as Control).scale = Vector2.ONE * (1.0 + 0.06 * sin(_t * 5.0))
 	if not _point or get_tree().paused:
 		return
