@@ -1,8 +1,8 @@
 class_name Subtitles
 extends Control
-## Captions for Head Office (the Narrator), as a HellOS huddle: a dark glass card at the bottom
-## centre with @HeadOffice's avatar, a speaking indicator and the line, shown for every line the narrator speaks (also when the
-## Voice bus is muted, or a line has no voice take). Toggle: Subtitles.set_enabled() (saved in
+## Captions for Head Office (the Narrator), as a memo slip from the fax: a paper card at the bottom
+## centre with the fax, "HEAD OFFICE", a speaking indicator and the line, shown for every line the narrator speaks (also when
+## the Voice bus is muted, or a line has no voice take). Toggle: Subtitles.set_enabled() (saved in
 ## user://subtitles.cfg).
 
 const PATH := "user://subtitles.cfg"
@@ -59,10 +59,11 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_tex_idle = UiTheme.hellos("hellos_mark")
+	_tex_idle = UiTheme.paint_tex("fax")
 	_tex_talk = null
 	_panel = PanelContainer.new()
-	_panel.theme_type_variation = "PanelDark"
+	UiTheme.paper(_panel)
+	_panel.theme_type_variation = "Toast"
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -76,7 +77,7 @@ func _ready() -> void:
 	_panel.add_child(hb)
 	_portrait = TextureRect.new()
 	_portrait.texture = _tex_idle
-	_portrait.custom_minimum_size = Vector2(44, 44)
+	_portrait.custom_minimum_size = Vector2(52, 52)
 	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -93,19 +94,12 @@ func _ready() -> void:
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(head)
 	var who := Label.new()
-	who.text = "@HeadOffice"
-	who.add_theme_font_override("font", UiTheme.font(700))
-	who.add_theme_font_size_override("font_size", 15)
-	who.add_theme_color_override("font_color", UiTheme.GOLD)
+	who.text = "HEAD OFFICE"
+	who.theme_type_variation = "Caption"
+	who.add_theme_font_size_override("font_size", 14)
+	who.add_theme_color_override("font_color", UiTheme.LAVA_LO)
 	who.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(who)
-	var huddle := Label.new()
-	huddle.text = "in a huddle with you"
-	huddle.theme_type_variation = "TextMuted"
-	huddle.add_theme_font_size_override("font_size", 13)
-	huddle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	huddle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	head.add_child(huddle)
 	# The speaking indicator: three bars bouncing while he talks.
 	_eq = Control.new()
 	_eq.custom_minimum_size = Vector2(16, 14)
@@ -114,12 +108,12 @@ func _ready() -> void:
 	_eq.draw.connect(func() -> void:
 		for i in 3:
 			var h := 3.0 + (8.0 * absf(sin(_now * 9.0 + i * 1.7)) if _talking else 0.0)
-			_eq.draw_rect(Rect2(i * 5.0, 14.0 - h, 3.0, h), UiTheme.GOOD))
+			_eq.draw_rect(Rect2(i * 5.0, 14.0 - h, 3.0, h), UiTheme.LAVA_LO))
 	head.add_child(_eq)
 	_text = Label.new()
 	_text.add_theme_font_override("font", UiTheme.font(550))
 	_text.add_theme_font_size_override("font_size", 22)
-	_text.add_theme_color_override("font_color", UiTheme.TEXT)
+	_text.add_theme_color_override("font_color", UiTheme.INK)
 	_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(_text)
 	_panel.modulate.a = 0.0
@@ -140,6 +134,7 @@ func show_line(_key: String, text: String, seconds: float) -> void:
 	_until = _now + seconds + LINGER
 	_panel.visible = true
 	_layout()
+	_layout.call_deferred()  # again once the label has measured its new lines
 
 
 func _set_speaker_text(text: String) -> void:
