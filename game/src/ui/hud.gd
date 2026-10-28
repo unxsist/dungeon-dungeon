@@ -38,7 +38,7 @@ const FOG_HOVER_SEC := 1.4
 const TOP_H := 54.0
 const CONSOLE_H := 200.0
 const MAP_PX := 200.0
-const MAP_PAD := 13.0
+const MAP_PAD := 12.0
 const DETAIL_W := 450.0
 const EDGE := 12.0
 ## Narrower than this (a big UI scale), the nav sidebar folds to icons.
@@ -241,12 +241,6 @@ func _build_top() -> void:
 	plate_text.add_theme_constant_override("separation", -2)
 	plate_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate_row.add_child(plate_text)
-	var ws := Label.new()
-	ws.theme_type_variation = "Caption"
-	ws.text = "HELL, INC."
-	ws.add_theme_font_size_override("font_size", 9)
-	ws.add_theme_color_override("font_color", UiTheme.GOLD)
-	plate_text.add_child(ws)
 	_branch = Label.new()
 	_branch.theme_type_variation = "Heading"
 	_branch.add_theme_font_size_override("font_size", 17)
@@ -302,10 +296,10 @@ func _build_console() -> void:
 	# The site plan: a sunken brass-rimmed well with a caption over the map, standing on the
 	# console's edge.
 	var map_w := MAP_PX + MAP_PAD * 2.0
-	var map_h := MAP_PX + MAP_PAD * 2.0 + 28.0
+	var map_h := MAP_PX + MAP_PAD * 2.0 + 21.0
 	_map_frame = PanelContainer.new()
 	_map_frame.name = "SitePlan"
-	_map_frame.add_theme_stylebox_override("panel", UiTheme.paint("well", Vector4(MAP_PAD, MAP_PAD + 2, MAP_PAD, MAP_PAD)))
+	_map_frame.add_theme_stylebox_override("panel", UiTheme.paint("well", Vector4(MAP_PAD, MAP_PAD + 1, MAP_PAD, MAP_PAD)))
 	_map_frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	_map_frame.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_map_frame.offset_left = EDGE
@@ -314,12 +308,12 @@ func _build_console() -> void:
 	_map_frame.offset_top = -EDGE - map_h
 	add_child(_map_frame)
 	var map_col := VBoxContainer.new()
-	map_col.add_theme_constant_override("separation", 4)
+	map_col.add_theme_constant_override("separation", 2)
 	map_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_map_frame.add_child(map_col)
 	var map_head := HBoxContainer.new()
 	map_head.add_theme_constant_override("separation", 6)
-	map_head.custom_minimum_size = Vector2(0, 20)
+	map_head.custom_minimum_size = Vector2(0, 18)
 	map_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	map_col.add_child(map_head)
 	var map_title := Label.new()

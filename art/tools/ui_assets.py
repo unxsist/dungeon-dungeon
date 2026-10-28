@@ -333,8 +333,10 @@ def paint(only: list[str] | None = None) -> None:
                        str(out / f"{name}_{state}.png"))
     # The selected tool tile: the tile with its glow frame laid over it.
     if (out / "tile.png").exists() and (out / "tile_glow.png").exists() and (not only or "tile" in only or "tile_glow" in only):
-        magick(str(out / "tile.png"), "(", str(out / "tile_glow.png"), "-resize",
-               "%dx%d!" % tuple(int(v * 2) for v in table["tile"]["size"]), ")", "-compose", "over", "-composite", str(out / "tile_on.png"))
+        # (A warmer sheet, and the glow frame laid on twice: it must read at a glance in the tray.)
+        glow = ["(", str(out / "tile_glow.png"), "-resize", "%dx%d!" % tuple(int(v * 2) for v in table["tile"]["size"]), ")"]
+        magick(str(out / "tile.png"), "-modulate", "103,118,98", *glow, "-compose", "over", "-composite",
+               *glow, "-compose", "over", "-composite", str(out / "tile_on.png"))
         magick(str(out / "tile_on.png"), "-modulate", "108,105,100", str(out / "tile_on_hover.png"))
         table["tile_on"] = dict(table["tile"])
     table_path.write_text(json.dumps(table, indent=1, sort_keys=True) + "\n")
