@@ -100,8 +100,14 @@ func _run() -> void:
 
 	# A hit: white flash and the impact FX don't break anything.
 	sim.emit({"t": GameState.Ev.FX, "fx": "strike", "id": mine.id, "victim": theirs.id, "p": theirs.tile, "dmg": 4})
-	await _wait(0.1)
-	check(pr._hit_flash > 0.0, "the victim of a strike flashes")
+	# (The flash fades in a sixth of a second: watch every frame, a busy machine skips some.)
+	var flashed := false
+	for i in 60:
+		await process_frame
+		flashed = flashed or pr._hit_flash > 0.0
+		if flashed:
+			break
+	check(flashed, "the victim of a strike flashes")
 
 	# Knocked out: K.O. label, stars and birds.
 	sim.emit({"t": GameState.Ev.STATE, "id": theirs.id, "s": Defs.CState.DOWN, "tg": Vector2i(-1, -1)})

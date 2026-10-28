@@ -118,20 +118,28 @@ func _process(delta: float) -> void:
 		_props = _props.filter(func(e: Dictionary) -> bool: return is_instance_valid(e["node"]))
 	var look := _look_point(cam)
 	var light_spots: Array = []
+	# POLISH: props out of FX_RANGE only update on the cull passes (twice a second); their light
+	# markers stay candidates for the light pool from the last pass.
+	if cull:
+		_far_lights.clear()
+	else:
+		light_spots.append_array(_far_lights)
 	for e in _props:
 		if not is_instance_valid(e["node"]):
 			continue
 		var node: Node3D = e["node"]
 		if not node.is_inside_tree():
 			continue
+		if not cull and not e.get("near", true):
+			continue
 		var target := 0.0
 		for i: int in e["tiles"]:
 			if _busy.has(i):
 				target = 1.0
 				break
-		e["use"] = move_toward(e["use"], target, delta * 1.5)
-		var use: float = e["use"]
 		var near := node.global_position.distance_to(look) < FX_RANGE
+		e["use"] = move_toward(e["use"], target, (delta if near or not cull else CULL_SEC) * 1.5)
+		var use: float = e["use"]
 		if near and node.visible:
 			_animate(e, delta, use)
 		if cull:
@@ -143,7 +151,14 @@ func _process(delta: float) -> void:
 		if node.visible:
 			for l: Dictionary in e["lights"]:
 				light_spots.append([l, use])
+				if cull and not near:
+					_far_lights.append([l, use])
+		if cull:
+			e["near"] = near
 	_update_lights(light_spots, look)
+
+
+var _far_lights: Array = []
 
 
 func _animate(e: Dictionary, delta: float, use: float) -> void:

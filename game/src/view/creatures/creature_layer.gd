@@ -76,8 +76,11 @@ func setup(c: Client) -> void:
 	_dressed.clear()
 	_carrier.clear()
 	_onboarding.clear()
+	# POLISH: a loaded save or a late join brings everyone at once (a big match: 150+ puppets,
+	# each a dozen sprites): they are made over the next frames, nearest the camera first.
+	_pending.clear()
 	for cr: Creature in client.state.creatures.values():
-		_add(cr)
+		_pending[cr.id] = true
 
 
 func on_event(ev: Dictionary) -> void:
@@ -87,6 +90,7 @@ func on_event(ev: Dictionary) -> void:
 			if cr:
 				_add(cr)
 		GameState.Ev.DESPAWN:
+			_pending.erase(ev["id"])
 			var p: PaperPuppet = _puppets.get(ev["id"])
 			if p:
 				p.queue_free()
@@ -135,7 +139,39 @@ func on_event(ev: Dictionary) -> void:
 
 
 func get_puppet(id: int) -> PaperPuppet:
+	if _pending.has(id):
+		_make_pending(id)
 	return _puppets.get(id)
+
+
+## POLISH: creatures whose puppets setup() has yet to make (id -> true), and how long a frame
+## may spend making them.
+var _pending: Dictionary = {}
+const PENDING_BUDGET_MS := 6.0
+
+
+func _make_pending(id: int) -> void:
+	_pending.erase(id)
+	var cr := client.state.get_creature(id)
+	if cr:
+		_add(cr)
+
+
+## Make waiting puppets, nearest the camera's focus first, within the frame's budget.
+func _fill_pending(cam: Camera3D) -> void:
+	var ids: Array = _pending.keys()
+	if cam:
+		var at: Vector3 = (cam.get_parent() as Node3D).global_position if cam.get_parent() is Node3D else cam.global_position
+		var dist := {}
+		for id: int in ids:
+			var cr := client.state.get_creature(id)
+			dist[id] = TerrainMesher.tile_center(client.state.grid, cr.tile).distance_squared_to(at) if cr and client.state.grid.in_bounds(cr.tile) else INF
+		ids.sort_custom(func(a: int, b: int) -> bool: return dist[a] < dist[b])
+	var t0 := Time.get_ticks_usec()
+	for id: int in ids:
+		_make_pending(id)
+		if Time.get_ticks_usec() - t0 > PENDING_BUDGET_MS * 1000.0:
+			break
 
 
 func set_hovered(id: int) -> void:
@@ -250,6 +286,8 @@ func _process(_delta: float) -> void:
 	var g := client.state.grid
 	var rt := client.render_tick()
 	var cam := get_viewport().get_camera_3d()
+	if not _pending.is_empty():
+		_fill_pending(cam)
 	var cam_right := cam.global_transform.basis.x if cam else Vector3.RIGHT
 	# Ground-plane direction pointing away from the camera: moving along it shows the back.
 	var cam_away := -cam.global_transform.basis.z if cam else Vector3.FORWARD
@@ -286,6 +324,13 @@ func _process(_delta: float) -> void:
 		if not cr:
 			continue
 		p.lod = 0
+		# POLISH: off screen nobody sees where exactly it stands: no update at all (the creature in
+		# your hand is always on screen).
+		if cr.state != Defs.CState.HELD and g.in_bounds(cr.tile) and _lod_of(cam, TerrainMesher.tile_center(g, cr.tile), vis) >= 2:
+			p.lod = 2
+			p.visible = not fog or fog.shows(cr)
+			_hide_tag(id)
+			continue
 		p.anim_state = cr.state
 		p.carrying = cr.carry > 0
 		if cr.owed > 0:
@@ -544,6 +589,18 @@ func _declutter_tags(cam: Camera3D, k: float) -> void:
 	var gap := TAG_GAP * k
 	for it: Dictionary in items:
 		var b: float = it["b"]
+		# In a crowd only the first tag keeps its crossed swords: a pile of them says nothing more.
+		var tag0: CreatureTag = it["tag"]
+		if tag0.fight.visible:
+			for o: Dictionary in placed:
+				if it["x0"] < o["x1"] and it["x1"] > o["x0"] and b < o["b"] + o["h"] + gap and b + it["h"] > o["b"]:
+					tag0.fight.visible = false
+					var e := tag0.extent()
+					var at := Vector2(tag0.position.dot(right), tag0.position.dot(up))
+					it["x0"] = at.x + e.position.x * k
+					it["x1"] = at.x + e.end.x * k
+					it["h"] = e.size.y * k
+					break
 		var moved := true
 		var guard := 0
 		var depth := 0

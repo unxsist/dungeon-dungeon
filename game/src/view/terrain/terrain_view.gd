@@ -4,6 +4,9 @@ extends Node3D
 
 ## Dirty chunks rebuild nearest the camera first, within this much time a frame (at least one).
 const REBUILD_BUDGET_MS := 5.0
+## Dirty chunks out of the camera's reach rebuild one per this many seconds.
+const FAR_EVERY := 0.2
+var _far_t := 0.0
 ## While the map is still filling in after setup(), a frame may spend this much.
 const FILL_BUDGET_MS := 12.0
 ## setup() builds the chunks this close (in chunks) to the starting view at once; the rest of
@@ -29,6 +32,8 @@ var pois: PoiView
 var client: Client
 var _lava_dirty := false
 var _lava_t := 0.0
+## Tile heights as the meshes have them (uncharted tiles change nothing else; see mark_dirty).
+var _fog_elev := PackedByteArray()
 
 
 ## focus: the tile the camera starts on (-1: the whole map at once).
@@ -44,6 +49,7 @@ func setup(g: Grid, faction: int, faction_list: Array[Faction], focus: Vector2i 
 	_dirty.clear()
 	var cw := ceili(float(grid.width) / TerrainMesher.CHUNK)
 	var chh := ceili(float(grid.height) / TerrainMesher.CHUNK)
+	_fog_elev = grid.elev.duplicate()
 	var at := focus / TerrainMesher.CHUNK
 	for cy in chh:
 		for cx in cw:
@@ -115,6 +121,14 @@ func known(i: int) -> bool:
 ## chunks when p is near an edge). mark_only: only its dig mark changed (its own chunk).
 func mark_dirty(p: Vector2i, mark_only: bool = false) -> void:
 	var c := TerrainMesher.CHUNK
+	# Uncharted ground is drawn as a fog block whatever it really is: a rival digging or claiming
+	# out there changes no mesh (until the tile is revealed, which marks it again). Only a
+	# changed height would show.
+	if not mark_only and not known(grid.idx(p)) and _fog_elev.size() == grid.elev.size() \
+			and _fog_elev[grid.idx(p)] == grid.elev[grid.idx(p)]:
+		return
+	if _fog_elev.size() == grid.elev.size():
+		_fog_elev[grid.idx(p)] = grid.elev[grid.idx(p)]
 	var r := _mesher.invalidate(p, mark_only)
 	var lo := Vector2i(maxi(p.x - r, 0), maxi(p.y - r, 0)) / c
 	var hi := Vector2i(mini(p.x + r, grid.width - 1), mini(p.y + r, grid.height - 1)) / c
@@ -138,9 +152,18 @@ func _process(_delta: float) -> void:
 	var at := _focus_chunk()
 	keys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return (a - at).length_squared() < (b - at).length_squared())
-	var budget := (FILL_BUDGET_MS if pending_fill() > 0 else REBUILD_BUDGET_MS) * 1000.0
+	var filling := pending_fill() > 0
+	var budget := (FILL_BUDGET_MS if filling else REBUILD_BUDGET_MS) * 1000.0
+	var reach := _view_reach()
+	_far_t -= _delta
 	var t0 := Time.get_ticks_usec()
 	for key: Vector2i in keys:
+		# Out of sight (a rival digging across the map): a few a second will do.
+		var far := not filling and maxi(absi(key.x - at.x), absi(key.y - at.y)) > reach
+		if far:
+			if _far_t > 0.0:
+				break
+			_far_t = FAR_EVERY
 		_dirty.erase(key)
 		# (The first build of a chunk keeps no tile cache: most chunks never change again.)
 		_rebuild(key, _chunks.has(key))
@@ -153,6 +176,14 @@ func pending_fill() -> int:
 	var cw := ceili(float(grid.width) / TerrainMesher.CHUNK) if grid else 0
 	var chh := ceili(float(grid.height) / TerrainMesher.CHUNK) if grid else 0
 	return cw * chh - _chunks.size()
+
+
+## How many chunks around the focus the camera may see (it sees more when zoomed out).
+func _view_reach() -> int:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if not cam or not cam.get_parent() is Node3D:
+		return 99
+	return 2 + ceili(cam.global_position.distance_to((cam.get_parent() as Node3D).global_position) / 22.0)
 
 
 ## The chunk under the camera's focus point.
@@ -206,8 +237,15 @@ func _material(key: String) -> Material:
 const TEX := "res://assets/textures/terrain/"
 
 
+## POLISH: kept across scene restarts (menu -> match -> menu), so a new match or a loaded save
+## does not read every terrain texture from disk again (over a second on the first build).
+static var _tex_cache: Dictionary = {}
+
+
 static func _tex(tex_name: String) -> Texture2D:
-	return load(TEX + tex_name + ".png")
+	if not _tex_cache.has(tex_name):
+		_tex_cache[tex_name] = load(TEX + tex_name + ".png")
+	return _tex_cache[tex_name]
 
 
 ## A wall material: side faces use face_tex, tops top_tex (names under TEX, with _n normals).
