@@ -24,7 +24,7 @@ signal mode_changed(mode: int, room: int)
 ## A left click (no drag) on a tile with nothing to dig, in hand mode (the HUD shows room info).
 signal tile_clicked(tile: Vector2i)
 ## A drop on your own portal would fire creature id (OfficeDrama.can_fire): the HUD asks first and
-## sends the drop with "fire" itself. Without a listener the creature is dropped next to it instead.
+## sends the drop with "fire" itself. Without a listener it is a plain drop (nobody is fired).
 signal fire_asked(id: int, tile: Vector2i)
 
 enum Mode { HAND, SUMMON, BUILD, SELL, SPELL, TRAP, DISMANTLE }
