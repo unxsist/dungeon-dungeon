@@ -633,7 +633,7 @@ func _build_new_game() -> PanelContainer:
 	_choice_row(grid, "Site", "size", [["small", "Small"], ["medium", "Medium"], ["large", "Large"]])
 	_choice_row(grid, "Keepers", "keepers", [[2, "2"], [3, "3"], [4, "4"]], "you + AI rivals")
 	_choice_row(grid, "Rivals", "ai", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]])
-	_audits_row(grid)
+	_audits_row(grid, true)
 	_explore_rows(grid)
 	var picker := MutatorPicker.mount(grid, _cfg)  # REPLAY: site layout and mutators
 	var label := _row_label(grid, "Seed")
@@ -778,14 +778,15 @@ func _choice_row(grid: GridContainer, title: String, key: String, options: Array
 		hb.add_child(c)
 
 
-func _audits_row(grid: GridContainer) -> void:
+func _audits_row(grid: GridContainer, mutators := false) -> void:
 	_row_label(grid, "Audits")
 	var cb := CheckButton.new()
 	cb.text = "Heavenly hero waves"
 	cb.button_pressed = bool(_cfg.get("heroes", true))
 	cb.focus_mode = Control.FOCUS_NONE
 	cb.set_meta("key", "heroes")
-	_audit_boxes.append(cb)
+	if mutators:
+		_audit_boxes.append(cb)  # (the Skirmish dialog's: Audit Season locks it)
 	cb.toggled.connect(func(on: bool) -> void:
 		_cfg["heroes"] = on
 		_update_summary())
@@ -887,6 +888,9 @@ func _build_host() -> PanelContainer:
 		var cfg := _cfg.duplicate()
 		cfg["seed"] = -1
 		_remember(cfg)
+		# QA: the Host dialog offers no layouts or mutators: don't carry the last skirmish's over unseen.
+		cfg["layout"] = MapGen.CLASSIC
+		cfg["mutators"] = []
 		cfg["mode"] = "host"
 		cfg["port"] = EnetLinks.DEFAULT_PORT
 		_go(cfg), func() -> void: _open(_multi_dialog))

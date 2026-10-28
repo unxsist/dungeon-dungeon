@@ -867,7 +867,7 @@ const REQUEST_PROPS := {
 	"q3_gold": {"title": "Hit %s gold by Q3", "text": "Shareholders want to see a number. This number.",
 		"check": "gold", "secs": 180, "needs": "", "ai": true, "reward": ["souls", 150], "penalty": ["pay_cut", 15]},
 	"fire_anyone": {"title": "Fire someone. Anyone.",
-		"text": "Head Office needs to see decisive leadership. Drop an employee on your portal to let them go.",
+		"text": "Head Office needs to see decisive leadership. Drop an employee on your portal and confirm to let them go.",
 		"check": "fired", "goal": 1, "secs": 120, "needs": "staff3", "ai": false, "reward": ["gold", 600],
 		"penalty": ["mood_hit", 10]},
 	"nephew": {"title": "Host the Regional Manager's nephew",
