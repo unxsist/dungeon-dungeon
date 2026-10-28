@@ -422,13 +422,19 @@ func _recruit(f: int) -> void:
 func _tick_payday() -> void:
 	var t := state.tick
 	if t > 0 and t % Defs.PAYDAY_TICKS == 0:
+		var due := {}
 		for c: Creature in state.creatures.values():
 			var wage: int = mutators.wage(c.kind)  # REPLAY: Unpaid Internship, Mandatory Overtime
 			if wage > 0:
 				ai.add_owed(c, wage)
+				due[c.faction] = true
 		for f in state.factions.size():
 			var unpaid := _pay_staff(f)
-			if unpaid > 0:
+			if not due.has(f) and Mutators.on(state, "unpaid_internship"):
+				# QA: nobody was due anything; "everyone got paid, morale is up" would be a lie.
+				if _has_staff(f):
+					notice(f, "Payday! Nobody gets paid (Unpaid Internship). The exposure is the salary.")
+			elif unpaid > 0:
 				notice(f, "Payday! %d staff could not be paid. Mine more gold!" % unpaid, "", "payday_unpaid")
 			elif _has_staff(f):
 				notice(f, "Payday! Everyone got paid. Morale is up.", "", "payday_paid")

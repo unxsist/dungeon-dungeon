@@ -78,11 +78,10 @@ func _fight_notice(a: Creature, v: Creature) -> void:
 	var n := state.factions.size()
 	if a.faction < 0 or a.faction >= n or v.faction < 0 or v.faction >= n or a.faction == v.faction:
 		return
-	var area := v.tile / Defs.FIGHT_AREA_TILES
 	var at := state.grid.idx(v.tile)
 	for pair in [[a.faction, v.faction], [v.faction, a.faction]]:
 		var f: int = pair[0]
-		var key := "%d:%d,%d" % [f, area.x, area.y]
+		var key := "%d:%d" % [f, pair[1]]  # QA: per rival keeper, not per area (a big fight spans many)
 		if state.tick < int(_fight_notice_at.get(key, -Defs.FIGHT_NOTICE_TICKS)) + Defs.FIGHT_NOTICE_TICKS:
 			continue
 		_fight_notice_at[key] = state.tick

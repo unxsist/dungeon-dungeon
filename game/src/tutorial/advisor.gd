@@ -71,7 +71,7 @@ static func suggest(st: GameState, f: int) -> Array:
 				imps += 1
 				continue
 			recruits += 1
-			wages += int(Defs.cprop(c.kind, "wage", 0)) + c.owed
+			wages += Mutators.wage_of(st, c) + c.owed  # QA: mutators and traits
 			if c.owed > 0:
 				owed += 1
 			if c.mood < Defs.MOOD_COMPLAIN:

@@ -352,6 +352,22 @@ func wage(kind: int) -> int:
 	return w * OVERTIME_WAGES if on(state, "overtime") else w
 
 
+## QA: creature c's wage on payday as the HUD should show it: the mutators above, then its traits
+## (Penny Pincher; CreatureAI.add_owed applies OfficeDrama.wage).
+static func wage_of(s: GameState, c: Creature) -> int:
+	var w := int(Defs.cprop(c.kind, "wage", 0))
+	if on(s, "unpaid_internship"):
+		return 0
+	if on(s, "overtime"):
+		w *= OVERTIME_WAGES
+	return int(w * OfficeDrama.tnum("penny_pincher", "wage")) if OfficeDrama.has_trait(c, "penny_pincher") else w
+
+
+## QA: the highest level staff can reach in a match (Glass Ceiling), for training and the HUD.
+static func max_level(s: GameState) -> int:
+	return GLASS_CEILING if on(s, "glass_ceiling") else Defs.MAX_LEVEL
+
+
 ## The highest level staff can reach (Combat.gain_xp).
 func level_cap() -> int:
 	return GLASS_CEILING if on(state, "glass_ceiling") else Defs.MAX_LEVEL

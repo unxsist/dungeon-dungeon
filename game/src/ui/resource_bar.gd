@@ -120,7 +120,7 @@ func _wage_bill() -> int:
 		return 0
 	for c: Creature in client.state.creatures.values():
 		if c.faction == client.faction:
-			n += int(Defs.cprop(c.kind, "wage", 0)) + c.owed
+			n += Mutators.wage_of(client.state, c) + c.owed  # QA: mutators and traits
 	return n
 
 

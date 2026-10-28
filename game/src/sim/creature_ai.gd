@@ -125,7 +125,7 @@ func _assign_room(c: Creature, b: Dictionary) -> void:
 		return
 	var work_room: int = Defs.cprop(c.kind, "work_room", Defs.Room.NONE)
 	var trains: float = Defs.cprop(c.kind, "trains", 0.0)
-	if room == work_room or (room == Defs.Room.TRAINING and trains > 0.0 and c.level < Defs.TRAIN_MAX_LEVEL):
+	if room == work_room or (room == Defs.Room.TRAINING and trains > 0.0 and c.level < _train_cap()):
 		b["assigned"] = room
 		b["wait"] = 2
 		sim.emit({"t": GameState.Ev.FX, "fx": "assigned", "id": c.id, "p": c.tile, "r": room})
@@ -634,7 +634,8 @@ func _tick_needs(c: Creature) -> void:
 		b["complain_cd"] = 12 + sim.rng.randi_range(0, 8)
 		var why := gripe if gripe != "" else "grumpy"
 		sim.emit({"t": GameState.Ev.FX, "fx": "complain", "id": c.id, "p": c.tile, "why": why})
-		sim.notice(c.faction, "%s is unhappy (%s)." % [OfficeDrama.who(c), _gripe_text(why)], "complain", "", state.grid.idx(c.tile))
+		sim.notice(c.faction, "%s is unhappy (%s)." % [OfficeDrama.who(c), _gripe_text(why)], "complain", "", state.grid.idx(c.tile),
+			Defs.COMPLAIN_NOTICE_TICKS)  # QA
 	if b["mood"] < Defs.MOOD_QUIT:
 		b["rage"] += 1
 	else:
@@ -760,7 +761,7 @@ func _decide_needs(c: Creature, b: Dictionary) -> void:
 		trains = 1.0
 	elif assigned >= 0 or needed:
 		trains = 0.0
-	if trains > 0.0 and c.level < Defs.TRAIN_MAX_LEVEL and b["mood"] >= Defs.MOOD_FIGHT \
+	if trains > 0.0 and c.level < _train_cap() and b["mood"] >= Defs.MOOD_FIGHT \
 			and sim.rooms_of(f, Defs.Room.TRAINING) > 0 and sim.rng.randf() < trains:
 		var gym := _find(c, func(p: Vector2i, i: int) -> bool:
 			var g := state.grid
@@ -1257,11 +1258,16 @@ func _get_up(c: Creature, b: Dictionary) -> void:
 	b["down_until"] = 0
 
 
+## QA: nobody trains past what they can reach (Glass Ceiling stops staff at level 5).
+func _train_cap() -> int:
+	return mini(Defs.TRAIN_MAX_LEVEL, Mutators.max_level(state))
+
+
 func _work_train(c: Creature, b: Dictionary, job: Dictionary) -> void:
 	var g := state.grid
 	var p: Vector2i = job["stand"]
 	if c.tile != p or g.get_room(p) != Defs.Room.TRAINING or not g.is_owned_by(p, c.faction) \
-			or c.level >= Defs.TRAIN_MAX_LEVEL:
+			or c.level >= _train_cap():
 		_finish_job(c, b)
 		return
 	if c.state != Defs.CState.TRAIN:

@@ -145,6 +145,13 @@ static var _chatter_loaded := false
 
 const STALE := 6.0  # seconds a queued line may wait
 const GAP := 0.6  # silence between two lines
+## QA: two lines never start within SPACING seconds of each other, unless the second is urgent
+## (URGENT: alarms, the outcome) or a tutorial briefing; a rival call that can't get through
+## within RIVAL_STALE seconds is dropped (it would come too late to make sense).
+const SPACING := 8.0
+const URGENT := ["heart", "boss_awake", "raided", "intruders", "wave", "defeat", "victory", "keeper_defeated",
+	"outpost_awake"]
+const RIVAL_STALE := 10.0
 ## Frame times are clamped to this, so a loading hitch (the first frame of a match can take
 ## seconds) does not age the queue and drop the welcome as stale.
 const MAX_DELTA := 0.1
@@ -171,9 +178,12 @@ var _play_until := 0.0
 var _play_from := 0.0
 var _welcome_at := -1.0
 var said: Array[String] = []  # every key spoken (tests)
+## QA (pacing tests): play no audio, but let each line last as long as its take would.
+var dry_run := false
 ## When the last line ended and the last flavour line started (POLISH: the diet).
 var _ended_at := -INF
 var _flavour_at := -INF
+var _started_at := -INF
 
 
 func setup(c: Client) -> void:
@@ -347,10 +357,14 @@ func _process(delta: float) -> void:
 		var waited := _now - float(q["at"])
 		var flavour := chatter != Chatter.ALL and tier_of(key) == Tier.FLAVOUR
 		var first := flavour and not said.has(key)
-		if waited > (FLAVOUR_WAIT if first else STALE) and int(q["prio"]) < 3 and not _keeps(key):
+		if waited > (FLAVOUR_WAIT if first else STALE) and int(q["prio"]) < 3 and not _keeps(key) \
+				or key.begins_with(RIVAL_PREFIX) and waited > RIVAL_STALE:
 			_queue.remove_at(i)
 			continue
 		if flavour and not _flavour_due(first):
+			i += 1
+			continue
+		if not _spaced(key):
 			i += 1
 			continue
 		_queue.remove_at(i)
@@ -358,6 +372,11 @@ func _process(delta: float) -> void:
 			_flavour_at = _now
 		_speak(key)
 		return
+
+
+## May this line start now, SPACING after the last one began? (Urgent ones and the tutorial may.)
+func _spaced(key: String) -> bool:
+	return _now - _started_at >= SPACING or key in URGENT or key.begins_with("tut_")
 
 
 ## May a flavour line start now? (POLISH: the diet, see FLAVOUR_EVERY.)
@@ -388,11 +407,15 @@ func _speak(key: String) -> void:
 		i = (i + 1) % n
 	_last_take[key] = i
 	_last_said[key] = _now
+	_started_at = _now
 	_current = key
 	said.append(key)
 	var text := text_of(key, i)
 	var secs := 0.0
-	if i < ts.size():
+	if i < ts.size() and dry_run:
+		secs = (ts[i] as AudioStream).get_length()
+		_silent_until = _now + secs
+	elif i < ts.size():
 		var stream: AudioStream = ts[i]
 		secs = stream.get_length()
 		_player.stream = stream

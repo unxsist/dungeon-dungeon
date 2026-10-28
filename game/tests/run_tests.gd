@@ -57,7 +57,7 @@ func _initialize() -> void:
 		"test_rival_personas", "test_rival_strategies", "test_rival_taunts", "test_notoriety_bounds",
 		"test_replication_combat",
 		# QA: integration fixes (prices under mutators, deliberate firing, memo pacing, ...)
-		"test_qa_strike_memo", "test_qa_budget_prices",
+		"test_qa_strike_memo", "test_qa_budget_prices", "test_qa_mutator_traits", "test_qa_firing_needs_drama",
 	]
 	# -- --only=test_a,test_b runs a subset.
 	for a in OS.get_cmdline_user_args():
@@ -523,6 +523,47 @@ func test_qa_budget_prices() -> bool:
 	sim.queue_command(0, {"c": Simulation.Cmd.SELL_ROOM, "a": h + Vector2i(-8, 3), "b": h + Vector2i(-7, 3)})
 	sim.step()
 	check(sim.state.factions[0].gold == 5000 - 2 * cut + 2 * int(cut * Defs.SELL_REFUND), "refund: half the cut price (%d)" % sim.state.factions[0].gold)
+	return true
+
+
+func test_qa_mutator_traits() -> bool:
+	# Unpaid Internship: nobody is owed (Penny Pinchers neither), and payday doesn't claim it paid anyone.
+	var sim := _drama_base(36)
+	_close_portal(sim)
+	sim.state.mutators = ["unpaid_internship"]
+	var pinch := _with_traits(sim, Defs.Creature.TROLL, ["penny_pincher"])
+	check(Mutators.wage_of(sim.state, pinch) == 0, "unpaid: the HUD's wage is 0")
+	_run_until_payday(sim)
+	var said := _notices_text(sim)
+	check(pinch.owed == 0 and said.contains("Nobody gets paid") and not said.contains("Everyone got paid"), "unpaid payday: nobody owed, an honest memo")
+	# Mandatory Overtime and a Penny Pincher: double, then half.
+	sim.state.mutators = ["overtime"]
+	var w := int(Defs.cprop(Defs.Creature.TROLL, "wage", 0))
+	check(Mutators.wage_of(sim.state, pinch) == int(w * Mutators.OVERTIME_WAGES * 0.5), "overtime x penny pincher (%d)" % Mutators.wage_of(sim.state, pinch))
+	var owed := pinch.owed
+	_run_until_payday(sim)
+	check(pinch.owed == 0 or pinch.owed - owed == Mutators.wage_of(sim.state, pinch), "payday owes what the HUD says")
+	# Glass Ceiling: level 5 is the top; nobody trains past it, overachievers don't sulk about it.
+	sim.state.mutators = ["glass_ceiling"]
+	var star := _with_traits(sim, Defs.Creature.TROLL, ["overachiever"], Vector2i(5, 4))
+	sim.combat.gain_xp(star, 100000)
+	sim.step()
+	check(star.level == Mutators.GLASS_CEILING, "glass ceiling: level %d" % star.level)
+	check(star.ptitle == DramaNames.title(String(sim.drama._file(star)["noun"]), Mutators.GLASS_CEILING), "the title of the top level (%s)" % star.ptitle)
+	check(sim.ai._train_cap() == Mutators.GLASS_CEILING, "no training past the ceiling")
+	return true
+
+
+func test_qa_firing_needs_drama() -> bool:
+	# Without office drama (the tutorial, --no-drama) the portal never fires anyone, asked or not.
+	var sim := _full_base(37)
+	var portal := sim.state.factions[0].heart + Vector2i(1, 1) * MapGen.STARTER_PORTAL_DISTANCE
+	var c := _spawn_at_heart(sim, Defs.Creature.TROLL)
+	sim.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": c.id})
+	sim.step()
+	sim.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal, "fire": true, "id": c.id})
+	sim.step()
+	check(sim.state.creatures.has(c.id) and not sim.state.factions[0].hand.has(c.id), "no drama: dropped, not fired")
 	return true
 
 
@@ -4752,7 +4793,9 @@ func test_drama_career() -> bool:
 	sim.take_notices()
 	sim.combat.gain_xp(hound, Defs.xp_to_next(1))
 	check(hound.level == 2 and hound.ptitle.begins_with("Associate "), "a level-up is a promotion (%s)" % hound.ptitle)
-	check(_notices_text(sim).contains("Promotion! %s is now %s" % [hound.pname, hound.ptitle]), "the promotion memo")
+	var promo := "Promotion! %s is now %s" % [hound.pname, hound.ptitle]
+	var queued := (d._memos[0] as Array).any(func(m: Dictionary) -> bool: return String(m["text"]).begins_with(promo))
+	check(queued and not _notices_text(sim).contains(promo), "the promotion memo waits its turn in the drama queue")
 	# Resignation letters: a furious employee hands one in; a slap tears it up.
 	var suc := _with_traits(sim, Defs.Creature.SUCCUBUS, [])
 	var b := sim.ai.brain(suc)
@@ -5405,6 +5448,9 @@ func test_rival_taunts() -> bool:
 	check(said != "raided", "...and Head Office keeps quiet about it (%s)" % said)
 	check(not sim.rivals.taunt(1, 0, "raid"), "taunts don't repeat too soon")
 	check(not sim.rivals.taunt(0, 1, "raid"), "keepers without a persona don't taunt, nor are AI keepers taunted")
+	# QA: one rival call per Defs.RIVAL_CALL_GAP, whatever it's about (the big ones aside).
+	check(not sim.rivals.taunt(1, 0, "poach"), "another call so soon waits (RIVAL_CALL_GAP)")
+	sim.rivals._last_call.erase(0)
 	# Losing a fight to you.
 	var troll := _rested(sim, Defs.Creature.TROLL, raider.tile + Vector2i(1, 0))
 	sim.emit({"t": GameState.Ev.HP, "id": raider.id, "hp": 1})

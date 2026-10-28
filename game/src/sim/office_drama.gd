@@ -344,8 +344,11 @@ func _gossip(c: Creature) -> void:
 	# Romance: two happy coworkers in the same room.
 	if heard and c.mood >= 75 and heard.mood >= 75 and state.grid.get_room(c.tile) != Defs.Room.NONE and rng.randf() < 0.04:
 		var key := "%d:%d" % [mini(c.id, heard.id), maxi(c.id, heard.id)]
-		if not _couples.has(key):
+		# QA: one rumour per couple, and each employee in one rumour (no serial romantics in the memos).
+		if not _couples.has(key) and not _couples.has("c%d" % c.id) and not _couples.has("c%d" % heard.id):
 			_couples[key] = true
+			_couples["c%d" % c.id] = true
+			_couples["c%d" % heard.id] = true
 			var room := String(Defs.room_prop(state.grid.get_room(c.tile), "name"))
 			_gossip_memo(c.faction, 4, "Rumour has it %s and %s are sharing a filing cabinet in the %s. HR has been informed. HR is thrilled." % [
 				heard.pname, c.pname, room], c.tile)
@@ -361,7 +364,9 @@ func _pocket(c: Creature, fl: Dictionary) -> void:
 	sim.set_resources(c.faction, fac.gold - n, fac.souls)
 	fl["pocket"] = int(fl["pocket"]) + n
 	sim.emit({"t": GameState.Ev.FX, "fx": "drama_pocket", "id": c.id, "p": c.tile, "amount": n})
-	if int(fl["pocket"]) >= 3 * int(p["min"]) and rng.randf() < 0.5:
+	if int(fl["pocket"]) >= 3 * int(p["min"]) and rng.randf() < 0.5 \
+			and state.tick >= int(fl.get("told", -Defs.KLEPTO_MEMO_TICKS)) + Defs.KLEPTO_MEMO_TICKS:  # QA
+		fl["told"] = state.tick
 		_gossip_memo(c.faction, 3, "Gold keeps going missing (%d so far). Somebody's pockets are jingling. A slap usually shakes it loose." % int(fl["pocket"]), c.tile)
 
 
@@ -419,7 +424,12 @@ func on_level_up(c: Creature, lv: int) -> void:
 	fl["score"] = int(fl["score"]) + Defs.EOTM_LEVEL_SCORE
 	set_profile(c, c.pname, title, c.traits, c.career)
 	sim.emit({"t": GameState.Ev.FX, "fx": "drama_promoted", "id": c.id, "p": c.tile, "lv": lv})
-	sim.notice(c.faction, "Promotion! %s is now %s (level %d)." % [c.pname, title, lv], "", "", at)
+	var text := "Promotion! %s is now %s (level %d)." % [c.pname, title, lv]
+	# QA: a busy branch promotes someone every few seconds; only milestones skip the memo queue.
+	if lv >= Defs.PROMOTION_MEMO_LEVEL:
+		sim.notice(c.faction, text, "", "", at)
+	else:
+		_queue_memo(c.faction, 1, text, "", c.tile)
 
 
 # --- Memos --------------------------------------------------------------------------------------
@@ -538,7 +548,7 @@ func mood_delta(c: Creature, b: Dictionary, delta: float) -> float:
 		return delta
 	if "penny_pincher" in c.traits and int(b.get("owed", 0)) > 0:
 		delta += Defs.MOOD_RATES["unpaid"] * (tnum("penny_pincher", "unpaid") - 1.0)
-	if "overachiever" in c.traits and c.level < Defs.MAX_LEVEL \
+	if "overachiever" in c.traits and c.level < Mutators.max_level(state) \
 			and state.tick - int(_file(c)["promo"]) > int(Defs.TRAIT_PROPS["overachiever"]["patience"]):
 		delta += tnum("overachiever", "sulk")
 		if rng.randf() < 0.01:
