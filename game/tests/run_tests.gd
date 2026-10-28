@@ -4471,6 +4471,9 @@ func test_perf_terrain() -> bool:
 	var cached := (Time.get_ticks_usec() - t0) / 1000.0
 	print("    chunk build %.1f ms fresh, %.1f ms from the cache after a dig" % [fresh, cached])
 	check(cached < fresh and cached < 25.0, "a rebuild after a dig is cheaper than a fresh build (%.1f vs %.1f ms)" % [cached, fresh])
+	return true
+
+
 # --- DRAMA: names, traits, career events, Head Office requests -------------------------------------
 
 ## The full base with office drama on (as MatchConfig matches have it).
