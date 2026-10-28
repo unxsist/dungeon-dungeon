@@ -268,13 +268,13 @@ func _fill_row(row: Dictionary, kind: int, list: Array) -> void:
 			top = verb
 	var act: Label = row["act"]
 	act.text = "%d %s" % [counts[top], top] if counts.size() == 1 else "%d %s +" % [counts[top], top]
-	act.add_theme_color_override("font_color", UiTheme.BAD if trouble else UiTheme.TEXT_2)
+	act.add_theme_color_override("font_color", UiTheme.INK_BAD if trouble else UiTheme.INK_2)
 	var bar: ProgressBar = row["mood"]
 	bar.visible = not worker
 	if not worker:
 		mood /= maxf(1.0, list.size())
 		bar.value = mood
-		(bar.get_meta("fill") as StyleBoxFlat).bg_color = UiCatalog.mood_color(mood)
+		(bar.get_meta("fill") as StyleBoxTexture).modulate_color = UiCatalog.mood_color(mood).lightened(0.08)
 	(row["owed"] as Control).visible = owed
 	row["summary"] = counts
 	(row["button"] as Button).set_pressed_no_signal(selected)
@@ -311,6 +311,7 @@ func _tile() -> Array:
 	b.toggle_mode = true
 	b.focus_mode = Control.FOCUS_NONE
 	b.theme_type_variation = "ToolCard"
+	UiTheme.paper(b)  # a paper tile, like the tray's tools
 	b.custom_minimum_size = commands.card_size if commands else CommandButton.SIZE
 	b.button_mask = MOUSE_BUTTON_MASK_LEFT | MOUSE_BUTTON_MASK_RIGHT
 	var box := _layout_box(b)
@@ -345,9 +346,9 @@ func _tile() -> Array:
 	vb.add_child(act)
 	var mood := ProgressBar.new()
 	mood.show_percentage = false
-	mood.custom_minimum_size = Vector2(0, 4)
+	mood.custom_minimum_size = Vector2(0, 10)
 	mood.max_value = 100
-	var fill := UiTheme.flat(UiTheme.GOOD, Color(0, 0, 0, 0), 0, 999, Vector4.ZERO)
+	var fill := UiTheme.bar_fill(UiTheme.GOOD)
 	mood.add_theme_stylebox_override("fill", fill)
 	mood.set_meta("fill", fill)
 	mood.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -378,13 +379,11 @@ func _make_row(kind: int) -> Dictionary:
 	(parts[2] as Label).text = "Imps" if worker else String(Defs.creature_prop(kind, "name"))
 	b.gui_input.connect(_on_row_input.bind(kind))
 	add_child(b)
-	# Head count: an ink badge on the portrait's corner.
-	# Head count: a pill in the corner.
+	# Head count: a key-cap badge in the corner.
 	var count := Label.new()
-	count.theme_type_variation = "PillText"
+	count.theme_type_variation = "KbdText"
 	count.add_theme_font_override("font", UiTheme.font("tnum"))
-	count.add_theme_color_override("font_color", UiTheme.TEXT)
-	count.add_theme_stylebox_override("normal", UiTheme.flat(UiTheme.SURFACE_3, UiTheme.LINE_2, 1, 999, Vector4(7, 0, 7, 1)))
+	count.add_theme_stylebox_override("normal", UiTheme.kbd(Vector4(6, 0, 6, 3)))
 	count.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(count)
 	var place := func() -> void:

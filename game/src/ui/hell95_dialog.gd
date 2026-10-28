@@ -1,114 +1,110 @@
 class_name Hell95Dialog
 extends PanelContainer
-## The retro gag in HellOS: a "Hell 95" message box, bevelled grey with a crimson title bar, the
-## horned error icon and chunky buttons. Used for errors and illegal actions (toast(): a small one
-## that pops up and goes away by itself) and for confirmations (ask(): buttons, a callback with
-## the pressed button's index; Esc or × is -1).
-##   Hell95Dialog.ask(parent, "Shut down HellOS?", "Unsaved souls will be lost.", ["Shut down", "Cancel"], cb)
+## Head Office's paperwork for errors and confirmations: a pink HR slip (Form 95) with a
+## perforated top, a red rule, the title in red and the message in ink. Refusals (toast(): a small
+## slip that drops in and goes away by itself) get a red DENIED rubber stamp; confirmations (ask():
+## buttons, a callback with the pressed button's index; Esc or × is -1) a wax seal. (The class
+## keeps its old name: the callers' API is unchanged.)
+##   Hell95Dialog.ask(parent, "Shut down?", "Unsaved souls will be lost.", ["Shut down", "Cancel"], cb)
 ##   Hell95Dialog.toast(parent, "Not enough gold. A Lair tile costs 50.")
 
 signal answered(index: int)
 
 ## Seconds a toast stays up.
 const TOAST_SEC := 2.6
+## Old window-title prefixes the callers still pass ("Hell 95 - Human Resources").
+const PREFIXES := ["Hell 95 - ", "Hell 95 – ", "HellOS - "]
 
 var _title: Label
+var _form: Label
 var _text: Label
 var _buttons: HBoxContainer
 var _icon: TextureRect
+var _stamp: TextureRect
 var _until := -1.0
 var _t := 0.0
 
 
 func _init() -> void:
 	theme_type_variation = "DialogRetro"
+	add_theme_stylebox_override("panel", UiTheme.paint("pink_slip", Vector4(26, 34, 24, 18)))
+	UiTheme.paper(self)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 0)
+	vb.add_theme_constant_override("separation", 6)
 	add_child(vb)
-	# The title bar: a crimson gradient strip with the title and a × button.
-	var bar := PanelContainer.new()
-	bar.theme_type_variation = "DialogRetroTitle"
-	vb.add_child(bar)
-	var grad := TextureRect.new()
-	var g := Gradient.new()
-	g.set_color(0, Color("6e1010"))
-	g.set_color(1, Color("d8452c"))
-	var gt := GradientTexture2D.new()
-	gt.gradient = g
-	gt.width = 64
-	gt.height = 4
-	grad.texture = gt
-	grad.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	grad.stretch_mode = TextureRect.STRETCH_SCALE
-	grad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_child(grad)
-	var title_row := HBoxContainer.new()
-	title_row.add_theme_constant_override("separation", 6)
-	bar.add_child(title_row)
-	_title = Label.new()
-	_title.theme_type_variation = "RetroText"
-	_title.add_theme_color_override("font_color", Color.WHITE)
-	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_row.add_child(_title)
-	var close := Button.new()
-	close.theme_type_variation = "ButtonRetro"
-	close.text = "×"
-	close.focus_mode = Control.FOCUS_NONE
-	close.custom_minimum_size = Vector2(22, 20)
-	for st in ["normal", "hover", "pressed", "hover_pressed"]:
-		var sb := (UiTheme.get_theme().get_stylebox(st, "ButtonRetro") as StyleBoxTexture).duplicate() as StyleBoxTexture
-		sb.content_margin_left = 4
-		sb.content_margin_right = 4
-		sb.content_margin_top = 0
-		sb.content_margin_bottom = 1
-		close.add_theme_stylebox_override(st, sb)
-	close.pressed.connect(func() -> void: _answer(-1))
-	title_row.add_child(close)
-	# The body: the error icon and the message.
-	var body := MarginContainer.new()
-	for side in ["left", "right"]:
-		body.add_theme_constant_override("margin_" + side, 18)
-	body.add_theme_constant_override("margin_top", 16)
-	body.add_theme_constant_override("margin_bottom", 12)
-	vb.add_child(body)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 14)
-	body.add_child(col)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
-	col.add_child(row)
+	# The form's head: form number, the title in red, the × in the corner; the stamp floats over it.
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	vb.add_child(head)
 	_icon = TextureRect.new()
-	_icon.texture = UiTheme.hellos("hell95_error")
+	_icon.texture = UiTheme.paint_tex("wax_seal")
 	_icon.custom_minimum_size = Vector2(40, 40)
 	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_icon.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	row.add_child(_icon)
+	_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(_icon)
+	var titles := VBoxContainer.new()
+	titles.add_theme_constant_override("separation", -4)
+	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(titles)
+	_form = Label.new()
+	_form.theme_type_variation = "Caption"
+	_form.text = "HELL, INC.  ·  FORM 95"
+	_form.add_theme_color_override("font_color", UiTheme.INK_BAD)
+	titles.add_child(_form)
+	_title = Label.new()
+	_title.theme_type_variation = "Heading"
+	_title.add_theme_font_size_override("font_size", 21)
+	_title.add_theme_color_override("font_color", UiTheme.DEEP_RED)
+	titles.add_child(_title)
+	var close := Button.new()
+	close.theme_type_variation = "RowButton"
+	close.text = "×"
+	close.focus_mode = Control.FOCUS_NONE
+	close.add_theme_font_size_override("font_size", 24)
+	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	close.pressed.connect(func() -> void: _answer(-1))
+	head.add_child(close)
+	var stamp_at := Control.new()
+	stamp_at.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(stamp_at)
+	_stamp = TextureRect.new()
+	_stamp.texture = UiTheme.paint_tex("stamp_denied")
+	_stamp.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_stamp.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_stamp.size = Vector2(140, 58)
+	_stamp.position = Vector2(-205, -14)
+	_stamp.modulate.a = 0.88
+	_stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stamp.visible = false
+	stamp_at.add_child(_stamp)
 	_text = Label.new()
-	_text.theme_type_variation = "RetroText"
+	_text.theme_type_variation = "Body"
+	_text.add_theme_font_size_override("font_size", 18)
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_text.custom_minimum_size = Vector2(300, 0)
+	_text.custom_minimum_size = Vector2(340, 0)
 	_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(_text)
+	vb.add_child(_text)
 	_buttons = HBoxContainer.new()
-	_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	_buttons.alignment = BoxContainer.ALIGNMENT_END
 	_buttons.add_theme_constant_override("separation", 10)
-	col.add_child(_buttons)
+	vb.add_child(_buttons)
 
 
 func setup(title: String, text: String, buttons: Array = []) -> Hell95Dialog:
+	for prefix: String in PREFIXES:
+		title = title.trim_prefix(prefix)
 	_title.text = title
 	_text.text = text
 	for ch in _buttons.get_children():
 		ch.queue_free()
 	for i in buttons.size():
 		var b := Button.new()
-		b.theme_type_variation = "ButtonRetro"
+		b.theme_type_variation = "PrimaryButton" if i == 0 and buttons.size() > 1 else "Button"
 		b.text = String(buttons[i])
 		b.focus_mode = Control.FOCUS_ALL
-		b.custom_minimum_size = Vector2(96, 30)
+		b.custom_minimum_size = Vector2(110, 40)
 		var idx := i
 		b.pressed.connect(func() -> void: _answer(idx))
 		_buttons.add_child(b)
@@ -135,7 +131,10 @@ static func toast(parent: Control, text: String, title := "HellOS") -> Hell95Dia
 		if ch is Hell95Dialog and (ch as Hell95Dialog)._until > 0.0:
 			ch.queue_free()
 	var d := Hell95Dialog.new()
-	d.setup(title, text, ["OK"])
+	d.setup(title, text, [])
+	d._stamp.visible = true
+	d._icon.visible = false
+	d._text.custom_minimum_size.x = 380
 	d.answered.connect(func(_i: int) -> void: pass)
 	d.z_index = 40
 	d._until = TOAST_SEC
@@ -162,6 +161,14 @@ func _place_toast() -> void:
 	size = get_combined_minimum_size()
 	if p:
 		position = Vector2(roundf((p.size.x - size.x) * 0.5), 290.0)
+	# The stamp lands a beat after the slip.
+	_stamp.scale = Vector2(1.6, 1.6)
+	_stamp.pivot_offset = _stamp.size * 0.5
+	_stamp.rotation = -0.12
+	_stamp.modulate.a = 0.0
+	var tw := _stamp.create_tween().set_parallel()
+	tw.tween_property(_stamp, "scale", Vector2.ONE, 0.12).set_delay(0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(_stamp, "modulate:a", 0.88, 0.05).set_delay(0.12)
 
 
 func _pop() -> void:

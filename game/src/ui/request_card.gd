@@ -1,7 +1,7 @@
 class_name RequestCard
 extends PanelContainer
-## DRAMA: Head Office's request to your branch (GameState.requests, see HeadOffice), as a message card
-## hanging from the top bar's right end (a notification toast, clear of the subtitles and the console). On offer: who's asking, what, the reward and the penalty, Accept and
+## DRAMA: Head Office's request to your branch (GameState.requests, see HeadOffice), as a letter on
+## brass-framed paper under the top bar's right end (clear of the subtitles and the console). On offer: who's asking, what, the reward and the penalty, Accept and
 ## Decline, and a ring counting down the time to answer. Accepted: a compact card with the progress and
 ## the deadline ring (click it for the details). Settled: stamped APPROVED or FAILED for a few seconds.
 ## Theme variations only (Small, Title, Body, Bold; the default panel and buttons), so the HUD's
@@ -44,6 +44,8 @@ func _ready() -> void:
 	offset_bottom = offset_top
 	visible = false
 	gui_input.connect(_on_input)
+	add_theme_stylebox_override("panel", UiTheme.paper_raised(24))
+	UiTheme.paper(self)
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
@@ -68,8 +70,10 @@ func _ready() -> void:
 	head.add_child(who)
 	_from = _label("Small", 13)
 	_from.text = "HEAD OFFICE  ·  REQUEST"
+	_from.theme_type_variation = "Caption"
+	_from.add_theme_color_override("font_color", UiTheme.INK_BAD)
 	who.add_child(_from)
-	_title = _label("Title", 21)
+	_title = _label("Heading", 22)
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	who.add_child(_title)
 	_ring = _Ring.new()
@@ -106,6 +110,7 @@ func _ready() -> void:
 	_decline.pressed.connect(_answer.bind(false))
 	_buttons.add_child(_decline)
 	_accept = Button.new()
+	_accept.theme_type_variation = "PrimaryButton"
 	_accept.text = "Accept"
 	_accept.focus_mode = Control.FOCUS_NONE
 	_accept.pressed.connect(_answer.bind(true))

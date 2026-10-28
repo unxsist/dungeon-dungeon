@@ -227,17 +227,9 @@ func _build_top() -> void:
 	bar.add_theme_constant_override("separation", 8)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top.add_child(bar)
-	var logo := TextureRect.new()
-	logo.texture = UiTheme.texture("res://assets/ui/logo_small.png")
-	logo.custom_minimum_size = Vector2(44, 40)
-	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_child(logo)
-	# The branch's brass name plate.
+	# The branch's name plate, with the company's devil medallion.
 	_plate = PanelContainer.new()
-	_plate.add_theme_stylebox_override("panel", UiTheme.plate_panel())
+	_plate.add_theme_stylebox_override("panel", UiTheme.paint("logo_plate", Vector4(46, 4, 22, 5)))
 	_plate.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_plate.mouse_filter = Control.MOUSE_FILTER_STOP
 	bar.add_child(_plate)

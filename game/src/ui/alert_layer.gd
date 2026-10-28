@@ -139,10 +139,12 @@ func _draw() -> void:
 		if not a.get("on_screen", false):
 			if a.has("badge"):
 				var c: Vector2 = a["badge"]
-				draw_circle(c, BADGE_R + 4.0, Color(0, 0, 0, 0.25))
-				draw_circle(c, BADGE_R + 2.0, UiTheme.LINE_2)
-				draw_circle(c, BADGE_R, UiTheme.SURFACE_2)
-				draw_arc(c, BADGE_R - 3.0, 0.0, TAU, 36, KINDS[a["key"]][0], 3.0, true)
+				# A brass-rimmed lacquer badge (amber for the milder alerts).
+				draw_circle(c + Vector2(0, 3), BADGE_R + 3.0, Color(0, 0, 0, 0.25))
+				var col: Color = KINDS[a["key"]][0]
+				var tex := UiTheme.paint_tex("badge_round_warn" if col.h > 0.07 and col.h < 0.2 else "badge_round")
+				var r := BADGE_R + 4.0
+				draw_texture_rect(tex, Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), false)
 			continue
 		var col: Color = KINDS[a["key"]][0]
 		var t := fmod(now * 1.2, 1.0)

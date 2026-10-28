@@ -1,10 +1,10 @@
 class_name EventBanner
 extends Control
-## Big notification for the moments that matter (hero waves, raids, a branch closing), as a
-## HellOS alert card: an icon tile, an overline in the event's colour ("SECURITY ALERT"), the title
-## and a subtitle. It drops in under the header, stays a few seconds and folds away. Banners that
-## arrive meanwhile wait their turn (at most a few). A banner about a place (at) can be clicked to
-## go there.
+## Big notification for the moments that matter (hero waves, raids, a branch closing): a red
+## satin ribbon with the icon and the title in cream, and under it a paper slip with an overline
+## ("SECURITY ALERT") and a subtitle. It drops in under the top bar, stays a few seconds and folds
+## away. Banners that arrive meanwhile wait their turn (at most a few). A banner about a place (at)
+## can be clicked to go there.
 
 signal jump(tile: Vector2i)
 
@@ -26,6 +26,7 @@ var _at := Vector2i(-1, -1)
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stack = PanelContainer.new()
+	_stack.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stack.visible = false
 	_stack.gui_input.connect(func(e: InputEvent) -> void:
@@ -33,64 +34,82 @@ func _ready() -> void:
 			jump.emit(_at)
 			_stack.accept_event())
 	add_child(_stack)
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 16)
-	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_stack.add_child(hb)
-	# The icon on a tinted tile.
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", -6)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stack.add_child(col)
+	# The ribbon: icon and title.
 	_ribbon = PanelContainer.new()
+	_ribbon.theme_type_variation = "Ribbon"
+	_ribbon.add_theme_stylebox_override("panel", UiTheme.paint("ribbon", Vector4(84, 12, 84, 16)))
 	_ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ribbon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hb.add_child(_ribbon)
+	col.add_child(_ribbon)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ribbon.add_child(hb)
 	_icon = TextureRect.new()
-	_icon.custom_minimum_size = Vector2(52, 52)
+	_icon.custom_minimum_size = Vector2(48, 48)
 	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_icon.pivot_offset = Vector2(26, 26)
+	_icon.pivot_offset = Vector2(24, 24)
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ribbon.add_child(_icon)
+	_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(_icon)
+	_title = Label.new()
+	_title.theme_type_variation = "TitleLight"
+	_title.add_theme_font_size_override("font_size", 36)
+	_title.add_theme_constant_override("outline_size", 8)
+	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(_title)
+	# The slip under it: overline, subtitle, "go there".
+	var slip := PanelContainer.new()
+	slip.add_theme_stylebox_override("panel", UiTheme.paint("tooltip", Vector4(22, 10, 22, 10)))
+	UiTheme.paper(slip)
+	slip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	slip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(slip)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 0)
+	vb.add_theme_constant_override("separation", -2)
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(vb)
+	slip.add_child(vb)
 	_over = Label.new()
 	_over.theme_type_variation = "Caption"
-	_over.add_theme_font_size_override("font_size", 12)
+	_over.add_theme_font_size_override("font_size", 11)
+	_over.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_over.add_theme_color_override("font_color", UiTheme.INK_BAD)
 	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(_over)
-	_title = Label.new()
-	_title.theme_type_variation = "Title"
-	_title.add_theme_font_size_override("font_size", 34)
-	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(_title)
-	_slip = vb
+	_slip = slip
 	_sub = Label.new()
-	_sub.theme_type_variation = "Body"
+	_sub.theme_type_variation = "Bold"
 	_sub.add_theme_font_size_override("font_size", 17)
-	_sub.add_theme_color_override("font_color", UiTheme.TEXT_2)
+	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(_sub)
 	_go = Label.new()
 	_go.theme_type_variation = "TextAccent"
-	_go.text = "Go there  →"
-	_go.add_theme_font_size_override("font_size", 14)
-	_go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_go.text = "Click to go there  →"
+	_go.add_theme_font_size_override("font_size", 13)
+	_go.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_go.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(_go)
+	vb.add_child(_go)
 
 
 ## The overline over a banner, by its icon: what kind of alert it is.
 static func overline(icon_name: String) -> String:
 	match icon_name:
 		"audit":
-			return "CALENDAR  ·  HEAVENLY COMPLIANCE"
+			return "HEAVENLY COMPLIANCE DEPARTMENT"
 		"raid":
 			return "SECURITY ALERT"
 		"halo_broken":
 			return "AUDIT CLOSED"
 		"research":
-			return "R&D  ·  RELEASE NOTES"
+			return "R&D DEPARTMENT"
 		"trophy":
 			return "COMPETITION UPDATE"
 	if icon_name.begins_with("ev_"):
@@ -122,17 +141,11 @@ func _next() -> void:
 	var tint: Color = b[3]
 	_title.text = b[0]
 	_over.text = overline(String(b[2]))
-	_over.add_theme_color_override("font_color", tint)
+	_title.add_theme_color_override("font_color", UiTheme.TEXT.lerp(tint, 0.3))
 	_sub.text = b[1]
 	_sub.visible = b[1] != ""
 	_go.visible = _at.x >= 0
-	_icon.texture = UiTheme.icon(b[2])
-	var sb := UiTheme.raised(18, 16)
-	sb.border_color = Color(tint, 0.55)
-	sb.border_width_left = 4
-	sb.shadow_color = Color(0, 0, 0, 0.55)
-	_stack.add_theme_stylebox_override("panel", sb)
-	_ribbon.add_theme_stylebox_override("panel", UiTheme.flat(Color(tint, 0.14), Color(tint, 0.35), 1, 14, Vector4(8, 8, 8, 8)))
+	_icon.texture = UiTheme.kpi_icon(b[2])
 	_stack.visible = true
 	_stack.reset_size()
 	var sz := _stack.get_combined_minimum_size()
@@ -190,11 +203,8 @@ func watch(c: Client) -> void:
 
 func _build_memo() -> void:
 	_memo = PanelContainer.new()
-	var sb := UiTheme.flat(Color(UiTheme.SURFACE_2, 0.96), UiTheme.LINE_2, 1, 999, Vector4(8, 4, 20, 4))
-	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_size = 10
-	sb.shadow_offset = Vector2(0, 3)
-	_memo.add_theme_stylebox_override("panel", sb)
+	_memo.add_theme_stylebox_override("panel", UiTheme.paint("memo", Vector4(30, 8, 16, 6)))
+	UiTheme.paper(_memo)
 	_memo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_memo.visible = false
 	add_child(_memo)

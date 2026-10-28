@@ -207,7 +207,10 @@ def cursors() -> None:
 # units (1x) or None for a plain picture, options). Options:
 #   "edges": rebuild the straight edges between the corners from their middle column/row, so the
 #            stretched parts are perfectly uniform (the generator wobbles a little);
-#   "states": derive hover / pressed / disabled variants (<name>_hover.png, ...);
+#   "states": derive hover / pressed / disabled variants (<name>_hover.png, ...; "state_mods" overrides
+#             PAINT_STATES per piece);
+#   "patch": (l, t, r, b, y) px at 2x: repaint the plain centre inside those insets in the colour at
+#            (middle, y);
 #   "fill": a colour for holes the generator punched into a plain centre (see FILL_HOLES).
 # The width may be an ImageMagick geometry instead ("x48": 48 px high at 2x).
 PAINT = {
@@ -235,7 +238,7 @@ PAINT = {
     "icon_btn": ("paint_buttons/icon_btn.png", 128, (16, 16, 16, 16), {"states": True}),
     "keycap": ("paint_buttons/keycap.png", 64, (7, 6, 7, 8), {}),
     # Tiles and small frames
-    "tile": ("paint_tiles/tile.png", 256, (12, 12, 12, 12), {"states": True}),
+    "tile": ("paint_tiles/tile.png", 256, (12, 12, 12, 12), {"states": True, "state_mods": {"hover": ("106,104,100", 1.0), "disabled": ("90,45,100", 1.0)}}),
     "tile_glow": ("paint_tiles/tile_glow.png", 256, (12, 12, 12, 12), {}),
     "slot": ("paint_tiles/slot.png", 256, (18, 18, 18, 18), {}),
     "ring": ("paint_tiles/ring.png", 128, None, {}),
@@ -253,6 +256,13 @@ PAINT = {
     "input": ("paint_controls/input.png", 384, (10, 10, 10, 10), {}),
     "chip": ("paint_controls/chip.png", 152, (11, 10, 11, 10), {}),
     "chevron": ("paint_controls/chevron.png", 48, None, {}),
+    # Office objects
+    "pink_slip": ("paint_extra/pink_slip.png", 512, (12, 30, 12, 12), {"fill": "#ECC5C1", "patch": (6, 58, 6, 6, 40)}),
+    "sign": ("paint_extra/sign.png", 320, (24, 12, 24, 5), {}),
+    "logo_plate": ("paint_extra/logo_plate.png", 416, (36, 10, 13, 10), {}),
+    "stamp_denied": ("paint_extra/stamp_denied.png", 384, None, {}),
+    "stamp_approved": ("paint_extra/stamp_approved.png", 384, None, {}),
+    "fax": ("paint_extra/fax.png", 192, None, {}),
     # Small painted icons (the HUD's own; the ICONS pass repaints the rest)
     **{n: (f"paint_icons/{n}.png", 256, None, {}) for n in ["kpi_gold", "kpi_soul", "kpi_research", "kpi_craft", "kpi_clock",
                                                             "kpi_boss", "kpi_audit", "padlock", "new_badge", "wax_seal",
@@ -301,6 +311,15 @@ def paint(only: list[str] | None = None) -> None:
         if opts.get("fill"):
             FILL_HOLES[f.stem] = opts["fill"]
         magick(*cut(source(f)), "-resize", width if isinstance(width, str) else f"{width}x", str(dst))
+        if opts.get("patch"):
+            # Repaint the plain centre (l, t, r, b insets in px at 2x) in the paper colour just
+            # inside its top edge: the generator sometimes smudges a blank middle.
+            l, t, r, b, at = opts["patch"]
+            info = subprocess.run(["magick", "identify", "-format", "%w %h", str(dst)], check=True, capture_output=True, text=True)
+            w, h = (int(v) for v in info.stdout.split())
+            col = subprocess.run(["magick", str(dst), "-format", f"%[pixel:p{{{w // 2},{at}}}]", "info:"], check=True,
+                                 capture_output=True, text=True).stdout.strip()
+            magick(str(dst), "-fill", col, "-draw", f"rectangle {l},{t} {w - r - 1},{h - b - 1}", str(dst))
         if margins and opts.get("edges"):
             _clean_edges(dst, tuple(int(v * 2) for v in margins))
         info = subprocess.run(["magick", "identify", "-format", "%w %h", str(dst)], check=True, capture_output=True, text=True)
@@ -309,7 +328,7 @@ def paint(only: list[str] | None = None) -> None:
         if margins:
             table[name]["margins"] = list(margins)
         if opts.get("states"):
-            for state, (mod, alpha) in PAINT_STATES.items():
+            for state, (mod, alpha) in {**PAINT_STATES, **opts.get("state_mods", {})}.items():
                 magick(str(dst), "-modulate", mod, "-channel", "A", "-evaluate", "multiply", str(alpha), "+channel",
                        str(out / f"{name}_{state}.png"))
     # The selected tool tile: the tile with its glow frame laid over it.
