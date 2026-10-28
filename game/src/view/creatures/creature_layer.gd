@@ -144,6 +144,11 @@ func get_puppet(id: int) -> PaperPuppet:
 	return _puppets.get(id)
 
 
+## Puppets setup() has yet to make (LoadingCard waits for them).
+func pending() -> int:
+	return _pending.size()
+
+
 ## POLISH: creatures whose puppets setup() has yet to make (id -> true), and how long a frame
 ## may spend making them.
 var _pending: Dictionary = {}

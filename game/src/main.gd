@@ -150,6 +150,8 @@ func _ready() -> void:
 	_add_saves(ui)
 	if not _boot.is_empty():
 		Session.set_meta("last_boot", _boot)
+	if (not under_test and not _shot_viewport) or args.has("loading-card"):  # POLISH: a card before the work starts
+		await LoadingCard.show_over(ui, _world, _loaded, args.has("loading-card"))
 	_start_session(boot, save, args)
 	Session.set_speed(1.0)
 
