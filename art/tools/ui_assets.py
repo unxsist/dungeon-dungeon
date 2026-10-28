@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build game-ready UI art from the generated sources in art/inbox/ui/.
 
-    python3 art/tools/ui_assets.py [step ...]   (steps: cursors icons hellos_icons hellos frames console singles portraits paint)
+    python3 art/tools/ui_assets.py [step ...]   (steps: cursors icons hellos_icons hellos frames console singles portraits paint
+                                                  painted_icons)
 
 Writes into game/assets/ui/:
   icons/<name>.png      trimmed, square, 256 px (resources, rooms, spells, status)
@@ -185,7 +186,9 @@ def cursors() -> None:
     the hotspot), the rest centred. Prints the hotspots."""
     out_dir = ROOT / "game/assets/cursors"
     out_dir.mkdir(parents=True, exist_ok=True)
-    for f in sorted(list((SRC / "cursors").glob("cursor_*.png")) + list((SRC / "cursors2").glob("cursor_*.png"))):
+    # (Later folders win: the painted set in icons_cursors replaces the older stickers. # ICONS:)
+    files = {f.stem: f for d in ["cursors", "cursors2", "icons_cursors"] for f in sorted((SRC / d).glob("cursor_*.png"))}
+    for f in files.values():
         name = f.stem.removeprefix("cursor_")
         dst = out_dir / f.name
         tip = name in TIP_CURSORS
@@ -357,14 +360,77 @@ def paint(only: list[str] | None = None) -> None:
         f"const TABLE := {{\n{rows}\n}}\n")
 
 
+# --- ICONS: the painted icon set ("Executive Lacquer", the art notes) -------------------------
+# Every icon the game loads, repainted in the kit's icon style (the art notes; inventory in
+# the art notesicons_inventory.md). Sources: art/inbox/ui/icons_<job>/<name>.png (1024 px; ref_*.png are the
+# style references handed to the job, not icons). Names in PAINTED_HELLOS go to hellos/ (512 px), the rest
+# to icons/ (trimmed into 240 px, centred on a 256 px square). Runs after the older steps, so it wins.
+PAINTED_JOBS = ["rooms", "spells", "traps", "status", "people", "events", "traits_a", "traits_b", "career", "mutators",
+                "explore", "apps", "misc"]
+PAINTED_HELLOS = ["app_career", "app_continue", "app_handbook", "app_load", "app_multiplayer", "app_orientation",
+                  "app_quit", "app_save", "app_settings", "app_skirmish", "tab_access", "tab_audio", "tab_controls",
+                  "tab_gameplay", "tab_video", "bell", "calendar", "document", "fax", "folder", "lock", "uptime",
+                  "pentagram", "hellos_mark"]
+# Icons that are the kit's own painted HUD icons (art/inbox/ui/paint_icons): one drawing, two names.
+PAINTED_SAME = {"gold": "kpi_gold", "soul": "kpi_soul", "research": "kpi_research", "craft": "kpi_craft",
+                "clock": "kpi_clock", "audit": "kpi_audit", "lock": "padlock"}
+# Icons whose source needs its enclosed alpha holes filled (see FILL_HOLES): name -> colour.
+PAINTED_FILL: dict[str, str] = {}
+# Painted but held back until the rest of their family is painted too (one medal style per row).
+PAINTED_HOLD = {"medal_gold": ["medal_silver", "medal_bronze", "medal_none"]}
+
+
+def _painted_one(f: pathlib.Path, name: str) -> None:
+    if name in PAINTED_FILL:
+        FILL_HOLES[f.stem] = PAINTED_FILL[name]
+    if name in PAINTED_HELLOS:
+        (OUT / "hellos").mkdir(parents=True, exist_ok=True)
+        magick(*cut(source(f)), "-resize", "512x512", str(OUT / "hellos" / f"{name}.png"))
+    else:
+        (OUT / "icons").mkdir(parents=True, exist_ok=True)
+        magick(*cut(source(f)), "-resize", "240x240", "-gravity", "center", "-background", "none", "-extent", "256x256",
+               str(OUT / "icons" / f"{name}.png"))
+
+
+def painted_icons(only: list[str] | None = None) -> None:
+    """The painted icon set into icons/ and hellos/ (only: job names or icon names)."""
+    for job in PAINTED_JOBS:
+        for f in sorted((SRC / f"icons_{job}").glob("*.png")):
+            if f.stem.startswith("ref_") or (only and job not in only and f.stem not in only):
+                continue
+            if any(not (f.parent / f"{n}.png").exists() for n in PAINTED_HOLD.get(f.stem, [])):
+                continue
+            _painted_one(f, f.stem)
+    for name, kpi in PAINTED_SAME.items():
+        if not only or name in only or "kpi" in only:
+            _painted_one(SRC / "paint_icons" / f"{kpi}.png", name)
+
+
+# ICONS: creature portraits in a polished brass ring (the kit's `ring`) instead of the old white sticker
+# rim: the round portraits as they were (art/inbox/ui/portraits_src/, from `portraits` and the staff
+# passes), clipped inside their ink ring, the brass ring laid over.
+def portrait_rims() -> None:
+    n = 256
+    ring = ROOT / "game/assets/ui/paint/ring.png"
+    for f in sorted((SRC / "portraits_src").glob("*.png")):
+        magick(str(f), "-resize", f"{n}x{n}",
+               "(", "-size", f"{n}x{n}", "xc:black", "-fill", "white", "-draw", f"circle {n / 2},{n / 2} {n / 2},{n / 2 - 110}", ")",
+               "-alpha", "off", "-compose", "copy_opacity", "-composite",
+               "(", str(ring), "-resize", f"{n}x{n}", ")", "-compose", "over", "-composite",
+               str(OUT / "portraits" / f.name))
+
+
 STEPS = {"paint": paint, "cursors": cursors, "icons": icons, "hellos_icons": lambda: icons(HELLOS_ICONS), "hellos": hellos, "frames": frames, "console": console, "singles": singles,
-         "portraits": portraits}
+         "portraits": portraits, "painted_icons": painted_icons,
+         "portrait_rims": portrait_rims}  # ICONS: painted_icons last (it wins)
 
 if __name__ == "__main__":
     # Every step, or only the ones named: python3 art/tools/ui_assets.py icons hellos
     import sys
     if sys.argv[1:2] == ["paint"]:
         paint(sys.argv[2:] or None)  # python3 art/tools/ui_assets.py paint [card tile ...]: only those pieces
+    elif sys.argv[1:2] == ["painted_icons"]:
+        painted_icons(sys.argv[2:] or None)  # ICONS: painted_icons [rooms spell_heal ...]: only those jobs / icons
     else:
         for step in sys.argv[1:] or list(STEPS):
             STEPS[step]()

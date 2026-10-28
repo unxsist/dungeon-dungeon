@@ -5,3 +5,4 @@
 # Art pipeline intermediates (regenerate with art/tools/art_pipeline.py split)
 art/work/
 build/
+art/inbox/ui/icons_*/ref_*.png

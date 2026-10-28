@@ -87,6 +87,8 @@ func _ready() -> void:
 		_shot_viewport.size = Vector2i(int(size[0]), int(size[1]))
 		_shot_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		_shot_viewport.msaa_3d = Viewport.MSAA_DISABLED
+		# ICONS: the root viewport's 2D filter (mipmapped, so icons shrink cleanly); a SubViewport defaults to plain linear.
+		_shot_viewport.canvas_item_default_texture_filter = ProjectSettings.get_setting("rendering/textures/canvas_textures/default_texture_filter", 1)
 		add_child(_shot_viewport)
 		_root = _shot_viewport
 
