@@ -124,7 +124,7 @@ func _ready() -> void:
 		_chips[mid] = chip
 
 	var info := PanelContainer.new()
-	info.theme_type_variation = "Chip"
+	info.theme_type_variation = "Card"
 	info.custom_minimum_size = Vector2(760, 92)
 	add_child(info)
 	var ivb := VBoxContainer.new()

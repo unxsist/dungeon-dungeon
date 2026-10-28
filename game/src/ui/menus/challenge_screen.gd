@@ -97,7 +97,7 @@ func _ready() -> void:
 		list.add_child(b)
 		_rows[cid] = b
 	var well := PanelContainer.new()
-	well.theme_type_variation = "Chip"
+	well.theme_type_variation = "Card"
 	well.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(well)
 	_detail = VBoxContainer.new()
