@@ -42,6 +42,8 @@ var _urgent_at: Array[int] = []
 ## Office fire tile -> id of the imp putting it out; fire tiles that spread already.
 var fire_reserved: Dictionary = {}
 var _spread: Dictionary = {}
+## Keepers Head Office told what firing does (faction -> true), after their first.
+var fire_explained: Dictionary = {}
 ## Romances reported ("a:b" -> true), so the same couple isn't gossiped about twice.
 var _couples: Dictionary = {}
 ## Per faction, rebuilt every second: tiles of awake Team Players, and of Union Reps on strike.
@@ -667,13 +669,15 @@ func on_slapped(c: Creature, b: Dictionary) -> void:
 		_withdraw(c, b, "a slap")
 
 
-## The hand dropped c. On its own portal: fired (true: it's gone). On its work room, Break Room or
-## Lair: its resignation letter is torn up.
+## The hand dropped c. On its own portal, when the drop asked to fire it (the keeper confirmed;
+## b["fire"]): fired (true: it's gone). On its work room, Break Room or Lair: its resignation letter
+## is torn up.
 func on_dropped(c: Creature, b: Dictionary) -> bool:
 	var g := state.grid
 	var i := g.idx(c.tile)
-	if state.drama and g.kind[i] == Defs.Tile.PORTAL and g.owner[i] == c.faction + 1 and Defs.creature_prop(c.kind, "needs") \
-			and not Defs.is_hero(c.kind) and c.hp > 0:
+	var asked: bool = b.get("fire", false)
+	b.erase("fire")
+	if asked and can_fire(state, c) and g.kind[i] == Defs.Tile.PORTAL and g.owner[i] == c.faction + 1:
 		fire(c)
 		return true
 	if int(c.career.get("letter", 0)) > 0:
@@ -690,9 +694,20 @@ func on_paid(c: Creature) -> void:
 		_withdraw(c, ai.brain(c), "payday")
 
 
+## Whether c is staff its keeper may fire (drop on its own portal): with office drama on, a living
+## employee with needs (no imps, heroes or neutrals). The hand asks before it sends such a drop.
+static func can_fire(st: GameState, c: Creature) -> bool:
+	return st.drama and c.faction >= 0 and Defs.creature_prop(c.kind, "needs") and not Defs.is_hero(c.kind) and c.hp > 0
+
+
 ## Dropped on the portal: "you're fired". It walks out; coworkers feel it (union reps most).
 func fire(c: Creature) -> void:
 	var f := c.faction
+	if not fire_explained.has(f) and not sim.keepers.has(f):
+		# QA: the first time, Head Office spells out what just happened.
+		fire_explained[f] = true
+		sim.notice(f, "Head Office: dropping staff on your own Portal fires them, for good. Their coworkers take it badly (Union Reps most). HR will always ask you first.",
+			"", "", state.grid.idx(c.tile), 0)
 	sim.head_office.on_fired(c)
 	_set_career(c, "fired", true)
 	for o: Creature in state.creatures.values():

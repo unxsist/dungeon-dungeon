@@ -29,6 +29,9 @@ func setup(c: Client, objectives: ObjectivesPanel, camera_rig: CameraRig) -> voi
 func _process(delta: float) -> void:
 	if not client or not client.is_ready() or client.faction < 0:
 		return
+	if not wanted(client.state):
+		panel.visible = false  # QA: a challenge has its own checklist; generic advice is off-topic
+		return
 	_timer -= delta
 	if _timer > 0.0:
 		return
@@ -37,6 +40,11 @@ func _process(delta: float) -> void:
 	if items.is_empty():
 		items = [{"text": "All quiet. Grow the branch", "hint": "More gold, bigger rooms, more staff"}]
 	panel.set_items(items)
+
+
+## Whether a match gets the advisor at all: not in challenges (their checklist is the advice).
+static func wanted(st: GameState) -> bool:
+	return not st.mission.has("challenge")
 
 
 ## The best few suggestions for keeper f: [{text, hint, at (tile index or -1)}], most urgent first.

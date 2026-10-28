@@ -56,6 +56,8 @@ func _initialize() -> void:
 		"test_combat_drop_flank", "test_combat_retreat", "test_battle_spells", "test_combat_targeting",
 		"test_rival_personas", "test_rival_strategies", "test_rival_taunts", "test_notoriety_bounds",
 		"test_replication_combat",
+		# QA: integration fixes (prices under mutators, deliberate firing, memo pacing, ...)
+		"test_qa_strike_memo", "test_qa_budget_prices",
 	]
 	# -- --only=test_a,test_b runs a subset.
 	for a in OS.get_cmdline_user_args():
@@ -480,6 +482,47 @@ func test_strike() -> bool:
 			struck = true
 	check(struck, "an owed troll goes on strike")
 	check(sim.state.factions[0].craft == craft, "a striking troll crafts nothing")
+	return true
+
+
+func test_qa_strike_memo() -> bool:
+	# A striker's memo goes out once, then at most every STRIKE_REMIND_TICKS (strikes restart every 10 s).
+	var sim := _full_base(33)
+	_close_portal(sim)
+	var troll := _spawn_at_heart(sim, Defs.Creature.TROLL)
+	sim.ai.add_owed(troll, 80)
+	sim.set_resources(0, 0, sim.state.factions[0].souls)
+	var memos := 0
+	var strikes := 0
+	var was := false
+	for i in 2 * Defs.STRIKE_REMIND_TICKS + 100:
+		sim.step()
+		var on := troll.state == Defs.CState.STRIKE
+		if on and not was:
+			strikes += 1
+		was = on
+		memos += _notices_text(sim).count("is on strike")
+	check(strikes >= 4, "the troll keeps striking (%d strikes)" % strikes)
+	check(memos >= 2 and memos <= 3, "strike memos: once, then reminders every minute (%d)" % memos)
+	return true
+
+
+func test_qa_budget_prices() -> bool:
+	# Budget Cuts: building charges the cut price, and selling refunds half of what was paid.
+	var sim := _full_base(35)
+	sim.state.mutators = ["budget_cuts"]
+	var room := Defs.Room.LIBRARY
+	var cut := Mutators.room_cost_of(sim.state, room)
+	check(cut < int(Defs.room_prop(room, "cost")) and cut == sim.mutators.room_cost(room), "the cut price (%d)" % cut)
+	var h := sim.state.factions[0].heart
+	_claim_area(sim, 0, h + Vector2i(-8, 3), h + Vector2i(-4, 7))
+	sim.set_resources(0, 5000, sim.state.factions[0].souls)
+	sim.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": h + Vector2i(-8, 3), "b": h + Vector2i(-7, 3), "r": room})
+	sim.step()
+	check(sim.state.factions[0].gold == 5000 - 2 * cut, "two tiles at the cut price (%d)" % sim.state.factions[0].gold)
+	sim.queue_command(0, {"c": Simulation.Cmd.SELL_ROOM, "a": h + Vector2i(-8, 3), "b": h + Vector2i(-7, 3)})
+	sim.step()
+	check(sim.state.factions[0].gold == 5000 - 2 * cut + 2 * int(cut * Defs.SELL_REFUND), "refund: half the cut price (%d)" % sim.state.factions[0].gold)
 	return true
 
 
@@ -4784,10 +4827,28 @@ func test_drama_career() -> bool:
 	sim2.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": fid})
 	sim2.step()
 	sim2.take_notices()
+	# QA: a plain drop on the portal doesn't fire (the HUD asks first, then sends "fire").
 	sim2.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal})
 	sim2.step()
-	check(not sim2.state.creatures.has(fid) and _notices_text(sim2).contains("You let"), "dropped on the portal: fired")
-	check(sim2.rejected[0] == 0, "firing is a valid command")
+	check(sim2.state.creatures.has(fid) and not _notices_text(sim2).contains("You let"), "a plain drop on the portal keeps them")
+	sim2.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": fid})
+	sim2.step()
+	sim2.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal, "fire": true, "id": fid + 1000})
+	sim2.step()
+	check(sim2.state.creatures.has(fid) and sim2.state.factions[0].hand.has(fid), "firing someone not on top of the hand: nothing")
+	sim2.take_notices()
+	sim2.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal, "fire": true, "id": fid})
+	sim2.step()
+	var said := _notices_text(sim2)
+	check(not sim2.state.creatures.has(fid) and said.contains("You let"), "dropped on the portal with fire: fired")
+	check(said.contains("fires them, for good"), "the first firing: Head Office explains it")
+	var again := _with_traits(sim2, Defs.Creature.SUCCUBUS, [])
+	sim2.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": again.id})
+	sim2.step()
+	sim2.take_notices()
+	sim2.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal, "fire": true, "id": again.id})
+	sim2.step()
+	check(not _notices_text(sim2).contains("fires them, for good"), "... only the first time")
 	return true
 
 
@@ -4944,7 +5005,7 @@ func test_requests_people() -> bool:
 	_accept(sim, "fire_anyone")
 	sim.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": staff[0].id})
 	sim.step()
-	sim.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal})
+	sim.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal, "fire": true, "id": staff[0].id})
 	_run(sim, 25)
 	check(_req_state(sim) == "won", "fired someone: won")
 	# Zero strikes: a strike fails it, and the penalty is restructuring (someone goes).
@@ -4977,7 +5038,7 @@ func test_requests_people() -> bool:
 	var portal2 := sim2.state.factions[0].heart + Vector2i(1, 1) * MapGen.STARTER_PORTAL_DISTANCE
 	sim2.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": int(nr2["x"])})
 	sim2.step()
-	sim2.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal2})
+	sim2.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal2, "fire": true, "id": int(nr2["x"])})
 	_run(sim2, 25)
 	check(_req_state(sim2) == "lost", "firing the nephew fails it")
 	check(sim2.state.next_wave < waves + 180 * Defs.TICK_RATE, "penalty: a surprise audit")

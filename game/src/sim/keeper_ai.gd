@@ -722,7 +722,7 @@ func _build() -> void:
 		var have := sim.rooms_of(f, room)
 		if have >= want:
 			continue
-		var cost: int = Defs.room_prop(room, "cost")
+		var cost: int = sim.mutators.room_cost(room)
 		var waiting_for_gold := false
 		var need := want - have
 		for plot in _plots_for(room):

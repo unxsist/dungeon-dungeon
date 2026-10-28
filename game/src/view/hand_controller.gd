@@ -23,6 +23,9 @@ extends Node3D
 signal mode_changed(mode: int, room: int)
 ## A left click (no drag) on a tile with nothing to dig, in hand mode (the HUD shows room info).
 signal tile_clicked(tile: Vector2i)
+## A drop on your own portal would fire creature id (OfficeDrama.can_fire): the HUD asks first and
+## sends the drop with "fire" itself. Without a listener the creature is dropped next to it instead.
+signal fire_asked(id: int, tile: Vector2i)
 
 enum Mode { HAND, SUMMON, BUILD, SELL, SPELL, TRAP, DISMANTLE }
 
@@ -310,10 +313,10 @@ func _update_cost_label(lo: Vector2i, hi: Vector2i, at: Vector3) -> void:
 			var p := Vector2i(x, y)
 			if mode == Mode.BUILD and _can_build(p):
 				n += 1
-				gold += Defs.room_prop(build_room, "cost")
+				gold += Mutators.room_cost_of(client.state, build_room)
 			elif mode == Mode.SELL and _can_sell(p):
 				n += 1
-				gold += int(Defs.room_prop(g.get_room(p), "cost") * Defs.SELL_REFUND)
+				gold += int(Mutators.room_cost_of(client.state, g.get_room(p)) * Defs.SELL_REFUND)
 	var me := client.my_faction()
 	if mode == Mode.BUILD:
 		_cost_label.text = "%d tiles  -%d gold" % [n, gold]
@@ -499,11 +502,25 @@ func _on_right_press(g: Grid) -> void:
 	var me := client.my_faction()
 	if me and not me.hand.is_empty():
 		if g.in_bounds(hover_tile):
-			client.send_command({"c": Simulation.Cmd.DROP, "p": hover_tile})
+			var fire_id := fire_target(hover_tile)
+			if fire_id >= 0 and fire_asked.get_connections().size() > 0:
+				fire_asked.emit(fire_id, hover_tile)  # QA: firing is never an accident
+			else:
+				client.send_command({"c": Simulation.Cmd.DROP, "p": hover_tile})
 		return
 	if hover_creature >= 0:
 		client.send_command({"c": Simulation.Cmd.SLAP, "id": hover_creature})
 		_slap_time = 0.3
+
+
+## The creature on top of the hand if dropping it on p would fire it (p is your own portal), else -1.
+func fire_target(p: Vector2i) -> int:
+	var me := client.my_faction()
+	var g := client.state.grid
+	if not me or me.hand.is_empty() or not g.in_bounds(p) or g.get_kind(p) != Defs.Tile.PORTAL or not g.is_owned_by(p, client.faction):
+		return -1
+	var c := client.state.get_creature(int(me.hand.back()))
+	return c.id if c and OfficeDrama.can_fire(client.state, c) else -1
 
 
 ## Fog of war: has the local keeper charted tile p (always true without fog)?

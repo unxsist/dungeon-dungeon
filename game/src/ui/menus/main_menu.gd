@@ -32,6 +32,8 @@ var _campaign: Control
 var _address: LineEdit
 var _seed_edit: LineEdit
 var _summary: Label
+## The setup dialogs' Audits boxes (Audit Season ticks and locks them).
+var _audit_boxes: Array[CheckButton] = []
 var _bubble_panel: Control
 ## Settings being edited in the New Game / Host LAN dialogs (MatchConfig keys).
 var _cfg := MatchConfig.defaults()
@@ -633,7 +635,7 @@ func _build_new_game() -> PanelContainer:
 	_choice_row(grid, "Rivals", "ai", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]])
 	_audits_row(grid)
 	_explore_rows(grid)
-	MutatorPicker.mount(grid, _cfg)  # REPLAY: site layout and mutators
+	var picker := MutatorPicker.mount(grid, _cfg)  # REPLAY: site layout and mutators
 	var label := _row_label(grid, "Seed")
 	label.tooltip_text = "Same seed, same map. Leave empty for a fresh one."
 	var seed_row := HBoxContainer.new()
@@ -653,6 +655,8 @@ func _build_new_game() -> PanelContainer:
 			_seed_edit.caret_column = digits.length())
 	_seed_edit.text_submitted.connect(func(_t: String) -> void: _start_single())
 	seed_row.add_child(_seed_edit)
+	picker.seed_edit = _seed_edit  # QA: the preview draws the typed seed
+	picker.changed.connect(_update_summary)
 	var dice := Button.new()
 	dice.text = "Roll"
 	dice.theme_type_variation = "GhostButton"
@@ -679,11 +683,18 @@ const RIVAL_NOTES := {
 
 
 func _update_summary() -> void:
+	# QA: Audit Season turns audits on whatever the box says, so the box says so too.
+	var forced := "audit_season" in Mutators.normalized(_cfg.get("mutators", []))
+	for cb in _audit_boxes:
+		cb.disabled = forced
+		cb.set_pressed_no_signal(forced or bool(_cfg.get("heroes", true)))
+		cb.text = "Heavenly hero waves (Audit Season: always on)" if forced else "Heavenly hero waves"
 	if not _summary:
 		return
 	var rivals := int(_cfg["keepers"]) - 1
 	_summary.text = "%s site, %d rival branch%s. The AI %s.%s" % [MatchConfig.SIZE_TITLES.get(_cfg["size"], "Medium"),
 		rivals, "" if rivals == 1 else "es", RIVAL_NOTES.get(_cfg["ai"], ""),
+		" Audit Season: Heaven audits early and often." if forced else
 		" Heaven audits everyone every few minutes." if _cfg["heroes"] else " No heavenly audits."]
 
 
@@ -772,6 +783,7 @@ func _audits_row(grid: GridContainer) -> void:
 	cb.button_pressed = bool(_cfg.get("heroes", true))
 	cb.focus_mode = Control.FOCUS_NONE
 	cb.set_meta("key", "heroes")
+	_audit_boxes.append(cb)
 	cb.toggled.connect(func(on: bool) -> void:
 		_cfg["heroes"] = on
 		_update_summary())

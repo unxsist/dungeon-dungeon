@@ -963,6 +963,10 @@ const AUDIT_PULL_TICKS := 15 * TICK_RATE
 const AUDIT_PULL_EVERY := 20 * TICK_RATE
 const AUDIT_MIN_GAP := 0.65
 
+# --- QA: integration tuning -----------------------------------------------------------------
+## A striking creature's memo goes out once, then at most every STRIKE_REMIND_TICKS (CreatureAI).
+const STRIKE_REMIND_TICKS := 60 * TICK_RATE
+
 
 static func weight(kind: int) -> int:
 	return int(WEIGHT.get(kind, 1))

@@ -15,6 +15,8 @@ signal load_requested(slot: String)
 signal handbook
 
 var director: SaveDirector
+## The match's client (Hud sets it): the rules section lists its mutators and site layout.
+var client: Client
 var _paused_tree := false
 var _main: VBoxContainer
 var _stack: VBoxContainer
@@ -32,6 +34,7 @@ var _t := 0.0
 var _clock: Label
 var _date: Label
 var _grid: GridContainer
+var _rules: VBoxContainer
 
 const NOTES := [
 	"Your staff pretend to work.",
@@ -139,6 +142,11 @@ func _ready() -> void:
 	away_l.text = "● Away"
 	away_l.add_theme_font_size_override("font_size", 13)
 	away.add_child(away_l)
+	# QA: the match's rules (site layout and mutators), as in the top bar's pills but spelled out.
+	_rules = VBoxContainer.new()
+	_rules.name = "MatchRules"
+	_rules.add_theme_constant_override("separation", 6)
+	_main.add_child(_rules)
 	var back := _button("Back to work", "app_continue", close)
 	back.theme_type_variation = "PrimaryButton"
 	back.custom_minimum_size = Vector2(520, 56)
@@ -265,6 +273,7 @@ func open(pause_tree: bool) -> void:
 	if pause_tree:
 		get_tree().paused = true
 	_note.text = NOTES[randi() % NOTES.size()]
+	_fill_rules()
 	var why := director.why_not() if director else "Saving isn't available here."
 	_save_btn.disabled = why != ""
 	_save_btn.tooltip_text = why
@@ -276,6 +285,35 @@ func open(pause_tree: bool) -> void:
 	visible = true
 	MenuFx.flutter_in(_card)
 	MenuFx.sfx(self, "ui_lock")
+
+
+## The site layout (other than Classic) and every mutator of the match, each with what it changes.
+func _fill_rules() -> void:
+	for ch in _rules.get_children():
+		ch.queue_free()
+	var rows: Array = []
+	if client and client.is_ready():
+		var layout := client.state.layout
+		if MapGen.LAYOUTS.has(layout) and layout != MapGen.CLASSIC:
+			rows.append([null, "%s site" % MapGen.layout_title(layout), String(MapGen.LAYOUTS[layout]["text"])])
+		for mid: String in Mutators.normalized(client.state.mutators):
+			rows.append([UiTheme.icon(Mutators.icon_name(mid)), Mutators.title(mid), Mutators.text(mid)])
+	_rules.visible = not rows.is_empty()
+	if rows.is_empty():
+		return
+	_rules.add_child(ChallengeCard.label("THIS MATCH'S RULES", "Caption"))
+	for r: Array in rows:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		_rules.add_child(row)
+		if r[0]:
+			row.add_child(ChallengeCard.icon_rect(r[0], 30))
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", -2)
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(col)
+		col.add_child(ChallengeCard.label(r[1], "Bold", 15))
+		col.add_child(ChallengeCard.wrapped(r[2], "TextMuted", 470.0, 13))
 
 
 func show_settings() -> void:

@@ -942,7 +942,12 @@ func _work_strike(c: Creature, b: Dictionary) -> void:
 		_set_state(c, Defs.CState.STRIKE, c.tile)
 		b["work"] = 0
 		sim.emit({"t": GameState.Ev.FX, "fx": "complain", "id": c.id, "p": c.tile, "why": "strike"})
-		sim.notice(c.faction, "%s is on strike until wages are paid!" % OfficeDrama.who(c), "strike", "", state.grid.idx(c.tile))
+		# QA: the memo once per striker, then a reminder at most every STRIKE_REMIND_TICKS (a strike
+		# restarts every 10 s while wages are owed); the "strike" key still spaces strikers out.
+		if state.tick - int(b.get("strike_said", -Defs.STRIKE_REMIND_TICKS)) >= Defs.STRIKE_REMIND_TICKS \
+				and sim.notice_ready(c.faction, "strike"):
+			b["strike_said"] = state.tick
+			sim.notice(c.faction, "%s is on strike until wages are paid!" % OfficeDrama.who(c), "strike", "", state.grid.idx(c.tile))
 	b["work"] += 1
 	if b["work"] >= 200 or b["owed"] == 0:
 		_finish_job(c, b)
