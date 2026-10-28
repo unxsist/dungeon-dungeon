@@ -8,7 +8,15 @@ extends PanelContainer
 
 signal closed
 
+## The polaroid's size, and the photo's place in it (fractions of the frame art).
+const PHOTO := Vector2(112, 118)
+const PHOTO_HOLE := Rect2(0.085, 0.085, 0.83, 0.65)
+## The stamped activity label's widest text.
+const ACTIVITY_MAX_W := 130.0
+
 var _portrait: TextureRect
+var _photo: TextureRect
+var _seal: TextureRect
 var _title: Label
 var _sub: Label
 var _activity: Label
@@ -25,45 +33,54 @@ var _pinned := false
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 2)
-	add_child(vb)
-
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 10)
-	vb.add_child(head)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	add_child(row)
+	# The photo: the portrait clipped into a paper-clipped polaroid.
+	_photo = TextureRect.new()
+	_photo.texture = UiTheme.paint_tex("frame_photo")
+	_photo.custom_minimum_size = PHOTO
+	_photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_photo.stretch_mode = TextureRect.STRETCH_SCALE
+	_photo.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(_photo)
 	_portrait = TextureRect.new()
-	_portrait.custom_minimum_size = Vector2(52, 52)
 	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	head.add_child(_portrait)
-	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", -3)
-	info.alignment = BoxContainer.ALIGNMENT_CENTER
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(info)
+	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_portrait.position = PHOTO * PHOTO_HOLE.position
+	_portrait.size = PHOTO * PHOTO_HOLE.size
+	_portrait.clip_contents = true
+	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_photo.add_child(_portrait)
+	_photo.move_child(_portrait, 0)
+	# (The clip sits over the photo: draw the frame's clip again on top.)
+	var clip := TextureRect.new()
+	clip.texture = UiTheme.paint_tex("paperclip")
+	clip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	clip.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	clip.size = Vector2(16, 34)
+	clip.position = Vector2(7, -9)
+	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_photo.add_child(clip)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 3)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(vb)
+	var head := VBoxContainer.new()
+	head.add_theme_constant_override("separation", -4)
+	vb.add_child(head)
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 6)
+	head.add_child(title_row)
 	_title = Label.new()
-	_title.theme_type_variation = "Heading"
-	_title.add_theme_font_size_override("font_size", 19)
+	_title.theme_type_variation = "Title"
+	_title.add_theme_font_size_override("font_size", 27)
 	_title.clip_text = true
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	info.add_child(_title)
-	_sub = Label.new()
-	_sub.theme_type_variation = "TextMuted"
-	_sub.add_theme_font_size_override("font_size", 13)
-	_sub.clip_text = true
-	_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	info.add_child(_sub)
-	# What it's doing, as a status pill.
-	var status_row := HBoxContainer.new()
-	info.add_child(status_row)
-	_status = PanelContainer.new()
-	_status.theme_type_variation = "PillGood"
-	status_row.add_child(_status)
-	_activity = Label.new()
-	_activity.theme_type_variation = "TextGood"
-	_activity.add_theme_font_size_override("font_size", 13)
-	_status.add_child(_activity)
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_row.add_child(_title)
 	_close = Button.new()
 	_close.text = "×"
 	_close.theme_type_variation = "RowButton"
@@ -71,17 +88,41 @@ func _ready() -> void:
 	_close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_close.focus_mode = Control.FOCUS_NONE
 	_close.pressed.connect(func() -> void: closed.emit())
-	head.add_child(_close)
+	title_row.add_child(_close)
+	# The subtitle, and what it's doing as a stamped label at its end.
+	var sub_row := HBoxContainer.new()
+	sub_row.add_theme_constant_override("separation", 8)
+	head.add_child(sub_row)
+	_sub = Label.new()
+	_sub.theme_type_variation = "Body"
+	_sub.add_theme_font_size_override("font_size", 16)
+	_sub.add_theme_color_override("font_color", UiTheme.INK_2)
+	_sub.clip_text = true
+	_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sub_row.add_child(_sub)
+	_status = PanelContainer.new()
+	_status.theme_type_variation = "PillGood"
+	_status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sub_row.add_child(_status)
+	_activity = Label.new()
+	_activity.theme_type_variation = "TextGood"
+	_activity.add_theme_font_size_override("font_size", 14)
+	_activity.clip_text = true
+	_activity.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_status.add_child(_activity)
 
 	# (The blurb is in the Staff tab's tooltip; the file has no room for it.)
 	_blurb = Label.new()
 	_blurb.visible = false
+	add_child(_blurb)
 
 	# Bars in two columns, the value written on the bar.
 	var grid := GridContainer.new()
 	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 18)
-	grid.add_theme_constant_override("v_separation", 1)
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 3)
 	vb.add_child(grid)
 	for bar_name in ["HP", "XP", "Mood", "Energy", "Food"]:
 		var hb := HBoxContainer.new()
@@ -89,12 +130,13 @@ func _ready() -> void:
 		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var l := Label.new()
 		l.text = bar_name
-		l.theme_type_variation = "TextMuted"
-		l.add_theme_font_size_override("font_size", 13)
+		l.theme_type_variation = "Bold"
+		l.add_theme_font_size_override("font_size", 14)
+		l.add_theme_color_override("font_color", UiTheme.INK_2)
 		l.custom_minimum_size = Vector2(48, 0)
 		hb.add_child(l)
 		var pb := ProgressBar.new()
-		pb.custom_minimum_size = Vector2(0, 10)
+		pb.custom_minimum_size = Vector2(0, 19)
 		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		pb.show_percentage = false
@@ -103,13 +145,18 @@ func _ready() -> void:
 		pb.set_meta("fill", fill)
 		hb.add_child(pb)
 		var v := Label.new()
-		v.theme_type_variation = "Small"
 		v.add_theme_font_override("font", UiTheme.font("tnum"))
-		v.add_theme_font_size_override("font_size", 12)
-		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		v.custom_minimum_size = Vector2(62, 0)
+		v.add_theme_font_size_override("font_size", 13)
+		v.add_theme_color_override("font_color", UiTheme.TEXT)
+		v.add_theme_color_override("font_outline_color", Color("2a1210"))
+		v.add_theme_constant_override("outline_size", 5)
+		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		v.offset_top = -2
 		v.clip_text = true
-		hb.add_child(v)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pb.add_child(v)
 		grid.add_child(hb)
 		_bars[bar_name] = [hb, pb, v]
 
@@ -118,29 +165,54 @@ func _ready() -> void:
 	_money_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_child(_money_row)
 	var coin := TextureRect.new()
-	coin.texture = UiTheme.kpi_icon("gold")
-	coin.custom_minimum_size = Vector2(22, 22)
+	coin.texture = CommandButton.cost_tex("gold")
+	coin.custom_minimum_size = Vector2(20, 20)
 	coin.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	coin.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_money_row.add_child(coin)
 	_wage = Label.new()
-	_wage.theme_type_variation = "Small"
-	_wage.add_theme_font_size_override("font_size", 13)
+	_wage.theme_type_variation = "Bold"
+	_wage.add_theme_font_size_override("font_size", 14)
 	_wage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_money_row.add_child(_wage)
 	_owed = Label.new()
 	_owed.theme_type_variation = "TextBad"
-	_owed.add_theme_font_size_override("font_size", 12)
+	_owed.add_theme_font_size_override("font_size", 13)
 	_owed.add_theme_stylebox_override("normal", UiTheme.pill(UiTheme.BAD, Vector4(8, 0, 8, 1), true))
 	_money_row.add_child(_owed)
 	set_meta("drama", ProfileRows.mount(vb, _title, _sub))  # DRAMA: name, job title, traits
+
+	# Your own staff's file carries the company seal in its corner.
+	_seal = TextureRect.new()
+	_seal.texture = UiTheme.paint_tex("wax_seal")
+	_seal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_seal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_seal.custom_minimum_size = Vector2(42, 42)
+	_seal.size = Vector2(42, 42)
+	_seal.rotation = 0.18
+	_seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_photo.add_child(_seal)
+	_seal.position = Vector2(PHOTO.x - 36, PHOTO.y - 38)
+
+
+## The round badge portrait's inner square (the photo shows the face, not the badge's ring).
+static func photo_of(kind: int) -> Texture2D:
+	var tex := UiTheme.portrait(kind)
+	if not tex:
+		return null
+	var at := AtlasTexture.new()
+	at.atlas = tex
+	var s := tex.get_size()
+	at.region = Rect2(s * 0.2, s * 0.6)
+	return at
 
 
 func show_creature(c: Creature, pinned: bool) -> void:
 	var cl := ProfileRows.session_client()  # QA: the match's mutators (wages, Glass Ceiling)
 	_pinned = pinned
 	_close.visible = pinned
-	_portrait.texture = UiTheme.portrait(c.kind)
+	_portrait.texture = photo_of(c.kind)
+	_seal.visible = cl != null and c.faction == cl.faction
 	_title.text = Defs.creature_title(c.kind)
 	var side := ""
 	if c.faction == Defs.NEUTRAL:
@@ -152,12 +224,16 @@ func show_creature(c: Creature, pinned: bool) -> void:
 		side = "  ·  " + Session.client.state.factions[c.faction].display_name
 	_sub.text = "Level %d  ·  %s%s" % [c.level, Defs.creature_prop(c.kind, "name"), side]
 	var verb := UiCatalog.activity(c)
-	_activity.text = "● " + verb
+	_activity.text = verb
+	# A long activity stops at ACTIVITY_MAX_W (the subtitle keeps some room).
+	var f := _activity.get_theme_font("font")
+	var w := f.get_string_size(verb, HORIZONTAL_ALIGNMENT_LEFT, -1, _activity.get_theme_font_size("font_size")).x + 2.0 if f else 100.0
+	_activity.custom_minimum_size.x = minf(w, ACTIVITY_MAX_W)
 	var alarming := c.state in [Defs.CState.FIGHT, Defs.CState.STRIKE, Defs.CState.DAZED, Defs.CState.DOWN]
 	var idle := c.state in [Defs.CState.IDLE, Defs.CState.SLEEP, Defs.CState.HELD]
 	var col := UiTheme.BAD if alarming else (UiTheme.TAN if idle else UiTheme.GOOD)
 	_activity.add_theme_color_override("font_color", UiTheme.INK_BAD if alarming else (UiTheme.INK_2 if idle else UiTheme.INK_GOOD))
-	_status.add_theme_stylebox_override("panel", UiTheme.pill(col, Vector4(8, 0, 9, 1), true))
+	_status.add_theme_stylebox_override("panel", UiTheme.pill(col, Vector4(10, 1, 10, 2), true))
 	_blurb.text = UiCatalog.CREATURE_BLURBS.get(c.kind, "")
 	var max_hp := float(Defs.max_hp(c.kind, c.level))
 	_set_bar("HP", c.hp / max_hp, UiTheme.LAVA_HI if c.hp > 0 else UiTheme.INK_3, "%d / %d" % [c.hp, int(max_hp)] if c.hp > 0 else "Knocked out")
@@ -179,7 +255,7 @@ func show_creature(c: Creature, pinned: bool) -> void:
 		_set_bar("Food", c.food / 100.0, Color("ff8a3d"), "%d%%" % int(c.food))
 	var wage: int = Mutators.wage_of(cl.state, c) if cl and cl.is_ready() else int(Defs.cprop(c.kind, "wage", 0))  # QA
 	_money_row.visible = wage > 0 or c.owed > 0
-	_wage.text = "%d / payday" % wage
+	_wage.text = "%d per payday" % wage
 	_owed.visible = c.owed > 0
 	_owed.text = "Owed %d" % c.owed
 	(get_meta("drama") as ProfileRows).show_creature(c)  # DRAMA

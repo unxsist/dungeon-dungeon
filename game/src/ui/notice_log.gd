@@ -1,8 +1,8 @@
 class_name NoticeLog
 extends HBoxContainer
-## The memo slip on the console's edge: the newest notice on a clipped paper slip from the
-## department that sent it (@HeadOffice, @Payroll, @HR, @Security, @R&D: sender()), one line with
-## the full text in its tooltip, fading after a while; and the fax machine, the inbox button that
+## The memo ticker in the console (the Hud puts it in a sunken brass-rimmed groove): the newest
+## notice from the department that sent it (@HeadOffice, @Payroll, @HR, @Security, @R&D: sender()),
+## one line in cream with the full text in its tooltip, dimming after a while; and the fax machine, the inbox button that
 ## opens the memo tray (a brass-framed sheet) above the console with the history. New memos come off the fax
 ## (it shudders and prints); bad news makes it screech. A memo that happened somewhere
 ## (Client.alert) has a pin: click it to go there.
@@ -12,7 +12,7 @@ signal jump(tile: Vector2i)
 const SHOW_SEC := 9.0
 const FADE_SEC := 1.2
 const MAX_HISTORY := 40
-const HISTORY_SIZE := Vector2(470, 400)
+const HISTORY_SIZE := Vector2(520, 440)
 ## Seconds between two fax screeches.
 const FAX_GAP_SEC := 25.0
 
@@ -41,6 +41,13 @@ func _ready() -> void:
 	_recent.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_recent.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_recent)
+	var quiet := Label.new()
+	quiet.theme_type_variation = "Small"
+	quiet.text = "No new memos from Head Office."
+	quiet.add_theme_color_override("font_color", Color(UiTheme.TEXT_3, 0.8))
+	quiet.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	quiet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_recent.add_child(quiet)
 	# The fax machine: the inbox.
 	_header = Button.new()
 	_header.name = "Memos"
@@ -48,9 +55,9 @@ func _ready() -> void:
 	_header.focus_mode = Control.FOCUS_NONE
 	_header.icon = UiTheme.paint_tex("fax") if UiTheme.paint_tex("fax") else UiTheme.hellos("fax")
 	_header.expand_icon = true
-	_header.add_theme_constant_override("icon_max_width", 28)
+	_header.add_theme_constant_override("icon_max_width", 30)
 	_header.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_header.custom_minimum_size = Vector2(46, 38)
+	_header.custom_minimum_size = Vector2(46, 40)
 	_header.toggle_mode = true
 	_header.toggled.connect(func(on: bool) -> void: set_expanded(on))
 	add_child(_header)
@@ -63,7 +70,7 @@ func _ready() -> void:
 	_unread_badge.add_theme_color_override("font_color", Color.WHITE)
 	_unread_badge.add_theme_font_size_override("font_size", 11)
 	_unread_badge.add_theme_stylebox_override("normal", UiTheme.bubble())
-	_unread_badge.position = Vector2(30, -7)
+	_unread_badge.position = Vector2(32, -8)
 	_unread_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_header.add_child(_unread_badge)
 	# The history opens upwards from the button, over the dungeon.
@@ -76,6 +83,7 @@ func _ready() -> void:
 	UiTheme.paper(_history_panel)
 	_history_panel.visible = false
 	_history_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_history_panel.z_index = 2  # over Head Office's subtitles
 	_history_panel.size = HISTORY_SIZE
 	_history_panel.position = Vector2(-HISTORY_SIZE.x, -HISTORY_SIZE.y - 8)
 	_history_anchor.add_child(_history_panel)
@@ -86,14 +94,14 @@ func _ready() -> void:
 	head.add_theme_constant_override("separation", 8)
 	vb.add_child(head)
 	var title := Label.new()
-	title.theme_type_variation = "Heading"
+	title.theme_type_variation = "Title"
 	title.text = "Memos"
-	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_font_size_override("font_size", 28)
 	head.add_child(title)
 	var sub := Label.new()
 	sub.theme_type_variation = "TextMuted"
 	sub.text = "From Head Office, by fax"
-	sub.add_theme_font_size_override("font_size", 13)
+	sub.add_theme_font_size_override("font_size", 15)
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(sub)
@@ -125,7 +133,7 @@ func set_expanded(on: bool) -> void:
 
 ## The history is as tall as its memos, up to HISTORY_SIZE.
 func _fit_history() -> void:
-	var h := minf(HISTORY_SIZE.y, 80.0 + _history.get_combined_minimum_size().y)
+	var h := minf(HISTORY_SIZE.y, 124.0 + _history.get_combined_minimum_size().y)
 	_history_panel.size = Vector2(HISTORY_SIZE.x, h)
 	_history_panel.position = Vector2(-HISTORY_SIZE.x, -h - 10)
 
@@ -229,9 +237,11 @@ func _slip(e: Dictionary, timed: bool) -> PanelContainer:
 	var who := sender(String(e["icon"]))
 	var p := PanelContainer.new()
 	if timed:
-		# A slip of note paper with a brass clip (bad news on a pink one).
-		p.add_theme_stylebox_override("panel", UiTheme.paint("memo", Vector4(30, 6, 12, 5), Color("ffd9d2") if e["bad"] else Color.WHITE))
-		UiTheme.paper(p)
+		# Cream on the ticker's lacquer.
+		var pad := StyleBoxEmpty.new()
+		pad.content_margin_left = 4
+		pad.content_margin_right = 4
+		p.add_theme_stylebox_override("panel", pad)
 	else:
 		var sb := UiTheme.flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 10, Vector4(6, 6, 6, 6))
 		if e["bad"]:
@@ -257,7 +267,7 @@ func _slip(e: Dictionary, timed: bool) -> PanelContainer:
 	hb.add_theme_constant_override("separation", 8)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(hb)
-	hb.add_child(sender_avatar(who, 26 if timed else 32))
+	hb.add_child(sender_avatar(who, 30 if timed else 34))
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", -3 if timed else 0)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -271,19 +281,21 @@ func _slip(e: Dictionary, timed: bool) -> PanelContainer:
 	var handle := Label.new()
 	handle.theme_type_variation = "Bold"
 	handle.text = "@" + String(who[0])
-	handle.add_theme_font_size_override("font_size", 12 if timed else 14)
-	handle.add_theme_color_override("font_color", (who[3] as Color).darkened(0.5))
+	handle.add_theme_font_size_override("font_size", 13 if timed else 15)
+	handle.add_theme_color_override("font_color", who[3] if timed else (who[3] as Color).darkened(0.5))
 	handle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_child(handle)
 	var when := Label.new()
 	when.theme_type_variation = "TextMuted"
 	when.text = "now" if timed else _ago(float(e["time"]))
-	when.add_theme_font_size_override("font_size", 11 if timed else 12)
+	when.add_theme_font_size_override("font_size", 12 if timed else 13)
 	when.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_child(when)
 	var l := Label.new()
 	l.theme_type_variation = "Body"
-	l.add_theme_font_size_override("font_size", 14 if timed else 15)
+	l.add_theme_font_size_override("font_size", 16)
+	if timed:
+		l.add_theme_color_override("font_color", Color("ffc4b6") if e["bad"] else UiTheme.TEXT)
 	l.text = text
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.custom_minimum_size = Vector2(60, 0)
@@ -344,9 +356,5 @@ func _process(delta: float) -> void:
 			continue
 		var age := now - float(ch.get_meta("born"))
 		if age > SHOW_SEC:
-			var k := (age - SHOW_SEC) / FADE_SEC
-			if k >= 1.0:
-				_recent.remove_child(ch)
-				ch.queue_free()
-			else:
-				(ch as CanvasItem).modulate.a = 1.0 - k
+			# Old news dims but stays on the ticker until the next memo.
+			(ch as CanvasItem).modulate.a = 1.0 - 0.45 * clampf((age - SHOW_SEC) / FADE_SEC, 0.0, 1.0)

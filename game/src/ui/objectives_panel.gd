@@ -49,14 +49,14 @@ func _ready() -> void:
 	head.add_theme_constant_override("separation", 8)
 	vb.add_child(head)
 	_icon = TextureRect.new()
-	_icon.custom_minimum_size = Vector2(34, 34)
+	_icon.custom_minimum_size = Vector2(38, 38)
 	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(_icon)
 	_title = Label.new()
-	_title.theme_type_variation = "Heading"
-	_title.add_theme_font_size_override("font_size", 20)
+	_title.theme_type_variation = "Title"
+	_title.add_theme_font_size_override("font_size", 25)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(_title)
 	_count = Label.new()

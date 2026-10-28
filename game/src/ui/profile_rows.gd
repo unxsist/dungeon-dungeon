@@ -119,15 +119,20 @@ func _chip(icon_name: String, label: String, effect: String, tip: Callable) -> v
 	hb.add_child(pic)
 	var name_l := Label.new()
 	name_l.theme_type_variation = "Bold"
-	name_l.add_theme_font_size_override("font_size", 14)
+	name_l.add_theme_font_size_override("font_size", 15)
 	name_l.text = label
 	name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(name_l)
 	if effect != "":
 		var eff := Label.new()
 		eff.theme_type_variation = "Small"
-		eff.add_theme_font_size_override("font_size", 13)
+		eff.add_theme_font_size_override("font_size", 14)
 		eff.text = effect
+		# (The effect gives way first on a narrow card: the tooltip has it whole.)
+		eff.clip_text = true
+		eff.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		eff.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		eff.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hb.add_child(eff)
 	var tip_layer := _tooltip()

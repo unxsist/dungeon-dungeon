@@ -39,7 +39,7 @@ func _init() -> void:
 	vb.add_child(head)
 	_icon = TextureRect.new()
 	_icon.texture = UiTheme.paint_tex("wax_seal")
-	_icon.custom_minimum_size = Vector2(40, 40)
+	_icon.custom_minimum_size = Vector2(50, 50)
 	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -54,8 +54,8 @@ func _init() -> void:
 	_form.add_theme_color_override("font_color", UiTheme.INK_BAD)
 	titles.add_child(_form)
 	_title = Label.new()
-	_title.theme_type_variation = "Heading"
-	_title.add_theme_font_size_override("font_size", 21)
+	_title.theme_type_variation = "Title"
+	_title.add_theme_font_size_override("font_size", 26)
 	_title.add_theme_color_override("font_color", UiTheme.DEEP_RED)
 	titles.add_child(_title)
 	var close := Button.new()
@@ -81,7 +81,7 @@ func _init() -> void:
 	stamp_at.add_child(_stamp)
 	_text = Label.new()
 	_text.theme_type_variation = "Body"
-	_text.add_theme_font_size_override("font_size", 18)
+	_text.add_theme_font_size_override("font_size", 19)
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_text.custom_minimum_size = Vector2(340, 0)
 	_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -104,7 +104,7 @@ func setup(title: String, text: String, buttons: Array = []) -> Hell95Dialog:
 		b.theme_type_variation = "PrimaryButton" if i == 0 and buttons.size() > 1 else "Button"
 		b.text = String(buttons[i])
 		b.focus_mode = Control.FOCUS_ALL
-		b.custom_minimum_size = Vector2(110, 40)
+		b.custom_minimum_size = Vector2(128, 46)
 		var idx := i
 		b.pressed.connect(func() -> void: _answer(idx))
 		_buttons.add_child(b)

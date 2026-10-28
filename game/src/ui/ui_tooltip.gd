@@ -6,7 +6,7 @@ extends PanelContainer
 ## The tooltip never takes the mouse (every part ignores it, so it can't steal the hover from
 ## its control), reuses its line rows, and only re-lays itself out when the text changed.
 
-const WIDTH := 340.0
+const WIDTH := 380.0
 ## Seconds before a tooltip fades in (Settings > Gameplay; GameSettings.apply sets it).
 static var delay := 0.0
 
@@ -40,19 +40,20 @@ func _ready() -> void:
 	head.add_theme_constant_override("separation", 10)
 	vb.add_child(head)
 	_icon = TextureRect.new()
-	_icon.custom_minimum_size = Vector2(40, 40)
+	_icon.custom_minimum_size = Vector2(50, 50)
 	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	head.add_child(_icon)
 	_title = Label.new()
-	_title.theme_type_variation = "Heading"
-	_title.add_theme_font_size_override("font_size", 20)
+	_title.theme_type_variation = "Title"
+	_title.add_theme_font_size_override("font_size", 25)
+	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	head.add_child(_title)
 	_body = Label.new()
 	_body.theme_type_variation = "Body"
-	_body.add_theme_font_size_override("font_size", 16)
+	_body.add_theme_font_size_override("font_size", 17)
 	_body.add_theme_color_override("font_color", UiTheme.INK_2)
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_body.custom_minimum_size = Vector2(WIDTH - 36, 0)
@@ -62,7 +63,7 @@ func _ready() -> void:
 	vb.add_child(_lines)
 	_hint = Label.new()
 	_hint.theme_type_variation = "TextMuted"
-	_hint.add_theme_font_size_override("font_size", 14)
+	_hint.add_theme_font_size_override("font_size", 15)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.custom_minimum_size = Vector2(WIDTH - 36, 0)
 	vb.add_child(_hint)
@@ -136,15 +137,15 @@ func _make_row() -> Array:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 8)
 	var ic := TextureRect.new()
-	ic.custom_minimum_size = Vector2(20, 20)
+	ic.custom_minimum_size = Vector2(24, 24)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	hb.add_child(ic)
 	var l := Label.new()
 	l.theme_type_variation = "Bold"
-	l.add_theme_font_size_override("font_size", 15)
+	l.add_theme_font_size_override("font_size", 16)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(WIDTH - 70, 0)
+	l.custom_minimum_size = Vector2(WIDTH - 76, 0)
 	hb.add_child(l)
 	_lines.add_child(hb)
 	_ignore_mouse(hb)

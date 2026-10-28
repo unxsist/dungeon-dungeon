@@ -91,10 +91,10 @@ func _rebuild() -> void:
 func _header(p: ObjectivesPanel, first: bool) -> Control:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 6)
-	hb.add_child(_pic(p.icon, 24))
+	hb.add_child(_pic(p.icon, 30))
 	var t := Label.new()
-	t.theme_type_variation = "Heading"
-	t.add_theme_font_size_override("font_size", 17)
+	t.theme_type_variation = "Title"
+	t.add_theme_font_size_override("font_size", 23)
 	t.text = p.title
 	t.clip_text = true
 	t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -113,7 +113,7 @@ func _header(p: ObjectivesPanel, first: bool) -> Control:
 		all.theme_type_variation = "RowButton"
 		all.focus_mode = Control.FOCUS_NONE
 		all.text = "All goals →"
-		all.add_theme_font_size_override("font_size", 13)
+		all.add_theme_font_size_override("font_size", 15)
 		all.add_theme_color_override("font_color", UiTheme.DEEP_RED)
 		all.pressed.connect(func() -> void: open_goals.emit())
 		hb.add_child(all)
@@ -126,7 +126,7 @@ func _row(p: ObjectivesPanel, r: Dictionary, with_hint: bool) -> Control:
 	var tex: Texture2D = r.get("icon", null)
 	if tex == null:
 		tex = ObjectivesPanel.art("check_done" if r.get("done", false) else "check_empty")
-	var check := _pic(tex, 18)
+	var check := _pic(tex, 22)
 	check.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	hb.add_child(check)
 	var vb := VBoxContainer.new()
@@ -136,7 +136,7 @@ func _row(p: ObjectivesPanel, r: Dictionary, with_hint: bool) -> Control:
 	hb.add_child(vb)
 	var t := Label.new()
 	t.theme_type_variation = "Bold"
-	t.add_theme_font_size_override("font_size", 15)
+	t.add_theme_font_size_override("font_size", 17)
 	if r.get("title", false):
 		t.add_theme_color_override("font_color", UiTheme.DEEP_RED)
 	t.text = String(r.get("text", ""))
@@ -148,7 +148,7 @@ func _row(p: ObjectivesPanel, r: Dictionary, with_hint: bool) -> Control:
 	if with_hint and hint != "":
 		var h := Label.new()
 		h.theme_type_variation = "TextMuted"
-		h.add_theme_font_size_override("font_size", 13)
+		h.add_theme_font_size_override("font_size", 15)
 		h.text = hint
 		h.clip_text = true
 		h.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -174,8 +174,8 @@ func _actions(p: ObjectivesPanel) -> Control:
 		b.text = a[1]
 		b.focus_mode = Control.FOCUS_NONE
 		b.theme_type_variation = "GhostButton"
-		b.add_theme_font_size_override("font_size", 13)
-		b.custom_minimum_size = Vector2(0, 26)
+		b.add_theme_font_size_override("font_size", 15)
+		b.custom_minimum_size = Vector2(0, 30)
 		for st in ["normal", "hover", "pressed", "hover_pressed"]:
 			var sb := (b.get_theme_stylebox(st, "GhostButton") as StyleBox).duplicate() as StyleBox
 			sb.content_margin_top = 2

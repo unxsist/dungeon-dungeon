@@ -263,6 +263,13 @@ PAINT = {
     "stamp_denied": ("paint_extra/stamp_denied.png", 384, None, {}),
     "stamp_approved": ("paint_extra/stamp_approved.png", 384, None, {}),
     "fax": ("paint_extra/fax.png", 192, None, {}),
+    # paint-hud: the HUD's chunky meters (the Boss's health, the creature card's bars) and the memo ticker's
+    # groove, cut from the controls' sources at a bigger size; the HUD's glyphs and the price coin.
+    "hud_meter": ("paint_controls/bar_track.png", "x48", (24, 12, 24, 12), {}),
+    "hud_meter_fill": ("paint_controls/bar_fill.png", "x36", (16, 9, 16, 9), {}),
+    "hud_ticker": ("paint_controls/bar_track.png", "x96", (40, 22, 40, 22), {}),
+    **{n: (f"paint_hud_glyphs/{n}.png", 128, None, {}) for n in ["hud_coin", "hud_glyph_pause", "hud_glyph_play", "hud_glyph_ff",
+                                                                  "hud_glyph_fff", "hud_glyph_help", "hud_glyph_menu", "hud_hand"]},
     # Small painted icons (the HUD's own; the ICONS pass repaints the rest)
     **{n: (f"paint_icons/{n}.png", 256, None, {}) for n in ["kpi_gold", "kpi_soul", "kpi_research", "kpi_craft", "kpi_clock",
                                                             "kpi_boss", "kpi_audit", "padlock", "new_badge", "wax_seal",
