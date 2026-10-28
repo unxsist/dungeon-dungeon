@@ -32,6 +32,8 @@ var ko: Label3D
 var contract: Node3D
 
 var _level := -1
+## Opacity (crowds fade the higher tags of a pile; set every frame after the other setters).
+var _fade := 1.0
 var _frac := -1.0
 var _bar_on := true
 var _badge_on := true
@@ -147,6 +149,29 @@ func extent() -> Rect2:
 	if contract and contract.visible:
 		top += CONTRACT_H * 1.4
 	return Rect2(left, -BADGE_H * 0.5, right - left, top + BADGE_H * 0.5)
+
+
+## Opacity of the whole tag (1 = solid). The other setters write full-alpha colours each frame,
+## so a faded tag gets its alpha again every frame.
+func set_fade(a: float) -> void:
+	if a >= 1.0 and _fade >= 1.0:
+		return
+	_fade = a
+	for n: Node3D in [badge, level, frame, fill, fight]:
+		_alpha(n, a)
+	if ko.visible:
+		ko.modulate.a = minf(ko.modulate.a, a)
+	if contract:
+		for n in contract.get_children():
+			_alpha(n as Node3D, a)
+
+
+static func _alpha(n: Node3D, a: float) -> void:
+	if n is SpriteBase3D:
+		(n as SpriteBase3D).modulate.a = a
+	elif n is Label3D:
+		(n as Label3D).modulate.a = a
+		(n as Label3D).outline_modulate.a = a
 
 
 ## Badge on the left end of the bar, or centred on its own.

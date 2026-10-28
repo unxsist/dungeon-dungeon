@@ -141,18 +141,25 @@ func _set_value(key: String, text: String, color := UiTheme.TEXT) -> void:
 	l.add_theme_color_override("font_color", color)
 
 
+var _count_t := 0.0
+
+
 func _process(delta: float) -> void:
 	if not client or not client.is_ready():
 		return
 	var me := client.my_faction()
 	if not me:
 		return
-	var g := client.state.grid
-	var treasury := 0
-	for i in g.room.size():
-		if g.room[i] == Defs.Room.TREASURY and g.owner[i] == client.faction + 1:
-			treasury += 1
-	_cap = Defs.HEART_GOLD_CAPACITY + treasury * Defs.TREASURY_TILE_CAPACITY
+	# POLISH: counting Treasury tiles walks the whole map; twice a second is plenty.
+	_count_t -= delta
+	if _count_t <= 0.0:
+		_count_t = 0.5
+		var g := client.state.grid
+		var treasury := 0
+		for i in g.room.size():
+			if g.room[i] == Defs.Room.TREASURY and g.owner[i] == client.faction + 1:
+				treasury += 1
+		_cap = Defs.HEART_GOLD_CAPACITY + treasury * Defs.TREASURY_TILE_CAPACITY
 	var full := me.gold >= _cap
 	_set_value("gold", UiTheme.num(_roll("gold", me.gold, delta)), UiTheme.TEXT if not full else UiTheme.WARN)
 	(_items["gold"]["caption"] as Label).text = "OF %s" % UiTheme.num(_cap) + ("  · FULL" if full else "")

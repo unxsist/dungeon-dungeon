@@ -40,6 +40,10 @@ var fog_bit := 0
 ## "x,y,di" -> {node, kind, owner, light_pos}
 var _items: Dictionary = {}
 var _dirty := false
+## Tiles that changed since the last refresh (only the walls around them are looked at again),
+## or _full: the whole map.
+var _dirty_tiles: Dictionary = {}
+var _full := true
 var _refresh_t := 0.0
 var _light_t := 0.0
 var _lights: Array[OmniLight3D] = []
@@ -64,12 +68,18 @@ func setup(g: Grid, faction_list: Array[Faction]) -> void:
 			add_child(l)
 			_lights.append(l)
 			_lit.append(Vector3.INF)
+	_full = true
 	_refresh()
 	_assign_lights()
 
 
-func mark_dirty() -> void:
+## Tile p changed (no tile: everything may have).
+func mark_dirty(p: Vector2i = Vector2i(-1, -1)) -> void:
 	_dirty = true
+	if p.x < 0:
+		_full = true
+	else:
+		_dirty_tiles[p] = true
 
 
 func item_count() -> int:
@@ -96,19 +106,39 @@ func _process(delta: float) -> void:
 			l.light_energy = 2.6 * (0.82 + 0.1 * sin(t * 11.0 + ph) + 0.08 * sin(t * 23.0 + ph * 2.3))
 
 
-## Bring the placed pieces in line with the grid: add new ones, drop stale ones.
+## Bring the placed pieces in line with the grid: add new ones, drop stale ones. Only the walls
+## around changed tiles, unless everything may have changed (a scan of the whole map).
 func _refresh() -> void:
-	var want := _desired()
-	for key: String in _items.keys():
-		var it: Dictionary = _items[key]
-		var w: Array = want.get(key, [])
-		if w.is_empty() or w[0] != it["kind"] or w[1] != it["owner"]:
-			(it["node"] as Node3D).queue_free()
-			_items.erase(key)
-	for key: String in want:
-		if not _items.has(key):
-			var w: Array = want[key]
-			_items[key] = _place(w[2], w[3], w[0], w[1])
+	if _full or _dirty_tiles.size() > 200:
+		_full = false
+		_dirty_tiles.clear()
+		var want := _desired()
+		for key: String in _items.keys():
+			_sync_item(key, want.get(key, []))
+		for key: String in want:
+			_sync_item(key, want[key])
+		return
+	var walls := {}
+	for t: Vector2i in _dirty_tiles:
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var q := t + Vector2i(dx, dy)
+				if grid.in_bounds(q):
+					walls[q] = true
+	_dirty_tiles.clear()
+	for p: Vector2i in walls:
+		for di in 4:
+			_sync_item("%d,%d,%d" % [p.x, p.y, di], _want_at(p, di))
+
+
+## Make the piece at key match w ([kind, owner, wall tile, direction index], [] for none).
+func _sync_item(key: String, w: Array) -> void:
+	var it: Dictionary = _items.get(key, {})
+	if not it.is_empty() and (w.is_empty() or w[0] != it["kind"] or w[1] != it["owner"]):
+		(it["node"] as Node3D).queue_free()
+		_items.erase(key)
+	if not w.is_empty() and not _items.has(key):
+		_items[key] = _place(w[2], w[3], w[0], w[1])
 
 
 ## key -> [kind, owner, wall tile, direction index]
@@ -117,37 +147,47 @@ func _desired() -> Dictionary:
 	var g := grid
 	for y in g.height:
 		for x in g.width:
-			var p := Vector2i(x, y)
-			var i := g.idx(p)
-			if not Defs.is_solid(g.kind[i]):
+			if not Defs.is_solid(g.kind[y * g.width + x]):
 				continue
 			for di in 4:
-				var d := Grid.DIRS4[di]
-				var q := p + d
-				if not g.in_bounds(q):
-					continue
-				var qi := g.idx(q)
-				var qk := g.kind[qi]
-				if g.owner[qi] <= 0 or not (qk == Defs.Tile.FLOOR or qk == Defs.Tile.PORTAL):
-					continue
-				if fog_bit != 0 and not g.explored.is_empty() and (g.explored[qi] & fog_bit) == 0:
-					continue  # uncharted: nobody has seen this wall yet
-				if g.room[qi] in BUSY_ROOMS:
-					continue
-				if TerrainMesher.base_y(g, p) - TerrainMesher.base_y(g, q) < Defs.WALL_HEIGHT - 0.5:
-					continue
-				# Spacing: two faces in five along a wall line (never two side by side).
-				var along := p.x if d.y != 0 else p.y
-				var line := p.y if d.y != 0 else p.x
-				var offset := int(TerrainMesher.tile_seed(Vector2i(line * 4 + di, 977)) * 5.0)
-				var slot := posmod(along + offset, 5)
-				if slot != 0 and slot != 2:
-					continue
-				var reinforced := g.kind[i] == Defs.Tile.EARTH and g.owner[i] > 0
-				var kinds: Array = OFFICE_KINDS if reinforced else RAW_KINDS
-				var kind := _pick(kinds, TerrainMesher.tile_seed(p + Vector2i(di * 101, di * 37)))
-				out["%d,%d,%d" % [x, y, di]] = [kind, g.owner[qi] - 1, p, di]
+				var w := _want_at(Vector2i(x, y), di)
+				if not w.is_empty():
+					out["%d,%d,%d" % [x, y, di]] = w
 	return out
+
+
+## The piece wanted on the face of wall p towards direction index di: [kind, owner, p, di], or
+## [] for none.
+func _want_at(p: Vector2i, di: int) -> Array:
+	var g := grid
+	var i := g.idx(p)
+	if not Defs.is_solid(g.kind[i]):
+		return []
+	var d := Grid.DIRS4[di]
+	var q := p + d
+	if not g.in_bounds(q):
+		return []
+	var qi := g.idx(q)
+	var qk := g.kind[qi]
+	if g.owner[qi] <= 0 or not (qk == Defs.Tile.FLOOR or qk == Defs.Tile.PORTAL):
+		return []
+	if fog_bit != 0 and not g.explored.is_empty() and (g.explored[qi] & fog_bit) == 0:
+		return []  # uncharted: nobody has seen this wall yet
+	if g.room[qi] in BUSY_ROOMS:
+		return []
+	if TerrainMesher.base_y(g, p) - TerrainMesher.base_y(g, q) < Defs.WALL_HEIGHT - 0.5:
+		return []
+	# Spacing: two faces in five along a wall line (never two side by side).
+	var along := p.x if d.y != 0 else p.y
+	var line := p.y if d.y != 0 else p.x
+	var offset := int(TerrainMesher.tile_seed(Vector2i(line * 4 + di, 977)) * 5.0)
+	var slot := posmod(along + offset, 5)
+	if slot != 0 and slot != 2:
+		return []
+	var reinforced := g.kind[i] == Defs.Tile.EARTH and g.owner[i] > 0
+	var kinds: Array = OFFICE_KINDS if reinforced else RAW_KINDS
+	var kind := _pick(kinds, TerrainMesher.tile_seed(p + Vector2i(di * 101, di * 37)))
+	return [kind, g.owner[qi] - 1, p, di]
 
 
 static func _pick(kinds: Array, r: float) -> String:

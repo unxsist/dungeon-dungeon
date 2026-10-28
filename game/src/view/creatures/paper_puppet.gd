@@ -175,6 +175,13 @@ var meeting := false
 var casual := false
 ## Carried overhead (too big for the shoulders): stiff as a plank instead of dangling.
 var hoisted := false
+## POLISH: level of detail, set by CreatureLayer: 0 full, 1 far away (animates every other
+## frame), 2 off screen (no animation at all until it is back).
+var lod := 0
+var _lod_delta := 0.0
+## The sprite tint as last applied ([flash, hit flash, highlight, K.O., back view]): unchanged
+## tints are not written again.
+var _tint_key: Array = []
 
 var _rig: Dictionary
 ## World units per viewBox unit for this creature (UNIT * rig scale)
@@ -561,6 +568,12 @@ func play_hurt() -> void:
 
 
 func _process(delta: float) -> void:
+	# POLISH: off screen nothing animates; far away every other frame (with both frames' time).
+	_lod_delta += delta
+	if lod >= 2 or (lod == 1 and (Engine.get_process_frames() + get_instance_id()) % 2 == 0):
+		return
+	delta = minf(_lod_delta, 0.25)
+	_lod_delta = 0.0
 	var speed := 1.6 if slapped else 1.0
 	_t += delta * speed
 	_squash = move_toward(_squash, 0.0, delta * 4.0)
@@ -627,6 +640,13 @@ func _process(delta: float) -> void:
 	var hi := 1.35 if highlighted else 1.0
 	# Knocked out: washed-out grey paper.
 	var ko := anim_state == Defs.CState.DOWN
+	var key := [_flash, _hit_flash, highlighted, ko, _back]
+	if key != _tint_key:
+		_tint_key = key
+		_apply_tint(tint, hi, ko)
+
+
+func _apply_tint(tint: Color, hi: float, ko: bool) -> void:
 	for s in _sprites:
 		var base: Color = s.get_meta("base_modulate")
 		var c := base.lerp(base * tint, _flash) * hi

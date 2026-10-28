@@ -65,13 +65,29 @@ func _run() -> void:
 	var ph := layer.get_puppet(hero.id)
 	check(ph._tie == null or not ph._tie.visible, "heroes wear no tie")
 
-	# Tags: badges for staff, nothing for a healthy imp, bars only when hurt/fighting.
+	# Tags only when they matter: nothing over healthy staff, the tag on hover / selection, every
+	# tag while the show-tags key (Alt) is held; bars when hurt or fighting.
 	var tm := _tag(world, mine.id)
-	check(tm != null and tm.visible and tm.badge.visible, "staff show a level badge")
+	check(tm == null or not tm.visible, "healthy staff show no tag")
+	var hud: Node = main.find_child("Hud", true, false)  # (untyped: Hud compiles against the Session autoload)
+	hud.set("selected_id", mine.id)
+	await _wait(0.1)
+	tm = _tag(world, mine.id)
+	check(tm != null and tm.visible and tm.badge.visible and tm.frame.visible, "the selected creature shows its badge and HP bar")
 	check(tm != null and tm.level.text == "3", "the badge shows the level")
-	check(tm != null and not tm.frame.visible, "no HP bar at full health")
+	hud.set("selected_id", -1)
+	await _wait(0.1)
+	check(not tm.visible, "...and hides it again once unselected")
 	var ti := _tag(world, imp.id)
 	check(ti == null or not ti.visible, "a healthy imp has no tag")
+	Input.action_press(&"show_tags")
+	await _wait(0.1)
+	ti = _tag(world, imp.id)
+	check(ti != null and ti.visible and _tag(world, mine.id).visible and _tag(world, hero.id) != null and _tag(world, hero.id).visible,
+		"holding the show-tags key (%s) shows every tag" % Keybinds.label(&"show_tags"))
+	Input.action_release(&"show_tags")
+	await _wait(0.1)
+	check(not ti.visible and not tm.visible, "letting go hides them again")
 	sim.emit({"t": GameState.Ev.HP, "id": imp.id, "hp": 2})
 	await _wait(0.3)
 	ti = _tag(world, imp.id)
@@ -84,8 +100,14 @@ func _run() -> void:
 
 	# A hit: white flash and the impact FX don't break anything.
 	sim.emit({"t": GameState.Ev.FX, "fx": "strike", "id": mine.id, "victim": theirs.id, "p": theirs.tile, "dmg": 4})
-	await _wait(0.1)
-	check(pr._hit_flash > 0.0, "the victim of a strike flashes")
+	# (The flash fades in a sixth of a second: watch every frame, a busy machine skips some.)
+	var flashed := false
+	for i in 60:
+		await process_frame
+		flashed = flashed or pr._hit_flash > 0.0
+		if flashed:
+			break
+	check(flashed, "the victim of a strike flashes")
 
 	# Knocked out: K.O. label, stars and birds.
 	sim.emit({"t": GameState.Ev.STATE, "id": theirs.id, "s": Defs.CState.DOWN, "tg": Vector2i(-1, -1)})
@@ -116,7 +138,7 @@ func _run() -> void:
 	check(pm.hoisted and pi.hoist > 0.0 and pm.position.y > pi.position.y + pi.top() * 0.9,
 		"a troll is too big for an imp's back: hoisted overhead")
 	check(absf(pi._pivots["arm_front"].rotation_degrees.z) > 120.0, "the imp holds it up with its arms (%.0f)" % pi._pivots["arm_front"].rotation_degrees.z)
-	check(tm.visible == false, "a carried creature shows no tag")
+	check(tm.visible and tm.ko.visible and tm.position.y > pm.position.y, "a carried creature shows its tag (K.O.) over the load")
 	sim.emit({"t": GameState.Ev.FX, "fx": "rescue_drop", "id": imp.id, "v": mine.id, "p": imp.tile})
 	sim.emit({"t": GameState.Ev.STATE, "id": mine.id, "s": Defs.CState.IDLE, "tg": Vector2i(-1, -1)})
 	await _wait(0.3)
@@ -133,19 +155,39 @@ func _run() -> void:
 		sim.emit({"t": GameState.Ev.STATE, "id": c.id, "s": Defs.CState.FIGHT, "tg": spot})
 	await _wait(0.3)
 	var cam := world.rig.camera
+	var pile := spot + Vector2i(1, 0)
 	var rects: Array[Rect2] = []
-	for c in crowd:
+	for c: Creature in client.state.creatures.values():
 		var t := _tag(world, c.id)
-		if t and t.visible:
+		if c.tile == pile and t and t.visible:
 			var e := t.extent()
 			var k := t.basis.get_scale().x
 			var at := Vector2(t.position.dot(cam.global_transform.basis.x), t.position.dot(cam.global_transform.basis.y))
 			rects.append(Rect2(at + e.position * k, e.size * k))
-	var clear := rects.size() == crowd.size()
+	var clear := rects.size() >= 4
 	for i in rects.size():
 		for j in range(i + 1, rects.size()):
 			clear = clear and not rects[i].grow(-0.01).intersects(rects[j].grow(-0.01))
-	check(clear, "four fighters on one tile: their tags don't overlap (%d tags)" % rects.size())
+	check(clear, "four fighters (and a K.O.) on one tile: their tags don't overlap (%d tags)" % rects.size())
+	# A bigger crowd: the pile stops at CreatureLayer.MAX_STACK, its higher tags fade.
+	for n in 4:
+		var c := sim.spawn_creature(Defs.Creature.GOBLIN, rival if n % 2 else f, pile, 2)
+		sim.ai.brain(c)["wait"] = 1000000
+		crowd.append(c)
+	await _wait(0.3)
+	for c in crowd:
+		sim.emit({"t": GameState.Ev.STATE, "id": c.id, "s": Defs.CState.FIGHT, "tg": spot})
+	await _wait(0.3)
+	var shown := 0
+	var faded := 0
+	for c: Creature in client.state.creatures.values():
+		var t := _tag(world, c.id)
+		if c.tile == pile and t and t.visible:
+			shown += 1
+			if t.frame.modulate.a < 0.99:
+				faded += 1
+	check(shown == CreatureLayer.MAX_STACK and faded == CreatureLayer.MAX_STACK - 1,
+		"nine creatures on one tile: a pile of %d tags, the higher ones faded (%d shown, %d faded)" % [CreatureLayer.MAX_STACK, shown, faded])
 
 	# Meetings: staff standing in a Conference Room while one is on listen (chin in hand).
 	var listener := layer.get_puppet(crowd[0].id)

@@ -37,6 +37,8 @@ const ACTIONS := [
 	["next_tab", "Next command tab", "Interface", [KEY_TAB]],
 	["handbook", "Employee handbook", "Interface", [KEY_F1]],
 	["debug", "Debug overlay", "Interface", [KEY_F3]],
+	# POLISH: tags (level, HP) show only when they matter; hold this to see every one.
+	["show_tags", "Show every creature tag (hold)", "Interface", [KEY_ALT]],
 	["speed_pause", "Pause / resume time", "Time", [KEY_P]],
 	["speed_down", "Slower", "Time", [KEY_MINUS, KEY_KP_SUBTRACT]],
 	["speed_up", "Faster", "Time", [KEY_EQUAL, KEY_KP_ADD]],
@@ -193,6 +195,8 @@ static func load_settings() -> void:
 	if cfg.load(PATH) != OK:
 		return
 	for a: Array in ACTIONS:
+		if not cfg.has_section_key("keys", String(a[0])):
+			continue  # POLISH: an action newer than the file keeps its default
 		var v: Variant = cfg.get_value("keys", String(a[0]), null)
 		if v is Array:
 			_set_keys(a[0], v)

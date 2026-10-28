@@ -46,6 +46,8 @@ func _initialize() -> void:
 		"test_mission_no_skirmish_victory", "test_starving_eat_first", "test_ai_rally_flag", "test_ai_fetches_captives",
 		# REPLAY: skirmish mutators, layout styles, challenges (tests/replay_tests.gd)
 		"test_replay_mutators", "test_replay_layouts", "test_replay_challenges",
+		# POLISH: the terrain's tile cache rebuilds exactly what a fresh build makes; perf of the build.
+		"test_terrain_cache", "test_perf_terrain",
 	]
 	# -- --only=test_a,test_b runs a subset.
 	for a in OS.get_cmdline_user_args():
@@ -4387,3 +4389,82 @@ func test_replay_layouts() -> bool:
 
 func test_replay_challenges() -> bool:
 	return load("res://tests/replay_tests.gd").new(self).challenges()
+
+
+# --- POLISH: terrain meshing ------------------------------------------------------------------
+
+## A chunk's mesh, as a comparable string (surfaces, vertex/colour/UV2 hashes).
+func _chunk_sig(res: Array) -> String:
+	var mesh: ArrayMesh = res[0]
+	var out := str(res[1])
+	for i in mesh.get_surface_count():
+		var a := mesh.surface_get_arrays(i)
+		out += "|%s:%s:%s:%s" % [hash(a[Mesh.ARRAY_VERTEX]), hash(a[Mesh.ARRAY_COLOR]), hash(a[Mesh.ARRAY_TEX_UV2]), hash(a[Mesh.ARRAY_INDEX])]
+	return out
+
+
+## Digging, claiming, marking, lava and fog: a rebuild from the tile cache (TerrainMesher.invalidate)
+## matches a build from scratch every time.
+func test_terrain_cache() -> bool:
+	var s := MapGen.generate(64799, 56, 2)
+	var g := s.grid
+	g.explored.resize(g.kind.size())
+	for i in g.kind.size():
+		g.explored[i] = 1 if g.pos(i).x < 40 else 0
+	var m := TerrainMesher.new(g, 0)
+	var chunks := ceili(56.0 / TerrainMesher.CHUNK)
+	for cy in chunks:
+		for cx in chunks:
+			m.build_chunk(cx, cy, true)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var bad := 0
+	var rebuilt := 0
+	for round in 48:
+		var p := Vector2i(rng.randi_range(1, 54), rng.randi_range(1, 54))
+		var i := g.idx(p)
+		var mark_only := false
+		match round % 6:
+			0:
+				g.kind[i] = Defs.Tile.FLOOR
+			1:
+				g.owner[i] = 1
+			2:
+				g.marks[i] = 1 - g.marks[i]
+				mark_only = true
+			3:
+				g.kind[i] = Defs.Tile.LAVA if rng.randf() < 0.5 else Defs.Tile.EARTH
+			4:
+				g.explored[i] = 1 - g.explored[i]
+			5:
+				g.room[i] = Defs.Room.LAIR
+				g.kind[i] = Defs.Tile.FLOOR
+				g.owner[i] = 1
+		var r := m.invalidate(p, mark_only)
+		var fresh := TerrainMesher.new(g, 0)
+		for cy in range(maxi(p.y - r, 0) / TerrainMesher.CHUNK, mini(p.y + r, 55) / TerrainMesher.CHUNK + 1):
+			for cx in range(maxi(p.x - r, 0) / TerrainMesher.CHUNK, mini(p.x + r, 55) / TerrainMesher.CHUNK + 1):
+				rebuilt += 1
+				if _chunk_sig(m.build_chunk(cx, cy, true)) != _chunk_sig(fresh.build_chunk(cx, cy)):
+					bad += 1
+	check(bad == 0, "cached terrain rebuilds match fresh builds (%d of %d differ)" % [bad, rebuilt])
+	return true
+
+
+## A chunk rebuild from the tile cache after a dig stays well inside a frame.
+func test_perf_terrain() -> bool:
+	var s := MapGen.generate(64799, 72, 2)
+	var m := TerrainMesher.new(s.grid, 0)
+	var t0 := Time.get_ticks_usec()
+	for cx in 4:
+		m.build_chunk(cx, 2, true)
+	var fresh := (Time.get_ticks_usec() - t0) / 4000.0
+	var p := Vector2i(12, 20)
+	s.grid.kind[s.grid.idx(p)] = Defs.Tile.FLOOR
+	m.invalidate(p)
+	t0 = Time.get_ticks_usec()
+	m.build_chunk(1, 2, true)
+	var cached := (Time.get_ticks_usec() - t0) / 1000.0
+	print("    chunk build %.1f ms fresh, %.1f ms from the cache after a dig" % [fresh, cached])
+	check(cached < fresh and cached < 25.0, "a rebuild after a dig is cheaper than a fresh build (%.1f vs %.1f ms)" % [cached, fresh])
+	return true
