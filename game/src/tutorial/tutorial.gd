@@ -63,7 +63,9 @@ const STEPS: Array[Dictionary] = [
 
 ## Match settings (MatchConfig keys) of Orientation Day.
 static func config() -> Dictionary:
-	return {"size": SIZE, "keepers": 2, "ai": "easy", "seed": SEED, "heroes": false, "drama": false}  # DRAMA: no traits or requests
+	# DRAMA: no traits or requests. QA: no corporate events either (a fire drill mid-lesson, and its
+	# announcement would cut a briefing short).
+	return {"size": SIZE, "keepers": 2, "ai": "easy", "seed": SEED, "heroes": false, "drama": false, "events": false}
 
 
 static func step_index(id: String) -> int:

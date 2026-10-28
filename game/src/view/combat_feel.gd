@@ -26,6 +26,8 @@ const NUM_SCALE := [0.85, 1.0, 1.3]
 ## Fight zones: refreshed this often (seconds); creatures this close (tiles) join one cluster.
 const ZONE_EVERY := 0.25
 const ZONE_LINK := 3
+## QA: a fight this big shows tags only for your own hurt staff, the hovered or selected one and K.O.s.
+const CROWD_FIGHT := 4
 const ZONE_POOL := 8
 const SPARK_POOL := 6
 const SCRAP_POOL := 6
@@ -383,6 +385,8 @@ func _process(delta: float) -> void:
 		_zone_t = ZONE_EVERY
 		fights = find_fights(client.state, creatures.fog if creatures else null)
 		_sync_zones()
+		if creatures:
+			creatures.crowded = crowded_ids(fights)
 	_animate_zones(delta)
 	_update_marks()
 
@@ -446,6 +450,18 @@ static func find_fights(st: GameState, fog: FogSight) -> Array[Dictionary]:
 			r = maxf(r, (Vector2(c.tile) - at).length())
 		ids.sort()
 		out.append({"key": ids[0], "at": at, "r": minf(r + 0.9, 7.0), "ids": ids, "sides": sides})
+	return out
+
+
+## QA: creatures in fights of CROWD_FIGHT or more (id -> true). Their tags thin out
+## (CreatureLayer.crowded); the zone and the FightReadout carry the totals.
+static func crowded_ids(found: Array[Dictionary]) -> Dictionary:
+	var out := {}
+	for fight in found:
+		var ids: Array = fight["ids"]
+		if ids.size() >= CROWD_FIGHT:
+			for id: int in ids:
+				out[id] = true
 	return out
 
 

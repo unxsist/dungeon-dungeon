@@ -100,10 +100,14 @@ var _connect_label: Label
 var _not_ready_time := 0.0
 var _results_at := -1.0
 var _results_shown := false
+## QA: the open "Terminate ...?" box (one at a time).
+var _fire_box: Hell95Dialog
 
 
 func setup(c: Client, hand_controller: HandController) -> void:
 	client = c
+	if pause_menu:
+		pause_menu.client = c  # QA
 	hand = hand_controller
 	client.notice.connect(show_notice)
 	client.events_applied.connect(_on_events)
@@ -111,6 +115,7 @@ func setup(c: Client, hand_controller: HandController) -> void:
 	client.alert.connect(_on_alert)
 	hand.mode_changed.connect(func(_m: int, _r: int) -> void: _update_banner())
 	hand.tile_clicked.connect(_on_tile_clicked)
+	hand.fire_asked.connect(ask_fire)  # QA: firing needs a Yes
 	resources.setup(client, tooltip)
 	commands.setup(client, hand, tooltip)
 	minimap.setup(client, hand)
@@ -192,6 +197,7 @@ func _ready() -> void:
 
 	pause_menu = PauseMenu.new()
 	pause_menu.visible = false
+	pause_menu.client = client  # QA: lists the match's mutators (setup() sets it too)
 	pause_menu.quit_to_menu.connect(func() -> void: quit_to_menu.emit())
 	pause_menu.settings_changed.connect(_on_settings_changed)
 	add_child(pause_menu)
@@ -611,7 +617,7 @@ func _info() -> Array:
 	match hand.mode:
 		HandController.Mode.BUILD:
 			return [UiCatalog.room_icon(hand.build_room), "Build " + UiCatalog.room_name(hand.build_room),
-				"Drag on your claimed floor  ·  %d gold per tile  ·  Right-click to stop" % int(Defs.room_prop(hand.build_room, "cost"))]
+				"Drag on your claimed floor  ·  %d gold per tile  ·  Right-click to stop" % Mutators.room_cost_of(client.state, hand.build_room)]
 		HandController.Mode.SELL:
 			return [UiTheme.icon("sell"), "Sell Rooms", "Drag over your rooms  ·  %d%% refund  ·  Right-click to stop" % int(Defs.SELL_REFUND * 100)]
 		HandController.Mode.SUMMON:
@@ -632,6 +638,11 @@ func _info() -> Array:
 	var c := client.state.get_creature(hovered) if hovered >= 0 else null
 	if c:
 		return [UiTheme.portrait(c.kind), ProfileRows.display_name(c), creature_line(client, c)]  # DRAMA: names
+	if held > 0 and hand.mode == HandController.Mode.HAND and hand.fire_target(hand.hover_tile) >= 0:
+		# QA: the portal under a held employee: say what a drop does there.
+		var top := client.state.get_creature(int(me.hand.back()))
+		return [UiTheme.icon("drama_fired"), "Drop here to fire %s" % ProfileRows.display_name(top),
+			"Head Office asks first  ·  Right-click elsewhere on your territory to put them down"]
 	var room := _hover_room()
 	if not room.is_empty():
 		var parts: Array[String] = []
@@ -867,6 +878,21 @@ func show_notice(text: String) -> void:
 		notices.push(text, true)
 		return
 	notices.push(text)
+
+
+## Dropping creature id on your portal at tile fires it: ask first (a Hell 95 box), then send the
+## drop with "fire". No keeps it in the hand.
+func ask_fire(id: int, tile: Vector2i) -> void:
+	var c := client.state.get_creature(id)
+	if not c or is_instance_valid(_fire_box):
+		return
+	var who := ProfileRows.display_name(c)
+	_fire_box = Hell95Dialog.ask(self, "Hell 95 - Human Resources",
+		"Terminate %s's employment?\n\nDropping staff on your Portal fires them for good, and their coworkers will sulk." % who,
+		["Yes, fire", "No"], func(i: int) -> void:
+			_fire_box = null
+			if i == 0 and client.is_ready():
+				client.send_command({"c": Simulation.Cmd.DROP, "p": tile, "fire": true, "id": id}))
 
 
 ## Move the camera to a tile.
@@ -1117,7 +1143,7 @@ func _process(delta: float) -> void:
 ## alerts: a fight off-screen, a pinned memo, minimap pings), --ui-grab=KIND|fighters (grabs
 ## from the Staff tab), --ui-expand=KIND (the Staff tab, with the first of that type picked),
 ## --ui-scale=X (Settings > UI scale for this run, 0.75-1.25; not saved), --ui-error (a refused order:
-## the Hell 95 box).
+## the Hell 95 box), --ui-fire (the "Terminate ...?" box for one of your staff).
 func dev(args: Dictionary) -> void:
 	if args.has("ui-scale"):
 		GameSettings.ui_scale = clampf(float(args["ui-scale"]), 0.75, 1.25)
@@ -1190,6 +1216,16 @@ func dev(args: Dictionary) -> void:
 		roster.cycle_kind(int(args["ui-expand"]))
 	if args.has("ui-error"):
 		show_notice("Not enough gold. A Lair tile costs 50.")
+	if args.has("ui-fire"):
+		# QA: the "Terminate ...?" box, for the first employee you could fire, over your portal.
+		var g := client.state.grid
+		for c: Creature in client.state.creatures.values():
+			if c.faction == client.faction and OfficeDrama.can_fire(client.state, c):
+				for i in g.kind.size():
+					if g.kind[i] == Defs.Tile.PORTAL and g.owner[i] == client.faction + 1:
+						ask_fire(c.id, g.pos(i))
+						break
+				break
 	if args.has("ui-help"):
 		_help.visible = true
 	if args.has("ui-memos"):

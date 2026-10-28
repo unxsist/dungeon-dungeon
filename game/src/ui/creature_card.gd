@@ -136,6 +136,7 @@ func _ready() -> void:
 
 
 func show_creature(c: Creature, pinned: bool) -> void:
+	var cl := ProfileRows.session_client()  # QA: the match's mutators (wages, Glass Ceiling)
 	_pinned = pinned
 	_close.visible = pinned
 	_portrait.texture = UiTheme.portrait(c.kind)
@@ -162,8 +163,9 @@ func show_creature(c: Creature, pinned: bool) -> void:
 	var xp_row: bool = not Defs.is_hero(c.kind) and not Defs.creature_prop(c.kind, "worker")
 	(_bars["XP"][0] as Control).visible = xp_row
 	if xp_row:
-		if c.level >= Defs.MAX_LEVEL:
-			_set_bar("XP", 1.0, UiTheme.GOLD, "Max level")
+		var cap := Mutators.max_level(cl.state) if cl and cl.is_ready() else Defs.MAX_LEVEL  # QA: Glass Ceiling
+		if c.level >= cap:
+			_set_bar("XP", 1.0, UiTheme.GOLD, "Max level" if cap == Defs.MAX_LEVEL else "Glass ceiling")
 		else:
 			var need := Defs.xp_to_next(c.level)
 			_set_bar("XP", float(c.xp) / need, UiTheme.GOLD, "%d / %d" % [c.xp, need])
@@ -174,8 +176,8 @@ func show_creature(c: Creature, pinned: bool) -> void:
 		_set_bar("Mood", c.mood / 100.0, UiCatalog.mood_color(c.mood), UiCatalog.mood_word(c.mood))
 		_set_bar("Energy", c.energy / 100.0, UiTheme.INFO, "%d%%" % int(c.energy))
 		_set_bar("Food", c.food / 100.0, Color("ff8a3d"), "%d%%" % int(c.food))
-	var wage: int = Defs.cprop(c.kind, "wage", 0)
-	_money_row.visible = wage > 0
+	var wage: int = Mutators.wage_of(cl.state, c) if cl and cl.is_ready() else int(Defs.cprop(c.kind, "wage", 0))  # QA
+	_money_row.visible = wage > 0 or c.owed > 0
 	_wage.text = "%d / payday" % wage
 	_owed.visible = c.owed > 0
 	_owed.text = "Owed %d" % c.owed

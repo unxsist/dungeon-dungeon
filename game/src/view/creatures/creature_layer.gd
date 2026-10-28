@@ -25,6 +25,9 @@ var show_tags := true
 ## being onboarded); every tag shows while the "show_tags" key (Alt) is held, or with this on
 ## (--tags-all).
 var show_all_tags := false
+## QA: creatures in a big fight (CombatFeel.crowded_ids, id -> true): only your own hurt ones, the
+## hovered or selected one and knock-outs keep a tag there; the fight zone and readout say the rest.
+var crowded: Dictionary = {}
 ## Tags piled over each other in a crowd: beyond this many the rest are left out, and the
 ## higher ones in a pile fade.
 const MAX_STACK := 4
@@ -540,6 +543,8 @@ func _update_tag(id: int, cr: Creature, p: PaperPuppet, basis: Basis, lean: Basi
 	# hovered or selected; everyone while the show-tags key is held. A creature being
 	# onboarded shows its contract either way.
 	var shown := show_tags and (hurt or fighting or recent or down or carried or focus or _all_tags)
+	if shown and not _all_tags and crowded.has(id) and not (focus or down or carried or (hurt and cr.faction == client.faction)):
+		shown = false  # QA: a big fight
 	var tag: CreatureTag = _tags.get(id)
 	if not (shown or onboarding):
 		if tag:

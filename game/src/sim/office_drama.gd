@@ -42,6 +42,8 @@ var _urgent_at: Array[int] = []
 ## Office fire tile -> id of the imp putting it out; fire tiles that spread already.
 var fire_reserved: Dictionary = {}
 var _spread: Dictionary = {}
+## Keepers Head Office told what firing does (faction -> true), after their first.
+var fire_explained: Dictionary = {}
 ## Romances reported ("a:b" -> true), so the same couple isn't gossiped about twice.
 var _couples: Dictionary = {}
 ## Per faction, rebuilt every second: tiles of awake Team Players, and of Union Reps on strike.
@@ -342,8 +344,11 @@ func _gossip(c: Creature) -> void:
 	# Romance: two happy coworkers in the same room.
 	if heard and c.mood >= 75 and heard.mood >= 75 and state.grid.get_room(c.tile) != Defs.Room.NONE and rng.randf() < 0.04:
 		var key := "%d:%d" % [mini(c.id, heard.id), maxi(c.id, heard.id)]
-		if not _couples.has(key):
+		# QA: one rumour per couple, and each employee in one rumour (no serial romantics in the memos).
+		if not _couples.has(key) and not _couples.has("c%d" % c.id) and not _couples.has("c%d" % heard.id):
 			_couples[key] = true
+			_couples["c%d" % c.id] = true
+			_couples["c%d" % heard.id] = true
 			var room := String(Defs.room_prop(state.grid.get_room(c.tile), "name"))
 			_gossip_memo(c.faction, 4, "Rumour has it %s and %s are sharing a filing cabinet in the %s. HR has been informed. HR is thrilled." % [
 				heard.pname, c.pname, room], c.tile)
@@ -359,7 +364,9 @@ func _pocket(c: Creature, fl: Dictionary) -> void:
 	sim.set_resources(c.faction, fac.gold - n, fac.souls)
 	fl["pocket"] = int(fl["pocket"]) + n
 	sim.emit({"t": GameState.Ev.FX, "fx": "drama_pocket", "id": c.id, "p": c.tile, "amount": n})
-	if int(fl["pocket"]) >= 3 * int(p["min"]) and rng.randf() < 0.5:
+	if int(fl["pocket"]) >= 3 * int(p["min"]) and rng.randf() < 0.5 \
+			and state.tick >= int(fl.get("told", -Defs.KLEPTO_MEMO_TICKS)) + Defs.KLEPTO_MEMO_TICKS:  # QA
+		fl["told"] = state.tick
 		_gossip_memo(c.faction, 3, "Gold keeps going missing (%d so far). Somebody's pockets are jingling. A slap usually shakes it loose." % int(fl["pocket"]), c.tile)
 
 
@@ -417,7 +424,12 @@ func on_level_up(c: Creature, lv: int) -> void:
 	fl["score"] = int(fl["score"]) + Defs.EOTM_LEVEL_SCORE
 	set_profile(c, c.pname, title, c.traits, c.career)
 	sim.emit({"t": GameState.Ev.FX, "fx": "drama_promoted", "id": c.id, "p": c.tile, "lv": lv})
-	sim.notice(c.faction, "Promotion! %s is now %s (level %d)." % [c.pname, title, lv], "", "", at)
+	var text := "Promotion! %s is now %s (level %d)." % [c.pname, title, lv]
+	# QA: a busy branch promotes someone every few seconds; only milestones skip the memo queue.
+	if lv >= Defs.PROMOTION_MEMO_LEVEL:
+		sim.notice(c.faction, text, "", "", at)
+	else:
+		_queue_memo(c.faction, 1, text, "", c.tile)
 
 
 # --- Memos --------------------------------------------------------------------------------------
@@ -536,7 +548,7 @@ func mood_delta(c: Creature, b: Dictionary, delta: float) -> float:
 		return delta
 	if "penny_pincher" in c.traits and int(b.get("owed", 0)) > 0:
 		delta += Defs.MOOD_RATES["unpaid"] * (tnum("penny_pincher", "unpaid") - 1.0)
-	if "overachiever" in c.traits and c.level < Defs.MAX_LEVEL \
+	if "overachiever" in c.traits and c.level < Mutators.max_level(state) \
 			and state.tick - int(_file(c)["promo"]) > int(Defs.TRAIT_PROPS["overachiever"]["patience"]):
 		delta += tnum("overachiever", "sulk")
 		if rng.randf() < 0.01:
@@ -667,13 +679,15 @@ func on_slapped(c: Creature, b: Dictionary) -> void:
 		_withdraw(c, b, "a slap")
 
 
-## The hand dropped c. On its own portal: fired (true: it's gone). On its work room, Break Room or
-## Lair: its resignation letter is torn up.
+## The hand dropped c. On its own portal, when the drop asked to fire it (the keeper confirmed;
+## b["fire"]): fired (true: it's gone). On its work room, Break Room or Lair: its resignation letter
+## is torn up.
 func on_dropped(c: Creature, b: Dictionary) -> bool:
 	var g := state.grid
 	var i := g.idx(c.tile)
-	if state.drama and g.kind[i] == Defs.Tile.PORTAL and g.owner[i] == c.faction + 1 and Defs.creature_prop(c.kind, "needs") \
-			and not Defs.is_hero(c.kind) and c.hp > 0:
+	var asked: bool = b.get("fire", false)
+	b.erase("fire")
+	if asked and can_fire(state, c) and g.kind[i] == Defs.Tile.PORTAL and g.owner[i] == c.faction + 1:
 		fire(c)
 		return true
 	if int(c.career.get("letter", 0)) > 0:
@@ -690,9 +704,20 @@ func on_paid(c: Creature) -> void:
 		_withdraw(c, ai.brain(c), "payday")
 
 
+## Whether c is staff its keeper may fire (drop on its own portal): with office drama on, a living
+## employee with needs (no imps, heroes or neutrals). The hand asks before it sends such a drop.
+static func can_fire(st: GameState, c: Creature) -> bool:
+	return st.drama and c.faction >= 0 and Defs.creature_prop(c.kind, "needs") and not Defs.is_hero(c.kind) and c.hp > 0
+
+
 ## Dropped on the portal: "you're fired". It walks out; coworkers feel it (union reps most).
 func fire(c: Creature) -> void:
 	var f := c.faction
+	if not fire_explained.has(f) and not sim.keepers.has(f):
+		# QA: the first time, Head Office spells out what just happened.
+		fire_explained[f] = true
+		sim.notice(f, "Head Office: dropping staff on your own Portal fires them, for good. Their coworkers take it badly (Union Reps most). HR will always ask you first.",
+			"", "", state.grid.idx(c.tile), 0)
 	sim.head_office.on_fired(c)
 	_set_career(c, "fired", true)
 	for o: Creature in state.creatures.values():

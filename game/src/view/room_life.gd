@@ -209,6 +209,8 @@ func _look_point(cam: Camera3D) -> Vector3:
 
 ## Give the pool of key lights to the light markers nearest the camera's focus.
 func _update_lights(spots: Array, look: Vector3) -> void:
+	# QA: far markers are kept between cull passes; a room rebuilt since then freed some of them.
+	spots = spots.filter(func(sp: Array) -> bool: return is_instance_valid(sp[0]["marker"]))
 	spots.sort_custom(func(a: Array, b: Array) -> bool:
 		return (a[0]["marker"] as Node3D).global_position.distance_squared_to(look) \
 			< (b[0]["marker"] as Node3D).global_position.distance_squared_to(look))

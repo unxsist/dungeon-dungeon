@@ -391,7 +391,7 @@ const COMBAT_SCAN_TICKS := 5
 ## Cowards (imps, goblins) defend themselves when hit, and run once below this share of their HP.
 const COWARD_FLEE_HP := 0.5
 ## Keeper staff fighting each other: a "fight" notice at most this often per area (AREA_TILES square).
-const FIGHT_NOTICE_TICKS := 20 * TICK_RATE
+const FIGHT_NOTICE_TICKS := 60 * TICK_RATE  # QA: was 20 s per 8x8 area
 const FIGHT_AREA_TILES := 8
 ## Enemy keeper staff inside your territory: an "intruders" notice at most this often.
 const INTRUDER_NOTICE_TICKS := 30 * TICK_RATE
@@ -867,7 +867,7 @@ const REQUEST_PROPS := {
 	"q3_gold": {"title": "Hit %s gold by Q3", "text": "Shareholders want to see a number. This number.",
 		"check": "gold", "secs": 180, "needs": "", "ai": true, "reward": ["souls", 150], "penalty": ["pay_cut", 15]},
 	"fire_anyone": {"title": "Fire someone. Anyone.",
-		"text": "Head Office needs to see decisive leadership. Drop an employee on your portal to let them go.",
+		"text": "Head Office needs to see decisive leadership. Drop an employee on your portal and confirm to let them go.",
 		"check": "fired", "goal": 1, "secs": 120, "needs": "staff3", "ai": false, "reward": ["gold", 600],
 		"penalty": ["mood_hit", 10]},
 	"nephew": {"title": "Host the Regional Manager's nephew",
@@ -962,6 +962,24 @@ const AUDIT_QUIET_FROM := 30
 const AUDIT_PULL_TICKS := 15 * TICK_RATE
 const AUDIT_PULL_EVERY := 20 * TICK_RATE
 const AUDIT_MIN_GAP := 0.65
+
+# --- QA: integration tuning -----------------------------------------------------------------
+## A striking creature's memo goes out once, then at most every STRIKE_REMIND_TICKS (CreatureAI).
+const STRIKE_REMIND_TICKS := 60 * TICK_RATE
+## Promotions to this level and up go out as memos at once; lower ones wait in the drama memo queue
+## (OfficeDrama, lowest priority), so a busy branch isn't a stream of "Promotion!".
+const PROMOTION_MEMO_LEVEL := 5
+## "Your staff are fighting X's staff!": once per rival keeper per FIGHT_NOTICE_TICKS (Combat), and
+## each unhappy employee's complaint memo at most every COMPLAIN_NOTICE_TICKS per keeper.
+const COMPLAIN_NOTICE_TICKS := 30 * TICK_RATE
+## At most one rival call (Rivals.taunt) per human keeper this often, introductions and a Boss falling
+## aside: three rivals each calling at their own rate made a phone-in every minute.
+const RIVAL_CALL_GAP := 150 * TICK_RATE
+## A kleptomaniac's "gold keeps going missing" gossip at most this often (OfficeDrama._pocket).
+const KLEPTO_MEMO_TICKS := 300 * TICK_RATE
+## An imp's search that found no reachable dig job isn't repeated by its keeper's other imps for
+## this long, unless the dig marks change (CreatureAI._dig_hopeless).
+const DIG_RETRY_TICKS := 2 * TICK_RATE
 
 
 static func weight(kind: int) -> int:

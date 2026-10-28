@@ -56,6 +56,10 @@ func _initialize() -> void:
 		"test_combat_drop_flank", "test_combat_retreat", "test_battle_spells", "test_combat_targeting",
 		"test_rival_personas", "test_rival_strategies", "test_rival_taunts", "test_notoriety_bounds",
 		"test_replication_combat",
+		# QA: integration fixes (prices under mutators, deliberate firing, memo pacing, ...)
+		"test_qa_strike_memo", "test_qa_budget_prices", "test_qa_mutator_traits", "test_qa_firing_needs_drama",
+		"test_qa_challenge_rules", "test_qa_keeper_cast_once", "test_qa_save_midway",
+		"test_qa_tutorial_quiet",
 	]
 	# -- --only=test_a,test_b runs a subset.
 	for a in OS.get_cmdline_user_args():
@@ -480,6 +484,163 @@ func test_strike() -> bool:
 			struck = true
 	check(struck, "an owed troll goes on strike")
 	check(sim.state.factions[0].craft == craft, "a striking troll crafts nothing")
+	return true
+
+
+func test_qa_strike_memo() -> bool:
+	# A striker's memo goes out once, then at most every STRIKE_REMIND_TICKS (strikes restart every 10 s).
+	var sim := _full_base(33)
+	_close_portal(sim)
+	var troll := _spawn_at_heart(sim, Defs.Creature.TROLL)
+	sim.ai.add_owed(troll, 80)
+	sim.set_resources(0, 0, sim.state.factions[0].souls)
+	var memos := 0
+	var strikes := 0
+	var was := false
+	for i in 2 * Defs.STRIKE_REMIND_TICKS + 100:
+		sim.step()
+		var on := troll.state == Defs.CState.STRIKE
+		if on and not was:
+			strikes += 1
+		was = on
+		memos += _notices_text(sim).count("is on strike")
+	check(strikes >= 4, "the troll keeps striking (%d strikes)" % strikes)
+	check(memos >= 2 and memos <= 3, "strike memos: once, then reminders every minute (%d)" % memos)
+	return true
+
+
+func test_qa_budget_prices() -> bool:
+	# Budget Cuts: building charges the cut price, and selling refunds half of what was paid.
+	var sim := _full_base(35)
+	sim.state.mutators = ["budget_cuts"]
+	var room := Defs.Room.LIBRARY
+	var cut := Mutators.room_cost_of(sim.state, room)
+	check(cut < int(Defs.room_prop(room, "cost")) and cut == sim.mutators.room_cost(room), "the cut price (%d)" % cut)
+	var h := sim.state.factions[0].heart
+	_claim_area(sim, 0, h + Vector2i(-8, 3), h + Vector2i(-4, 7))
+	sim.set_resources(0, 5000, sim.state.factions[0].souls)
+	sim.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": h + Vector2i(-8, 3), "b": h + Vector2i(-7, 3), "r": room})
+	sim.step()
+	check(sim.state.factions[0].gold == 5000 - 2 * cut, "two tiles at the cut price (%d)" % sim.state.factions[0].gold)
+	sim.queue_command(0, {"c": Simulation.Cmd.SELL_ROOM, "a": h + Vector2i(-8, 3), "b": h + Vector2i(-7, 3)})
+	sim.step()
+	check(sim.state.factions[0].gold == 5000 - 2 * cut + 2 * int(cut * Defs.SELL_REFUND), "refund: half the cut price (%d)" % sim.state.factions[0].gold)
+	return true
+
+
+func test_qa_mutator_traits() -> bool:
+	# Unpaid Internship: nobody is owed (Penny Pinchers neither), and payday doesn't claim it paid anyone.
+	var sim := _drama_base(36)
+	_close_portal(sim)
+	sim.state.mutators = ["unpaid_internship"]
+	var pinch := _with_traits(sim, Defs.Creature.TROLL, ["penny_pincher"])
+	check(Mutators.wage_of(sim.state, pinch) == 0, "unpaid: the HUD's wage is 0")
+	_run_until_payday(sim)
+	var said := _notices_text(sim)
+	check(pinch.owed == 0 and said.contains("Nobody gets paid") and not said.contains("Everyone got paid"), "unpaid payday: nobody owed, an honest memo")
+	# Mandatory Overtime and a Penny Pincher: double, then half.
+	sim.state.mutators = ["overtime"]
+	var w := int(Defs.cprop(Defs.Creature.TROLL, "wage", 0))
+	check(Mutators.wage_of(sim.state, pinch) == int(w * Mutators.OVERTIME_WAGES * 0.5), "overtime x penny pincher (%d)" % Mutators.wage_of(sim.state, pinch))
+	var owed := pinch.owed
+	_run_until_payday(sim)
+	check(pinch.owed == 0 or pinch.owed - owed == Mutators.wage_of(sim.state, pinch), "payday owes what the HUD says")
+	# Glass Ceiling: level 5 is the top; nobody trains past it, overachievers don't sulk about it.
+	sim.state.mutators = ["glass_ceiling"]
+	var star := _with_traits(sim, Defs.Creature.TROLL, ["overachiever"], Vector2i(5, 4))
+	sim.combat.gain_xp(star, 100000)
+	sim.step()
+	check(star.level == Mutators.GLASS_CEILING, "glass ceiling: level %d" % star.level)
+	check(star.ptitle == DramaNames.title(String(sim.drama._file(star)["noun"]), Mutators.GLASS_CEILING), "the title of the top level (%s)" % star.ptitle)
+	check(sim.ai._train_cap() == Mutators.GLASS_CEILING, "no training past the ceiling")
+	return true
+
+
+func test_qa_firing_needs_drama() -> bool:
+	# Without office drama (the tutorial, --no-drama) the portal never fires anyone, asked or not.
+	var sim := _full_base(37)
+	var portal := sim.state.factions[0].heart + Vector2i(1, 1) * MapGen.STARTER_PORTAL_DISTANCE
+	var c := _spawn_at_heart(sim, Defs.Creature.TROLL)
+	sim.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": c.id})
+	sim.step()
+	sim.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal, "fire": true, "id": c.id})
+	sim.step()
+	check(sim.state.creatures.has(c.id) and not sim.state.factions[0].hand.has(c.id), "no drama: dropped, not fired")
+	return true
+
+
+func test_qa_challenge_rules() -> bool:
+	# Challenges: no office drama, no Head Office requests and plain AI rivals unless the level asks.
+	for id: String in Challenges.ids():
+		var s := Challenges.state(id)
+		var sim := Simulation.new(s)
+		for f in range(1, s.factions.size()):
+			sim.set_keeper_ai(f, KeeperAI.Level.NORMAL)
+		var personas := s.factions.map(func(fac: Faction) -> String: return fac.persona)
+		check(not s.drama and s.ho_next < 0 and personas.all(func(p: String) -> bool: return p == ""),
+			"%s: no drama, no requests, plain rivals (%s)" % [id, personas])
+	return true
+
+
+func test_qa_keeper_cast_once() -> bool:
+	# A spell queued this tick isn't castable again until the state has it (no rejected second flag).
+	var s := MapGen.generate(92, 48, 2)
+	var sim := Simulation.new(s)
+	sim.set_keeper_ai(1, KeeperAI.Level.NORMAL)
+	var kai: KeeperAI = sim.keepers[1]
+	sim.set_resources(1, s.factions[1].gold, 5000)
+	sim.emit({"t": GameState.Ev.UNLOCK, "f": 1, "u": 0xFFFF})
+	var could := kai._can_cast(Defs.Spell.MEETING)
+	kai._cmd({"c": Simulation.Cmd.CAST, "s": Defs.Spell.MEETING, "p": s.factions[0].heart + Vector2i(2, 2)})
+	check(could and not kai._can_cast(Defs.Spell.MEETING), "a spell queued this tick can't be queued again (could before: %s)" % could)
+	# Easy rivals give a newcomer a quarter of an hour.
+	check(int(Rivals.MIN_ATTACK_AT[KeeperAI.Level.EASY]) >= 15 * 60 * Defs.TICK_RATE, "Easy's earliest attack is 15 minutes in")
+	sim.set_keeper_ai(1, KeeperAI.Level.EASY)
+	sim.rivals.set_persona(1, "rusher")
+	check(int((sim.keepers[1] as KeeperAI).tune["attack_at"]) >= 15 * 60 * Defs.TICK_RATE, "...even for the Rusher")
+	return true
+
+
+func test_qa_save_midway() -> bool:
+	# A save right after a rival call, a first firing and a strike memo carries their pacing over.
+	var sim := _drama_base(419)
+	var s := sim.state
+	sim.set_keeper_ai(1, KeeperAI.Level.NORMAL)
+	sim.rivals.set_persona(1, "rusher")
+	check(sim.rivals.taunt(1, 0, "raid"), "the rival calls")
+	var portal := s.factions[0].heart + Vector2i(1, 1) * MapGen.STARTER_PORTAL_DISTANCE
+	var c := sim.spawn_creature(Defs.Creature.TROLL, 0, s.factions[0].heart + Vector2i(2, 2))
+	sim.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": c.id})
+	sim.step()
+	sim.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal, "fire": true, "id": c.id})
+	sim.step()
+	check(not s.creatures.has(c.id) and sim.drama.fire_explained.has(0), "fired, and Head Office explained (portal %s: %d)" % [portal, s.grid.get_kind(portal)])
+	var striker := sim.spawn_creature(Defs.Creature.GOBLIN, 0, s.factions[0].heart + Vector2i(-2, 2))
+	sim.ai.add_owed(striker, 80)
+	sim.set_resources(0, 0, s.factions[0].souls)
+	_run(sim, 300)
+	var data: Dictionary = bytes_to_var(var_to_bytes(SaveGame.capture(sim, {"slots": [0], "ai": 1, "faction": 0}, {}, {})))
+	var back := SaveGame.restore_sim(data)
+	check(back.state.compute_hash() == sim.state.compute_hash(), "the same state after loading")
+	check(back.drama.fire_explained.has(0), "Head Office still knows it explained firing")
+	check(not back.rivals.taunt(1, 0, "poach"), "the rival call gap carries over (no call right after loading)")
+	check(int(back.ai.brain(back.state.get_creature(striker.id)).get("strike_said", -1)) == int(sim.ai.brain(striker).get("strike_said", -1)),
+		"the striker's last memo tick carries over")
+	_run(sim, 900)
+	_run(back, 900)
+	check(back.state.compute_hash() == sim.state.compute_hash(), "and both carry on the same")
+	return true
+
+
+func test_qa_tutorial_quiet() -> bool:
+	# Orientation Day: no office drama, requests, corporate events, audits or rival personas.
+	var cfg := Tutorial.config()
+	var s := MatchConfig.generate(cfg, MatchConfig.pick_seed(cfg))
+	check(not s.drama and s.ho_next < 0 and s.corp_next < 0 and s.next_wave < 0 and s.mutators.is_empty(),
+		"the tutorial is quiet (drama %s, requests %d, events %d, audits %d)" % [s.drama, s.ho_next, s.corp_next, s.next_wave])
+	var sim := Simulation.new(s)
+	sim.set_keeper_ai(1, -1)
+	check(s.factions[1].persona == "", "the tutorial's rival has no persona")
 	return true
 
 
@@ -4709,7 +4870,9 @@ func test_drama_career() -> bool:
 	sim.take_notices()
 	sim.combat.gain_xp(hound, Defs.xp_to_next(1))
 	check(hound.level == 2 and hound.ptitle.begins_with("Associate "), "a level-up is a promotion (%s)" % hound.ptitle)
-	check(_notices_text(sim).contains("Promotion! %s is now %s" % [hound.pname, hound.ptitle]), "the promotion memo")
+	var promo := "Promotion! %s is now %s" % [hound.pname, hound.ptitle]
+	var queued := (d._memos[0] as Array).any(func(m: Dictionary) -> bool: return String(m["text"]).begins_with(promo))
+	check(queued and not _notices_text(sim).contains(promo), "the promotion memo waits its turn in the drama queue")
 	# Resignation letters: a furious employee hands one in; a slap tears it up.
 	var suc := _with_traits(sim, Defs.Creature.SUCCUBUS, [])
 	var b := sim.ai.brain(suc)
@@ -4784,10 +4947,28 @@ func test_drama_career() -> bool:
 	sim2.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": fid})
 	sim2.step()
 	sim2.take_notices()
+	# QA: a plain drop on the portal doesn't fire (the HUD asks first, then sends "fire").
 	sim2.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal})
 	sim2.step()
-	check(not sim2.state.creatures.has(fid) and _notices_text(sim2).contains("You let"), "dropped on the portal: fired")
-	check(sim2.rejected[0] == 0, "firing is a valid command")
+	check(sim2.state.creatures.has(fid) and not _notices_text(sim2).contains("You let"), "a plain drop on the portal keeps them")
+	sim2.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": fid})
+	sim2.step()
+	sim2.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal, "fire": true, "id": fid + 1000})
+	sim2.step()
+	check(sim2.state.creatures.has(fid) and sim2.state.factions[0].hand.has(fid), "firing someone not on top of the hand: nothing")
+	sim2.take_notices()
+	sim2.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal, "fire": true, "id": fid})
+	sim2.step()
+	var said := _notices_text(sim2)
+	check(not sim2.state.creatures.has(fid) and said.contains("You let"), "dropped on the portal with fire: fired")
+	check(said.contains("fires them, for good"), "the first firing: Head Office explains it")
+	var again := _with_traits(sim2, Defs.Creature.SUCCUBUS, [])
+	sim2.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": again.id})
+	sim2.step()
+	sim2.take_notices()
+	sim2.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal, "fire": true, "id": again.id})
+	sim2.step()
+	check(not _notices_text(sim2).contains("fires them, for good"), "... only the first time")
 	return true
 
 
@@ -4944,7 +5125,7 @@ func test_requests_people() -> bool:
 	_accept(sim, "fire_anyone")
 	sim.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": staff[0].id})
 	sim.step()
-	sim.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal})
+	sim.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal, "fire": true, "id": staff[0].id})
 	_run(sim, 25)
 	check(_req_state(sim) == "won", "fired someone: won")
 	# Zero strikes: a strike fails it, and the penalty is restructuring (someone goes).
@@ -4977,7 +5158,7 @@ func test_requests_people() -> bool:
 	var portal2 := sim2.state.factions[0].heart + Vector2i(1, 1) * MapGen.STARTER_PORTAL_DISTANCE
 	sim2.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": int(nr2["x"])})
 	sim2.step()
-	sim2.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal2})
+	sim2.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal2, "fire": true, "id": int(nr2["x"])})
 	_run(sim2, 25)
 	check(_req_state(sim2) == "lost", "firing the nephew fails it")
 	check(sim2.state.next_wave < waves + 180 * Defs.TICK_RATE, "penalty: a surprise audit")
@@ -5344,6 +5525,9 @@ func test_rival_taunts() -> bool:
 	check(said != "raided", "...and Head Office keeps quiet about it (%s)" % said)
 	check(not sim.rivals.taunt(1, 0, "raid"), "taunts don't repeat too soon")
 	check(not sim.rivals.taunt(0, 1, "raid"), "keepers without a persona don't taunt, nor are AI keepers taunted")
+	# QA: one rival call per Defs.RIVAL_CALL_GAP, whatever it's about (the big ones aside).
+	check(not sim.rivals.taunt(1, 0, "poach"), "another call so soon waits (RIVAL_CALL_GAP)")
+	sim.rivals._last_call.erase(0)
 	# Losing a fight to you.
 	var troll := _rested(sim, Defs.Creature.TROLL, raider.tile + Vector2i(1, 0))
 	sim.emit({"t": GameState.Ev.HP, "id": raider.id, "hp": 1})

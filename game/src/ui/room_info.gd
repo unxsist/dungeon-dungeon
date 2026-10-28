@@ -244,6 +244,8 @@ static func _portal(client: Client, d: Dictionary, owner: int) -> Dictionary:
 			lines.append(["imp", "Dig to it: imps claim it with the floor around it"])
 		return d
 	d["sub"] = "Recruitment"
+	if st.drama:
+		lines.append(["drama_fired", "Drop staff here to fire them (HR asks first)"])  # QA
 	var why := recruit_block(client)
 	if why != "":
 		lines.append(["warning", why, UiTheme.BAD])

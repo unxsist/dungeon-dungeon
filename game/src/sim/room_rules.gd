@@ -494,7 +494,7 @@ func _find_haul(c: Creature) -> Dictionary:
 			targets[i] = id
 	if targets.is_empty():
 		return {}
-	var job := ai._find(c, func(_p: Vector2i, i: int) -> bool: return targets.has(i))
+	var job := ai._find(c, func(_p: Vector2i, i: int) -> bool: return targets.has(i), Defs.RESCUE_RANGE)  # QA (perf): no further than it may haul
 	if job.is_empty() or job["path"].size() > Defs.RESCUE_RANGE:
 		for id: int in targets.values():
 			_haul_skip[id] = state.tick + 200

@@ -193,6 +193,11 @@ func notice(faction: int, text: String, key: String = "", say: String = "", at: 
 	notices.append({"f": faction, "text": text, "say": say if say != "" else key, "at": at})
 
 
+## Whether notice key would go out now (its cooldown is over).
+func notice_ready(faction: int, key: String, cooldown: int = NOTICE_COOLDOWN) -> bool:
+	return state.tick >= int(_notice_at.get("%d:%s" % [faction, key], -cooldown)) + cooldown
+
+
 ## Start the cooldown of a notice key as if it had just been shown.
 func hold_notice(faction: int, key: String) -> void:
 	_notice_at["%d:%s" % [faction, key]] = state.tick
@@ -417,13 +422,19 @@ func _recruit(f: int) -> void:
 func _tick_payday() -> void:
 	var t := state.tick
 	if t > 0 and t % Defs.PAYDAY_TICKS == 0:
+		var due := {}
 		for c: Creature in state.creatures.values():
 			var wage: int = mutators.wage(c.kind)  # REPLAY: Unpaid Internship, Mandatory Overtime
 			if wage > 0:
 				ai.add_owed(c, wage)
+				due[c.faction] = true
 		for f in state.factions.size():
 			var unpaid := _pay_staff(f)
-			if unpaid > 0:
+			if not due.has(f) and Mutators.on(state, "unpaid_internship"):
+				# QA: nobody was due anything; "everyone got paid, morale is up" would be a lie.
+				if _has_staff(f):
+					notice(f, "Payday! Nobody gets paid (Unpaid Internship). The exposure is the salary.")
+			elif unpaid > 0:
 				notice(f, "Payday! %d staff could not be paid. Mine more gold!" % unpaid, "", "payday_unpaid")
 			elif _has_staff(f):
 				notice(f, "Payday! Everyone got paid. Morale is up.", "", "payday_paid")
@@ -622,7 +633,7 @@ func _cmd_sell_room(f: int, cmd: Dictionary) -> void:
 			var room := g.room[i]
 			if g.owner[i] != f + 1 or not room in Defs.BUILDABLE_ROOMS:
 				continue
-			refund += int(Defs.room_prop(room, "cost") * Defs.SELL_REFUND)
+			refund += int(mutators.room_cost(room) * Defs.SELL_REFUND)  # QA: what it cost (Budget Cuts)
 			emit({"t": GameState.Ev.ROOM, "p": p, "r": Defs.Room.NONE, "v": 0})
 	if refund > 0:
 		var fac := state.factions[f]
@@ -671,12 +682,18 @@ func _cmd_drop(f: int, cmd: Dictionary) -> void:
 		notice(f, "You can only drop creatures on your own territory.")
 		return
 	var hand := fac.hand.duplicate()
+	# QA: firing (a drop on your own portal) is asked for explicitly, for the creature on top.
+	var fire := bool(cmd.get("fire", false))
+	if fire and int(cmd.get("id", -1)) != int(hand.back()):
+		return
 	var id: int = hand.pop_back()
 	emit({"t": GameState.Ev.HAND, "f": f, "hand": hand})
 	var c := state.get_creature(id)
 	if not c:
 		return
 	emit({"t": GameState.Ev.PLACE, "id": id, "p": p})
+	if fire:
+		ai.brain(c)["fire"] = true
 	ai.on_dropped(c)
 	emit({"t": GameState.Ev.FX, "fx": "drop", "id": id, "p": p})
 

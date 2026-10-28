@@ -33,6 +33,11 @@ var state: GameState
 var brains: Dictionary = {}
 ## wall tile index -> {face_dir_index: creature id}
 var dig_slots: Dictionary = {}
+## QA (perf): _area_key -> [retry tick, mark count] after a dig search came up empty, and -> retry
+## tick after a search found nothing to claim (or nothing at all).
+var no_dig: Dictionary = {}
+var no_claim: Dictionary = {}
+const SEARCH_AREA := 16
 ## tile index -> creature id (claim stand tiles, reinforce walls, break room tiles)
 var claim_reserved: Dictionary = {}
 var reinforce_reserved: Dictionary = {}
@@ -125,7 +130,7 @@ func _assign_room(c: Creature, b: Dictionary) -> void:
 		return
 	var work_room: int = Defs.cprop(c.kind, "work_room", Defs.Room.NONE)
 	var trains: float = Defs.cprop(c.kind, "trains", 0.0)
-	if room == work_room or (room == Defs.Room.TRAINING and trains > 0.0 and c.level < Defs.TRAIN_MAX_LEVEL):
+	if room == work_room or (room == Defs.Room.TRAINING and trains > 0.0 and c.level < _train_cap()):
 		b["assigned"] = room
 		b["wait"] = 2
 		sim.emit({"t": GameState.Ev.FX, "fx": "assigned", "id": c.id, "p": c.tile, "r": room})
@@ -298,11 +303,27 @@ func _decide_worker(c: Creature, b: Dictionary) -> void:
 		return
 	var cap: int = Defs.creature_prop(c.kind, "carry_capacity")
 	var f := c.faction
-	var want_dig := sim.mark_count[f] > 0 and _dig_face_open(c, c.carry < cap)
+	var want_dig := sim.mark_count[f] > 0 and not _dig_hopeless(c, c.carry < cap) and _dig_face_open(c, c.carry < cap)
 	var room_for_gold := state.factions[f].gold < sim.gold_capacity(f)
 	if c.carry > 0 and not room_for_gold:
 		sim.notice(f, "Your treasury is full! Build more Treasury tiles.", "treasury_full")
-	var job := _search_work(c, want_dig, c.carry < cap, c.carry > 0 and room_for_gold)
+	var want_claim := state.tick >= int(no_claim.get(_area_key(c, 0), -1))
+	var want_deliver := c.carry > 0 and room_for_gold
+	# QA (perf): nothing at all within reach a moment ago (no dig, delivery, claim or reinforce job):
+	# skip the search; the imp wanders and asks again later.
+	var nothing := not want_dig and not want_deliver and not want_claim and state.tick < int(no_claim.get(_area_key(c, 1), -1))
+	var job := {} if nothing else _search_work(c, want_dig, c.carry < cap, want_deliver, want_claim)
+	var found := int(job.get("type", -1))
+	if not nothing and not want_dig and not want_deliver and not want_claim and found == -1:
+		no_claim[_area_key(c, 1)] = state.tick + Defs.DIG_RETRY_TICKS
+	if want_claim and (found == Job.REINFORCE or found == -1):
+		# QA (perf): no claimable floor within reach (a big open map, all claimed): the search went
+		# over every reachable tile for one. The keeper's other imps nearby skip that part a moment.
+		no_claim[_area_key(c, 0)] = state.tick + Defs.DIG_RETRY_TICKS
+	if want_dig and job.get("type", -1) != Job.DIG:
+		# QA (perf): the marked walls with a free face are out of reach (across lava, deep in an open
+		# map): the search covered everything it could. Don't repeat it for every idle imp nearby.
+		no_dig[_area_key(c, 3 if c.carry < cap else 2)] = [state.tick + Defs.DIG_RETRY_TICKS, sim.mark_count[f]]
 	# Delivering crafted traps and doors comes after digging and hauling gold.
 	if job.is_empty() or (job["type"] != Job.DIG and job["type"] != Job.DELIVER):
 		var delivery := sim.traps.find_job(c)
@@ -329,9 +350,23 @@ func _decide_worker(c: Creature, b: Dictionary) -> void:
 	_assign(b, job)
 
 
+## QA (perf): the last full dig search (can_mine or not) by one of c's keeper's imps near c found
+## no dig job: skip the dig part for DIG_RETRY_TICKS, unless the keeper's marks changed since.
+func _dig_hopeless(c: Creature, can_mine: bool) -> bool:
+	var e: Array = no_dig.get(_area_key(c, 3 if can_mine else 2), [])
+	return not e.is_empty() and state.tick < int(e[0]) and sim.mark_count[c.faction] == int(e[1])
+
+
+## QA (perf): the key of what c's keeper's imps in c's SEARCH_AREA block learned (slot 0: nothing to
+## claim, 1: nothing at all, 2/3: no dig job, without/with room to mine). Per block, not per keeper, so
+## an imp shut in somewhere doesn't stop the others.
+func _area_key(c: Creature, slot: int) -> int:
+	return ((c.faction * 64 + c.tile.x / SEARCH_AREA) * 64 + c.tile.y / SEARCH_AREA) * 4 + slot
+
+
 ## Breadth-first search over walkable tiles for the nearest worker job.
 ## Priority: dig > deliver gold > claim > reinforce. Full imps skip gold veins.
-func _search_work(c: Creature, want_dig: bool, can_mine: bool, want_deliver: bool) -> Dictionary:
+func _search_work(c: Creature, want_dig: bool, can_mine: bool, want_deliver: bool, want_claim := true) -> Dictionary:
 	var g := state.grid
 	var f := c.faction
 	var n := g.width * g.height
@@ -372,9 +407,9 @@ func _search_work(c: Creature, want_dig: bool, can_mine: bool, want_deliver: boo
 				reinforce_wall = w
 		if want_deliver and deliver_at < 0 and _is_drop_off(p, f, heart):
 			deliver_at = i
-		if claim_at < 0 and not claim_reserved.has(i) and claimable_by(p, f):
+		if want_claim and claim_at < 0 and not claim_reserved.has(i) and claimable_by(p, f):
 			claim_at = i
-		if not want_dig and (deliver_at >= 0 or not want_deliver) and claim_at >= 0:
+		if not want_dig and (deliver_at >= 0 or not want_deliver) and (claim_at >= 0 or not want_claim and reinforce_at >= 0):
 			break
 		_expand(g, i, parent, queue, door_at, f + 1)
 
@@ -634,7 +669,8 @@ func _tick_needs(c: Creature) -> void:
 		b["complain_cd"] = 12 + sim.rng.randi_range(0, 8)
 		var why := gripe if gripe != "" else "grumpy"
 		sim.emit({"t": GameState.Ev.FX, "fx": "complain", "id": c.id, "p": c.tile, "why": why})
-		sim.notice(c.faction, "%s is unhappy (%s)." % [OfficeDrama.who(c), _gripe_text(why)], "complain", "", state.grid.idx(c.tile))
+		sim.notice(c.faction, "%s is unhappy (%s)." % [OfficeDrama.who(c), _gripe_text(why)], "complain", "", state.grid.idx(c.tile),
+			Defs.COMPLAIN_NOTICE_TICKS)  # QA
 	if b["mood"] < Defs.MOOD_QUIT:
 		b["rage"] += 1
 	else:
@@ -760,7 +796,7 @@ func _decide_needs(c: Creature, b: Dictionary) -> void:
 		trains = 1.0
 	elif assigned >= 0 or needed:
 		trains = 0.0
-	if trains > 0.0 and c.level < Defs.TRAIN_MAX_LEVEL and b["mood"] >= Defs.MOOD_FIGHT \
+	if trains > 0.0 and c.level < _train_cap() and b["mood"] >= Defs.MOOD_FIGHT \
 			and sim.rooms_of(f, Defs.Room.TRAINING) > 0 and sim.rng.randf() < trains:
 		var gym := _find(c, func(p: Vector2i, i: int) -> bool:
 			var g := state.grid
@@ -942,7 +978,12 @@ func _work_strike(c: Creature, b: Dictionary) -> void:
 		_set_state(c, Defs.CState.STRIKE, c.tile)
 		b["work"] = 0
 		sim.emit({"t": GameState.Ev.FX, "fx": "complain", "id": c.id, "p": c.tile, "why": "strike"})
-		sim.notice(c.faction, "%s is on strike until wages are paid!" % OfficeDrama.who(c), "strike", "", state.grid.idx(c.tile))
+		# QA: the memo once per striker, then a reminder at most every STRIKE_REMIND_TICKS (a strike
+		# restarts every 10 s while wages are owed); the "strike" key still spaces strikers out.
+		if state.tick - int(b.get("strike_said", -Defs.STRIKE_REMIND_TICKS)) >= Defs.STRIKE_REMIND_TICKS \
+				and sim.notice_ready(c.faction, "strike"):
+			b["strike_said"] = state.tick
+			sim.notice(c.faction, "%s is on strike until wages are paid!" % OfficeDrama.who(c), "strike", "", state.grid.idx(c.tile))
 	b["work"] += 1
 	if b["work"] >= 200 or b["owed"] == 0:
 		_finish_job(c, b)
@@ -1252,11 +1293,16 @@ func _get_up(c: Creature, b: Dictionary) -> void:
 	b["down_until"] = 0
 
 
+## QA: nobody trains past what they can reach (Glass Ceiling stops staff at level 5).
+func _train_cap() -> int:
+	return mini(Defs.TRAIN_MAX_LEVEL, Mutators.max_level(state))
+
+
 func _work_train(c: Creature, b: Dictionary, job: Dictionary) -> void:
 	var g := state.grid
 	var p: Vector2i = job["stand"]
 	if c.tile != p or g.get_room(p) != Defs.Room.TRAINING or not g.is_owned_by(p, c.faction) \
-			or c.level >= Defs.TRAIN_MAX_LEVEL:
+			or c.level >= _train_cap():
 		_finish_job(c, b)
 		return
 	if c.state != Defs.CState.TRAIN:
@@ -1540,7 +1586,9 @@ static func _cap(s: String) -> String:
 # --- Shared helpers -----------------------------------------------------------
 
 ## BFS to the nearest walkable tile satisfying pred(p, i). Returns {stand, path} or {}.
-func _find(c: Creature, pred: Callable) -> Dictionary:
+## max_range > 0: only tiles within that Chebyshev distance of c (QA perf: the same answer for
+## any target whose path is at most max_range steps, without searching the rest of the map).
+func _find(c: Creature, pred: Callable, max_range := 0) -> Dictionary:
 	var g := state.grid
 	var parent := PackedInt32Array()
 	parent.resize(g.width * g.height)
@@ -1557,6 +1605,8 @@ func _find(c: Creature, pred: Callable) -> Dictionary:
 		var p := g.pos(i)
 		if pred.call(p, i):
 			return {"stand": p, "path": _path_to(parent, i)}
+		if max_range > 0 and maxi(absi(p.x - c.tile.x), absi(p.y - c.tile.y)) >= max_range:
+			continue
 		_expand(g, i, parent, queue, door_at, f1)
 	return {}
 

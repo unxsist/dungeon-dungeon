@@ -17,6 +17,9 @@ par = 2100
 seed = 1212
 start = {"gold": 4200, "souls": 480, "imps": 7, "research": 200}
 events = 480
+; QA: a plain rival (no persona). The balance in docs/CAMPAIGN.md was measured with one; a random
+; persona made the mission a coin toss (M12 Normal: 1 win in 2, 2 in 2 with a plain rival).
+rival = none
 keeper = {"slot": 2, "name": "Branch 999", "ai": "easy", "gold": 3000, "imps": 5, "research": 120}
 new = {"heroes": ["ARCHANGEL"]}
 audits = {"first": 300, "every": 300, "count": 3, "teams": {"1": ["PALADIN", "ANGEL", "ANGEL", "SERAPH", "CHERUB", "CHERUB"], "2": ["PALADIN", "SERAPH", "ANGEL", "ANGEL", "CHERUB", "CHERUB"], "3": ["ANGEL", "ANGEL"]}, "extra": {"3": [{"spawn": "ARCHANGEL", "fallback": "PALADIN", "level": 3, "tag": "regional"}, {"spawn": "SERAPH", "fallback": "ANGEL", "level": 2, "count": 2}]}}

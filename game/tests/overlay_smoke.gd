@@ -144,7 +144,9 @@ func _run() -> void:
 	await _wait(0.3)
 	check(pm.scale.is_equal_approx(Vector3.ONE) and absf(pm.position.y - pi.position.y) < 1.0, "dropped: back on its feet at full size")
 
-	# A crowd: tags of creatures on the same tile stack instead of overlapping.
+	# A crowd: tags of creatures on the same tile stack instead of overlapping (QA: with Alt held;
+	# without it a big fight thins its tags out, below).
+	layer.show_all_tags = true
 	var crowd: Array[Creature] = []
 	for n in 4:
 		var c := sim.spawn_creature(Defs.Creature.GOBLIN, rival if n % 2 else f, spot + Vector2i(1, 0), 2)
@@ -188,6 +190,27 @@ func _run() -> void:
 				faded += 1
 	check(shown == CreatureLayer.MAX_STACK and faded == CreatureLayer.MAX_STACK - 1,
 		"nine creatures on one tile: a pile of %d tags, the higher ones faded (%d shown, %d faded)" % [CreatureLayer.MAX_STACK, shown, faded])
+	# QA: without Alt, a fight of CombatFeel.CROWD_FIGHT or more shows tags only for your own hurt
+	# staff, the hovered or selected one and knock-outs; the zone and the readout carry the rest.
+	layer.show_all_tags = false
+	var hurt_mine: Creature = crowd[0]
+	var hurt_theirs: Creature = crowd[1]
+	sim.emit({"t": GameState.Ev.HP, "id": hurt_mine.id, "hp": hurt_mine.hp / 2})
+	sim.emit({"t": GameState.Ev.HP, "id": hurt_theirs.id, "hp": hurt_theirs.hp / 2})
+	await _wait(0.6)
+	var big_fight: bool = layer.crowded.has(crowd[2].id)
+	var tagged: Array[int] = []
+	for c: Creature in crowd:
+		var t := _tag(world, c.id)
+		if t and t.visible:
+			tagged.append(c.id)
+	check(big_fight, "an eight-creature fight counts as crowded")
+	check(tagged == [hurt_mine.id], "in a big fight only your own hurt staff keep a tag (%s)" % [tagged])
+	hud.set("selected_id", crowd[3].id)
+	await _wait(0.2)
+	var sel_tag := _tag(world, crowd[3].id)
+	check(sel_tag != null and sel_tag.visible, "... and the selected one")
+	hud.set("selected_id", -1)
 
 	# Meetings: staff standing in a Conference Room while one is on listen (chin in hand).
 	var listener := layer.get_puppet(crowd[0].id)

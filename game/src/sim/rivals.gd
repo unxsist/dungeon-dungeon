@@ -54,13 +54,16 @@ const STRATEGY := {
 		"office": [[Defs.Room.SERVER, 5], [Defs.Room.CONFERENCE, 8], [Defs.Room.HR_OFFICE, 6]]},
 }
 ## The earliest a persona's first attack may come, per KeeperAI.Level (Easy stays gentle).
-const MIN_ATTACK_AT := [11 * 60 * Defs.TICK_RATE, 6 * 60 * Defs.TICK_RATE, 4 * 60 * Defs.TICK_RATE]
+## (QA: Easy no earlier than 15 minutes, so a slow newcomer has a quarter of an hour to settle in.)
+const MIN_ATTACK_AT := [15 * 60 * Defs.TICK_RATE, 6 * 60 * Defs.TICK_RATE, 4 * 60 * Defs.TICK_RATE]
 ## Taunt events, and how often each may play per rival and keeper (ticks; 0: once a match).
 const EVENTS := {"intro": 0, "raid": 120 * Defs.TICK_RATE, "lose_fight": 150 * Defs.TICK_RATE,
 	"poach": 60 * Defs.TICK_RATE, "boss_down": 0, "win": 0}
+## Taunts that ignore Defs.RIVAL_CALL_GAP (QA).
+const BIG_TAUNTS := ["intro", "boss_down", "win"]
 ## Rivals introduce themselves this long into a match (staggered per keeper).
 const INTRO_TICKS := 75 * Defs.TICK_RATE
-const INTRO_STAGGER := 25 * Defs.TICK_RATE
+const INTRO_STAGGER := 45 * Defs.TICK_RATE  # QA: was 25 s
 const POACH_SCAN_TICKS := 20
 ## KeeperAI pressure: (strongest human's notoriety - the AI's own) / PRESSURE_SCALE, clamped to
 ## [PRESSURE_MIN, PRESSURE_MAX] (Easy: EASY_PRESSURE_MAX).
@@ -75,6 +78,8 @@ var state: GameState
 var wanted: Array[String] = []
 ## "f:event:to" -> tick a taunt was last sent.
 var _said: Dictionary = {}
+## Keeper -> tick the last rival call to it went out (QA: Defs.RIVAL_CALL_GAP).
+var _last_call: Dictionary = {}
 ## Creature id -> employer at the last poach scan.
 var _owner: Dictionary = {}
 var _intro_done: Dictionary = {}
@@ -174,6 +179,11 @@ func _apply(f: int) -> void:
 ## A campaign mission's rival for slot f ([mission] rival = NAME is slot 2's; a keeper spec may
 ## carry its own "rival").
 func _mission_rival(f: int) -> String:
+	var cid := String(state.mission.get("challenge", ""))
+	if cid != "":
+		# QA: a challenge's rivals are plain (its numbers are tuned for that) unless it names one.
+		var cr := String((Challenges.level(cid)["mission"] as Dictionary).get("rival", "none"))
+		return cr if f == 1 and PERSONAS.has(cr) else "none"
 	var n := int(state.mission.get("n", 0))
 	if n <= 0:
 		return ""
@@ -208,6 +218,11 @@ func taunt(f: int, to: int, e: String) -> bool:
 	var every := int(EVENTS.get(e, 0))
 	if _said.has(key) and (every <= 0 or state.tick < int(_said[key]) + every):
 		return false
+	# QA: one rival on the phone every Defs.RIVAL_CALL_GAP per keeper, whoever it is; the big ones
+	# (BIG_TAUNTS: introductions, a Boss falling) always get through.
+	if not e in BIG_TAUNTS and state.tick < int(_last_call.get(to, -Defs.RIVAL_CALL_GAP)) + Defs.RIVAL_CALL_GAP:
+		return false
+	_last_call[to] = state.tick
 	_said[key] = state.tick
 	sim.emit({"t": GameState.Ev.FX, "fx": "taunt", "f": f, "to": to, "who": p, "e": e, "at": state.tick})
 	return true

@@ -93,6 +93,9 @@ static func state(id: String) -> GameState:
 	s.next_wave = -1
 	s.mission = Objectives.initial_status(lv, 0, {})
 	s.mission["challenge"] = id
+	# QA: office drama and Head Office requests only when the challenge asks ([mission] drama = true,
+	# requests = true); its AI keepers are plain unless it names a rival ([mission] rival = NAME).
+	HeadOffice.setup(s, bool(lv["mission"].get("drama", false)), bool(lv["mission"].get("requests", false)))
 	return s
 
 

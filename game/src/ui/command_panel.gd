@@ -278,7 +278,8 @@ func _souls() -> int:
 
 
 func _room_tip(room: int) -> Dictionary:
-	var lines: Array = [["gold", "%d gold per tile" % int(Defs.room_prop(room, "cost"))]]
+	var cost := Mutators.room_cost_of(client.state, room) if client and client.is_ready() else int(Defs.room_prop(room, "cost"))
+	var lines: Array = [["gold", "%d gold per tile" % cost]]
 	var attracts := UiCatalog.room_attracts(room)
 	if not attracts.is_empty():
 		var names: Array[String] = []
@@ -403,7 +404,7 @@ func _process(_delta: float) -> void:
 	for room: int in _room_btns:
 		if room < 0:
 			continue
-		var cost := int(Defs.room_prop(room, "cost"))
+		var cost := Mutators.room_cost_of(client.state, room)
 		(_room_btns[room] as CommandButton).set_cost("%d / tile" % cost, me.gold >= cost)
 	var a := client.state.arsenal
 	for b in _spell_btns:

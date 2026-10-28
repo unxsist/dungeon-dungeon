@@ -29,6 +29,9 @@ func setup(c: Client, objectives: ObjectivesPanel, camera_rig: CameraRig) -> voi
 func _process(delta: float) -> void:
 	if not client or not client.is_ready() or client.faction < 0:
 		return
+	if not wanted(client.state):
+		panel.visible = false  # QA: a challenge has its own checklist; generic advice is off-topic
+		return
 	_timer -= delta
 	if _timer > 0.0:
 		return
@@ -37,6 +40,11 @@ func _process(delta: float) -> void:
 	if items.is_empty():
 		items = [{"text": "All quiet. Grow the branch", "hint": "More gold, bigger rooms, more staff"}]
 	panel.set_items(items)
+
+
+## Whether a match gets the advisor at all: not in challenges (their checklist is the advice).
+static func wanted(st: GameState) -> bool:
+	return not st.mission.has("challenge")
 
 
 ## The best few suggestions for keeper f: [{text, hint, at (tile index or -1)}], most urgent first.
@@ -63,7 +71,7 @@ static func suggest(st: GameState, f: int) -> Array:
 				imps += 1
 				continue
 			recruits += 1
-			wages += int(Defs.cprop(c.kind, "wage", 0)) + c.owed
+			wages += Mutators.wage_of(st, c) + c.owed  # QA: mutators and traits
 			if c.owed > 0:
 				owed += 1
 			if c.mood < Defs.MOOD_COMPLAIN:
@@ -100,9 +108,9 @@ static func suggest(st: GameState, f: int) -> Array:
 	if wages > me.gold and pay_in <= SOON_SEC and recruits > 0:
 		add.call("Payday in %d s: %d gold short" % [pay_in, wages - me.gold], "Mark gold for your imps to dig")
 	if owed > 0:
-		add.call("%d staff are owed wages" % owed, "Unpaid staff strike, then quit")
+		add.call(("1 employee is owed wages" if owed == 1 else "%d staff are owed wages" % owed), "Unpaid staff strike, then quit")
 	elif unhappy > 0:
-		add.call("%d staff are unhappy" % unhappy, "Pay them, feed them, give them beds, slap less")
+		add.call(("1 employee is unhappy" if unhappy == 1 else "%d staff are unhappy" % unhappy), "Pay them, feed them, give them beds, slap less")
 	if not rooms.has(Defs.Room.TREASURY):
 		add.call("Build a Treasury", "Your Boss's desk only holds %d gold" % Defs.HEART_GOLD_CAPACITY)
 	if not rooms.has(Defs.Room.LAIR):

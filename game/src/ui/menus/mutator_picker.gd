@@ -5,7 +5,10 @@ extends VBoxContainer
 ## switch each other off). Edits the setup dialog's settings dictionary in place ("layout",
 ## "mutators"), so MainMenu remembers them in GameSettings.last_match with the rest. Built from
 ## UiTheme variations and frames only, so the HellOS reskin applies.
-## Dev (screenshots): --menu-layout=ID and --menu-mutators=a,b preset the choices.
+## Dev (screenshots): --menu-layout=ID and --menu-mutators=a,b preset the choices; --menu-seed=N types a seed.
+
+## A mutator was switched on or off (MainMenu locks the Audits box for Audit Season).
+signal changed
 
 const CHIP_COLUMNS := 3
 const PREVIEW_PX := 196
@@ -18,6 +21,9 @@ var _preview: TextureRect
 var _info_title: Label
 var _info: Label
 var _preview_key := ""
+var _preview_note: Label
+## The setup dialog's seed field (MainMenu sets it): the preview draws the seed typed in.
+var seed_edit: LineEdit
 
 
 ## Put the picker to the right of the setup dialog's settings grid (anchor) and bind it to the
@@ -82,9 +88,12 @@ func _ready() -> void:
 		b.mouse_exited.connect(func() -> void: _show_layout(String(cfg["layout"])))
 		lgrid.add_child(b)
 		_layout_btns[lid] = b
+	var pcol := VBoxContainer.new()
+	pcol.add_theme_constant_override("separation", 2)
+	lrow.add_child(pcol)
 	var frame := PanelContainer.new()
 	frame.theme_type_variation = "Well"
-	lrow.add_child(frame)
+	pcol.add_child(frame)
 	_preview = TextureRect.new()
 	_preview.name = "Preview"
 	_preview.custom_minimum_size = Vector2(PREVIEW_PX, PREVIEW_PX)
@@ -92,6 +101,10 @@ func _ready() -> void:
 	_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	frame.add_child(_preview)
+	_preview_note = ChallengeCard.label("", "Small")
+	_preview_note.name = "PreviewNote"
+	_preview_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pcol.add_child(_preview_note)
 
 	var head := HBoxContainer.new()
 	add_child(head)
@@ -155,6 +168,7 @@ func toggle(mid: String) -> void:
 	for m: String in _chips:
 		(_chips[m] as Button).set_pressed_no_signal(m in cfg["mutators"])
 	_show_mutator(mid)
+	changed.emit()
 	_preview_key = ""
 	_show_layout(String(cfg["layout"]))
 
@@ -183,18 +197,25 @@ func _show_summary() -> void:
 ## A small picture of the layout (the example seed, or the seed typed in), redrawn when the
 ## layout, size, keepers or a map-changing mutator change.
 func _show_layout(lid: String) -> void:
-	var shown := lid if lid != "random" else MapGen.CLASSIC
-	var key := "%s|%s|%s|%s" % [shown, cfg.get("size", "medium"), cfg.get("keepers", 2), cfg.get("mutators", [])]
+	# QA: a typed seed draws the map that seed builds (and resolves Random to its layout).
+	var typed := seed_edit != null and seed_edit.text.is_valid_int()
+	var map_seed := int(seed_edit.text) if typed else PREVIEW_SEED
+	var shown := lid if lid != "random" else (MapGen.pick_layout(lid, map_seed) if typed else MapGen.CLASSIC)
+	var key := "%s|%s|%s|%s|%d" % [shown, cfg.get("size", "medium"), cfg.get("keepers", 2), cfg.get("mutators", []), map_seed]
 	if key == _preview_key:
 		return
 	_preview_key = key
 	var c := cfg.duplicate()
 	c["layout"] = shown
 	c["fog"] = false
-	c["seed"] = PREVIEW_SEED
-	var s := MatchConfig.generate(Mutators.adjust_config(c), PREVIEW_SEED)
+	c["seed"] = map_seed
+	var s := MatchConfig.generate(Mutators.adjust_config(c), map_seed)
 	_preview.texture = ImageTexture.create_from_image(map_image(s))
-	_preview.modulate.a = 0.45 if lid == "random" else 1.0
+	_preview.modulate.a = 0.45 if lid == "random" and not typed else 1.0
+	if typed:
+		_preview_note.text = "Seed %d%s" % [map_seed, ": " + MapGen.layout_title(shown) if lid == "random" else ""]
+	else:
+		_preview_note.text = "Example map"
 
 
 func _process(_delta: float) -> void:

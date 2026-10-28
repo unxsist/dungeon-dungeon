@@ -18,6 +18,9 @@ seed = 1111
 start = {"gold": 3800, "souls": 420, "imps": 6, "research": 150}
 fog = true
 events = 240
+; QA: a plain rival (no persona). The balance in docs/CAMPAIGN.md was measured with one; a random
+; persona made the mission a coin toss (M12 Normal: 1 win in 2, 2 in 2 with a plain rival).
+rival = none
 keeper = {"slot": 2, "name": "Ponzi & Partners", "ai": "easy", "gold": 2600, "imps": 5, "research": 90}
 new = {"rooms": ["HR_OFFICE", "SERVER"], "creatures": ["VAMPIRE", "GREMLIN"], "mechanics": ["heat"], "spells": ["MANDATORY_FUN"]}
 say_brief = cmp_fraud_brief
