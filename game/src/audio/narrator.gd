@@ -20,7 +20,8 @@ const TEXTS := "res://assets/audio/voice/lines.json"
 const LINES := {
 	"welcome": [999.0, 1, true],
 	"defeat": [999.0, 4], "victory": [999.0, 4], "keeper_defeated": [20.0, 3],
-	"heart": [25.0, 3], "boss_awake": [60.0, 3], "raided": [30.0, 3], "intruders": [45.0, 3],
+	# (POLISH: the alarms that repeat in a long fight say so at most about once a minute.)
+	"heart": [50.0, 3], "boss_awake": [60.0, 3], "raided": [60.0, 3], "intruders": [75.0, 3],
 	"wave": [20.0, 3], "wave_warning": [20.0, 2], "wave_cleared": [20.0, 2], "fight": [45.0, 2],
 	"payday_paid": [20.0, 1], "payday_unpaid": [20.0, 2],
 	"strike": [60.0, 2], "quit": [45.0, 2], "killed": [30.0, 2], "down": [30.0, 2],
