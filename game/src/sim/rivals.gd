@@ -8,7 +8,8 @@ extends RefCounted
 ## client plays the voice line rival_<persona>_<event> through the Narrator and shows a RivalCard)
 ## when it introduces itself, raids you, loses a fight to you, poaches one of your staff, loses its
 ## Boss, or beats you. Skirmish picks them at random or from MatchConfig "rival" (configure());
-## a campaign mission names its rival with [mission] rival = NAME (or "rival" in a keeper spec).
+## a campaign mission names its rival with [mission] rival = NAME (or "rival" in a keeper spec;
+## "none" keeps that keeper a plain AI).
 ##
 ## Notoriety (Faction.notoriety, Ev.NOTORIETY): how much attention a keeper draws (gold banked,
 ## staff, territory, rivals beaten, heroes beaten, time). Skirmish audits (HeroAI) and the AI
@@ -134,6 +135,9 @@ func assign(f: int) -> void:
 		set_persona(f, "")
 		return
 	var p := _mission_rival(f)
+	if p == "none":
+		set_persona(f, "")  # the level wants a plain rival
+		return
 	var used := {}
 	for fac in state.factions:
 		if fac.id != f and fac.persona != "":
@@ -175,10 +179,11 @@ func _mission_rival(f: int) -> String:
 		return ""
 	var m: Dictionary = Campaign.level(n)["mission"]
 	for spec: Dictionary in m.get("keepers", []):
-		if int(spec.get("slot", 2)) - 1 == f and PERSONAS.has(String(spec.get("rival", ""))):
-			return String(spec["rival"])
+		var sr := String(spec.get("rival", ""))
+		if int(spec.get("slot", 2)) - 1 == f and (PERSONAS.has(sr) or sr == "none"):
+			return sr
 	var r := String(m.get("rival", ""))
-	return r if f == 1 and PERSONAS.has(r) else ""
+	return r if f == 1 and (PERSONAS.has(r) or r == "none") else ""
 
 
 # --- Taunts ---------------------------------------------------------------------------------

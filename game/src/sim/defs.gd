@@ -788,11 +788,11 @@ const FLANK_MULT := 1.3
 ## BOSS_GUARD_RADIUS of their own Boss. They switch only for a target TARGET_SWITCH better.
 const TARGET_HP_WEIGHT := 3.0
 const TARGET_GANG := 1.5
-const TARGET_BOSS := 4.0
+const TARGET_BOSS := 2.5
 const BOSS_GUARD_RADIUS := 5
 const TARGET_SWITCH := 1.0
 ## A hit on the Boss calls the keeper's fighters within BOSS_CALL_RADIUS to defend him.
-const BOSS_CALL_RADIUS := 12
+const BOSS_CALL_RADIUS := 8
 ## Fleeing creatures show it (effect "flee") this long; a Strategic Retreat lasts at most RETREAT_TICKS.
 const FLEE_SHOW_TICKS := 3 * TICK_RATE
 const RETREAT_TICKS := 15 * TICK_RATE

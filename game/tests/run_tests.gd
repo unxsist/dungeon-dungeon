@@ -4526,7 +4526,7 @@ func test_combat_targeting() -> bool:
 	sim.step()
 	check(sim.combat.better_target(guard, sim.ai.brain(guard), near) == at_boss, "fighters protect the Boss first")
 	# Hitting the Boss calls his fighters nearby.
-	var idle := _rested(sim, Defs.Creature.HELLHOUND, h + Vector2i(3, 9))
+	var idle := _rested(sim, Defs.Creature.HELLHOUND, h + Vector2i(3, 6))
 	sim.ai.drop_job(idle, sim.ai.brain(idle))
 	sim.combat.hit_heart(at_boss, 0)
 	check(int(sim.ai.brain(idle)["job"].get("type", -1)) == CreatureAI.Job.COMBAT, "a hit on the Boss calls the fighters nearby")

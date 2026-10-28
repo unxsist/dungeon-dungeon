@@ -413,7 +413,7 @@ func target_score(c: Creature, o: Creature, d: int, boss: Vector2i) -> float:
 
 
 ## The Boss is being hit: keeper f's fighters within Defs.BOSS_CALL_RADIUS that aren't already
-## fighting (or held, down, asleep in a fight's aftermath, quitting) go for the attacker.
+## fighting (or held, down, asleep, hurt, quitting) go for the attacker.
 func _defend_boss(f: int, attacker: Creature) -> void:
 	var heart := state.factions[f].heart
 	var ids := state.creatures.keys()
@@ -421,7 +421,7 @@ func _defend_boss(f: int, attacker: Creature) -> void:
 	for id: int in ids:
 		var o: Creature = state.creatures[id]
 		if o.faction != f or not Raids.is_fighter(o.kind) or o.state == Defs.CState.HELD or o.state == Defs.CState.DOWN \
-				or o.state == Defs.CState.CARRIED or CreatureAI.cheb(o.tile, heart) > Defs.BOSS_CALL_RADIUS \
+				or o.state == Defs.CState.CARRIED or o.state == Defs.CState.SLEEP or CreatureAI.cheb(o.tile, heart) > Defs.BOSS_CALL_RADIUS \
 				or sim.abilities.stunned(o) or state.arsenal.has_effect(o.id, "retreat", state.tick) \
 				or o.hp < Defs.max_hp(o.kind, o.level) * Raids.RETREAT_HP:
 			continue
