@@ -1,9 +1,9 @@
 class_name NoticeLog
 extends HBoxContainer
-## The memo toasts on the console's edge (HellOS): the newest notice as a chat message from the
+## The memo slip on the console's edge: the newest notice on a clipped paper slip from the
 ## department that sent it (@HeadOffice, @Payroll, @HR, @Security, @R&D: sender()), one line with
 ## the full text in its tooltip, fading after a while; and the fax machine, the inbox button that
-## opens the "#memos" channel above the console with the history. New memos come off the fax
+## opens the memo tray (a brass-framed sheet) above the console with the history. New memos come off the fax
 ## (it shudders and prints); bad news makes it screech. A memo that happened somewhere
 ## (Client.alert) has a pin: click it to go there.
 
@@ -46,7 +46,7 @@ func _ready() -> void:
 	_header.name = "Memos"
 	_header.theme_type_variation = "IconButton"
 	_header.focus_mode = Control.FOCUS_NONE
-	_header.icon = UiTheme.hellos("fax")
+	_header.icon = UiTheme.paint_tex("fax") if UiTheme.paint_tex("fax") else UiTheme.hellos("fax")
 	_header.expand_icon = true
 	_header.add_theme_constant_override("icon_max_width", 28)
 	_header.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -62,7 +62,7 @@ func _ready() -> void:
 	_unread_badge.theme_type_variation = "KbdText"
 	_unread_badge.add_theme_color_override("font_color", Color.WHITE)
 	_unread_badge.add_theme_font_size_override("font_size", 11)
-	_unread_badge.add_theme_stylebox_override("normal", UiTheme.flat(UiTheme.LAVA, UiTheme.BG, 2, 999, Vector4(5, 0, 5, 1)))
+	_unread_badge.add_theme_stylebox_override("normal", UiTheme.bubble())
 	_unread_badge.position = Vector2(30, -7)
 	_unread_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_header.add_child(_unread_badge)
@@ -72,6 +72,8 @@ func _ready() -> void:
 	add_child(_history_anchor)
 	_history_panel = PanelContainer.new()
 	_history_panel.theme_type_variation = "CardRaised"
+	_history_panel.add_theme_stylebox_override("panel", UiTheme.paper_raised(24))
+	UiTheme.paper(_history_panel)
 	_history_panel.visible = false
 	_history_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_history_panel.size = HISTORY_SIZE
@@ -85,20 +87,17 @@ func _ready() -> void:
 	vb.add_child(head)
 	var title := Label.new()
 	title.theme_type_variation = "Heading"
-	title.text = "# memos"
+	title.text = "Memos"
 	title.add_theme_font_size_override("font_size", 20)
 	head.add_child(title)
 	var sub := Label.new()
 	sub.theme_type_variation = "TextMuted"
-	sub.text = "Head Office broadcasts · via fax"
+	sub.text = "From Head Office, by fax"
 	sub.add_theme_font_size_override("font_size", 13)
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(sub)
-	var rule := ColorRect.new()
-	rule.color = UiTheme.LINE
-	rule.custom_minimum_size = Vector2(0, 1)
-	vb.add_child(rule)
+	vb.add_child(HSeparator.new())
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -229,17 +228,15 @@ func _slip(e: Dictionary, timed: bool) -> PanelContainer:
 	var at: Vector2i = e["at"]
 	var who := sender(String(e["icon"]))
 	var p := PanelContainer.new()
-	var sb: StyleBoxFlat
 	if timed:
-		sb = UiTheme.flat(Color(UiTheme.SURFACE_2, 0.97), UiTheme.BAD if e["bad"] else UiTheme.LINE_2, 1, 12, Vector4(6, 3, 10, 3))
-		sb.shadow_color = Color(0, 0, 0, 0.35)
-		sb.shadow_size = 8
-		sb.shadow_offset = Vector2(0, 2)
+		# A slip of note paper with a brass clip (bad news on a pink one).
+		p.add_theme_stylebox_override("panel", UiTheme.paint("memo", Vector4(30, 6, 12, 5), Color("ffd9d2") if e["bad"] else Color.WHITE))
+		UiTheme.paper(p)
 	else:
-		sb = UiTheme.flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 10, Vector4(6, 6, 6, 6))
+		var sb := UiTheme.flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 10, Vector4(6, 6, 6, 6))
 		if e["bad"]:
-			sb.bg_color = Color(UiTheme.BAD, 0.07)
-	p.add_theme_stylebox_override("panel", sb)
+			sb.bg_color = Color(UiTheme.INK_BAD, 0.08)
+		p.add_theme_stylebox_override("panel", sb)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p.size_flags_vertical = Control.SIZE_SHRINK_END if timed else Control.SIZE_FILL
 	p.mouse_filter = Control.MOUSE_FILTER_PASS if timed else Control.MOUSE_FILTER_IGNORE
@@ -275,7 +272,7 @@ func _slip(e: Dictionary, timed: bool) -> PanelContainer:
 	handle.theme_type_variation = "Bold"
 	handle.text = "@" + String(who[0])
 	handle.add_theme_font_size_override("font_size", 12 if timed else 14)
-	handle.add_theme_color_override("font_color", who[3])
+	handle.add_theme_color_override("font_color", (who[3] as Color).darkened(0.5))
 	handle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_child(handle)
 	var when := Label.new()

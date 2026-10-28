@@ -1,10 +1,10 @@
 class_name CommandPanel
 extends VBoxContainer
-## The centre of the HUD's bottom console, the HellOS workspace: an app-nav sidebar (Rooms, Spells,
-## Traps, Staff, Goals) beside one page at a time. Rooms (data-driven from Defs, plus Sell), Spells
-## (Defs.SPELL_PROPS: cost, cooldown shutter, padlock until researched) and Traps (Defs.TRAP_PROPS:
-## crafting cost, plus Dismantle) are grids of CommandButton cards, two rows high, as many columns
-## as the width allows (wide cards when there's room); Staff holds the RosterPanel and Goals the
+## The centre of the HUD's bottom console: a column of lacquer nav plates (Rooms, Spells, Traps,
+## Staff, Goals) beside a sunken tray showing one page at a time. Rooms (data-driven from Defs, plus
+## Sell), Spells (Defs.SPELL_PROPS: cost, cooldown shutter, padlock until researched) and Traps
+## (Defs.TRAP_PROPS: crafting cost, plus Dismantle) are grids of CommandButton paper tiles, two rows
+## high, as many columns as the width allows; Staff holds the RosterPanel and Goals the
 ## objectives slot (mission checklist, Orientation Day, "What now?"), both given by the Hud
 ## (set_page). A strip of TAB_H stays free over the console's edge (the Hud puts the hand there).
 ## Texts and icons come from UiCatalog; the card names show in the tooltips and the info line.
@@ -20,10 +20,12 @@ const COLUMNS := 6
 const TAB_H := 40.0
 ## The sidebar's width and its entries' height.
 const NAV_W := 148.0
-const NAV_H := 32.0
+const NAV_H := 33.0
 ## Space between cards; the widest a card grows.
 const GAP := 6.0
-const CARD_MAX_W := 236.0
+const CARD_MAX_W := 190.0
+## The tray's padding inside its brass rim.
+const TRAY_PAD := 6.0
 
 var client: Client
 var hand: HandController
@@ -66,7 +68,7 @@ func _ready() -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(row)
 	tab_row = VBoxContainer.new()
-	tab_row.add_theme_constant_override("separation", 2)
+	tab_row.add_theme_constant_override("separation", 4)
 	tab_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	tab_row.custom_minimum_size = Vector2(NAV_W, 0)
 	tab_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -79,10 +81,15 @@ func _ready() -> void:
 		b.icon = UiTheme.icon(entry[1])
 		b.expand_icon = true
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.add_theme_constant_override("icon_max_width", 22)
+		b.add_theme_constant_override("icon_max_width", 24)
 		b.add_theme_constant_override("h_separation", 10)
 		b.add_theme_font_size_override("font_size", 16)
 		b.theme_type_variation = "NavButton"
+		for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			var sb := (UiTheme.get_theme().get_stylebox(st, "NavButton") as StyleBox).duplicate() as StyleBox
+			sb.content_margin_top = 2
+			sb.content_margin_bottom = 3
+			b.add_theme_stylebox_override(st, sb)
 		b.toggle_mode = true
 		b.button_group = group
 		b.focus_mode = Control.FOCUS_NONE
@@ -91,18 +98,21 @@ func _ready() -> void:
 		b.pressed.connect(func() -> void: show_tab(idx))
 		tab_row.add_child(b)
 		_tabs.append(b)
-	var rule := ColorRect.new()
-	rule.color = UiTheme.LINE
-	rule.custom_minimum_size = Vector2(1, 0)
-	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(rule)
+	# The tray: a sunken well the tiles sit in.
+	var tray := PanelContainer.new()
+	tray.name = "Tray"
+	tray.add_theme_stylebox_override("panel", UiTheme.well_panel(TRAY_PAD))
+	tray.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tray.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(tray)
 	_body = Control.new()
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body.custom_minimum_size.x = COLUMNS * CommandButton.SIZE.x + (COLUMNS - 1) * GAP
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_body.resized.connect(_fit)
-	row.add_child(_body)
+	tray.add_child(_body)
 	for i in Tab.size():
 		var page := MarginContainer.new()
 		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

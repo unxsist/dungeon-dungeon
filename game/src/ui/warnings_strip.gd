@@ -1,9 +1,9 @@
 class_name WarningsStrip
 extends HBoxContainer
-## Notification badges on the console's edge (HellOS) for the problems going on right now (the
-## Boss under attack, intruders, a full Lair, no snacks, not enough gold for payday, strikes,
-## knocked-out staff, a full treasury): a round icon button with a red count bubble, ringed red
-## when urgent and amber otherwise; the tooltip says what's wrong, a click jumps there.
+## Alert badges on the console's edge for the problems going on right now (the Boss under attack,
+## intruders, a full Lair, no snacks, not enough gold for payday, strikes, knocked-out staff, a
+## full treasury): a round brass-rimmed lacquer badge with the icon on it and a red count bubble,
+## red when urgent and amber otherwise; the tooltip says what's wrong, a click jumps there.
 ## compute() is static for tests.
 
 signal jump(tile: Vector2i)
@@ -78,19 +78,21 @@ func _make_chip(key: String) -> Button:
 	b.custom_minimum_size = Vector2(BADGE, BADGE)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var bad := key in ["boss", "intruders"]
-	var rim := UiTheme.BAD if bad else UiTheme.WARN
+	var piece := "badge_round" if bad else "badge_round_warn"
 	for state in ["normal", "hover", "pressed"]:
-		var sb := UiTheme.flat(UiTheme.SURFACE_3 if state == "hover" else UiTheme.SURFACE_2, rim, 2, int(BADGE / 2.0), Vector4.ZERO)
-		sb.shadow_color = Color(rim, 0.35) if bad else Color(0, 0, 0, 0.35)
-		sb.shadow_size = 8 if bad else 4
-		sb.shadow_offset = Vector2(0, 1)
+		var sb := UiTheme.paint(piece + ("_hover" if state == "hover" else ("_pressed" if state == "pressed" else "")), Vector4.ZERO)
+		sb.texture_margin_left = 0
+		sb.texture_margin_top = 0
+		sb.texture_margin_right = 0
+		sb.texture_margin_bottom = 0
 		b.add_theme_stylebox_override(state, sb)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	var pic := TextureRect.new()
 	pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	pic.offset_left = 7
-	pic.offset_top = 7
-	pic.offset_right = -7
-	pic.offset_bottom = -7
+	pic.offset_left = 9
+	pic.offset_top = 9
+	pic.offset_right = -9
+	pic.offset_bottom = -9
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -99,7 +101,7 @@ func _make_chip(key: String) -> Button:
 	count.theme_type_variation = "KbdText"
 	count.add_theme_font_size_override("font_size", 11)
 	count.add_theme_color_override("font_color", Color.WHITE)
-	count.add_theme_stylebox_override("normal", UiTheme.flat(UiTheme.BAD, UiTheme.BG, 2, 999, Vector4(5, 0, 5, 1)))
+	count.add_theme_stylebox_override("normal", UiTheme.bubble())
 	count.position = Vector2(BADGE - 14, -6)
 	count.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(count)

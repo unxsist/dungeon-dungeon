@@ -1,16 +1,16 @@
 class_name CommandButton
 extends Button
-## A tool card in the console's tray (HellOS): icon, name, cost and a keyboard-shortcut badge
-## (a key cap). Two layouts: wide (icon on the left, name and cost beside it) when the tray has
-## room, compact (icon on top) when it hasn't; CommandPanel picks with set_wide(). A toggled card
-## takes the lava accent; an unaffordable one shows its cost in red. Spells: a shutter with the
-## seconds left covers the card while it recharges (cooldown), and a padlock marks one still
+## A tool tile in the console's tray: a paper card (its own paper surface) with the icon on top,
+## the name and the cost under it, and a key-cap badge for its hotkey. (A wide layout, icon on the
+## left, is still there for set_wide().) A toggled tile wears the gold frame with its ember glow; an
+## unaffordable one shows its cost in red. Spells: a lacquer roller blind with the seconds left
+## comes down over the tile while it recharges (cooldown), and a brass padlock marks one still
 ## locked (show_lock).
 
 ## The compact card's size (the tray never makes cards smaller).
-const SIZE := Vector2(102, 80)
-## Cards at least this wide use the wide layout.
-const WIDE_MIN := 150.0
+const SIZE := Vector2(104, 84)
+## Cards at least this wide use the wide layout (the tray keeps tiles narrower: icon on top).
+const WIDE_MIN := 9999.0
 
 var icon_rect: TextureRect
 var name_label: Label
@@ -49,6 +49,7 @@ func _init(title: String, tex: Texture2D, hotkey: String = "", cost_icon_name: S
 	custom_minimum_size = SIZE
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme_type_variation = "ToolCard"
+	UiTheme.paper(self)
 
 	icon_rect = TextureRect.new()
 	icon_rect.texture = tex
@@ -59,6 +60,7 @@ func _init(title: String, tex: Texture2D, hotkey: String = "", cost_icon_name: S
 	name_label.text = title
 	name_label.theme_type_variation = "Bold"
 	name_label.add_theme_font_size_override("font_size", 14)
+	name_label.add_theme_constant_override("line_spacing", -2)
 	name_label.clip_text = true
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -67,7 +69,7 @@ func _init(title: String, tex: Texture2D, hotkey: String = "", cost_icon_name: S
 	_cost_row.add_theme_constant_override("separation", 4)
 	_cost_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cost_icon = TextureRect.new()
-	cost_icon.texture = UiTheme.icon(cost_icon_name)
+	cost_icon.texture = UiTheme.kpi_icon(cost_icon_name)
 	cost_icon.custom_minimum_size = Vector2(16, 16)
 	cost_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	cost_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -82,7 +84,7 @@ func _init(title: String, tex: Texture2D, hotkey: String = "", cost_icon_name: S
 	cost_label.set_meta("fit_width", 72.0)
 	_cost_row.add_child(cost_label)
 	_text = VBoxContainer.new()
-	_text.add_theme_constant_override("separation", 1)
+	_text.add_theme_constant_override("separation", -3)
 	_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_text.add_child(name_label)
 	_text.add_child(_cost_row)
@@ -136,11 +138,11 @@ func _layout(on: bool) -> void:
 		name_label.add_theme_font_size_override("font_size", 14)
 		_cost_row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	else:
-		_box.offset_left = 4
-		_box.offset_right = -4
-		_box.offset_top = 8
-		_box.offset_bottom = -7
-		icon_rect.custom_minimum_size = Vector2(0, 30)
+		_box.offset_left = 5
+		_box.offset_right = -5
+		_box.offset_top = 7
+		_box.offset_bottom = -8
+		icon_rect.custom_minimum_size = Vector2(0, 32)
 		icon_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		_text.alignment = BoxContainer.ALIGNMENT_END
 		_text.size_flags_horizontal = Control.SIZE_FILL
@@ -189,7 +191,7 @@ func set_cost(text: String, ok: bool = true) -> void:
 func show_lock(on: bool) -> void:
 	if on and not _lock_icon:
 		_lock_icon = TextureRect.new()
-		_lock_icon.texture = UiTheme.icon("spell_locked")
+		_lock_icon.texture = UiTheme.paint_tex("padlock") if UiTheme.paint_tex("padlock") else UiTheme.icon("spell_locked")
 		_lock_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_lock_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		_lock_icon.size = Vector2(22, 22)
@@ -200,29 +202,29 @@ func show_lock(on: bool) -> void:
 		_lock_icon.visible = on
 
 
+## The roller blind: lacquer slats from the top down to the brass bar, as far as the cooldown.
 func _draw_shutter() -> void:
 	if cooldown <= 0.0:
 		return
-	var r := Rect2(Vector2(1, 1), Vector2(size.x - 2, (size.y - 2) * cooldown))
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(UiTheme.BG, 0.72)
-	sb.set_corner_radius_all(12)
-	if cooldown < 0.97:
-		sb.corner_radius_bottom_left = 0
-		sb.corner_radius_bottom_right = 0
-	_shutter.draw_style_box(sb, r)
-	_shutter.draw_line(Vector2(8, r.end.y), Vector2(size.x - 8, r.end.y), Color(UiTheme.LAVA_HI, 0.9), 2.0)
+	var r := Rect2(Vector2(3, 3), Vector2(size.x - 6, maxf(10.0, (size.y - 6) * cooldown)))
+	var tex := UiTheme.paint_tex("shutter")
+	if tex:
+		var sb := UiTheme.paint("shutter", Vector4.ZERO, Color(1, 1, 1, 0.94))
+		_shutter.draw_style_box(sb, r)
+	else:
+		_shutter.draw_rect(r, Color(UiTheme.BG, 0.8))
 	if cooldown_text != "":
 		var font := UiTheme.font("title")
 		var fs := 26
 		var w := font.get_string_size(cooldown_text + "s", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var at := Vector2((size.x - w) * 0.5, size.y * 0.5 + fs * 0.35)
+		_shutter.draw_string_outline(font, at, cooldown_text + "s", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 6, Color("2a1210"))
 		_shutter.draw_string(font, at, cooldown_text + "s", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
 
 
 func _restyle() -> void:
 	icon_rect.modulate = Color(0.6, 0.55, 0.55, 0.7) if locked else Color.WHITE
-	cost_label.add_theme_color_override("font_color", UiTheme.BAD if not affordable and not locked else UiTheme.TEXT_2)
+	cost_label.add_theme_color_override("font_color", UiTheme.INK_BAD if not affordable and not locked else UiTheme.INK_2)
 	name_label.modulate = Color(1, 1, 1, 0.55) if locked else Color.WHITE
 
 

@@ -36,8 +36,6 @@ func _ready() -> void:
 	var sb := UiTheme.raised(18, 16)
 	sb.content_margin_left = 22
 	sb.content_margin_right = 26
-	sb.border_color = Color(UiTheme.LAVA, 0.55)
-	sb.border_width_left = 4
 	_bubble.add_theme_stylebox_override("panel", sb)
 	_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_bubble)
