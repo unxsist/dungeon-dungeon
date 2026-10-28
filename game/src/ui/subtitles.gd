@@ -9,7 +9,7 @@ const PATH := "user://subtitles.cfg"
 const ART := "res://assets/ui/tutorial/"
 const WIDTH := 980.0
 ## Lift above the bottom edge (clears the HUD's console and its tab row).
-const BOTTOM := 322.0
+const BOTTOM := 336.0
 const FADE := 0.25
 ## A caption stays at least this long after its line ends, to finish reading.
 const LINGER := 1.2

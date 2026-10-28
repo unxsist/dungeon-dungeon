@@ -189,7 +189,7 @@ func _fit() -> void:
 		for k in rows * columns - shown:
 			var slot := Panel.new()
 			slot.set_meta("filler", true)
-			slot.add_theme_stylebox_override("panel", UiTheme.paint("slot", Vector4.ZERO, Color(1, 1, 1, 0.6)))
+			slot.add_theme_stylebox_override("panel", UiTheme.paint("slot", Vector4.ZERO, Color(1, 1, 1, 0.35)))
 			slot.custom_minimum_size = card_size
 			slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			grid.add_child(slot)

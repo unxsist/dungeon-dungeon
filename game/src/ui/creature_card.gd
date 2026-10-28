@@ -140,7 +140,7 @@ func _ready() -> void:
 		l.custom_minimum_size = Vector2(48, 0)
 		hb.add_child(l)
 		var pb := ProgressBar.new()
-		pb.custom_minimum_size = Vector2(0, 20)
+		pb.custom_minimum_size = Vector2(72, 20)
 		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		pb.show_percentage = false

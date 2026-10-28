@@ -601,10 +601,10 @@ func show_console_tab(tab: Variant) -> void:
 func _build_banner() -> void:
 	_banner = PanelContainer.new()
 	_banner.name = "InfoLine"
-	_banner.add_theme_stylebox_override("panel", UiTheme.paint("sign" if UiTheme.paint_tex("sign") else "tooltip", Vector4(30, 12, 34, 10)))
+	_banner.add_theme_stylebox_override("panel", UiTheme.paint_float("sign", Vector4(30, 12, 34, 10)))
 	UiTheme.paper(_banner)
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(_banner, Control.PRESET_CENTER_TOP, Vector2(0, TOP_H - 4), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
+	_place(_banner, Control.PRESET_CENTER_TOP, Vector2(0, TOP_H + 2), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
 	add_child(_banner)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
@@ -1021,7 +1021,9 @@ func _layout() -> void:
 	_top_right.size = tr
 	_top_right.position = Vector2(w - MARGIN - tr.x, MARGIN)
 	_map_frame.position = Vector2(MARGIN, h - MARGIN - MAP_W)
-	var file_w := DETAIL_W if w >= NAV_FOLD_W else DETAIL_MIN_W
+	# The file takes what the tray's narrowest layout leaves, within DETAIL_MIN_W..DETAIL_W.
+	var tray_min := commands.get_combined_minimum_size().x
+	var file_w := clampf(w - MARGIN - (MARGIN + MAP_W + GAP + tray_min) - GAP, DETAIL_MIN_W, DETAIL_W)
 	var right_h := TICKER_H + _right.get_theme_constant("separation") + FILE_H
 	_right.size = Vector2(file_w, right_h)
 	_right.position = Vector2(w - MARGIN - file_w, h - MARGIN - right_h)
