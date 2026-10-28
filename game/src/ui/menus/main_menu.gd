@@ -379,6 +379,10 @@ func _intro() -> void:
 	mt.tween_property(_mascot, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(0.5)
 	_bubble_panel.modulate.a = 0.0
 	_bubble_panel.create_tween().tween_property(_bubble_panel, "modulate:a", 1.0, 0.25).set_delay(0.9)
+	# The sign-in chime, once per run (coming back from a match is no fresh login).
+	if not Session.has_meta("signed_in"):
+		Session.set_meta("signed_in", true)
+		get_tree().create_timer(0.25).timeout.connect(func() -> void: MenuFx.sfx(self, "ui_signin"))
 
 
 func _say(text: String) -> void:

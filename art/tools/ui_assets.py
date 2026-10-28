@@ -50,9 +50,9 @@ def cut(path: pathlib.Path) -> list[str]:
 
 # HellOS: flat icons that replace the old paper stickers of the same
 # name, and the HellOS art (the Impclip assistant, avatars, app tiles, the spinner, retro bits).
-HELLOS_ICONS = ["hellos_kpi", "hellos_rooms", "hellos_spells", "hellos_traps", "hellos_status", "hellos_events",
-                "hellos_poi"]
-HELLOS_ART = ["hellos_apps", "hellos_specials", "hellos_extra"]
+# (Points of interest keep their paper stickers: they float over the 3D dungeon.)
+HELLOS_ICONS = ["hellos_kpi", "hellos_rooms", "hellos_spells", "hellos_traps", "hellos_status", "hellos_events"]
+HELLOS_ART = ["hellos_apps", "hellos_specials", "hellos_extra", "hellos_fix"]
 
 
 # The generator's transparency sometimes punches holes into solid shapes (a blotch of alpha in a disc):

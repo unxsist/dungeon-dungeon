@@ -23,7 +23,7 @@ const NAV_W := 148.0
 const NAV_H := 32.0
 ## Space between cards; the widest a card grows.
 const GAP := 6.0
-const CARD_MAX_W := 206.0
+const CARD_MAX_W := 236.0
 
 var client: Client
 var hand: HandController

@@ -275,7 +275,7 @@ func open(pause_tree: bool) -> void:
 		await director.prepare_thumbnail()
 	visible = true
 	MenuFx.flutter_in(_card)
-	MenuFx.sfx(self, "ui_whoosh")
+	MenuFx.sfx(self, "ui_lock")
 
 
 func show_settings() -> void:
@@ -302,6 +302,8 @@ func _back() -> void:
 
 
 func close() -> void:
+	if visible:
+		MenuFx.sfx(self, "ui_unlock")
 	visible = false
 	_unpause()
 

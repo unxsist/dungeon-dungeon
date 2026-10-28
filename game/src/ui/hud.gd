@@ -151,15 +151,25 @@ func _ready() -> void:
 	add_child(_debug)
 
 	_connecting = PanelContainer.new()
+	_connecting.theme_type_variation = "CardRaised"
+	_connecting.add_theme_stylebox_override("panel", UiTheme.raised(28, 18))
 	_place(_connecting, Control.PRESET_CENTER, Vector2.ZERO, Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BOTH)
 	var cv := VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 14)
+	cv.add_theme_constant_override("separation", 16)
 	_connecting.add_child(cv)
+	var crow := HBoxContainer.new()
+	crow.add_theme_constant_override("separation", 14)
+	cv.add_child(crow)
+	var spin := HellosSpinner.new()
+	spin.custom_minimum_size = Vector2(40, 40)
+	crow.add_child(spin)
 	_connect_label = Label.new()
-	_connect_label.theme_type_variation = "Title"
-	_connect_label.text = "Connecting to head office..."
-	cv.add_child(_connect_label)
+	_connect_label.theme_type_variation = "Heading"
+	_connect_label.text = "Connecting to Head Office…"
+	_connect_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	crow.add_child(_connect_label)
 	var cancel := Button.new()
+	cancel.theme_type_variation = "GhostButton"
 	cancel.text = "Back to the main menu"
 	cancel.pressed.connect(func() -> void: quit_to_menu.emit())
 	cv.add_child(cancel)
@@ -1099,7 +1109,8 @@ func _process(delta: float) -> void:
 ## --ui-roomcard=ROOM|portal|boss (pins the card of your first such room), --ui-alerts (fake
 ## alerts: a fight off-screen, a pinned memo, minimap pings), --ui-grab=KIND|fighters (grabs
 ## from the Staff tab), --ui-expand=KIND (the Staff tab, with the first of that type picked),
-## --ui-scale=X (Settings > UI scale for this run, 0.75-1.25; not saved).
+## --ui-scale=X (Settings > UI scale for this run, 0.75-1.25; not saved), --ui-error (a refused order:
+## the Hell 95 box).
 func dev(args: Dictionary) -> void:
 	if args.has("ui-scale"):
 		GameSettings.ui_scale = clampf(float(args["ui-scale"]), 0.75, 1.25)
@@ -1168,6 +1179,8 @@ func dev(args: Dictionary) -> void:
 	if args.has("ui-expand"):
 		commands.show_tab(CommandPanel.Tab.STAFF)
 		roster.cycle_kind(int(args["ui-expand"]))
+	if args.has("ui-error"):
+		show_notice("Not enough gold. A Lair tile costs 50.")
 	if args.has("ui-help"):
 		_help.visible = true
 	if args.has("ui-memos"):

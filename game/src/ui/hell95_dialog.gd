@@ -57,7 +57,7 @@ func _init() -> void:
 	close.focus_mode = Control.FOCUS_NONE
 	close.custom_minimum_size = Vector2(22, 20)
 	for st in ["normal", "hover", "pressed", "hover_pressed"]:
-		var sb := (close.get_theme_stylebox(st, "ButtonRetro") as StyleBoxTexture).duplicate() as StyleBoxTexture
+		var sb := (UiTheme.get_theme().get_stylebox(st, "ButtonRetro") as StyleBoxTexture).duplicate() as StyleBoxTexture
 		sb.content_margin_left = 4
 		sb.content_margin_right = 4
 		sb.content_margin_top = 0
@@ -125,7 +125,7 @@ static func ask(parent: Control, title: String, text: String, buttons: Array, cb
 	parent.add_child(d)
 	d._center.call_deferred()
 	d._pop()
-	MenuFx.sfx(parent, "ui_hell95")
+	MenuFx.sfx(parent, "ui_error")
 	return d
 
 
