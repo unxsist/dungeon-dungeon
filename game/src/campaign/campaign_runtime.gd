@@ -214,6 +214,8 @@ func start_mission(c: Client, h: Node, w: Node, n: Node) -> void:
 		SaveGame.register_extra(SAVE_KEY, _save_objectives)
 		if args.has("mission-warmup") and not loaded:
 			_warmup(host, int(float(args["mission-warmup"]) * Defs.TICK_RATE))
+	if world and String(lv["mission"].get("look", "")) == "furnace":  # HEAT: the furnace level runs hot
+		world.add_child(HeatLook.new())
 	if narrator and not loaded:
 		narrator.set("welcome_key", String(lv["mission"].get("say_brief", "")))
 	if hud:

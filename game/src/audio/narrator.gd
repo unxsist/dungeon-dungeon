@@ -48,8 +48,10 @@ const LINES := {
 	"cmp_envy_half": [0.0, 2, true], "cmp_wrath_first": [0.0, 2, true], "cmp_lava_brief": [0.0, 2, true],
 	"cmp_lava_won": [0.0, 4, true], "cmp_lava_lost": [0.0, 4, true], "cmp_lava_bridges": [0.0, 2, true],
 	"cmp_lava_eruption": [0.0, 3, true], "cmp_greed_brief": [0.0, 2, true], "cmp_greed_won": [0.0, 4, true],
-	"cmp_greed_crash": [0.0, 3, true], "cmp_frozen_brief": [0.0, 2, true], "cmp_frozen_won": [0.0, 4, true],
-	"cmp_frozen_arrives": [0.0, 3, true], "cmp_frozen_gone": [0.0, 3, true], "cmp_frozen_drill": [0.0, 3, true],
+	"cmp_greed_crash": [0.0, 3, true],
+	# HEAT part: mission 12, The Burn Rate (the furnace level; was cmp_frozen_*).
+	"cmp_furnace_brief": [0.0, 2, true], "cmp_furnace_won": [0.0, 4, true], "cmp_furnace_arrives": [0.0, 3, true],
+	"cmp_furnace_gone": [0.0, 3, true], "cmp_furnace_drill": [0.0, 3, true],
 	"cmp_new_inspector": [0.0, 3, true], "cmp_limbo_brief": [0.0, 2, true], "cmp_sloth_brief": [0.0, 2, true],
 	"cmp_sloth_won": [0.0, 4, true], "cmp_sloth_lottery": [0.0, 2, true], "cmp_gluttony_brief": [0.0, 2, true],
 	"cmp_gluttony_won": [0.0, 4, true], "cmp_gluttony_two": [0.0, 2, true], "cmp_lust_brief": [0.0, 2, true],

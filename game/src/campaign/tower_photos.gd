@@ -3,8 +3,9 @@ extends Node
 ## Dev tool: photographs every level theme of HQ, lit and up close (under a stand-in ceiling), into
 ## res://assets/ui/campaign/floor_<theme>.jpg. CampaignArt.vignette() falls back to these for
 ## missions without a painted vignette (m<n>), so a new mission's briefing shows its level.
-##   godot --path . -- --campaign --campaign-photos
-## (Needs a renderer: run it windowed, not --headless. Re-import afterwards.)
+##   godot --path . -- --campaign --campaign-photos[=furnace,lava]
+## (Needs a renderer: run it windowed, not --headless. Re-import afterwards.) Each level is lit as
+## warm as it is in the map (TowerView.setup_photo).
 
 const SIZE := Vector2i(720, 720)
 const OUT := "res://assets/ui/campaign/"
@@ -15,7 +16,11 @@ func _ready() -> void:
 
 
 func _shoot() -> void:
-	for theme: String in TowerView.THEMES + ["office"]:
+	var only := String(CampaignRuntime.cmd_args().get("campaign-photos", ""))
+	var themes: Array = TowerView.THEMES + ["office"]
+	if only != "" and only != "true":
+		themes = Array(only.split(","))
+	for theme: String in themes:
 		var vp := SubViewport.new()
 		vp.own_world_3d = true
 		vp.size = SIZE

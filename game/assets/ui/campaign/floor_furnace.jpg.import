@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://mks5re7cfq4y"
-path="res://.godot/imported/floor_frozen.jpg-b7a682daa4565ea5141390e5a56d7ece.ctex"
+uid="uid://cywk2tqm5h42e"
+path="res://.godot/imported/floor_furnace.jpg-69a959610c2cea1fe2590ce360fa3cde.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/campaign/floor_frozen.jpg"
-dest_files=["res://.godot/imported/floor_frozen.jpg-b7a682daa4565ea5141390e5a56d7ece.ctex"]
+source_file="res://assets/ui/campaign/floor_furnace.jpg"
+dest_files=["res://.godot/imported/floor_furnace.jpg-69a959610c2cea1fe2590ce360fa3cde.ctex"]
 
 [params]
 

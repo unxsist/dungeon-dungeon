@@ -689,7 +689,7 @@ func _fill_suite(vb: VBoxContainer) -> void:
 	pill.add_theme_stylebox_override("normal", UiTheme.pill(col, Vector4(9, 1, 9, 2)))
 	head.add_child(pill)
 	vb.add_child(CampaignArt.label("The Executive Suite", "Title", 30))
-	var l := CampaignArt.label("The corner office of the Chief Executive Overlord, at the bottom of everything. Floor-to-ceiling views of the magma, a throne with horns and a globe nobody spins. The Chairman of the Board is right underneath. Avoid eye contact.",
+	var l := CampaignArt.label("The corner office of the Chief Executive Overlord, at the bottom of everything, at 6,660°C. Floor-to-ceiling views of the molten core, a throne with horns and a globe nobody spins. The Chairman of the Board is right underneath. Avoid eye contact.",
 		"Body", 16)
 	l.add_theme_color_override("font_color", UiTheme.TEXT_2)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

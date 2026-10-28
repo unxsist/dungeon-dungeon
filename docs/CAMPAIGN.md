@@ -1,7 +1,7 @@
 # The Corporate Ladder: the campaign curve
 
-Twelve missions, one floor of Hell, Inc.'s HQ tower each, from Limbo at the bottom to the Frozen
-Accounts at the top. The director asked to *grow slowly into the game*: every mission introduces
+Twelve missions, one basement level of Hell, Inc.'s HQ each, from Limbo under the street down to
+The Burn Rate (the furnace, B12) just above the molten core. It gets hotter all the way down. The director asked to *grow slowly into the game*: every mission introduces
 **one to three new things**, lets you use them straight away, and builds on what came before.
 
 ## The inventory
@@ -35,7 +35,7 @@ objective that makes the player use the new thing.
 | 9 | greed | **Mergers & Acquisitions** (Greed Street) | Shredding & Recycling + Temps, Coffee Break, abandoned offices and their ex-employees; random events on | M1–8 | acquire both rivals; *bonus: 2 Temps; claim Lehman Brimstone's Workshop; crack 2 vaults* | two rivals, a market crash |
 | 10 | pride | **Employee of the Month** (Pride Plaza) | Conference Room + Middle Managers, the **Inspector**, Reinforced Door, Alarm Bell | M1–9 | hire a Middle Manager; survive 4 audits; send the Inspector home; *bonus: an Alarm Bell, a Reinforced Door* | four audits |
 | 11 | fraud | **Creative Accounting** (the Fraud Financial District) | HR Office + Legal Counsel, Server Room + IT Support, server heat; **fog and events together** | M1–10 | headhunt 3; hire IT Support; close the rival; *bonus: sign the abandoned HR Office's Legal Counsel* | a rival (Easy, Normal from 10:00), fog, events |
-| 12 | frozen | **Regional Manager** (the Frozen Accounts) | the **Regional Manager** (Archangel) | everything | send the Regional Manager home; close Branch 999 | a rival and three audits |
+| 12 | furnace | **Regional Manager** (The Burn Rate) | the **Regional Manager** (Archangel) | everything | send the Regional Manager home; close Branch 999 | a rival and three audits |
 
 Rules the curve keeps:
 

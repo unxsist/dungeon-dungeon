@@ -8,9 +8,10 @@ Exports game/assets/models/tower_*.glb and, with --preview, renders art/work/tow
 
 The map is a cross-section of the ground: every level is a room dug into the rock, open at the
 front like a doll's house. One model per level theme (tower_floor_<theme>: limbo, sloth,
-gluttony, lust, heresy, envy, wrath, lava, greed, pride, fraud, frozen, and office as the
+gluttony, lust, heresy, envy, wrath, lava, greed, pride, fraud, furnace, and office as the
 fallback); the game hangs one per campaign mission under tower_surface (the street and the
-building) and ends the stack with tower_core (the Executive Suite in the frozen Chairman's head).
+building) and ends the stack with tower_core (the Executive Suite on the head of the Chairman of
+the Board, rising out of the molten core). It gets hotter all the way down.
 tower_strata is the cut face of the ground around them (bands of rock, the shaft, the dressing),
 tower_car the elevator car, tower_tape the "under excavation" dressing of a locked level,
 tower_plaque the grade plaque of a completed one, tower_skyline the city on the horizon.
@@ -27,8 +28,10 @@ Plain colours are baked into vertex colours on three shared materials (paint, gl
 in props.py, so a whole level is one mesh with a handful of surfaces. Prop GLBs from
 game/assets/models/ are imported and baked into the levels where they fit (`put()`).
 Parts created inside `with group(name, pivot):` become separate nodes the game moves (the car's
-Gate and Needle, the Wheel, flames) or lights apart (the strata's bands); empties
-`light_<kind>_<n>` mark lamps and `sign_1` the street sign.
+Gate, Needle and Mercury, the Wheel, the furnace's Fan, the lava Fall) or lights apart (the
+strata's bands); empties `light_<kind>_<n>` mark lamps, `fx_steam_<n>` steam and `sign_1` the
+street sign. Emissive "seam" (pulsing cracks) and "magma" (flowing lava) get the game's
+tower_heat shader.
 """
 import math
 import os
@@ -148,9 +151,9 @@ PALETTE = {
     "cardboard": ((0.74, 0.56, 0.36), 0.9, 0.0),
     "plant": ((0.44, 0.58, 0.18), 0.7, 0.0),
     "terracotta": ((0.8, 0.4, 0.22), 0.85, 0.0),
-    "snow": ((0.95, 0.97, 1.0), 0.6, 0.0),
     "ice": ((0.66, 0.86, 0.97), 0.3, 0.0),
-    "ice_deep": ((0.42, 0.66, 0.86), 0.3, 0.0),
+    "soot": ((0.1, 0.075, 0.07), 0.9, 0.0),
+    "char": ((0.2, 0.13, 0.11), 0.9, 0.0),
     "mirror": ((0.78, 0.88, 0.95), 0.2, 0.0),
     "hazard": ((1.0, 0.78, 0.1), 0.6, 0.0),
     "sheet": ((0.85, 0.88, 0.9), 0.4, 0.0),
@@ -189,9 +192,9 @@ PALETTE = {
     "fraud_wall": ((0.34, 0.42, 0.44), 0.9, 0.0),
     "fraud_low": ((0.2, 0.26, 0.28), 0.9, 0.0),
     "fraud_floor": ((0.3, 0.3, 0.3), 0.95, 0.0),
-    "frozen_wall": ((0.66, 0.82, 0.93), 0.6, 0.0),
-    "frozen_low": ((0.44, 0.62, 0.8), 0.6, 0.0),
-    "frozen_floor": ((0.86, 0.93, 0.98), 0.5, 0.0),
+    "furnace_wall": ((0.3, 0.14, 0.1), 0.9, 0.0),
+    "furnace_low": ((0.13, 0.07, 0.06), 0.9, 0.0),
+    "furnace_floor": ((0.12, 0.08, 0.07), 0.95, 0.0),
     "office_wall": ((0.9, 0.82, 0.66), 0.85, 0.0),
     "office_low": ((0.55, 0.32, 0.2), 0.8, 0.0),
     "office_floor": ((0.5, 0.18, 0.16), 0.95, 0.0),
@@ -217,12 +220,12 @@ PALETTE = {
     "clay_rock": ((0.5, 0.37, 0.25), 0.95, 0.0),
     "grey_rock": ((0.44, 0.43, 0.47), 0.95, 0.0),
     "grey_rock_dark": ((0.32, 0.31, 0.35), 0.95, 0.0),
-    "warm_rock": ((0.52, 0.3, 0.21), 0.95, 0.0),
-    "red_rock": ((0.5, 0.17, 0.13), 0.95, 0.0),
+    "ochre_rock": ((0.66, 0.47, 0.25), 0.95, 0.0),
+    "rust_rock": ((0.56, 0.27, 0.16), 0.95, 0.0),
+    "red_rock": ((0.5, 0.15, 0.11), 0.95, 0.0),
     "lava_rock": ((0.2, 0.11, 0.1), 0.95, 0.0),
-    "ice_rock": ((0.38, 0.47, 0.6), 0.9, 0.0),
-    "frost": ((0.86, 0.93, 1.0), 0.6, 0.0),
-    "ice_shadow": ((0.2, 0.3, 0.42), 0.6, 0.0),
+    "basalt_rock": ((0.12, 0.08, 0.08), 0.9, 0.0),
+    "obsidian": ((0.07, 0.05, 0.06), 0.25, 0.0),
 }
 EMISSIVE = {
     "lamp": ((1.0, 0.8, 0.45), 4.0),
@@ -244,6 +247,11 @@ EMISSIVE = {
     "window_cool": ((0.7, 0.84, 1.0), 0.5),
     "streetlamp": ((1.0, 0.72, 0.38), 5.0),
     "eye": ((1.0, 0.08, 0.03), 1.1),
+    # The heat (TowerView gives these their own shaders: seams pulse, magma flows).
+    "seam": ((1.0, 0.38, 0.08), 3.0),
+    "magma": ((1.0, 0.45, 0.08), 3.0),
+    "molten": ((1.0, 0.86, 0.5), 4.0),
+    "eye_hot": ((1.0, 0.75, 0.3), 6.0),
 }
 # Kept as their own materials in the game (animated, recoloured or see-through).
 KEEP = set(EMISSIVE) | {"gold", "sheet", "strata"}
@@ -1247,33 +1255,102 @@ def fraud():
 
 
 @floor
-def frozen():
-    """The Frozen Accounts: the cold storage. Filing cabinets frozen in ice, icicles, snow
-    drifts, a frozen water cooler and a space heater nobody plugged in."""
-    shell("frozen", light="cold", lamps="panel")
-    for k, x in enumerate((-8.2, -6.4, -4.6)):
-        put("filing_cabinet", (x, 6.9, 0))
-        slab(x - 0.7, x + 0.7, 6.15, 7.65, 0, 2.6 + 0.15 * k, "ice", bevel=0.15)
-    put("water_cooler", (-1.6, 7.1, 0))
-    slab(-2.2, -1.0, 6.5, 7.7, 0, 2.3, "ice", bevel=0.2)
-    desk(2.4, 5.6, top="ice_deep", legs="steel", monitor="screen_blue")
-    for k in range(4):                                                        # papers frozen mid-air
-        box((0.4, 0.04, 0.5), (1.4 + k * 0.6, 6.0, 2.4 + 0.3 * (k % 2)), "paper", bevel=0.0, rot=(0.3, 0.2 * k, 0.4 * k))
-    # Snow drifts in the corners and along the back.
-    for (x, y, r, sz) in ((-9.0, 2.0, 1.4, 0.5), (8.8, 7.0, 1.6, 0.6), (5.6, 7.4, 1.1, 0.4), (-5.0, 3.0, 0.9, 0.3)):
-        ball(r, (x, y, 0), "snow", scale=(1.4, 1.0, sz), seg=16)
-    # Icicles along the ceiling front edge and the cornice.
-    rnd = random.Random(3)
-    for k in range(26):
-        x = -9.6 + k * 0.76
-        h = rnd.uniform(0.3, 0.9)
-        cyl(0.12, h, (x, DD - 0.3, ROOM_H - h), "ice", verts=6, r2=0.0, bevel=0.0, rot=(math.pi, 0, 0))
-    # The space heater, unplugged.
-    slab(6.6, 7.8, 2.8, 3.4, 0, 1.2, "iron", bevel=0.06)
+def furnace():
+    """The Burn Rate: the furnace room, the hottest office in the company. The floor glows
+    through its cracks, filing cabinets melt into puddles, the water cooler boils, a desk has
+    gone red-hot (hot desking), the wall thermometer has burst and a fan turns bravely at it,
+    doing nothing (`Fan`: the game spins it). The thermostat is at maximum, with a sticky note."""
+    shell("furnace", light="dim", lamps="none")
+    # The floor: charred, cracked, glowing through, with a hole of magma at the front.
+    rnd = random.Random(12)
+    for (x, y, steps) in ((-7.5, 1.0, 6), (-2.0, 0.6, 7), (3.5, 1.4, 6), (7.0, 0.8, 5), (0.5, 4.2, 5)):
+        q = (x, y)
+        for k in range(steps):
+            n = (q[0] + rnd.uniform(-1.3, 1.3), q[1] + rnd.uniform(0.5, 1.1))
+            if n[1] > DD - 0.4:
+                break
+            rod((q[0], q[1], 0.03), (n[0], n[1], 0.03), 0.07, "seam", verts=6)
+            q = n
+    ball(1.1, (-4.6, 1.5, -0.02), "magma", scale=(1.5, 0.7, 0.08), seg=16)
+    for k in range(7):
+        a = k * math.tau / 7 + rnd.uniform(-0.2, 0.2)
+        ball(0.32, (-4.6 + math.cos(a) * 1.75, 1.5 + math.sin(a) * 0.85, 0.02), "char", scale=(1.3, 1.0, 0.3), seg=8)
+    # Glowing seams down the back wall: the heat coming through.
+    for (x, z) in ((-1.4, 5.0), (6.2, 4.8), (-9.0, 4.4)):
+        q = (x, z)
+        for k in range(4):
+            n = (q[0] + rnd.uniform(-0.5, 0.5), q[1] - rnd.uniform(0.6, 1.0))
+            rod((q[0], DD - 0.12, q[1]), (n[0], DD - 0.12, n[1]), 0.05, "seam", verts=6)
+            q = n
+    # Three filing cabinets melting into puddles (sagging tops, drips, a glowing puddle each).
+    for k, x in enumerate((-8.6, -7.1, -5.7)):
+        h = (1.7, 1.25, 0.8)[k]
+        lean = (0.0, -0.08, 0.14)[k]
+        box((0.9, 0.8, h), (x, 7.0, h / 2), "grey", bevel=0.08, rot=(0, lean, 0))
+        ball(0.55, (x + lean * h * 0.5, 7.0, h - 0.02), "grey", scale=(0.95, 0.85, 0.45), seg=14)
+        for j in range(2):
+            box((0.36, 0.06, 0.08), (x + lean * h * (0.3 + 0.3 * j), 6.58, h * (0.32 + 0.33 * j)), "chrome", bevel=0.01,
+                rot=(0, lean, 0))
+        for j in range(3):
+            dx = -0.3 + j * 0.3
+            ln = 0.25 + 0.3 * ((j + k) % 3)
+            rod((x + dx, 6.56, h - 0.15), (x + dx, 6.56, h - 0.15 - ln), 0.06, "grey", verts=6, r2=0.04)
+        ball(0.75, (x + 0.1, 6.5, 0.0), "grey", scale=(1.25, 0.8, 0.08), seg=14)
+        ball(0.4, (x + 0.1, 6.4, 0.03), "hot_metal", scale=(1.3, 0.8, 0.06), seg=10)
+    # The water cooler, boiling: bubbles in the bottle and a little steam.
+    put("water_cooler", (-3.4, 7.1, 0))
+    for (dx, z, r) in ((-0.1, 1.85, 0.08), (0.12, 2.05, 0.06), (0.0, 2.25, 0.1), (-0.14, 2.45, 0.05)):
+        ball(r, (-3.4 + dx, 6.75, z), "white", seg=8)
+    marker("fx_steam_1", (-3.4, 7.1, 2.9))
+    # Hot desking: a desk gone red-hot, its monitor drooping over the edge, the chair a puddle.
+    slab(-0.6, 2.8, 5.6, 6.8, 1.0, 1.12, "hot_metal", bevel=0.02)
+    for x in (-0.45, 2.65):
+        slab(x - 0.07, x + 0.07, 5.7, 6.7, 0.0, 1.0, "iron_dark", bevel=0.02)
+    box((0.95, 0.1, 0.62), (1.0, 6.25, 1.5), "grey_dark", bevel=0.06, rot=(math.radians(-18), 0.25, 0))
+    box((0.8, 0.04, 0.48), (1.0, 6.18, 1.5), "screen", bevel=0.0, rot=(math.radians(-18), 0.25, 0))
+    rod((1.3, 5.75, 1.15), (1.32, 5.62, 0.6), 0.05, "grey_dark", verts=6, r2=0.03)
+    ball(0.6, (1.2, 4.7, 0.0), "black", scale=(1.2, 0.9, 0.14), seg=12)
+    rod((1.2, 4.9, 0.05), (1.4, 5.1, 0.7), 0.04, "iron", verts=6)
+    # The wall thermometer, burst at the top, and the fan turning bravely at it.
+    tx = 5.0
+    slab(tx - 0.3, tx + 0.3, DD - 0.12, DD - 0.04, 1.4, 4.6, "cream", bevel=0.05)
+    cyl(0.1, 2.9, (tx, DD - 0.18, 1.6), "red", verts=10, bevel=0.0)
+    ball(0.3, (tx, DD - 0.18, 1.6), "red", seg=12)
+    ball(0.38, (tx, DD - 0.22, 4.75), "red", scale=(1.3, 0.6, 0.9), seg=12)
+    for (dx, ln) in ((-0.25, 0.7), (0.2, 1.1), (0.05, 0.4)):
+        rod((tx + dx, DD - 0.22, 4.6), (tx + dx, DD - 0.22, 4.6 - ln), 0.05, "red", verts=6, r2=0.03)
+    for k in range(6):
+        slab(tx + 0.12, tx + 0.26, DD - 0.13, DD - 0.11, 1.9 + k * 0.45, 1.94 + k * 0.45, "black", bevel=0.0)
+    fx, fy = 3.2, 4.4
+    cyl(0.4, 0.08, (fx, fy, 0), "iron_dark", verts=14, bevel=0.0)
+    rod((fx, fy, 0.05), (fx, fy, 2.4), 0.05, "chrome")
+    box((0.32, 0.4, 0.3), (fx, fy + 0.2, 2.5), "grey_light", bevel=0.06)
+    hx, hy = _a(fx, fy - 0.05)
+    with group("Fan", (hx, hy, 2.55)), _raw():
+        ring(0.62, 0.025, (hx, hy, 2.55), "chrome", rot=(math.radians(90), 0, 0), seg=20)
+        ball(0.11, (hx, hy - 0.04, 2.55), "grey_light", seg=8)
+        for k in range(3):
+            a = k * math.tau / 3
+            box((0.5, 0.03, 0.2), (hx + math.cos(a) * 0.3, hy, 2.55 + math.sin(a) * 0.3), "teal", bevel=0.02,
+                rot=(0.35, -a, 0))
+    ring(0.62, 0.025, (fx, fy - 0.12, 2.55), "chrome", rot=(math.radians(90), 0, 0), seg=20)
+    # The thermostat at maximum, with a sticky note on it.
+    slab(7.4, 8.2, DD - 0.12, DD - 0.04, 2.6, 3.4, "beige", bevel=0.04)
+    cyl(0.25, 0.08, (7.8, DD - 0.12, 3.0), "red", verts=14, bevel=0.0, rot=(math.radians(90), 0, 0))
+    slab(7.75, 7.85, DD - 0.22, DD - 0.18, 3.0, 3.24, "black", bevel=0.0)
+    box((0.5, 0.03, 0.5), (8.45, DD - 0.16, 3.25), "yellow", bevel=0.0, rot=(0, 0.2, 0))
+    # A dead plant, and papers that have curled up in the heat.
+    cyl(0.32, 0.6, (8.9, 3.0, 0), "terracotta", verts=14, r2=0.24)
     for k in range(4):
-        slab(6.75 + k * 0.28, 6.85 + k * 0.28, 2.75, 2.8, 0.2, 1.0, "iron_dark", bevel=0.0)
-    rod((7.8, 3.1, 0.3), (8.6, 2.0, 0.02), 0.03, "black")
-    plant(9.0, 4.4, s=0.9, leaf="ice_deep")
+        rod((8.9, 3.0, 0.55), (8.9 + math.cos(k * 1.6) * 0.45, 3.0 + math.sin(k * 1.6) * 0.3, 1.2 + 0.15 * k), 0.035, "char",
+            verts=5)
+    papers(6.6, 2.0, n=6, seed=9, spread=1.0)
+    # A single caged work light in place of the ceiling panels (they melted).
+    rod((-1.0, 3.6, ROOM_H), (-1.0, 3.6, ROOM_H - 0.9), 0.03, "black")
+    ball(0.22, (-1.0, 3.6, ROOM_H - 1.05), "lamp", seg=10)
+    ring(0.25, 0.025, (-1.0, 3.6, ROOM_H - 1.05), "iron_dark", seg=10)
+    ring(0.25, 0.025, (-1.0, 3.6, ROOM_H - 1.05), "iron_dark", rot=(math.radians(90), 0, 0), seg=10)
+    marker("light_lava_3", (-4.6, 1.8, 0.7))
 
 
 # --- the surface, the strata, the core ----------------------------------------------------
@@ -1442,16 +1519,20 @@ def surface():
 
 # --- the strata ----
 
-# The bands of rock, top down: [name, top z, chunk colour]. The strata shader
-# (game/shaders/tower_strata.gdshader) draws the same bands on the cut face (keep in step).
+# The bands of rock, top down: [name, top z, chunk colour]. It gets hotter all the way down: cool
+# grey under the street, warm ochre, rust, red, glowing basalt, orange magma and the white-hot
+# molten core. The strata shader (game/shaders/tower_strata.gdshader) draws the same bands on the
+# cut face (keep in step).
 BANDS = [
     ("soil", 0.0, "soil_rock"),
     ("clay", -2.6, "clay_rock"),
     ("grey", -6.0, "grey_rock"),
-    ("warm", -23.4, "warm_rock"),
-    ("red", -41.0, "red_rock"),
-    ("lava", -50.2, "lava_rock"),
-    ("ice", -77.0, "ice_rock"),
+    ("ochre", -17.6, "ochre_rock"),
+    ("rust", -31.0, "rust_rock"),
+    ("red", -44.4, "red_rock"),
+    ("basalt", -57.8, "basalt_rock"),
+    ("magma", -71.2, "lava_rock"),
+    ("molten", -86.0, "obsidian"),
 ]
 
 
@@ -1471,7 +1552,7 @@ def _group_of(z: float) -> str:
         return "Warm"
     if z > level_z(11) - SLAB - 0.01:
         return "Lava"
-    return "Ice"
+    return "Molten"
 
 
 def chunk(x, z, r, material=None, seed=1, sx=1.3, sz=0.8, out=0.32):
@@ -1487,15 +1568,15 @@ def chunk(x, z, r, material=None, seed=1, sx=1.3, sz=0.8, out=0.32):
 
 
 def crack(x, z, steps, seed, down=True, r=0.05):
-    """A glowing seam on the cut face."""
+    """A glowing seam on the cut face (material "seam": the game pulses it)."""
     rnd = random.Random(seed)
     q = (x, z)
     for k in range(steps):
         n = (q[0] + rnd.uniform(-0.9, 0.9), q[1] + (-1 if down else 1) * rnd.uniform(0.35, 0.8))
-        rod((q[0], -FACE - 0.03, q[1]), (n[0], -FACE - 0.03, n[1]), r * (1.0 - 0.5 * k / steps), "coals", verts=6)
+        rod((q[0], -FACE - 0.03, q[1]), (n[0], -FACE - 0.03, n[1]), r * (1.0 - 0.5 * k / steps), "seam", verts=6)
         if rnd.random() < 0.3:
             m = (n[0] + rnd.uniform(-0.8, 0.8), n[1] - rnd.uniform(0.2, 0.5))
-            rod((n[0], -FACE - 0.03, n[1]), (m[0], -FACE - 0.03, m[1]), r * 0.5, "coals", verts=6)
+            rod((n[0], -FACE - 0.03, n[1]), (m[0], -FACE - 0.03, m[1]), r * 0.5, "seam", verts=6)
         q = n
 
 
@@ -1507,7 +1588,7 @@ def pipe_end(x, z, r, rim, inner="black"):
 
 def level_frame(n: int) -> None:
     """The lining of level n's opening, by depth: mine timbers near the top, then a concrete
-    bunker frame, riveted iron in the lava, frosted steel with icicles at the bottom."""
+    bunker frame, riveted iron in the basalt, and red-hot iron at the bottom (B12)."""
     z0 = level_z(n)
     z1 = z0 + ROOM_H
     y = -FACE
@@ -1549,17 +1630,21 @@ def level_frame(n: int) -> None:
             ball(0.06, (-w + 0.2 + k * (2 * w - 0.4) / 13, y - 0.38, z1 + 0.25), "iron", seg=8)
         box((1.6, 0.06, 0.32), (w - 1.6, y - 0.38, z1 + 0.07), "hazard", bevel=0.0)
     else:
+        # Heavy iron gone red-hot: glowing along its inner edges, rivets like coals, and a sagging
+        # strip of caution tape.
         for s in (-1, 1):
-            slab(s * w - 0.36, s * w + 0.16, y - 0.3, y + 0.25, z0, z1, "steel", bevel=0.05)
-            ball(0.7, (s * (w + 0.1), y - 0.2, z0 + 0.05), "snow", scale=(1.3, 0.8, 0.5), seg=12)
-        slab(-w - 0.5, w + 0.5, y - 0.34, y + 0.25, z1 - 0.28, z1 + 0.35, "steel", bevel=0.05)
-        for k in range(7):
-            ball(0.55, (-w + 0.3 + k * (2 * w - 0.6) / 6, y - 0.08, z1 + 0.35), "snow", scale=(1.6, 0.8, 0.45), seg=12)
-        rnd = random.Random(n)
-        for k in range(22):
-            x = -w + 0.2 + k * (2 * w - 0.4) / 21
-            h = rnd.uniform(0.25, 0.8)
-            cyl(0.09, h, (x, y - 0.18, z1 - 0.28 - h), "ice", verts=6, r2=0.0, bevel=0.0, rot=(math.pi, 0, 0))
+            slab(s * w - 0.32, s * w + 0.32, y - 0.34, y + 0.28, z0, z1, "iron_dark", bevel=0.04)
+            e = s * (w - 0.32)
+            slab(min(e, e - s * 0.1), max(e, e - s * 0.1), y - 0.37, y - 0.3, z0, z1 - 0.3, "hot_metal", bevel=0.0)
+            for k in range(7):
+                ball(0.07, (s * w, y - 0.38, z0 + 0.4 + k * 0.68), "coals", seg=8)
+        slab(-w - 0.45, w + 0.45, y - 0.38, y + 0.28, z1 - 0.32, z1 + 0.42, "iron_dark", bevel=0.04)
+        slab(-w + 0.32, w - 0.32, y - 0.41, y - 0.34, z1 - 0.32, z1 - 0.22, "hot_metal", bevel=0.0)
+        for k in range(14):
+            ball(0.07, (-w + 0.2 + k * (2 * w - 0.4) / 13, y - 0.42, z1 + 0.22), "coals", seg=8)
+        for k in range(6):
+            box((0.6, 0.05, 0.26), (-w + 1.2 + k * 0.62, y - 0.43, z1 - 0.62 - 0.12 * math.sin(k * 0.6)),
+                "hazard" if k % 2 == 0 else "black", bevel=0.0, rot=(0, 0.1 * (k - 2.5), 0))
 
 
 def _cavity(x0, x1, z0, z1, depth, rim, seed):
@@ -1575,17 +1660,27 @@ def _cavity(x0, x1, z0, z1, depth, rim, seed):
         k += 2
 
 
+# The lava fall: a cleft in the rock right beside the shaft (x FALL_X0..FALL_X1), lava pouring
+# from a crack at B8 down into the molten core.
+FALL_X0 = SHAFT_X0 - 1.5
+FALL_X1 = SHAFT_X0 - 0.2
+FALL_TOP = -52.6
+FALL_BOTTOM = -90.0
+FALL_D = 1.9           # how deep the cleft goes into the face
+
+
 @floor
 def strata():
     """The ground under the street, cut open: the face of every band of rock from the paving
     down past the core, with holes for the shaft and the levels (laid out for COUNT levels, see
     level_z()). The face uses the "strata" material (the game draws the bands with
-    tower_strata.gdshader; vertex colours darken parts like the shaft's back wall). Dressed by
-    depth: pipes and cables cut across, a tree's roots and a sewer under the street; a buried
-    filing cabinet and an ammonite in the grey rock; a fossilised employee and glowing seams in
-    the red; a lava river in a cave beside the shaft and magma pockets in the lava band; ice
-    crystals and frost at the bottom. Each level's opening is lined for its depth (level_frame).
-    Four nodes by depth (Upper, Warm, Lava, Ice) so lamps only reach their part."""
+    tower_strata.gdshader; vertex colours darken parts like the shaft's back wall). It gets
+    hotter all the way down. Dressed by depth: pipes and cables cut across, a tree's roots and a
+    sewer under the street; a buried filing cabinet and an ammonite in the grey rock; a
+    fossilised employee and the first warm seams in the ochre and rust; glowing seams, magma
+    pockets and the lava fall beside the shaft (`Fall`, in its cleft) in the basalt; crusts of
+    obsidian floating on the molten core. Each level's opening is lined for its depth
+    (level_frame). Nodes by depth (Upper, Warm, Lava, Molten) so lamps only reach their part."""
     core = COUNT + 1
     rows = [("top", level_z(1) + ROOM_H, -0.2)]
     for n in range(1, COUNT + 1):
@@ -1594,17 +1689,18 @@ def strata():
     rows.append((core, level_z(core) - SLAB, level_z(core) + ROOM_H))
     rows.append(("bottom", BOTTOM, level_z(core) - SLAB))
     back = BACK + 2.0
-    river = 9
-    cx0, cx1 = -34.0, -19.5
     for key, z0, z1 in rows:
         with group(_group_of((z0 + z1) / 2)):
-            if key == river:
-                cz0, cz1 = level_z(river) + 0.2, level_z(river) + 4.6
-                slab(-EARTH_W, cx0, -FACE, back, z0, z1, "strata", bevel=0.0)
-                slab(cx1, SHAFT_X0, -FACE, back, z0, z1, "strata", bevel=0.0)
-                slab(cx0, cx1, -FACE, back, z0, cz0, "strata", bevel=0.0)
-                slab(cx0, cx1, -FACE, back, cz1, z1, "strata", bevel=0.0)
-                slab(cx0, cx1, 3.0, back, cz0, cz1, "strata_dark", bevel=0.0)
+            # Left of the shaft, with the lava fall's cleft cut out where it passes.
+            f0, f1 = max(z0, FALL_BOTTOM), min(z1, FALL_TOP)
+            if f0 < f1:
+                slab(-EARTH_W, FALL_X0, -FACE, back, z0, z1, "strata", bevel=0.0)
+                slab(FALL_X1, SHAFT_X0, -FACE, back, z0, z1, "strata", bevel=0.0)
+                if f0 > z0:
+                    slab(FALL_X0, FALL_X1, -FACE, back, z0, f0, "strata", bevel=0.0)
+                if f1 < z1:
+                    slab(FALL_X0, FALL_X1, -FACE, back, f1, z1, "strata", bevel=0.0)
+                slab(FALL_X0, FALL_X1, -FACE + FALL_D, back, f0, f1, "strata_dark", bevel=0.0)
             else:
                 slab(-EARTH_W, SHAFT_X0, -FACE, back, z0, z1, "strata", bevel=0.0)
             slab(ROOM_W, EARTH_W, -FACE, back, z0, z1, "strata", bevel=0.0)
@@ -1626,37 +1722,37 @@ def strata():
                 slab(x - 0.16, x + 0.16, -FACE - 0.1, -FACE + 0.25, z0, z1, "iron_dark", bevel=0.0)
             if isinstance(key, int) and key <= COUNT:
                 level_frame(key)
-    # The river cave beside the shaft: lava in a channel, crust floating on it, stalactites and
-    # a lava fall from a crack in the cave roof.
+    # The lava fall (its own node: the game flows it), from a glowing crack at B8 into the core.
+    with group("Fall"):
+        fx = (FALL_X0 + FALL_X1) / 2
+        fw = FALL_X1 - FALL_X0
+        slab(FALL_X0 + 0.12, FALL_X1 - 0.12, -FACE + FALL_D - 0.7, -FACE + FALL_D, FALL_BOTTOM, FALL_TOP - 0.3,
+             "magma", bevel=0.0)
+        # The spout: a lip of lava curling out of the crack at the top.
+        ball(fw * 0.5, (fx, -FACE + FALL_D - 0.6, FALL_TOP - 0.5), "magma", scale=(1.0, 0.7, 0.45), seg=12)
     with group("Lava"):
-        cz0, cz1 = level_z(river) + 0.2, level_z(river) + 4.6
-        slab(cx0, cx1, -FACE + 0.1, 3.0, cz0, cz0 + 0.6, "coals", bevel=0.0)
-        rnd = random.Random(31)
-        for k in range(6):
-            x = cx0 + 1.2 + k * (cx1 - cx0 - 2.4) / 5 + rnd.uniform(-0.5, 0.5)
-            slab(x - rnd.uniform(0.4, 0.9), x + rnd.uniform(0.4, 0.9), rnd.uniform(-1.0, 0.6), rnd.uniform(1.4, 2.6),
-                 cz0 + 0.6, cz0 + 0.68, "lava_rock", bevel=0.03)
-        for k in range(9):
-            x = cx0 + 0.8 + k * (cx1 - cx0 - 1.6) / 8 + rnd.uniform(-0.3, 0.3)
-            h = rnd.uniform(0.5, 1.5)
-            cyl(rnd.uniform(0.2, 0.35), h, (x, rnd.uniform(0.0, 2.4), cz1 - h), "lava_rock", verts=7, r2=0.02, bevel=0.0,
-                rot=(math.pi, 0, 0))
-        fx = cx1 - 3.2
-        slab(fx - 0.35, fx + 0.35, 2.3, 2.9, cz0 + 0.5, cz1, "coals", bevel=0.1)
-        ball(0.7, (fx, 2.3, cz0 + 0.6), "coals", scale=(1.4, 1.0, 0.3), seg=12)
-        _cavity(cx0, cx1, cz0, cz1, 3.0, "lava_rock", 70)
-        marker("light_lava_9", ((cx0 + cx1) / 2, 0.0, cz0 + 1.6))
+        for (x, z, r, seed) in ((fx, FALL_TOP + 0.3, 0.75, 71), (fx - 0.9, FALL_TOP - 0.6, 0.6, 72),
+                                (fx + 0.6, FALL_TOP + 0.5, 0.5, 73)):
+            chunk(x, z, r, "basalt_rock", seed=seed)
+        crack(fx - 0.3, FALL_TOP + 3.2, 4, 74, r=0.06)
+        for k in range(9):                                      # dark lips along the cleft's edges
+            z = FALL_TOP - 2.0 - k * 3.6
+            for side, x in ((0, FALL_X0 - 0.05), (1, FALL_X1 + 0.05)):
+                chunk(x, z + (0.9 if side else 0.0), 0.32, "basalt_rock" if z > -71.2 else "lava_rock", seed=80 + k * 2 + side,
+                      sx=0.7, sz=1.5, out=0.22)
         # Magma pockets on the right, rimmed with dark rock.
-        for (x, z, r, seed) in ((22.0, level_z(10) + 2.4, 1.7, 3), (33.0, level_z(11) + 4.8, 1.1, 5), (17.0, level_z(8) + 0.5, 0.9, 9)):
-            ball(r, (x, -FACE + 0.05, z), "coals", scale=(1.3, 0.35, 0.8), seg=16)
+        for (x, z, r, seed) in ((22.0, level_z(10) + 2.4, 1.7, 3), (33.0, level_z(11) + 4.8, 1.1, 5), (17.0, level_z(9) + 0.5, 0.9, 9),
+                                (-24.0, level_z(10) + 4.0, 1.3, 11)):
+            ball(r, (x, -FACE + 0.05, z), "magma", scale=(1.3, 0.35, 0.8), seg=16)
             rnd = random.Random(seed)
             for k in range(7):
                 a = k * math.tau / 7 + rnd.uniform(-0.2, 0.2)
-                chunk(x + math.cos(a) * r * 1.45, z + math.sin(a) * r * 0.95, r * 0.42, "lava_rock", seed=seed * 10 + k)
+                chunk(x + math.cos(a) * r * 1.45, z + math.sin(a) * r * 0.95, r * 0.42, "basalt_rock", seed=seed * 10 + k)
         for (x, z, steps, seed) in ((-26.0, level_z(8) + 4.0, 7, 41), (14.5, level_z(9) + 5.0, 6, 42),
                                     (-38.0, level_z(10) + 3.0, 8, 43), (28.0, level_z(11) + 1.0, 5, 44),
-                                    (-22.0, level_z(11) + 5.5, 6, 45)):
-            crack(x, z, steps, seed, r=0.07)
+                                    (-22.0, level_z(11) + 5.5, 6, 45), (13.0, level_z(10) + 1.5, 6, 46),
+                                    (-19.5, level_z(9) + 2.5, 5, 47), (36.0, level_z(9) + 3.0, 6, 48)):
+            crack(x, z, steps, seed, r=0.055)
         for (x, z, r, seed) in ((-18.0, level_z(8) + 1.2, 0.9, 51), (12.0, level_z(10) + 4.6, 0.8, 52),
                                 (-30.0, level_z(11) + 0.8, 1.1, 53)):
             chunk(x, z, r, seed=seed)
@@ -1732,32 +1828,29 @@ def strata():
                                 (-35.0, level_z(2) + 2.0, 1.2, 83), (36.0, level_z(3) + 1.5, 1.0, 84),
                                 (-20.0, level_z(3) + 4.6, 0.7, 85)):
             chunk(x, z, r, seed=seed)
-    # Ice: crystal clusters and frosted rocks.
-    with group("Ice"):
-        for (x, z, s, seed) in ((-27.0, level_z(12) + 1.0, 1.0, 91), (20.0, level_z(12) + 3.5, 0.8, 92),
-                                (31.0, level_z(core) - 4.0, 1.2, 93), (-36.0, level_z(core) + 1.0, 0.9, 94)):
-            rnd = random.Random(seed)
-            for k in range(5):
-                h = s * rnd.uniform(1.2, 2.6)
-                tilt = rnd.uniform(-0.6, 0.6)
-                cx = x + rnd.uniform(-0.8, 0.8) * s
-                cyl(0.3 * s, h, (cx, -FACE - 0.1, z), "ice" if k % 2 else "ice_deep", verts=6, r2=0.05 * s, bevel=0.02,
-                    rot=(0, tilt, 0))
+    # Molten: hot seams in the magma, and crusts of obsidian drifting on the molten core.
+    with group("Molten"):
+        for (x, z, steps, seed) in ((-25.0, level_z(12) + 4.5, 6, 101), (19.0, level_z(12) + 2.5, 5, 102),
+                                    (32.0, level_z(11) - 0.5, 6, 103), (-36.0, level_z(12) + 1.0, 7, 104)):
+            crack(x, z, steps, seed, r=0.065)
         for (x, z, r, seed) in ((-18.5, level_z(12) + 4.0, 0.9, 95), (14.0, level_z(12) + 0.6, 0.8, 96)):
             chunk(x, z, r, seed=seed)
+        for (x, z, r, seed) in ((-31.0, level_z(core) - 1.0, 1.6, 111), (27.0, level_z(core) + 2.5, 1.3, 112),
+                                (-21.0, level_z(core) - 6.5, 1.0, 113), (35.0, level_z(core) - 7.0, 1.8, 114)):
+            chunk(x, z, r, "obsidian", seed=seed, sx=1.9, sz=0.45, out=0.2)
 
 
 @floor
 def core():
     """The core, under the last level: the Executive Suite (the CEO's office: a throne with
-    horns, a globe, a bar cart, windows onto the ice) set in the head of the Chairman of the
-    Board, frozen here since the Fall: his horns rise out of the ice on both sides of the suite
-    and his eyes glow red under its floor. A gilt frame lines the opening."""
+    horns, a globe, a bar cart, windows onto the molten core) set on the head of the Chairman of
+    the Board, who rises out of the magma: his horns climb on both sides of the suite and his
+    eyes burn under its floor. A gilt frame lines the opening."""
     shell("exec", lamps="none", light="warm")
-    # Floor-to-ceiling windows on the back wall: the ice beyond.
+    # Floor-to-ceiling windows on the back wall: the molten core beyond.
     for k in range(5):
         x = -8.0 + k * 4.0
-        slab(x - 1.6, x + 1.6, DD - 0.08, DD - 0.02, 1.0, 4.7, "holy_glow", bevel=0.0)
+        slab(x - 1.6, x + 1.6, DD - 0.08, DD - 0.02, 1.0, 4.7, "molten", bevel=0.0)
         slab(x - 1.75, x + 1.75, DD - 0.14, DD - 0.04, 0.85, 1.0, "gold", bevel=0.02)
         slab(x - 1.75, x + 1.75, DD - 0.14, DD - 0.04, 4.7, 4.85, "gold", bevel=0.02)
         for s in (-1, 1):
@@ -1798,43 +1891,71 @@ def _chairman():
         cyl(0.36, 0.5, (s * (w - 0.13), y - 0.1, ROOM_H - 0.05), "gold", verts=8, r2=0.2)
     slab(-w - 0.6, w + 0.6, y - 0.4, y + 0.25, ROOM_H - 0.3, ROOM_H + 0.45, "gold", bevel=0.06)
     slab(-2.4, 2.4, y - 0.46, y - 0.38, ROOM_H - 0.18, ROOM_H + 0.33, "red_dark", bevel=0.03)
-    # The horns: out of the ice beside the suite, curving up and in.
     hc = -2.5
+    # His head, a dark crust of rock risen out of the white-hot core, the suite on his crown: the
+    # temples rise beside the shaft and the suite, then cheekbones, a long jaw and a clean chin
+    # (a smooth curve through a few points, so the outline doesn't step).
+    key = [(0.0, -1.6), (11.6, -1.6), (12.9, -1.0), (14.1, 0.7), (15.3, -0.4), (16.0, -2.6), (15.7, -4.9),
+           (14.6, -7.0), (12.7, -8.8), (10.2, -10.3), (7.4, -11.4), (4.6, -12.1), (2.2, -12.45), (0.0, -12.55)]
+    half = [(x, _hz(z)) for x, z in _smooth(key, 5)]
+    head = [(hc + x, z) for x, z in half] + [(hc - x, z) for x, z in reversed(half[1:-1])]
+    plate(list(reversed(head)), y - 0.03, 0.05, "obsidian", bevel=0.0)
+    # Glowing cracks in the crust.
+    rnd = random.Random(17)
+    for (x, z, steps, seed) in ((-11.5, -5.6, 4, 121), (11.0, -5.0, 4, 122), (-6.4, -9.4, 3, 123), (6.8, -9.8, 3, 124),
+                                (-13.2, -1.2, 3, 125), (12.4, -1.0, 3, 126)):
+        rnd = random.Random(seed)
+        q = (hc + x, _hz(z))
+        for k in range(steps):
+            n = (q[0] + rnd.uniform(-0.7, 0.7), q[1] - rnd.uniform(0.4, 0.8))
+            rod((q[0], y - 0.06, q[1]), (n[0], y - 0.06, n[1]), 0.07 * (1.0 - 0.4 * k / steps), "seam", verts=6)
+            q = n
+    # Heavy brows and a long, unimpressed mouth, glowing from inside.
+    mouth = [(hc + x, _hz(-9.1 - 0.025 * x * x)) for x in (-5.0, -3.3, -1.6, 0.0, 1.6, 3.3, 5.0)]
+    for (x0, z0), (x1, z1) in zip(mouth, mouth[1:]):
+        rod((x0, y - 0.07, z0), (x1, y - 0.07, z1), 0.13, "magma", verts=8)
+    # His eyes, under the suite's floor: two white-hot slits, frowning, under brows of crust.
     for s in (-1, 1):
-        base = Vector((hc + s * 14.2, y - 0.4, -4.0))
+        box((2.9, 0.12, 0.5), (hc + s * 3.7, y - 0.07, _hz(-4.7)), "eye_hot", bevel=0.06, rot=(0, s * math.radians(13), 0))
+        box((3.6, 0.3, 0.6), (hc + s * 3.6, y - 0.2, _hz(-3.75)), "basalt_rock", bevel=0.1, rot=(0, s * math.radians(19), 0))
+    # The horns: black, ringed with glowing bands, curving up and in on both sides of the suite.
+    for s in (-1, 1):
+        base = Vector((hc + s * 14.6, y - 0.4, -0.6))
         pts = []
         for k in range(13):
             t = k / 12
-            pts.append(base + Vector((s * (math.sin(t * 2.2) * 2.4 - t * t * 3.4), -t * 0.5, t * 12.0)))
+            pts.append(base + Vector((s * (math.sin(t * 2.2) * 2.4 - t * t * 3.4), -t * 0.5, t * 10.5)))
         for k in range(12):
             r0 = 1.3 * (1 - k / 12) + 0.08
             r1 = 1.3 * (1 - (k + 1) / 12) + 0.08
-            rod(pts[k], pts[k + 1], r0, "bone", r2=r1, verts=14)
-            ball(r1, tuple(pts[k + 1]), "bone", seg=12)
+            rod(pts[k], pts[k + 1], r0, "basalt_rock", r2=r1, verts=14)
+            ball(r1, tuple(pts[k + 1]), "basalt_rock", seg=12)
             if k % 2 == 0 and k < 10:
-                ring(r0 * 1.02, 0.07, tuple((pts[k] + pts[k + 1]) / 2), "cream",
+                ring(r0 * 1.02, 0.08, tuple((pts[k] + pts[k + 1]) / 2), "hot_metal",
                      rot=(0, s * -0.25 * (1 - k / 12), 0), seg=16)
-        # Ice crusted round the root of each horn.
-        rnd = random.Random(7 + s)
-        for k in range(6):
-            cx = base.x + rnd.uniform(-2.2, 2.2)
-            h = rnd.uniform(1.4, 3.2)
-            cyl(rnd.uniform(0.35, 0.6), h, (cx, y - 0.2, -5.2 + rnd.uniform(-0.4, 0.6)), "ice" if k % 2 else "ice_deep",
-                verts=6, r2=0.06, bevel=0.02, rot=(0, rnd.uniform(-0.5, 0.5), 0))
-    # His head, a darker shape deep in the ice under the suite: broad, with cheekbones and a jaw.
-    half = [(15.4, -1.9), (15.9, -3.6), (14.9, -6.2), (12.6, -8.6), (8.6, -10.9), (4.2, -12.3), (0.0, -13.0)]
-    head = [(hc + x, z) for x, z in half] + [(hc - x, z) for x, z in reversed(half[:-1])]
-    plate(list(reversed(head)), y - 0.03, 0.05, "ice_shadow", bevel=0.0)
-    # A long, unimpressed mouth.
-    mouth = [(hc + x, -9.0 - 0.03 * x * x) for x in (-5.0, -2.5, 0.0, 2.5, 5.0)]
-    for (x0, z0), (x1, z1) in zip(mouth, mouth[1:]):
-        rod((x0, y - 0.06, z0), (x1, y - 0.06, z1), 0.09, "ice_rock", verts=6)
-    # His eyes, under the suite's floor: two red slits in the ice, frowning.
-    for s in (-1, 1):
-        box((2.2, 0.12, 0.34), (hc + s * 3.6, y - 0.06, -4.6), "eye", bevel=0.05, rot=(0, s * math.radians(12), 0))
-        box((2.6, 0.1, 0.22), (hc + s * 3.6, y - 0.07, -3.85), "ice_rock", bevel=0.05, rot=(0, s * math.radians(18), 0))
-    marker("light_ice_1", (-2.5, -1.0, 2.5))
-    marker("light_ice_2", (hc, y - 1.6, -4.0))
+    marker("light_molten_1", (-2.5, -1.0, 2.5))
+    marker("light_molten_2", (hc, y - 1.6, -4.0))
+
+
+def _hz(z: float) -> float:
+    """The Chairman's face is a little shorter than drawn, so his chin clears the bottom of the view."""
+    return -1.6 + (z + 1.6) * 0.86
+
+
+def _smooth(pts: list, steps: int) -> list:
+    """A Catmull-Rom curve through pts (2D), `steps` segments per span, ends included."""
+    out = []
+    for i in range(len(pts) - 1):
+        p0 = pts[max(i - 1, 0)]
+        p1, p2 = pts[i], pts[i + 1]
+        p3 = pts[min(i + 2, len(pts) - 1)]
+        for k in range(steps):
+            t = k / steps
+            t2, t3 = t * t, t * t * t
+            out.append(tuple(0.5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2
+                                    + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3) for j in range(2)))
+    out.append(pts[-1])
+    return out
 
 
 # --- the car, the dressing, the plaque, the skyline ----------------------------------------
@@ -1842,7 +1963,7 @@ def _chairman():
 @floor
 def car():
     """The elevator car: an open-front brass cage with a wood-panelled back, a dome with a dial
-    floor indicator (Needle) and a folding scissor gate across the front (Gate, pivot at its
+    thermometer (Needle), a temperature readout hanging under the floor (`readout_1`) and a folding scissor gate across the front (Gate, pivot at its
     left edge; the game folds it by scaling x). Origin: the car floor's centre."""
     w, d, h = 4.2, 3.2, 3.7
     slab(-w / 2, w / 2, 0.3, 0.3 + d, -0.3, 0.0, "wood_dark", bevel=0.03)
@@ -1861,9 +1982,17 @@ def car():
     slab(-w / 2 - 0.15, w / 2 + 0.15, 0.15, 0.45 + d, h + 0.3, h + 0.4, "brass", bevel=0.02)
     cyl(1.1, 0.7, (0, 0.3 + d / 2, h + 0.4), "brass", verts=16, r2=0.35)
     ring(0.2, 0.05, (0, 0.3 + d / 2, h + 1.25), "iron_dark", rot=(math.radians(90), 0, 0), seg=12)
-    # The dial: a half disc over the opening.
+    # The dial, a half disc over the opening, is a thermometer: its needle swings from cool to the
+    # red as the car goes down (the game sets it from the temperature).
     dial = [(math.cos(a) * 0.95, h + 0.42 + math.sin(a) * 0.95) for a in [math.pi * k / 16 for k in range(17)]]
     plate(dial, 0.12, 0.12, "cream", bevel=0.0)
+    zones = ("teal", "teal", "lime", "yellow", "yellow", "orange", "orange", "red", "red", "red_dark")
+    for k, zc in enumerate(zones):
+        a0 = math.radians(170 - 160 * k / len(zones))
+        a1 = math.radians(170 - 160 * (k + 1) / len(zones))
+        arc = [(math.cos(a0) * 0.62, h + 0.42 + math.sin(a0) * 0.62), (math.cos(a1) * 0.62, h + 0.42 + math.sin(a1) * 0.62),
+               (math.cos(a1) * 0.88, h + 0.42 + math.sin(a1) * 0.88), (math.cos(a0) * 0.88, h + 0.42 + math.sin(a0) * 0.88)]
+        plate(arc, 0.1, 0.03, zc, bevel=0.0)
     plate([(math.cos(a) * 1.08, h + 0.36 + math.sin(a) * 1.08) for a in [math.pi * k / 16 for k in range(17)]],
           0.16, 0.12, "brass", bevel=0.0)
     with group("Needle", (0, 0.08, h + 0.42)):
@@ -1886,6 +2015,14 @@ def car():
     # A lamp in the roof.
     cyl(0.35, 0.15, (0, 0.3 + d / 2, h - 0.15), "lamp", verts=12)
     marker("light_car_1", (0, 1.4, h - 0.6))
+    # The readout under the floor, on two short chains: the game writes the temperature on it
+    # (at `readout_1`).
+    # (It hangs in front of the landings it passes.)
+    for x in (-0.9, 0.9):
+        rod((x, 0.3, -0.3), (x, -0.3, -0.55), 0.035, "brass", verts=6)
+    slab(-1.3, 1.3, -0.4, -0.26, -1.2, -0.5, "brass", bevel=0.04)
+    slab(-1.2, 1.2, -0.44, -0.4, -1.12, -0.58, "black", bevel=0.0)
+    marker("readout_1", (0.0, -0.46, -0.85))
 
 
 @floor

@@ -33,11 +33,11 @@ const MISSIONS: Array[Dictionary] = [
 	{"file": "09_mergers_and_acquisitions.level", "theme": "greed", "art": "m7"},
 	{"file": "10_employee_of_the_month.level", "theme": "pride", "art": "m11"},
 	{"file": "11_creative_accounting.level", "theme": "fraud", "art": "m12"},
-	{"file": "12_regional_manager.level", "theme": "frozen", "art": "m8"},
+	{"file": "12_regional_manager.level", "theme": "furnace", "art": "m8"},
 ]
 ## The HQ levels, B1 down to B12 (the shared contract with the career map, TowerView).
 const THEMES: Array[String] = ["limbo", "sloth", "gluttony", "lust", "heresy", "envy", "wrath", "lava",
-	"greed", "pride", "fraud", "frozen"]
+	"greed", "pride", "fraud", "furnace"]
 
 ## On offer before any mission introduces anything: imps and summoning them. Categories: rooms
 ## (Defs.Room), spells (Defs.Spell), traps (Defs.Trap), creatures (Defs.Creature, what portals
