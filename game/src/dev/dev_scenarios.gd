@@ -981,7 +981,7 @@ static func _drama(sim: Simulation, f: int) -> void:
 	for pc: Array in sim._pending:
 		sim._apply_command(pc[0], pc[1])
 	sim._pending.clear()
-	sim.set_resources(f, 1400, sim.state.factions[f].souls)
+	sim.set_resources(f, 60, sim.state.factions[f].souls)  # broke: the union rep strikes
 	var h := sim.state.factions[f].heart
 	var o := func(dx: int, dy: int) -> Vector2i: return h + Vector2i(dx * dir.x, dy * dir.y)
 	# The first succubus is the one about to resign (--ui-select=2 shows her file).
