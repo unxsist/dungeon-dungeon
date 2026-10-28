@@ -58,7 +58,7 @@ func _initialize() -> void:
 		"test_replication_combat",
 		# QA: integration fixes (prices under mutators, deliberate firing, memo pacing, ...)
 		"test_qa_strike_memo", "test_qa_budget_prices", "test_qa_mutator_traits", "test_qa_firing_needs_drama",
-		"test_qa_challenge_rules",
+		"test_qa_challenge_rules", "test_qa_keeper_cast_once", "test_qa_save_midway",
 	]
 	# -- --only=test_a,test_b runs a subset.
 	for a in OS.get_cmdline_user_args():
@@ -578,6 +578,56 @@ func test_qa_challenge_rules() -> bool:
 		var personas := s.factions.map(func(fac: Faction) -> String: return fac.persona)
 		check(not s.drama and s.ho_next < 0 and personas.all(func(p: String) -> bool: return p == ""),
 			"%s: no drama, no requests, plain rivals (%s)" % [id, personas])
+	return true
+
+
+func test_qa_keeper_cast_once() -> bool:
+	# A spell queued this tick isn't castable again until the state has it (no rejected second flag).
+	var s := MapGen.generate(92, 48, 2)
+	var sim := Simulation.new(s)
+	sim.set_keeper_ai(1, KeeperAI.Level.NORMAL)
+	var kai: KeeperAI = sim.keepers[1]
+	sim.set_resources(1, s.factions[1].gold, 5000)
+	sim.emit({"t": GameState.Ev.UNLOCK, "f": 1, "u": 0xFFFF})
+	var could := kai._can_cast(Defs.Spell.MEETING)
+	kai._cmd({"c": Simulation.Cmd.CAST, "s": Defs.Spell.MEETING, "p": s.factions[0].heart + Vector2i(2, 2)})
+	check(could and not kai._can_cast(Defs.Spell.MEETING), "a spell queued this tick can't be queued again (could before: %s)" % could)
+	# Easy rivals give a newcomer a quarter of an hour.
+	check(int(Rivals.MIN_ATTACK_AT[KeeperAI.Level.EASY]) >= 15 * 60 * Defs.TICK_RATE, "Easy's earliest attack is 15 minutes in")
+	sim.set_keeper_ai(1, KeeperAI.Level.EASY)
+	sim.rivals.set_persona(1, "rusher")
+	check(int((sim.keepers[1] as KeeperAI).tune["attack_at"]) >= 15 * 60 * Defs.TICK_RATE, "...even for the Rusher")
+	return true
+
+
+func test_qa_save_midway() -> bool:
+	# A save right after a rival call, a first firing and a strike memo carries their pacing over.
+	var sim := _drama_base(419)
+	var s := sim.state
+	sim.set_keeper_ai(1, KeeperAI.Level.NORMAL)
+	sim.rivals.set_persona(1, "rusher")
+	check(sim.rivals.taunt(1, 0, "raid"), "the rival calls")
+	var portal := s.factions[0].heart + Vector2i(1, 1) * MapGen.STARTER_PORTAL_DISTANCE
+	var c := sim.spawn_creature(Defs.Creature.TROLL, 0, s.factions[0].heart + Vector2i(2, 2))
+	sim.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": c.id})
+	sim.step()
+	sim.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal, "fire": true, "id": c.id})
+	sim.step()
+	check(not s.creatures.has(c.id) and sim.drama.fire_explained.has(0), "fired, and Head Office explained (portal %s: %d)" % [portal, s.grid.get_kind(portal)])
+	var striker := sim.spawn_creature(Defs.Creature.GOBLIN, 0, s.factions[0].heart + Vector2i(-2, 2))
+	sim.ai.add_owed(striker, 80)
+	sim.set_resources(0, 0, s.factions[0].souls)
+	_run(sim, 300)
+	var data: Dictionary = bytes_to_var(var_to_bytes(SaveGame.capture(sim, {"slots": [0], "ai": 1, "faction": 0}, {}, {})))
+	var back := SaveGame.restore_sim(data)
+	check(back.state.compute_hash() == sim.state.compute_hash(), "the same state after loading")
+	check(back.drama.fire_explained.has(0), "Head Office still knows it explained firing")
+	check(not back.rivals.taunt(1, 0, "poach"), "the rival call gap carries over (no call right after loading)")
+	check(int(back.ai.brain(back.state.get_creature(striker.id)).get("strike_said", -1)) == int(sim.ai.brain(striker).get("strike_said", -1)),
+		"the striker's last memo tick carries over")
+	_run(sim, 900)
+	_run(back, 900)
+	check(back.state.compute_hash() == sim.state.compute_hash(), "and both carry on the same")
 	return true
 
 
