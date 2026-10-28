@@ -16,7 +16,10 @@ var _t := 0.0
 func _ready() -> void:
 	# A segmented control in the header.
 	theme_type_variation = "Kpi"
-	add_theme_stylebox_override("panel", UiTheme.flat(UiTheme.SURFACE, UiTheme.LINE, 1, 10, Vector4(4, 3, 4, 3)))
+	var pad := StyleBoxEmpty.new()  # (the segments are painted plates; no frame of its own)
+	pad.content_margin_left = 4
+	pad.content_margin_right = 4
+	add_theme_stylebox_override("panel", pad)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 2)

@@ -107,6 +107,17 @@ static func socket(icon_name: String, px: float) -> TextureRect:
 	return s
 
 
+## Light a plate up as if hovered (the main menu's default entry), or put it back.
+static func set_lit(b: Button, on: bool) -> void:
+	var pad := Vector4(14, 8, 22, 8)
+	b.add_theme_stylebox_override("normal", UiTheme.paint("menu_plate_on" if on else "menu_plate", pad))
+	var go := b.find_child("Go", true, false) as Control
+	if go and on:
+		go.create_tween().tween_property(go, "modulate:a", 1.0, 0.15).set_delay(0.2)  # (after a hover's fade-out)
+	elif go:
+		go.modulate.a = 0.0
+
+
 ## A kit picture turned by deg (a wax seal set at an angle, the chevron pointing right), in a holder
 ## so a container laying it out keeps the turn (containers reset their children's rotation).
 static func tilted(piece: String, px: Vector2, deg: float) -> Control:

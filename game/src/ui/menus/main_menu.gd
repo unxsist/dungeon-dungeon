@@ -63,6 +63,8 @@ var _mascot_kick := 0.0
 ## The plate under the pointer ("" none), and when the Imp goes back to presenting.
 var _hovered := ""
 var _pose_until := 0.0
+## The plate lit while nothing is hovered (Continue, else the first entry), as a resting selection.
+var _lit: Button
 
 const QUIPS := [
 	"The Boss is asleep.\nLet's keep it that way.",
@@ -991,6 +993,18 @@ func _process(delta: float) -> void:
 	for d: Control in _dialogs.get_children():
 		if d.visible:
 			MenuFx.fit(d, size)  # (the window may have been resized)
+	var want: Button = null
+	if _hovered == "":
+		for b: Button in _menu.get_children():
+			if b.visible:
+				want = b
+				break
+	if want != _lit:
+		if _lit:
+			MenuPlates.set_lit(_lit, false)
+		_lit = want
+		if _lit:
+			MenuPlates.set_lit(_lit, true)
 	_quip_t += delta
 	if _hovered == "" and _quip_t > QUIP_EVERY and _stage.visible:
 		_next_quip()
