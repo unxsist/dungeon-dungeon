@@ -59,6 +59,7 @@ func _initialize() -> void:
 		# QA: integration fixes (prices under mutators, deliberate firing, memo pacing, ...)
 		"test_qa_strike_memo", "test_qa_budget_prices", "test_qa_mutator_traits", "test_qa_firing_needs_drama",
 		"test_qa_challenge_rules", "test_qa_keeper_cast_once", "test_qa_save_midway",
+		"test_qa_tutorial_quiet",
 	]
 	# -- --only=test_a,test_b runs a subset.
 	for a in OS.get_cmdline_user_args():
@@ -628,6 +629,18 @@ func test_qa_save_midway() -> bool:
 	_run(sim, 900)
 	_run(back, 900)
 	check(back.state.compute_hash() == sim.state.compute_hash(), "and both carry on the same")
+	return true
+
+
+func test_qa_tutorial_quiet() -> bool:
+	# Orientation Day: no office drama, requests, corporate events, audits or rival personas.
+	var cfg := Tutorial.config()
+	var s := MatchConfig.generate(cfg, MatchConfig.pick_seed(cfg))
+	check(not s.drama and s.ho_next < 0 and s.corp_next < 0 and s.next_wave < 0 and s.mutators.is_empty(),
+		"the tutorial is quiet (drama %s, requests %d, events %d, audits %d)" % [s.drama, s.ho_next, s.corp_next, s.next_wave])
+	var sim := Simulation.new(s)
+	sim.set_keeper_ai(1, -1)
+	check(s.factions[1].persona == "", "the tutorial's rival has no persona")
 	return true
 
 
