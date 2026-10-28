@@ -215,6 +215,8 @@ def cursors() -> None:
 #   "patch": (l, t, r, b, y) px at 2x: repaint the plain centre inside those insets in the colour at
 #            (middle, y);
 #   "fill": a colour for holes the generator punched into a plain centre (see FILL_HOLES).
+#   "flop": mirror it left to right (MENUS: the binder tabs stick out to the right);
+#   "solid": make the inside fully opaque (alpha over 50% -> 100%; MENUS: the generator left a see-through centre).
 # The width may be an ImageMagick geometry instead ("x48": 48 px high at 2x).
 PAINT = {
     # Chrome
@@ -277,6 +279,34 @@ PAINT = {
     **{n: (f"paint_icons/{n}.png", 256, None, {}) for n in ["kpi_gold", "kpi_soul", "kpi_research", "kpi_craft", "kpi_clock",
                                                             "kpi_boss", "kpi_audit", "padlock", "new_badge", "wax_seal",
                                                             "paperclip", "pin"]},
+    # MENUS: the front door, pause, settings binder, filing cabinet, loading
+    "menu_plate": ("menu_plates/menu_plate.png", 1024, (38, 22, 38, 22), {"states": True}),
+    "menu_plate_on": ("menu_plates/menu_plate_on.png", 1024, (38, 22, 38, 22), {"states": True}),
+    "menu_small": ("menu_plates/menu_small.png", 512, (30, 20, 30, 20), {"states": True}),
+    "menu_socket": ("menu_plates/menu_socket.png", 192, None, {}),
+    "menu_bubble": ("menu_plates/menu_bubble.png", 768, (36, 34, 36, 34), {}),
+    "menu_bubble_tail": ("menu_plates/menu_bubble_tail.png", 192, None, {}),
+    "menu_rule": ("menu_plates/menu_rule.png", 512, None, {}),
+    "menu_logo": ("menu_logo/menu_logo.png", 1536, None, {}),
+    "menu_logo_small": ("menu_logo/menu_logo_small.png", 768, None, {}),
+    "menu_binder": ("menu_binder/menu_binder.png", 1280, (100, 32, 32, 32), {"solid": True}),
+    "menu_tab_off": ("menu_binder/menu_tab_off.png", 384, (8, 18, 24, 18), {"flop": True, "states": True}),
+    "menu_tab_on": ("menu_binder/menu_tab_on.png", 384, (8, 18, 24, 18), {"flop": True}),
+    "menu_label": ("menu_binder/menu_label.png", 512, (40, 16, 40, 16), {}),
+    "menu_drawer": ("menu_binder/menu_drawer.png", 1024, (40, 40, 40, 40), {"solid": True}),
+    "menu_folder": ("menu_binder/menu_folder.png", 512, (80, 30, 20, 20), {"states": True, "solid": True}),
+    "menu_folder_on": ("menu_binder/menu_folder_on.png", 512, (80, 30, 20, 20), {"solid": True}),
+    **{n: (f"menu_mascot/{n}.png", "x1536", None, {}) for n in ["mascot_present", "mascot_wave", "mascot_think", "mascot_point"]},
+    "menu_lunch": ("menu_scenes/pause_lunch.png", "x1200", None, {}),
+    "menu_lunch_sign": ("menu_scenes/pause_sign.png", 1024, None, {}),
+    "menu_press": ("menu_scenes/loading_press.png", 900, None, {}),
+    "menu_cabinet": ("menu_scenes/cabinet.png", "x900", None, {}),
+    **{n: (f"menu_icons_a/{n}.png", "256x256", None, {}) for n in ["mi_continue", "mi_career", "mi_skirmish", "mi_challenges",
+                                                            "mi_orientation", "mi_multiplayer", "mi_load", "mi_settings",
+                                                            "mi_quit", "mi_save", "mi_handbook", "mi_coffee"]},
+    **{n: (f"menu_icons_b/{n}.png", "256x256", None, {}) for n in ["mi_gameplay", "mi_video", "mi_audio", "mi_controls", "mi_access",
+                                                            "mi_host", "mi_join", "mi_phone", "mi_shred", "mi_memo", "mi_back",
+                                                            "mi_spinner"]},
 }
 # Derived button states: ImageMagick -modulate (brightness, saturation, hue) and an alpha factor.
 PAINT_STATES = {"hover": ("112,108,100", 1.0), "pressed": ("86,100,100", 1.0), "disabled": ("80,20,100", 0.7)}
@@ -310,6 +340,15 @@ def paint(only: list[str] | None = None) -> None:
     table_path = ROOT / "art/work/ui_paint_slices.json"
     table_path.parent.mkdir(parents=True, exist_ok=True)
     table = json.loads(table_path.read_text()) if table_path.exists() else {}
+    if not table:
+        # MENUS: a fresh checkout has no art/work cache (gitignored): start from the committed table, so
+        # building only some pieces keeps everyone else's rows.
+        import re
+        gd = (ROOT / "game/src/ui/ui_paint_slices.gd").read_text() if (ROOT / "game/src/ui/ui_paint_slices.gd").exists() else ""
+        for k, w, h, m in re.findall(r'"(\w+)": \{"size": \[([\d.]+), ([\d.]+)\](?:, "margins": \[([\d, ]+)\])?\}', gd):
+            table[k] = {"size": [float(w), float(h)]}
+            if m:
+                table[k]["margins"] = [int(v) for v in m.split(",")]
     for name, (src, width, margins, opts) in PAINT.items():
         if only and name not in only:
             continue
@@ -320,7 +359,9 @@ def paint(only: list[str] | None = None) -> None:
         dst = out / f"{name}.png"
         if opts.get("fill"):
             FILL_HOLES[f.stem] = opts["fill"]
-        magick(*cut(source(f)), "-resize", width if isinstance(width, str) else f"{width}x", str(dst))
+        magick(*cut(source(f)), "-resize", width if isinstance(width, str) else f"{width}x", *(["-flop"] if opts.get("flop") else []), str(dst))
+        if opts.get("solid"):
+            magick(str(dst), "-channel", "A", "-fx", "u>0.5?1:u", "+channel", str(dst))
         if opts.get("patch"):
             # Repaint the plain centre (l, t, r, b insets in px at 2x) in the paper colour just
             # inside its top edge: the generator sometimes smudges a blank middle.

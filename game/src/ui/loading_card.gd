@@ -1,6 +1,7 @@
 class_name LoadingCard
 extends UiRoot
-## "Head Office is printing your dungeon": a card over the first moments of a match, while the
+## "Head Office is printing your dungeon": a letterhead card (the Imp at the printing press) over the
+## first moments of a match, while the
 ## view builds what it needs at once and streams in the rest (terrain chunks, puppets). main.gd
 ## shows it for a frame or two before the session starts, so the wait is not a frozen screen,
 ## and it fades once the world has filled in (watch()).
@@ -37,8 +38,8 @@ func _ready() -> void:
 
 
 func _build(loading_save: bool) -> void:
-	var shade := PanelContainer.new()
-	shade.theme_type_variation = "PanelDark"
+	var shade := ColorRect.new()
+	shade.color = Color(UiTheme.BG, 0.94)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
@@ -47,23 +48,58 @@ func _build(loading_save: bool) -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UiTheme.paper_panel(28))
+	card.add_theme_stylebox_override("panel", UiTheme.paint("card_raised", Vector4(44, 36, 52, 36)))
+	UiTheme.paper(card)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.add_child(card)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 30)
+	card.add_child(hb)
+	var art := TextureRect.new()
+	art.texture = UiTheme.paint_tex("menu_press")
+	art.custom_minimum_size = Vector2(300, 300)
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(art)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 8)
-	card.add_child(vb)
+	vb.add_theme_constant_override("separation", 6)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_child(vb)
+	var form := Label.new()
+	form.theme_type_variation = "Caption"
+	form.text = "HELL, INC.  ·  PRINT ROOM"
+	form.add_theme_font_size_override("font_size", 14)
+	form.add_theme_color_override("font_color", UiTheme.INK_BAD)
+	vb.add_child(form)
 	var title := Label.new()
 	title.theme_type_variation = "Title"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 50)
 	title.text = "Retrieving your file..." if loading_save else "Opening your branch..."
 	vb.add_child(title)
 	var sub := Label.new()
-	sub.theme_type_variation = "Small"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.theme_type_variation = "Body"
+	sub.add_theme_font_size_override("font_size", 20)
+	sub.add_theme_color_override("font_color", UiTheme.INK_2)
 	sub.text = "Head Office is reprinting the dungeon. In triplicate." if loading_save \
 		else "Head Office is printing your dungeon. Please hold."
 	vb.add_child(sub)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 12)
+	vb.add_child(gap)
+	var busy := HBoxContainer.new()
+	busy.add_theme_constant_override("separation", 12)
+	vb.add_child(busy)
+	var spin := HellosSpinner.new()
+	spin.custom_minimum_size = Vector2(44, 44)
+	busy.add_child(spin)
+	var please := Label.new()
+	please.theme_type_variation = "Heading"
+	please.add_theme_font_size_override("font_size", 22)
+	please.add_theme_color_override("font_color", UiTheme.INK_3)
+	please.text = "Collating..."
+	please.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	busy.add_child(please)
 
 
 ## Fade out once this world has its terrain and staff in place.

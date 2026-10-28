@@ -38,6 +38,24 @@ static func flutter_in(c: Control, delay := 0.0) -> void:
 	tw.tween_property(c, "rotation", 0.0, 0.4).set_delay(delay)
 
 
+## Fit a window that sits in a centring container (whose own parent is no container) into the
+## screen space `area`: when the window is bigger than the area (minus a margin), the container is
+## scaled down to fit it (the setup forms and the binder at UI scale 1.25). A container would undo a
+## scale on the window itself the next time it sorts.
+static func fit(c: Control, area: Vector2, margin := 20.0) -> void:
+	var box := c.get_parent() as Control
+	if not box:
+		return
+	var need := c.get_combined_minimum_size()
+	var k := 1.0
+	if need.x > 0.0 and need.y > 0.0:
+		k = minf(1.0, minf((area.x - margin * 2.0) / need.x, (area.y - margin * 2.0) / need.y))
+	box.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	box.scale = Vector2(k, k)
+	box.position = Vector2.ZERO
+	box.size = area / k
+
+
 ## Buttons of a column sliding in from the left, one after the other.
 static func cascade(column: Control, from_x := -60.0, step := 0.045) -> void:
 	var i := 0
