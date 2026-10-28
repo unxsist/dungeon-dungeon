@@ -82,7 +82,13 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree() or what == NOTIFICATION_EXIT_TREE:
+		Subtitles.lift = 0.0
+
+
 func _draw() -> void:
+	Subtitles.lift = 0.0
 	var r := _target_rect()
 	if r.size.x < 0.0:
 		return
@@ -97,6 +103,9 @@ func _draw() -> void:
 		# The arrow sits above controls in the lower half of the screen, below the others.
 		var above := r.get_center().y > size.y * 0.4
 		var tip := Vector2(r.get_center().x, r.position.y - grow - 6.0 if above else r.end.y + grow + 6.0)
+		if above:
+			# Head Office's subtitles sit over the tray: lift them clear of the arrow.
+			Subtitles.lift = maxf(0.0, size.y - (tip.y - ARROW_SIZE - 24.0) - Subtitles.BOTTOM)
 		_draw_arrow(tip + Vector2(0, -bob if above else bob), 0.0 if above else PI)
 		return
 	# A world spot: on screen, a ring and the arrow above it; off screen, the arrow at the edge.

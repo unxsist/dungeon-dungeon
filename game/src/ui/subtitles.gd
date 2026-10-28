@@ -15,6 +15,8 @@ const FADE := 0.25
 const LINGER := 1.2
 
 static var enabled := true
+## Extra lift above BOTTOM (the tutorial's pointer arrow needs the room over the tray).
+static var lift := 0.0
 static var _loaded := false
 
 var narrator: Narrator
@@ -28,6 +30,7 @@ var _talking := false
 var _tex_idle: Texture2D
 var _tex_talk: Texture2D
 var _eq: Control
+var _laid_lift := 0.0
 
 
 static func load_settings() -> void:
@@ -162,8 +165,9 @@ func _layout() -> void:
 	_panel.reset_size()
 	_panel.offset_left = -_panel.size.x / 2.0
 	_panel.offset_right = _panel.size.x / 2.0
-	_panel.offset_top = -BOTTOM - _panel.size.y
-	_panel.offset_bottom = -BOTTOM
+	_panel.offset_top = -BOTTOM - lift - _panel.size.y
+	_panel.offset_bottom = -BOTTOM - lift
+	_laid_lift = lift
 
 
 func is_showing() -> bool:
@@ -181,6 +185,8 @@ func _process(delta: float) -> void:
 	_panel.visible = _panel.modulate.a > 0.01
 	if _panel.visible:
 		_eq.queue_redraw()
+		if lift != _laid_lift:
+			_layout()
 	if _portrait.visible and _tex_talk:
 		# The intercom lamp flickers while Head Office talks.
 		_portrait.texture = _tex_talk if _talking and fmod(_now, 0.5) < 0.3 else _tex_idle

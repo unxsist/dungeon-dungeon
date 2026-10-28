@@ -5,6 +5,7 @@ One report per build, newest first. Each has screenshots captured with the game'
 
 | Date | Milestone | Report |
 |---|---|---|
+| 2026-10-28 | Floating HUD | [The bars are gone: floating painted clusters, a round site plan, crisp frames and text at 1440p](2026-10-28-floating-hud.md) |
 | 2026-10-28 | Painted UI | [HellOS replaced: the whole UI repainted in GPT-image art ("Executive Lacquer"): HUD, title screen, briefings, reviews, pause, settings, saves, icons](2026-10-28-painted-ui.md) |
 | 2026-10-28 | Playtest 3 | [HellOS UI, office drama and Head Office requests, readable fights and voiced rivals, mutators/layouts/challenges, a hotter descent, the selection fix](2026-10-28-hellos-night.md) |
 | 2026-10-27 | Descent | [The career map goes underground: B1 to B12 through the strata, down to the core](2026-10-27-descent.md) |
