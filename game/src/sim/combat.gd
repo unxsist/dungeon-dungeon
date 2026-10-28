@@ -415,6 +415,10 @@ func target_score(c: Creature, o: Creature, d: int, boss: Vector2i) -> float:
 ## The Boss is being hit: keeper f's fighters within Defs.BOSS_CALL_RADIUS that aren't already
 ## fighting (or held, down, asleep, hurt, quitting) go for the attacker.
 func _defend_boss(f: int, attacker: Creature) -> void:
+	# (Easy AI keepers don't: their Bosses stay beatable.)
+	var kai: KeeperAI = sim.keepers.get(f)
+	if kai and kai.level == KeeperAI.Level.EASY:
+		return
 	var heart := state.factions[f].heart
 	var ids := state.creatures.keys()
 	ids.sort()
