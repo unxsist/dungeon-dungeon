@@ -48,6 +48,10 @@ func _initialize() -> void:
 		"test_replay_mutators", "test_replay_layouts", "test_replay_challenges",
 		# POLISH: the terrain's tile cache rebuilds exactly what a fresh build makes; perf of the build.
 		"test_terrain_cache", "test_perf_terrain",
+		# DRAMA: names, traits, career events, Head Office requests
+		"test_drama_names", "test_drama_trait_rolls", "test_drama_trait_effects", "test_drama_career",
+		"test_drama_fire_and_memos", "test_requests_paths", "test_requests_people", "test_requests_schedule_ai",
+		"test_replication_drama", "test_drama_save_roundtrip",
 	]
 	# -- --only=test_a,test_b runs a subset.
 	for a in OS.get_cmdline_user_args():
@@ -4467,4 +4471,591 @@ func test_perf_terrain() -> bool:
 	var cached := (Time.get_ticks_usec() - t0) / 1000.0
 	print("    chunk build %.1f ms fresh, %.1f ms from the cache after a dig" % [fresh, cached])
 	check(cached < fresh and cached < 25.0, "a rebuild after a dig is cheaper than a fresh build (%.1f vs %.1f ms)" % [cached, fresh])
+# --- DRAMA: names, traits, career events, Head Office requests -------------------------------------
+
+## The full base with office drama on (as MatchConfig matches have it).
+func _drama_base(map_seed: int) -> Simulation:
+	var sim := _full_base(map_seed)
+	sim.emit({"t": GameState.Ev.OFFICE, "d": true, "n": -1})
+	return sim
+
+
+## A creature of the drama base with exactly these traits (and a rested brain).
+func _with_traits(sim: Simulation, kind: int, traits: Array, at := Vector2i(4, 4)) -> Creature:
+	var c := sim.spawn_creature(kind, 0, sim.state.factions[0].heart + at)
+	sim.drama.set_profile(c, c.pname, c.ptitle, traits, {})
+	_staff_rested(sim, c)
+	return c
+
+
+func test_drama_names() -> bool:
+	for key: String in DramaNames.NAMES:
+		var pool: Array = DramaNames.NAMES[key]
+		var unique := {}
+		for n: String in pool:
+			unique[n] = true
+		check(pool.size() >= 40 and unique.size() == pool.size(), "%s: %d different names" % [key, unique.size()])
+	for key: String in DramaNames.TITLES:
+		check((DramaNames.TITLES[key] as Array).size() >= 5, "%s: job titles" % key)
+	check(DramaNames.title("Bean Counter", 1) == "Junior Bean Counter" and DramaNames.title("Imp", 7) == "Associate Vice Imp",
+		"ranks follow the level")
+	# The same seed gives the same names; every creature gets one (imps and heroes too), none twice.
+	var names: Array = []
+	for run in 2:
+		var sim := _full_base(401)
+		for kind in [Defs.Creature.SUCCUBUS, Defs.Creature.TROLL, Defs.Creature.GOBLIN, Defs.Creature.ANGEL]:
+			for n in 3:
+				_spawn_at_heart(sim, kind)
+		_run(sim, Defs.TICK_RATE)
+		var ids := sim.state.creatures.keys()
+		ids.sort()
+		var got: Array = []
+		var seen := {}
+		var all_named := true
+		for id: int in ids:
+			var c: Creature = sim.state.creatures[id]
+			got.append("%s|%s" % [c.pname, c.ptitle])
+			seen[c.pname] = true
+			all_named = all_named and c.pname != "" and c.ptitle != ""
+		check(all_named, "run %d: everyone has a name and a job title" % run)
+		check(seen.size() == ids.size(), "run %d: no name is given twice (%d / %d)" % [run, seen.size(), ids.size()])
+		names.append(got)
+	check(names[0] == names[1], "names are deterministic")
+	var other := _full_base(402)
+	_run(other, Defs.TICK_RATE)
+	var a: Array = []
+	for c: Creature in other.state.creatures.values():
+		a.append(c.pname)
+	check(a != (names[0] as Array).slice(0, a.size()).map(func(x: String) -> String: return x.get_slice("|", 0)), "another seed, other names")
+	# Names show in memos.
+	var sim2 := _drama_base(403)
+	_close_portal(sim2)
+	var c2 := _spawn_at_heart(sim2, Defs.Creature.TROLL)
+	sim2.ai.add_owed(c2, 80)
+	sim2.take_notices()
+	for i in 260:
+		sim2.step()
+	check(_notices_text(sim2).contains(c2.pname), "memos name the employee (%s)" % c2.pname)
+	return true
+
+
+func test_drama_trait_rolls() -> bool:
+	check(Defs.TRAIT_PROPS.size() >= 12 and Defs.TRAIT_PROPS.size() <= 16, "12-16 traits (%d)" % Defs.TRAIT_PROPS.size())
+	for t: String in Defs.TRAIT_PROPS:
+		var p: Dictionary = Defs.TRAIT_PROPS[t]
+		check(String(p["text"]) != "" and String(p["brief"]) != "" and UiTheme.icon(String(p["icon"])) != null, "%s: text and icon" % t)
+	var sim := _drama_base(404)
+	var counts := {}
+	var bad := 0
+	for n in 120:
+		var kind: int = [Defs.Creature.SUCCUBUS, Defs.Creature.TROLL, Defs.Creature.GOBLIN, Defs.Creature.HELLHOUND,
+			Defs.Creature.VAMPIRE, Defs.Creature.MINOTAUR, Defs.Creature.GREMLIN][n % 7]
+		var tr := sim.drama.roll_traits(kind)
+		if tr.size() < 1 or tr.size() > 2:
+			bad += 1
+		for t: String in tr:
+			counts[t] = int(counts.get(t, 0)) + 1
+			if not OfficeDrama.fits(t, kind):
+				bad += 1
+		if tr.size() == 2 and (tr[1] in Defs.TRAIT_PROPS[tr[0]]["never"] or tr[0] in Defs.TRAIT_PROPS[tr[1]]["never"]):
+			bad += 1
+	check(bad == 0, "1-2 traits each, only ones that fit, never a clash (%d bad)" % bad)
+	check(counts.size() == Defs.TRAIT_PROPS.size(), "every trait turns up (%d of %d)" % [counts.size(), Defs.TRAIT_PROPS.size()])
+	check(sim.drama.roll_traits(Defs.Creature.IMP).is_empty() and sim.drama.roll_traits(Defs.Creature.ANGEL).is_empty()
+		and sim.drama.roll_traits(Defs.Creature.SKELETON).is_empty(), "no traits for imps, heroes or temps")
+	var hire := _spawn_at_heart(sim, Defs.Creature.SUCCUBUS)
+	check(hire.traits.size() >= 1, "a hire gets traits with drama on")
+	var plain := _full_base(405)
+	var none := _spawn_at_heart(plain, Defs.Creature.SUCCUBUS)
+	check(none.traits.is_empty() and none.pname != "", "drama off: a name, no traits")
+	return true
+
+
+func test_drama_trait_effects() -> bool:
+	var sim := _drama_base(406)
+	_close_portal(sim)
+	var d := sim.drama
+	var h := sim.state.factions[0].heart
+	var plain := _with_traits(sim, Defs.Creature.SUCCUBUS, [])
+	# Workaholic: +25% work, tires faster, skips breaks.
+	var wa := _with_traits(sim, Defs.Creature.SUCCUBUS, ["workaholic"])
+	var sum := 0
+	for i in 8:
+		sum += d.work_rate(wa, 4)
+	check(sum == 40, "workaholic: works 25%% faster (%d of 32)" % sum)
+	check(d.tire_mult(wa, true) > 1.0 and d.tire_mult(plain, true) == 1.0, "workaholic: tires faster at work")
+	var wb := sim.ai.brain(wa)
+	wb["energy"] = 20.0
+	check(d.decide(wa, wb) and int(wb["job"].get("type", -1)) == CreatureAI.Job.WORK, "workaholic: works through being tired")
+	sim.ai.drop_job(wa, wb)
+	# Brown-noser: faster near the Boss, slower elsewhere.
+	var bn := _with_traits(sim, Defs.Creature.SUCCUBUS, ["brown_noser"])
+	var near := 0
+	for i in 10:
+		near += d.work_rate(bn, 10)
+	sim.emit({"t": GameState.Ev.PLACE, "id": bn.id, "p": h + Vector2i(12, 12)})
+	var far := 0
+	for i in 10:
+		far += d.work_rate(bn, 10)
+	check(near == 130 and far == 80, "brown-noser: 30%% faster near the Boss (%d), 20%% slower away (%d)" % [near, far])
+	# Lazy genius: slow, with breakthroughs.
+	var lg := _with_traits(sim, Defs.Creature.SUCCUBUS, ["lazy_genius"])
+	var total := 0
+	var events := []
+	for i in 300:
+		total += d.work_rate(lg, 1)
+	for ev: Dictionary in sim.out_events:
+		if ev["t"] == GameState.Ev.FX and ev["fx"] == "drama_eureka" and int(ev["id"]) == lg.id:
+			events.append(ev)
+	var bonus := 0
+	for ev: Dictionary in events:
+		bonus += int(ev["amount"])
+	check(not events.is_empty() and absi(total - bonus - 180) <= 1, "lazy genius: 60%% of the work (%d), plus %d breakthroughs" % [total - bonus, events.size()])
+	# Hothead and team player: harder hits; coward: runs once hurt.
+	var hot := _with_traits(sim, Defs.Creature.HELLHOUND, ["hothead"])
+	check(d.hit_damage(hot, 100) == 130 and d.brawl_damage(hot, 10) == 13, "hothead: hits 30% harder")
+	var mate := _with_traits(sim, Defs.Creature.HELLHOUND, [], Vector2i(4, 5))
+	var team := _with_traits(sim, Defs.Creature.TROLL, ["team_player"], Vector2i(5, 5))
+	d._collect()
+	check(d.hit_damage(mate, 100) == 120 and d.hit_damage(team, 100) == 100, "team player: colleagues next to them hit 20% harder")
+	var cw := _with_traits(sim, Defs.Creature.HELLHOUND, ["coward"])
+	check(not d.flees(cw), "coward: stands while healthy")
+	sim.emit({"t": GameState.Ev.HP, "id": cw.id, "hp": int(Defs.max_hp(cw.kind, 1) * 0.5)})
+	check(d.flees(cw) and not d.flees(hot), "coward: runs below 60% health")
+	# Moods: drama queens swing harder, penny pinchers sulk harder unpaid, overachievers want promotions.
+	var dq := _with_traits(sim, Defs.Creature.GOBLIN, ["drama_queen"])
+	check(is_equal_approx(d.mood_delta(dq, sim.ai.brain(dq), 1.0), 1.6) and is_equal_approx(d.mood_delta(dq, sim.ai.brain(dq), -1.0), -1.6),
+		"drama queen: mood swings 60% harder")
+	var pp := _with_traits(sim, Defs.Creature.GOBLIN, ["penny_pincher"])
+	check(sim.drama.wage(pp, 60) == 30, "penny pincher: asks half the wage")
+	sim.ai.add_owed(pp, 60)
+	check(pp.owed == 30, "penny pincher: is owed half")
+	check(is_equal_approx(d.mood_delta(pp, sim.ai.brain(pp), 0.0), Defs.MOOD_RATES["unpaid"]), "penny pincher: sulks twice as hard unpaid")
+	var oa := _with_traits(sim, Defs.Creature.HELLHOUND, ["overachiever"])
+	check(d.xp_mult(oa) == 1.5, "overachiever: trains 50% faster")
+	check(is_equal_approx(d.mood_delta(oa, sim.ai.brain(oa), 0.0), 0.0), "overachiever: content right after a promotion")
+	d._file(oa)["promo"] = sim.state.tick - int(Defs.TRAIT_PROPS["overachiever"]["patience"]) - 1
+	check(d.mood_delta(oa, sim.ai.brain(oa), 0.0) < 0.0, "overachiever: sulks when passed over")
+	# Loyal: patient, shrugs off slaps. Insomniac: sleeps fast.
+	var ly := _with_traits(sim, Defs.Creature.TROLL, ["loyal"])
+	check(d.quit_patience(ly) == 3.0 and d.quit_patience(plain) == 1.0, "loyal: three times the patience")
+	var before := float(sim.ai.brain(ly)["mood"])
+	sim.queue_command(0, {"c": Simulation.Cmd.SLAP, "id": ly.id})
+	sim.step()
+	check(is_equal_approx(float(sim.ai.brain(ly)["mood"]), before + Defs.MOOD_SLAP * 0.5), "loyal: a slap stings half as much")
+	var ins := _with_traits(sim, Defs.Creature.GREMLIN, ["insomniac"])
+	check(d.sleep_mult(ins) == 2.0 and d.sleep_mult(plain) == 1.0, "insomniac: sleeps twice as fast")
+	# Gossip: coworkers catch the mood.
+	var gs := _with_traits(sim, Defs.Creature.SUCCUBUS, ["gossip"], Vector2i(7, 7))
+	var ear := _with_traits(sim, Defs.Creature.TROLL, [], Vector2i(8, 7))
+	sim.ai.brain(gs)["mood"] = 95.0
+	sim.ai._sync_needs(gs, sim.ai.brain(gs))
+	sim.ai.brain(ear)["mood"] = 50.0
+	d._gossip(gs)
+	check(float(sim.ai.brain(ear)["mood"]) > 50.0, "gossip: a happy gossip cheers coworkers up")
+	sim.ai.brain(gs)["mood"] = 10.0
+	sim.ai._sync_needs(gs, sim.ai.brain(gs))
+	var m := float(sim.ai.brain(ear)["mood"])
+	d._gossip(gs)
+	check(float(sim.ai.brain(ear)["mood"]) < m, "gossip: an unhappy one drags them down")
+	# Kleptomaniac: pockets gold; a slap shakes it loose.
+	var kl := _with_traits(sim, Defs.Creature.GOBLIN, ["kleptomaniac"])
+	var gold := sim.state.factions[0].gold
+	d._pocket(kl, d._file(kl))
+	var took := int(d._file(kl)["pocket"])
+	check(took > 0 and sim.state.factions[0].gold == gold - took, "kleptomaniac: pockets %d gold" % took)
+	sim.queue_command(0, {"c": Simulation.Cmd.SLAP, "id": kl.id})
+	sim.step()
+	check(int(d._file(kl)["pocket"]) == 0 and sim.state.factions[0].gold >= gold - 5, "kleptomaniac: a slap gives it back")
+	# Union rep: strikes when owed, and an owed hellhound next to them joins (hounds never strike alone).
+	sim.set_resources(0, 0, sim.state.factions[0].souls)
+	var rep := _with_traits(sim, Defs.Creature.SUCCUBUS, ["union_rep"], Vector2i(7, 9))
+	sim.ai.add_owed(rep, 40)
+	var rep_struck := false
+	for i in 120:
+		sim.step()
+		rep_struck = rep_struck or rep.state == Defs.CState.STRIKE
+	check(rep_struck, "union rep: strikes when owed")
+	var hound := sim.spawn_creature(Defs.Creature.HELLHOUND, 0, rep.tile + Vector2i(1, 0))
+	var lone := sim.spawn_creature(Defs.Creature.HELLHOUND, 0, sim.state.factions[0].heart + Vector2i(5, -1))
+	var hound_struck := false
+	var lone_struck := false
+	for c: Creature in [hound, lone]:
+		_staff_rested(sim, c)
+		sim.ai.add_owed(c, 40)
+	for i in 60:
+		sim.step()
+		hound_struck = hound_struck or hound.state == Defs.CState.STRIKE
+		lone_struck = lone_struck or lone.state == Defs.CState.STRIKE
+	check(hound_struck and not lone_struck, "union rep: owed coworkers nearby strike with them (and only those)")
+	return true
+
+
+func test_drama_career() -> bool:
+	var sim := _drama_base(407)
+	_close_portal(sim)
+	var d := sim.drama
+	# Promotions: the rank in the title follows the level.
+	var hound := _with_traits(sim, Defs.Creature.HELLHOUND, [])
+	sim.step()
+	check(hound.ptitle.begins_with("Junior "), "a new hire is a Junior (%s)" % hound.ptitle)
+	sim.take_notices()
+	sim.combat.gain_xp(hound, Defs.xp_to_next(1))
+	check(hound.level == 2 and hound.ptitle.begins_with("Associate "), "a level-up is a promotion (%s)" % hound.ptitle)
+	check(_notices_text(sim).contains("Promotion! %s is now %s" % [hound.pname, hound.ptitle]), "the promotion memo")
+	# Resignation letters: a furious employee hands one in; a slap tears it up.
+	var suc := _with_traits(sim, Defs.Creature.SUCCUBUS, [])
+	var b := sim.ai.brain(suc)
+	b["mood"] = 3.0
+	var handed := false
+	for i in 80:
+		sim.step()
+		if int(suc.career.get("letter", 0)) > 0:
+			handed = true
+			break
+	check(handed, "a furious employee hands in a resignation letter first")
+	check(_notices_text(sim).contains("resignation letter"), "the letter is a memo")
+	sim.queue_command(0, {"c": Simulation.Cmd.SLAP, "id": suc.id})
+	sim.step()
+	check(int(suc.career.get("letter", 0)) == 0 and int(b["rage"]) == 0 and float(b["mood"]) >= Defs.LETTER_FIXED_MOOD,
+		"a slap tears the letter up")
+	# ...a drop on the Lair does too; ignored, it takes effect.
+	b["mood"] = 3.0
+	for i in 60:
+		sim.step()
+	check(int(suc.career.get("letter", 0)) > 0, "a second letter")
+	var lair := Vector2i(-1, -1)
+	for i in sim.tiles_of_room(Defs.Room.LAIR):
+		if sim.state.grid.owner[i] == 1:
+			lair = sim.state.grid.pos(i)
+			break
+	sim.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": suc.id})
+	sim.step()
+	sim.queue_command(0, {"c": Simulation.Cmd.DROP, "p": lair})
+	sim.step()
+	check(int(suc.career.get("letter", 0)) == 0, "dropping them on the Lair tears it up")
+	var quitter := _with_traits(sim, Defs.Creature.GOBLIN, [])
+	sim.ai.brain(quitter)["mood"] = 0.0
+	var qid := quitter.id
+	sim.take_notices()
+	for i in (Defs.QUIT_AFTER_SEC + 40) * Defs.TICK_RATE:
+		sim.step()
+		sim.ai.brain(quitter)["mood"] = 0.0
+		if not sim.state.creatures.has(qid):
+			break
+	check(not sim.state.creatures.has(qid), "an ignored letter: they walk out")
+	check(_notices_text(sim).contains("%s (Goblin) quit: '" % quitter.pname), "the quit memo names them and quotes the letter")
+	# Burnout: a sick day in bed, no work until it's over.
+	var wa := _with_traits(sim, Defs.Creature.TROLL, ["workaholic"])
+	d._burn_out(wa, sim.ai.brain(wa))
+	check(int(wa.career.get("sick", 0)) > sim.state.tick, "burnout: a sick day")
+	var worked := false
+	for i in Defs.SICK_TICKS - 40:
+		sim.step()
+		worked = worked or wa.state == Defs.CState.WORK
+	check(not worked, "burnout: no work on a sick day")
+	for i in 80:
+		sim.step()
+	check(not wa.career.has("sick"), "burnout: the sick day ends")
+	# Employee of the Month: the hardest worker; everyone else is envious.
+	var a := _with_traits(sim, Defs.Creature.TROLL, [], Vector2i(5, 4))
+	var o := _with_traits(sim, Defs.Creature.TROLL, [], Vector2i(5, 5))
+	for c: Creature in sim.state.creatures.values():
+		if d.files.has(c.id):
+			d._file(c)["score"] = 0
+	d._file(a)["score"] = 300
+	var mood_a := float(sim.ai.brain(a)["mood"])
+	var mood_o := float(sim.ai.brain(o)["mood"])
+	d._employee_of_the_month()
+	check(int(a.career.get("eotm", 0)) == 1, "Employee of the Month: the best score")
+	check(float(sim.ai.brain(a)["mood"]) > mood_a and float(sim.ai.brain(o)["mood"]) < mood_o, "a mood boost for them, envy for the rest")
+	# Fired: dropped on your own portal.
+	var sim2 := _drama_base(408)
+	var portal := sim2.state.factions[0].heart + Vector2i(1, 1) * MapGen.STARTER_PORTAL_DISTANCE
+	var fired := _with_traits(sim2, Defs.Creature.SUCCUBUS, [])
+	var fid := fired.id
+	sim2.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": fid})
+	sim2.step()
+	sim2.take_notices()
+	sim2.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal})
+	sim2.step()
+	check(not sim2.state.creatures.has(fid) and _notices_text(sim2).contains("You let"), "dropped on the portal: fired")
+	check(sim2.rejected[0] == 0, "firing is a valid command")
+	return true
+
+
+func test_drama_fire_and_memos() -> bool:
+	var sim := _drama_base(409)
+	_close_portal(sim)
+	var d := sim.drama
+	var g := sim.state.grid
+	var lib := -1
+	for i in sim.tiles_of_room(Defs.Room.LIBRARY):
+		lib = i
+		break
+	var arsonist := _with_traits(sim, Defs.Creature.SUCCUBUS, ["arsonist"])
+	d.ignite(lib, arsonist)
+	sim.step()
+	check(sim.state.office_fires.has(lib), "the arsonist sets the Library on fire")
+	check(int(sim.ai.work_reserved.get(lib, 0)) == -1, "nobody works on a burning tile")
+	var near := sim.spawn_creature(Defs.Creature.TROLL, 0, g.pos(lib))
+	check(d.mood_delta(near, sim.ai.brain(near), 0.0) < 0.0, "a fire nearby spoils the mood")
+	var out := false
+	for i in 900:
+		sim.step()
+		if not sim.state.office_fires.has(lib):
+			out = true
+			break
+	check(out and g.room[lib] == Defs.Room.LIBRARY, "imps put it out, the room is saved")
+	check(not sim.ai.work_reserved.has(lib), "the tile can be worked again")
+	# Left alone (no imps), it spreads and burns a tile down.
+	var sim2 := _drama_base(410)
+	_close_portal(sim2)
+	for c: Creature in sim2.state.creatures.values():
+		if c.kind == Defs.Creature.IMP:
+			sim2.despawn_creature(c, "death")
+	var lib2 := -1
+	for i in sim2.tiles_of_room(Defs.Room.LIBRARY):
+		lib2 = i
+		break
+	sim2.drama.ignite(lib2, null)
+	var spread := false
+	for i in Defs.OFFICE_FIRE_RUIN_TICKS + 40:
+		sim2.step()
+		spread = spread or sim2.state.office_fires.size() > 1
+	check(spread, "an office fire spreads")
+	check(sim2.state.grid.room[lib2] == Defs.Room.NONE, "and burns a tile down")
+	# Memo pacing: a burst of drama makes one memo, then waits.
+	var sim3 := _drama_base(411)
+	sim3.take_notices()
+	for n in 6:
+		sim3.drama._queue_memo(0, n, "Gossip number %d" % n, "", Vector2i(-1, -1))
+	var said := 0
+	var first := -1
+	for i in 40 * Defs.TICK_RATE:
+		sim3.step()
+		for nt: Dictionary in sim3.take_notices():
+			if String(nt["text"]).begins_with("Gossip number"):
+				said += 1
+				if first < 0:
+					first = String(nt["text"]).to_int()
+	check(said == 1 and first == 5, "drama memos: the juiciest first, at most one per 30 s (%d)" % said)
+	return true
+
+
+## Offer request id to keeper 0 and accept it.
+func _accept(sim: Simulation, id: String) -> Dictionary:
+	sim.head_office.offer_now(0, id)
+	sim.queue_command(0, {"c": Simulation.Cmd.ANSWER_REQUEST, "yes": true})
+	sim.step()
+	return sim.state.requests.get(0, {})
+
+
+## Move the deadline of keeper 0's request to `secs` from now (tests only).
+func _deadline(sim: Simulation, secs: int) -> void:
+	var r: Dictionary = (sim.state.requests[0] as Dictionary).duplicate(true)
+	r["until"] = sim.state.tick + secs * Defs.TICK_RATE
+	sim.emit({"t": GameState.Ev.REQUEST, "f": 0, "r": r})
+
+
+func _req_state(sim: Simulation) -> String:
+	return String(sim.state.requests.get(0, {}).get("s", ""))
+
+
+func test_requests_paths() -> bool:
+	check(Defs.REQUEST_PROPS.size() >= 10, "10 or more requests (%d)" % Defs.REQUEST_PROPS.size())
+	# Hit the gold target: the reward.
+	var sim := _drama_base(412)
+	_close_portal(sim)
+	sim.set_resources(0, 1000, 100)
+	var r := _accept(sim, "q3_gold")
+	check(String(r.get("s", "")) == "active" and int(r["goal"]) > 1000, "an accepted request is active (%d gold)" % int(r.get("goal", 0)))
+	check(sim.rejected[0] == 0, "accepting is a valid command")
+	sim.set_resources(0, int(r["goal"]), 100)
+	_run(sim, 25)
+	check(_req_state(sim) == "won" and sim.state.factions[0].souls >= 250, "met: won, the reward is paid (+150 souls)")
+	_run(sim, Defs.HO_SHOW_TICKS + 25)
+	check(not sim.state.requests.has(0), "the card goes after a few seconds")
+	# Miss it: the penalty.
+	sim.set_resources(0, 1000, 100)
+	_accept(sim, "q3_gold")
+	_deadline(sim, 1)
+	_run(sim, 45)
+	check(_req_state(sim) == "lost" and sim.state.factions[0].gold == 850, "missed: lost, a 15%% pay cut (%d gold)" % sim.state.factions[0].gold)
+	# Decline, and silence.
+	_run(sim, Defs.HO_SHOW_TICKS + 25)
+	sim.head_office.offer_now(0, "soul_drive")
+	sim.queue_command(0, {"c": Simulation.Cmd.ANSWER_REQUEST, "yes": false})
+	sim.step()
+	check(_req_state(sim) == "declined", "declined")
+	sim.queue_command(0, {"c": Simulation.Cmd.ANSWER_REQUEST, "yes": true})
+	sim.step()
+	check(_req_state(sim) == "declined" and sim.rejected[0] == 1, "an answer with nothing on offer is rejected")
+	_run(sim, Defs.HO_SHOW_TICKS + 25)
+	sim.head_office.offer_now(0, "expansion")
+	_run(sim, Defs.HO_OFFER_TICKS + 25)
+	check(_req_state(sim) == "declined", "no answer in time counts as no")
+	# Slap quota (win) and the HR complaint (lose by slapping).
+	_run(sim, Defs.HO_SHOW_TICKS + 25)
+	_accept(sim, "slap_quota")
+	var imps := _count_kind_creatures(sim.state, 0, Defs.Creature.IMP)
+	for n in 8:
+		sim.queue_command(0, {"c": Simulation.Cmd.SLAP, "id": imps[n % imps.size()].id})
+		sim.step()
+	_run(sim, 25)
+	check(_req_state(sim) == "won", "slap quota met")
+	_run(sim, Defs.HO_SHOW_TICKS + 25)
+	_accept(sim, "no_slaps")
+	sim.queue_command(0, {"c": Simulation.Cmd.SLAP, "id": imps[0].id})
+	_run(sim, 25)
+	check(_req_state(sim) == "lost", "a slap fails the HR complaint")
+	_run(sim, Defs.HO_SHOW_TICKS + 25)
+	_accept(sim, "no_slaps")
+	_deadline(sim, 1)
+	_run(sim, 45)
+	check(_req_state(sim) == "won", "no slaps until the deadline: won")
+	# Build a room by Friday.
+	_run(sim, Defs.HO_SHOW_TICKS + 25)
+	sim.set_resources(0, 20000, 100)
+	var room_r := _accept(sim, "build_room")
+	var room := int(room_r["x"])
+	var h := sim.state.factions[0].heart
+	_claim_area(sim, 0, h + Vector2i(-8, 3), h + Vector2i(-4, 7))
+	sim.queue_command(0, {"c": Simulation.Cmd.BUILD_ROOM, "a": h + Vector2i(-8, 3), "b": h + Vector2i(-6, 5), "r": room})
+	_run(sim, 25)
+	check(_req_state(sim) == "won", "built the %s: won" % Defs.room_prop(room, "name"))
+	return true
+
+
+func test_requests_people() -> bool:
+	# Fire someone: drop an employee on the portal.
+	var sim := _drama_base(413)
+	var portal := sim.state.factions[0].heart + Vector2i(1, 1) * MapGen.STARTER_PORTAL_DISTANCE
+	var staff: Array[Creature] = []
+	for n in 3:
+		staff.append(_with_traits(sim, Defs.Creature.TROLL, [], Vector2i(4 + n, 4)))
+	_accept(sim, "fire_anyone")
+	sim.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": staff[0].id})
+	sim.step()
+	sim.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal})
+	_run(sim, 25)
+	check(_req_state(sim) == "won", "fired someone: won")
+	# Zero strikes: a strike fails it, and the penalty is restructuring (someone goes).
+	_run(sim, Defs.HO_SHOW_TICKS + 25)
+	_close_portal(sim)
+	_accept(sim, "no_strikes")
+	var before := sim.head_office._staff(0).size()
+	sim.set_resources(0, 0, sim.state.factions[0].souls)
+	sim.ai.add_owed(staff[1], 80)
+	for i in 400:
+		sim.step()
+		if _req_state(sim) != "active":
+			break
+	check(_req_state(sim) == "lost", "a strike fails 'zero strikes'")
+	check(sim.head_office._staff(0).size() == before - 1, "restructuring: one employee goes")
+	# The nephew: keep him until the deadline (won: he leaves, the audit is later) ...
+	var sim2 := _drama_base(414)
+	var waves := sim2.state.next_wave
+	sim2.heroes.targets.assign([0])
+	var nr := _accept(sim2, "nephew")
+	var nephew := sim2.state.get_creature(int(nr.get("x", -1)))
+	check(nephew != null and nephew.career.has("intern") and nephew.pname != "", "the nephew joins as an intern")
+	_deadline(sim2, 1)
+	_run(sim2, 45)
+	check(_req_state(sim2) == "won" and nephew != null and not sim2.state.creatures.has(nephew.id), "the internship ends well: he goes home")
+	check(sim2.state.next_wave == waves + 180 * Defs.TICK_RATE, "reward: the next audit comes later")
+	# ... firing him fails it.
+	_run(sim2, Defs.HO_SHOW_TICKS + 25)
+	var nr2 := _accept(sim2, "nephew")
+	var portal2 := sim2.state.factions[0].heart + Vector2i(1, 1) * MapGen.STARTER_PORTAL_DISTANCE
+	sim2.queue_command(0, {"c": Simulation.Cmd.PICKUP, "id": int(nr2["x"])})
+	sim2.step()
+	sim2.queue_command(0, {"c": Simulation.Cmd.DROP, "p": portal2})
+	_run(sim2, 25)
+	check(_req_state(sim2) == "lost", "firing the nephew fails it")
+	check(sim2.state.next_wave < waves + 180 * Defs.TICK_RATE, "penalty: a surprise audit")
+	# Win a fight against the rival.
+	var sim3 := _drama_base(415)
+	for n in 3:
+		sim3.spawn_creature(Defs.Creature.TROLL, 1, sim3.state.factions[1].heart + Vector2i(3, n))
+	var br := _accept(sim3, "beat_rival")
+	check(int(br.get("x", -1)) == 1, "the rival to beat")
+	var mine := _with_traits(sim3, Defs.Creature.HELLHOUND, [])
+	for c: Creature in _count_kind_creatures(sim3.state, 1, Defs.Creature.TROLL).slice(0, 2):
+		sim3.rules.on_creature_beaten(c, mine)
+	_run(sim3, 25)
+	check(_req_state(sim3) == "won", "two of their staff knocked out: won")
+	return true
+
+
+func test_requests_schedule_ai() -> bool:
+	var sim := _drama_base(416)
+	sim.set_keeper_ai(1, KeeperAI.Level.NORMAL)
+	sim.emit({"t": GameState.Ev.OFFICE, "d": true, "n": sim.state.tick + 5})
+	_run(sim, 30)
+	check(sim.state.requests.has(0) and sim.state.requests.has(1), "every keeper is offered a request")
+	check(sim.state.ho_next >= sim.state.tick + Defs.HO_GAP_MIN - 40 and sim.state.ho_next <= sim.state.tick + Defs.HO_GAP_MAX,
+		"the next one in 3-5 minutes")
+	check(String(sim.state.requests[1]["s"]) != "offer", "the AI answers at once (%s)" % sim.state.requests[1]["s"])
+	check(sim.rejected[1] == 0, "the AI's answer is a valid command")
+	# Requests are a campaign mechanic from mission 3; skirmish has them, the tutorial doesn't.
+	check(not Campaign.mechanic_from(2, "requests") and Campaign.mechanic_from(3, "requests"), "requests arrive with mission 3")
+	check(MatchConfig.mission_state(2).ho_next < 0 and MatchConfig.mission_state(3).ho_next > 0, "mission states schedule them")
+	var sk := MatchConfig.generate(MatchConfig.normalized({"size": "small"}), 5)
+	check(sk.drama and sk.ho_next == Defs.HO_FIRST_TICKS, "skirmish: drama and requests on")
+	var tut := MatchConfig.generate(MatchConfig.normalized(Tutorial.config()), 5)
+	check(not tut.drama and tut.ho_next < 0, "the tutorial: no drama")
+	return true
+
+
+func test_replication_drama() -> bool:
+	var host := Host.new()
+	host.auto_tick = false
+	var setup := _drama_base(417)
+	host.setup(setup.state, [0])
+	var sim := host.sim
+	var client := Client.new()
+	var _link := LocalLink.new(host, client)
+	var cast: Array[Creature] = []
+	var traits := [["workaholic", "gossip"], ["union_rep"], ["kleptomaniac"], ["arsonist"], ["hothead"], ["drama_queen"]]
+	for n in traits.size():
+		var c := sim.spawn_creature([Defs.Creature.SUCCUBUS, Defs.Creature.TROLL, Defs.Creature.GOBLIN][n % 3], 0,
+			sim.state.factions[0].heart + Vector2i(4 + n % 3, 4 + n / 3))
+		sim.drama.set_profile(c, c.pname, c.ptitle, traits[n], {})
+		cast.append(c)
+	sim.ai.brain(cast[5])["mood"] = 4.0
+	sim.ai.add_owed(cast[1], 80)
+	sim.set_resources(0, 900, 50)
+	sim.head_office.offer_now(0, "q3_gold", "active")
+	var lib := -1
+	for i in sim.tiles_of_room(Defs.Room.LIBRARY):
+		lib = i
+		break
+	sim.drama.ignite(lib, cast[3])
+	for i in 1200:
+		host.step_once()
+	var cc := client.state.get_creature(cast[0].id)
+	check(cc != null and cc.pname == cast[0].pname and cc.traits == cast[0].traits, "names and traits reach the client")
+	check(client.state.requests.has(0) == sim.state.requests.has(0), "requests reach the client")
+	check(client.state.compute_hash() == host.sim.state.compute_hash(), "office drama replicates exactly")
+	check(client.desync_count == 0, "no desyncs with office drama")
+	host.free()
+	client.free()
+	return true
+
+
+func test_drama_save_roundtrip() -> bool:
+	var sim := _drama_base(418)
+	for kind in [Defs.Creature.SUCCUBUS, Defs.Creature.TROLL, Defs.Creature.GOBLIN]:
+		_spawn_at_heart(sim, kind)
+	sim.head_office.offer_now(0, "expansion", "active")
+	sim.drama.ignite(sim.tiles_of_room(Defs.Room.WORKSHOP)[0], null)
+	_run(sim, 300)
+	var data: Dictionary = bytes_to_var(var_to_bytes(SaveGame.capture(sim, {"slots": [0], "ai": 1, "faction": 0}, {}, {})))
+	var back := SaveGame.restore_sim(data)
+	check(back.state.compute_hash() == sim.state.compute_hash(), "a save keeps names, traits, requests and fires")
+	check(back.state.requests.has(0) and back.state.office_fires.size() == sim.state.office_fires.size(), "the request and the fire are back")
+	_run(sim, 600)
+	_run(back, 600)
+	check(back.state.compute_hash() == sim.state.compute_hash(), "and the drama carries on the same after loading")
 	return true

@@ -101,6 +101,8 @@ func on_picked_up(c: Creature) -> void:
 func on_dropped(c: Creature) -> void:
 	var b := brain(c)
 	b.erase("assigned")
+	if c.hp > 0 and sim.drama.on_dropped(c, b):
+		return  # DRAMA: dropped on its own portal: fired
 	if c.hp <= 0:
 		# Still knocked out: back on the floor for the rest of its count.
 		_set_state(c, Defs.CState.DOWN)
@@ -134,6 +136,7 @@ func on_slapped(c: Creature) -> void:
 	if Defs.creature_prop(c.kind, "needs"):
 		b["mood"] = clampf(b["mood"] + Defs.MOOD_SLAP, 0.0, 100.0)
 		_sync_needs(c, b)
+	sim.drama.on_slapped(c, b)  # DRAMA: pockets emptied, letters torn up, requests counting slaps
 	var job: Dictionary = b["job"]
 	# A slap wakes sleepers and interrupts idling.
 	if not job.is_empty() and (job["type"] == Job.WANDER or job["type"] == Job.SLEEP):
@@ -214,6 +217,9 @@ func _tick_creature(c: Creature) -> void:
 		else:
 			_decide_needs(c, b)
 		return
+	if OfficeDrama.is_job(job["type"]):  # DRAMA: imps putting out office fires
+		sim.drama.work(c, b, job)
+		return
 	# Rooms: captures, hauling remains, fires and meetings are RoomRules jobs.
 	if RoomRules.is_job(job["type"]):
 		sim.room_rules.work(c, b, job)
@@ -283,6 +289,8 @@ func _decide_worker(c: Creature, b: Dictionary) -> void:
 		return
 	# Rooms: burning server racks, then captives for the HR Office (RoomRules).
 	var urgent := sim.room_rules.urgent_job(c)
+	if urgent.is_empty():
+		urgent = sim.drama.fire_job(c)  # DRAMA: office fires (the Arsonist)
 	if not urgent.is_empty():
 		_assign(b, urgent)
 		return
@@ -533,6 +541,7 @@ func _work_deliver(c: Creature, b: Dictionary) -> void:
 
 ## Add wages owed (payday).
 func add_owed(c: Creature, amount: int) -> void:
+	amount = sim.drama.wage(c, amount)  # DRAMA: penny pinchers
 	var b := brain(c)
 	b["owed"] += amount
 	_sync_needs(c, b)
@@ -543,6 +552,7 @@ func on_paid(c: Creature) -> void:
 	b["owed"] = 0
 	b["mood"] = minf(100.0, b["mood"] + Defs.MOOD_PAID)
 	_sync_needs(c, b)
+	sim.drama.on_paid(c)  # DRAMA: wages paid tear up a resignation letter
 
 
 func forget(c: Creature) -> void:
@@ -574,6 +584,7 @@ func _tick_needs(c: Creature) -> void:
 	var sleeping := c.state == Defs.CState.SLEEP
 	if not sleeping:
 		var tire: float = Defs.creature_prop(c.kind, "tire_per_sec") * (1.5 if working else 1.0)
+		tire *= sim.drama.tire_mult(c, working)  # DRAMA: workaholics
 		b["energy"] = maxf(0.0, b["energy"] - tire)
 	b["food"] = maxf(0.0, b["food"] - Defs.creature_prop(c.kind, "hunger_per_sec"))
 	if b["no_bed"] > 0:
@@ -612,6 +623,7 @@ func _tick_needs(c: Creature) -> void:
 			if absi(t.x - c.tile.x) <= Defs.CHARM_RADIUS and absi(t.y - c.tile.y) <= Defs.CHARM_RADIUS:
 				delta += r["charmed"]
 				break
+	delta = sim.drama.mood_delta(c, b, delta)  # DRAMA: traits, office fires
 	b["mood"] = clampf(b["mood"] + delta, 0.0, 100.0)
 
 	# Complaints, rage, quitting.
@@ -620,12 +632,12 @@ func _tick_needs(c: Creature) -> void:
 		b["complain_cd"] = 12 + sim.rng.randi_range(0, 8)
 		var why := gripe if gripe != "" else "grumpy"
 		sim.emit({"t": GameState.Ev.FX, "fx": "complain", "id": c.id, "p": c.tile, "why": why})
-		sim.notice(c.faction, "Your %s is unhappy (%s)." % [Defs.creature_title(c.kind), _gripe_text(why)], "complain", "", state.grid.idx(c.tile))
+		sim.notice(c.faction, "%s is unhappy (%s)." % [OfficeDrama.who(c), _gripe_text(why)], "complain", "", state.grid.idx(c.tile))
 	if b["mood"] < Defs.MOOD_QUIT:
 		b["rage"] += 1
 	else:
 		b["rage"] = maxi(0, b["rage"] - 2)
-	if b["rage"] >= Defs.QUIT_AFTER_SEC and not b["quit"]:
+	if b["rage"] >= Defs.QUIT_AFTER_SEC * sim.drama.quit_patience(c) and not b["quit"]:  # DRAMA: the loyal hang on
 		b["quit"] = true
 		if c.state != Defs.CState.HELD:
 			drop_job(c, b)
@@ -682,6 +694,8 @@ func _decide_needs(c: Creature, b: Dictionary) -> void:
 	# Rooms: unhappy staff sit in on a meeting in the Conference Room (RoomRules).
 	if assigned < 0 and sim.room_rules.meeting_job(c, b):
 		return
+	if sim.drama.decide(c, b):
+		return  # DRAMA: sick days, workaholics skipping breaks, hotheads, union reps
 	var hurt := c.hp < Defs.max_hp(c.kind, c.level) * Defs.HEAL_BELOW
 	# Content: the starving eat before they sleep off their wounds (else they starve in bed and quit).
 	if b["food"] < Defs.FOOD_LOW / 2 and b["energy"] >= Defs.ENERGY_LOW and _snack_job(c, b):
@@ -856,7 +870,7 @@ func _find_victim(c: Creature) -> Dictionary:
 func _work_sleep(c: Creature, b: Dictionary, job: Dictionary) -> void:
 	if c.state != Defs.CState.SLEEP:
 		_set_state(c, Defs.CState.SLEEP, job["stand"])
-	b["energy"] = minf(100.0, b["energy"] + Defs.creature_prop(c.kind, "sleep_per_sec") / Defs.TICK_RATE)
+	b["energy"] = minf(100.0, b["energy"] + Defs.creature_prop(c.kind, "sleep_per_sec") / Defs.TICK_RATE * sim.drama.sleep_mult(c))  # DRAMA: insomniacs
 	# Content: rested but starving: get up for a snack (once a second, when the Break Room has one).
 	if (state.tick + c.id) % Defs.TICK_RATE == 0 and b["food"] < Defs.FOOD_LOW / 2 and b["energy"] >= Defs.ENERGY_LOW * 2 \
 			and _snack_left(c.faction):
@@ -902,6 +916,7 @@ func _work_shift(c: Creature, b: Dictionary, job: Dictionary) -> void:
 	b["work"] += 1
 	if b["work"] % Defs.TICK_RATE == 0:
 		var rate := roundi(int(Defs.cprop(c.kind, "rate", 1)) * sim.spells.work_mult(c))
+		rate = sim.drama.work_rate(c, rate)  # DRAMA: workaholics, brown-nosers, lazy geniuses, arsonists
 		var fac := state.factions[c.faction]
 		match Defs.cprop(c.kind, "output", ""):
 			"research":
@@ -922,7 +937,7 @@ func _work_strike(c: Creature, b: Dictionary) -> void:
 		_set_state(c, Defs.CState.STRIKE, c.tile)
 		b["work"] = 0
 		sim.emit({"t": GameState.Ev.FX, "fx": "complain", "id": c.id, "p": c.tile, "why": "strike"})
-		sim.notice(c.faction, "Your %s is on strike until wages are paid!" % Defs.creature_title(c.kind), "strike", "", state.grid.idx(c.tile))
+		sim.notice(c.faction, "%s is on strike until wages are paid!" % OfficeDrama.who(c), "strike", "", state.grid.idx(c.tile))
 	b["work"] += 1
 	if b["work"] >= 200 or b["owed"] == 0:
 		_finish_job(c, b)
@@ -940,14 +955,14 @@ func _work_fight(c: Creature, b: Dictionary, job: Dictionary) -> void:
 	b["work"] += 1
 	if b["work"] % Defs.FIGHT_HIT_TICKS != 0:
 		return
-	var hp := victim.hp - int(Defs.creature_prop(c.kind, "attack"))
+	var hp := victim.hp - sim.drama.brawl_damage(c, int(Defs.creature_prop(c.kind, "attack")))  # DRAMA: hotheads
 	sim.emit({"t": GameState.Ev.FX, "fx": "fight", "id": c.id, "victim": victim.id, "p": victim.tile})
 	if Defs.creature_prop(victim.kind, "needs"):
 		var vb := brain(victim)
 		vb["mood"] = maxf(0.0, vb["mood"] - 4.0)
 		_sync_needs(victim, vb)
 	if hp <= 0:
-		sim.notice(c.faction, "Your %s knocked out %s in a brawl!" % [Defs.creature_title(c.kind), Defs.with_article(Defs.creature_title(victim.kind))])
+		sim.drama.brawl(c, victim)  # DRAMA: the brawl as office gossip
 		_knock_out(victim)
 		_finish_job(c, b)
 		return
@@ -1136,6 +1151,8 @@ func _work_combat(c: Creature, b: Dictionary, job: Dictionary) -> void:
 	# A coward that got hurt in the fight makes a run for it.
 	if is_coward(c.kind) and _hurt_coward(c) and _start_flee(c, b, foe, false):
 		return
+	if sim.drama.flees(c) and _start_flee(c, b, foe, false):
+		return  # DRAMA: the Coward trait
 	# STAFF: ranged staff shoot from where they stand (and step back from melee).
 	if sim.abilities.ranged_combat(c, b, foe):
 		return
@@ -1240,7 +1257,7 @@ func _work_train(c: Creature, b: Dictionary, job: Dictionary) -> void:
 		b["work"] = 0
 	b["work"] += 1
 	if b["work"] % Defs.TICK_RATE == 0:
-		sim.combat.gain_xp(c, roundi(Defs.TRAIN_XP_PER_SEC * sim.spells.work_mult(c)))
+		sim.combat.gain_xp(c, roundi(Defs.TRAIN_XP_PER_SEC * sim.spells.work_mult(c) * sim.drama.xp_mult(c)))  # DRAMA: overachievers
 	if b["work"] >= Defs.WORK_SHIFT_TICKS:
 		_finish_job(c, b)
 
@@ -1653,6 +1670,8 @@ func drop_job(c: Creature, b: Dictionary) -> void:
 				_release(rescue_reserved, int(job["victim"]), c.id)
 			Job.STAFF:
 				sim.staff.release(c, job)
+			_ when OfficeDrama.is_job(job["type"]):
+				sim.drama.drop(c, b, job)  # DRAMA
 			_ when RoomRules.is_job(job["type"]):
 				sim.room_rules.drop(c, b, job)
 	b["job"] = {}

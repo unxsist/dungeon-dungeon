@@ -90,6 +90,10 @@ const LINES := {
 	# REPLAY: challenges (the start and the medal).
 	"chl_intro": [999.0, 1, true], "chl_gold": [0.0, 4, true], "chl_silver": [0.0, 4, true], "chl_bronze": [0.0, 4, true],
 	"chl_failed": [0.0, 4, true],
+	# DRAMA: Head Office requests are big moments (offered, met, failed); office drama is flavour.
+	"ho_request": [30.0, 3, true], "ho_won": [20.0, 3], "ho_failed": [20.0, 3],
+	"drama_letter": [120.0, 1], "drama_eotm": [200.0, 0], "drama_burnout": [240.0, 0], "drama_fire": [120.0, 1],
+	"drama_fired": [90.0, 0],
 }
 # --- POLISH: the narrator diet ------------------------------------------------------------------
 ## Head Office speaks at big moments and keeps the jokes rare enough to land. Every key has a

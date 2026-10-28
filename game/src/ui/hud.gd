@@ -137,6 +137,7 @@ func _ready() -> void:
 	add_child(banners)
 
 	_build_console()
+	add_child(RequestCard.new())  # DRAMA: Head Office requests, a toast under the top bar
 
 	_help = _build_help()
 	_help.visible = false
@@ -627,7 +628,7 @@ func _info() -> Array:
 	var hovered := _info_override if _info_override >= 0 else hand.hover_creature
 	var c := client.state.get_creature(hovered) if hovered >= 0 else null
 	if c:
-		return [UiTheme.portrait(c.kind), Defs.creature_title(c.kind), creature_line(client, c)]
+		return [UiTheme.portrait(c.kind), ProfileRows.display_name(c), creature_line(client, c)]  # DRAMA: names
 	var room := _hover_room()
 	if not room.is_empty():
 		var parts: Array[String] = []
@@ -649,6 +650,8 @@ func _info() -> Array:
 ## One line about a creature: "Lv 3  ·  Working in the Workshop  ·  Grumpy  ·  Owed 40 gold".
 static func creature_line(c_client: Client, c: Creature) -> String:
 	var parts: Array[String] = ["Lv %d" % c.level, UiCatalog.activity(c)]
+	if ProfileRows.info_part(c) != "":
+		parts.insert(1, ProfileRows.info_part(c))  # DRAMA: job title and traits
 	var st := c_client.state
 	if c.faction == Defs.NEUTRAL:
 		parts.append("Heavenly field office" if Defs.is_hero(c.kind) else "Unaffiliated")
@@ -1136,6 +1139,8 @@ func dev(args: Dictionary) -> void:
 		st.ended_at = st.tick
 		_results_shown = true
 		show_results(st)
+	if args.has("ui-request"):
+		RequestCard.dev(String(args["ui-request"]))  # DRAMA: --ui-request[=ID[:active|won|lost]]
 	if args.has("ui-tab"):
 		show_console_tab(String(args["ui-tab"]))
 	if args.has("ui-info"):

@@ -44,6 +44,11 @@ enum Ev {
 	REVEAL,    ## {f, i: PackedInt32Array} keeper f explored these tiles (f < 0: fog lifted for everyone)
 	CORP,      ## {e, s, u, n} corporate event e ("" none) from tick s until u; the next one is due at n (-1: off)
 	REMAINS,   ## {id, k, f, p, u, by} a body bag (id: the dead creature's); k < 0 removes it (see remains)
+	# --- DRAMA: office drama and Head Office requests ---
+	PROFILE,   ## {id, n, ti, tr, cr} a creature's personnel file: name, job title, traits, career status
+	REQUEST,   ## {f, r} keeper f's Head Office request (HeadOffice; r empty: none)
+	OFFICE,    ## {d, n} office drama on (traits, career events) and the tick of the next request (-1: off)
+	OFFICE_FIRE, ## {i, u} an office fire on tile i since tick u (u < 0: put out)
 }
 
 var tick := 0
@@ -78,6 +83,15 @@ var remains: Dictionary = {}
 var mutators: Array = []
 ## The skirmish map's layout style (MapGen.LAYOUTS; "" for levels).
 var layout := ""
+# --- DRAMA: office drama (OfficeDrama) and Head Office requests (HeadOffice) ---
+## Traits and career events are on (MatchConfig turns them on; bare test states and the tutorial
+## play without), and the tick the next Head Office request is due (-1: requests are off).
+var drama := false
+var ho_next := -1
+## Keeper faction -> its current request (see HeadOffice for the fields).
+var requests: Dictionary = {}
+## Office fires: tile index -> tick it caught fire (an Arsonist's work).
+var office_fires: Dictionary = {}
 
 
 func apply(ev: Dictionary) -> void:
@@ -188,8 +202,62 @@ func apply(ev: Dictionary) -> void:
 				remains.erase(ev["id"])
 			else:
 				remains[ev["id"]] = {"k": ev["k"], "f": ev["f"], "p": ev["p"], "u": ev["u"], "by": ev["by"]}
+		Ev.PROFILE, Ev.REQUEST, Ev.OFFICE, Ev.OFFICE_FIRE:
+			_apply_drama(ev)
 		Ev.FX:
 			pass
+
+
+# --- DRAMA ---
+
+func _apply_drama(ev: Dictionary) -> void:
+	match ev["t"]:
+		Ev.PROFILE:
+			var c: Creature = creatures.get(ev["id"])
+			if c:
+				c.pname = ev["n"]
+				c.ptitle = ev["ti"]
+				c.traits = (ev["tr"] as Array).duplicate()
+				c.career = (ev["cr"] as Dictionary).duplicate()
+		Ev.REQUEST:
+			if (ev["r"] as Dictionary).is_empty():
+				requests.erase(ev["f"])
+			else:
+				requests[ev["f"]] = (ev["r"] as Dictionary).duplicate(true)
+		Ev.OFFICE:
+			drama = ev["d"]
+			ho_next = ev["n"]
+		Ev.OFFICE_FIRE:
+			if int(ev["u"]) < 0:
+				office_fires.erase(ev["i"])
+			else:
+				office_fires[ev["i"]] = ev["u"]
+
+
+## The drama part of to_dict(), sorted so the hash doesn't depend on arrival order.
+func _drama_dict() -> Array:
+	var fs := requests.keys()
+	fs.sort()
+	var reqs := []
+	for f: int in fs:
+		reqs.append([f, requests[f]])
+	var tiles := office_fires.keys()
+	tiles.sort()
+	var fires := []
+	for i: int in tiles:
+		fires.append([i, office_fires[i]])
+	return [drama, ho_next, reqs, fires]
+
+
+func _drama_from(d: Array) -> void:
+	if d.is_empty():
+		return
+	drama = d[0]
+	ho_next = d[1]
+	for r: Array in d[2]:
+		requests[r[0]] = (r[1] as Dictionary).duplicate(true)
+	for fr: Array in d[3]:
+		office_fires[fr[0]] = fr[1]
 
 
 # --- Explore ---
@@ -243,6 +311,7 @@ func to_dict() -> Dictionary:
 		"mission": mission,  # Campaign
 		"remains": _remains_list(),
 		"mutators": mutators.duplicate(), "layout": layout,  # REPLAY
+		"drama": _drama_dict(),  # DRAMA
 	}
 
 
@@ -283,6 +352,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	s.layout = String(d.get("layout", ""))  # REPLAY
 	for r: Array in d.get("remains", []):
 		s.remains[r[0]] = {"k": r[1], "f": r[2], "p": r[3], "u": r[4], "by": r[5]}
+	s._drama_from(d.get("drama", []))  # DRAMA
 	return s
 
 

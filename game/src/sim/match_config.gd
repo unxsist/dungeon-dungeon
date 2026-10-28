@@ -51,6 +51,8 @@ static func from_args(args: Dictionary) -> Dictionary:
 		cfg["mutators"] = Mutators.normalized(Array(String(args["mutators"]).split(",")))
 	if args.has("challenge"):
 		cfg["challenge"] = String(args["challenge"])
+	if args.has("no-drama") or args.has("no-requests"):
+		cfg["drama" if args.has("no-drama") else "requests"] = false  # DRAMA
 	return cfg
 
 
@@ -66,6 +68,9 @@ static func normalized(d: Dictionary) -> Dictionary:
 	cfg["mutators"] = Mutators.normalized(cfg["mutators"])
 	if String(d.get("challenge", "")) != "":
 		cfg["challenge"] = String(d["challenge"])
+	for k in ["drama", "requests"]:  # DRAMA: office drama and Head Office requests (on unless false)
+		if d.has(k):
+			cfg[k] = bool(d[k])
 	return cfg
 
 
@@ -102,6 +107,7 @@ static func generate(cfg_in: Dictionary, map_seed: int) -> GameState:
 		Explore.init_fog(s)
 	if bool(cfg.get("events", true)):
 		s.corp_next = Defs.CORP_FIRST_TICKS
+	HeadOffice.setup(s, bool(cfg.get("drama", true)), bool(cfg.get("requests", true)))  # DRAMA
 	return s
 
 
@@ -120,4 +126,5 @@ static func mission_state(n: int) -> GameState:
 		push_warning("Level %s: %s" % [Campaign.path(n_ok), e])
 	s.next_wave = -1
 	s.mission = Objectives.initial_status(lv, n_ok, Campaign.unlocks_for(n_ok))
+	HeadOffice.setup(s, true, Campaign.mechanic_from(n_ok, "requests"))  # DRAMA
 	return s

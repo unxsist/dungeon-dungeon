@@ -52,6 +52,9 @@ static func apply(scenario: String, sim: Simulation, f: int) -> void:
 		# Rooms part: HR Office, Shredding & Recycling, Conference Room, Server Room.
 		"office":
 			_office(sim, f)
+		# DRAMA: office drama and Head Office requests.
+		"drama":
+			_drama(sim, f)
 		_:
 			push_warning("Unknown scenario: " + scenario)
 
@@ -964,3 +967,52 @@ static func _office(sim: Simulation, f: int) -> void:
 	sim.room_rules._heat[f] = Defs.SERVER_HEAT_MAX * 0.5
 	sim.room_rules._ignite(g.idx(_off(g, h, 19, 3)), true)
 	_say_focus("office", _off(g, h, 16, 1))
+
+
+# --- DRAMA: office drama and Head Office requests --------------------------------------------------
+
+## Staff with every trait at work in the furnished base, with drama primed: a union rep on strike and
+## an owed hellhound next to him, a kleptomaniac with full pockets, a workaholic about to burn out, a
+## succubus about to hand in her resignation, last month's Employee of the Month, an office fire in
+## the Workshop, and a Head Office request on the table.
+static func _drama(sim: Simulation, f: int) -> void:
+	var dir := _staff_base(sim, f)
+	sim.set_resources(f, 30000, sim.state.factions[f].souls)
+	for pc: Array in sim._pending:
+		sim._apply_command(pc[0], pc[1])
+	sim._pending.clear()
+	sim.set_resources(f, 60, sim.state.factions[f].souls)  # broke: the union rep strikes
+	var h := sim.state.factions[f].heart
+	var o := func(dx: int, dy: int) -> Vector2i: return h + Vector2i(dx * dir.x, dy * dir.y)
+	# The first succubus is the one about to resign (--ui-select=2 shows her file).
+	var cast := _staff_cast(sim, f, dir, [
+		[Defs.Creature.SUCCUBUS, Vector2i(8, 2), 2], [Defs.Creature.TROLL, Vector2i(8, 10), 2],
+		[Defs.Creature.GOBLIN, Vector2i(4, -2), 2], [Defs.Creature.VAMPIRE, Vector2i(4, 6), 2],
+		[Defs.Creature.MINOTAUR, Vector2i(9, 6), 2], [Defs.Creature.GREMLIN, Vector2i(4, 10), 1],
+		[Defs.Creature.HELLHOUND, Vector2i(9, 9), 2], [Defs.Creature.SUCCUBUS, Vector2i(10, 2), 1],
+		[Defs.Creature.TROLL, Vector2i(10, 11), 1], [Defs.Creature.HELLHOUND, Vector2i(9, 10), 1],
+		[Defs.Creature.SUCCUBUS, Vector2i(9, 3), 3],
+	])
+	var traits := [["drama_queen"], ["union_rep", "hothead"], ["kleptomaniac", "penny_pincher"],
+		["brown_noser", "loyal"], ["team_player"], ["lazy_genius", "insomniac"], ["coward"],
+		["workaholic", "overachiever"], ["arsonist"], ["team_player", "loyal"], ["gossip", "drama_queen"]]
+	for n in cast.size():
+		var c: Creature = cast[n]
+		var career := {"eotm": 1} if n == 10 else {}
+		sim.drama.set_profile(c, c.pname, c.ptitle, traits[n], career)
+	# The union rep and the hound next to him are owed; the kleptomaniac has been busy.
+	sim.ai.add_owed(cast[1], 80)
+	sim.ai.add_owed(cast[9], 40)
+	sim.drama._file(cast[2])["pocket"] = 140
+	sim.drama._file(cast[7])["work"] = float(Defs.BURNOUT_SECS - 20)
+	# She has had enough (and stands still for half a minute, so you can find her).
+	var b := sim.ai.brain(cast[0])
+	b["mood"] = 6.0
+	b["rage"] = 1
+	b["wait"] = 30 * Defs.TICK_RATE
+	# The Arsonist was in the Workshop.
+	sim.drama.ignite(sim.state.grid.idx(o.call(9, 11)), cast[8])
+	sim.head_office.offer_now(f, "q3_gold")
+	_say_focus("drama", o.call(7, 5))
+	_say_focus("office fire", o.call(9, 11))
+	_say_focus("resignation letter", cast[0].tile)

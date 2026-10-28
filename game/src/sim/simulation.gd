@@ -22,6 +22,7 @@ enum Cmd {
 	CAST,        ## {s: Defs.Spell, p: Vector2i, id: int, off: bool} (see Spells.cast)
 	PLACE_TRAP,  ## {k: Defs.Trap, p: Vector2i} a blueprint (see Traps)
 	REMOVE_TRAP, ## {p: Vector2i} cancel a blueprint or dismantle a trap
+	ANSWER_REQUEST, ## {yes: bool} DRAMA: accept or decline the Head Office request on offer (HeadOffice)
 }
 
 const MAX_MARK_AREA := 900
@@ -50,6 +51,9 @@ var corp: CorpEvents
 var room_rules: RoomRules
 ## REPLAY: skirmish mutators (rule changes picked in the setup; GameState.mutators).
 var mutators: Mutators
+## DRAMA: names, traits and career events (OfficeDrama); Head Office requests (HeadOffice).
+var drama: OfficeDrama
+var head_office: HeadOffice
 ## faction -> KeeperAI for keepers run by the computer.
 var keepers: Dictionary = {}
 ## Per faction: commands that changed nothing (invalid, unaffordable or no-ops).
@@ -99,6 +103,8 @@ func _init(initial_state: GameState) -> void:
 	corp = CorpEvents.new(self)
 	room_rules = RoomRules.new(self)
 	mutators = Mutators.new(self)  # REPLAY
+	drama = OfficeDrama.new(self)  # DRAMA
+	head_office = HeadOffice.new(self)
 	_count_owned()
 
 
@@ -128,6 +134,8 @@ func step() -> Array:
 	explore.tick()
 	corp.tick()
 	mutators.tick()  # REPLAY
+	drama.tick()  # DRAMA
+	head_office.tick()
 	rules.tick()
 	# AI keepers decide last: their commands apply at the start of the next step, against
 	# exactly the state they looked at.
@@ -162,6 +170,8 @@ func emit(ev: Dictionary) -> void:
 			_rooms_dirty = true
 	elif t == GameState.Ev.TRAP and traps:
 		traps.dirty = true
+	elif t == GameState.Ev.OWNER and head_office:
+		head_office.on_owner(ev)  # DRAMA: a poached employee is a loss for its old keeper
 	state.apply(ev)
 	out_events.append(ev)
 
@@ -196,6 +206,8 @@ func spawn_creature(kind: int, faction: int, p: Vector2i, level: int = 1) -> Cre
 	c.t0 = state.tick
 	c.t1 = state.tick
 	emit({"t": GameState.Ev.SPAWN, "c": c.to_dict()})
+	if drama:
+		drama.on_spawn(state.creatures[c.id])  # DRAMA: a name and title (and traits) for everyone
 	return state.creatures[c.id]
 
 
@@ -230,11 +242,13 @@ func despawn_creature(c: Creature, reason: String) -> void:
 			var hand := fac.hand.duplicate()
 			hand.erase(c.id)
 			emit({"t": GameState.Ev.HAND, "f": fac.id, "hand": hand})
-	if reason == "quit" and c.faction >= 0 and c.faction < state.factions.size():
+	# DRAMA: OfficeDrama.quit_notice words it (names, resignation quotes, firings).
+	if reason == "quit" and c.faction >= 0 and c.faction < state.factions.size() and not drama.quit_notice(c):
 		notice(c.faction, "Your %s quit and walked out!" % Defs.creature_title(c.kind), "", "quit", g.idx(c.tile))
 	emit({"t": GameState.Ev.FX, "fx": reason, "p": c.tile, "kind": c.kind})
 	if room_rules:
 		room_rules.on_despawn(c, reason)
+	drama.on_despawn(c, reason)  # DRAMA
 	ai.forget(c)
 	emit({"t": GameState.Ev.DESPAWN, "id": c.id})
 
@@ -389,6 +403,8 @@ func _recruit(f: int) -> void:
 	rules.add(f, "hired")
 	emit({"t": GameState.Ev.FX, "fx": "portal_spawn", "id": c.id, "p": at})
 	var who := Defs.with_article(Defs.creature_title(kind))
+	if c.pname != "":
+		who = "%s, %s," % [c.pname, Defs.with_article(Defs.creature_title(kind))]  # DRAMA: the new hire's name
 	notice(f, "%s has joined your branch!" % (who.substr(0, 1).to_upper() + who.substr(1)), "", "joined", state.grid.idx(at))
 
 
@@ -499,6 +515,8 @@ func _run_command(f: int, cmd: Dictionary) -> void:
 			traps.place_cmd(f, cmd)
 		Cmd.REMOVE_TRAP:
 			traps.remove_cmd(f, cmd)
+		Cmd.ANSWER_REQUEST:
+			head_office.answer(f, cmd)  # DRAMA
 		Cmd.CHEAT:
 			if allow_cheats:
 				var fac := state.factions[f]

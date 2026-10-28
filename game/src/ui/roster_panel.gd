@@ -422,6 +422,7 @@ func _row_tip(kind: int) -> Dictionary:
 			owed += c.owed
 	if owed > 0:
 		lines.append(["broke", "Owed: %d gold" % owed, UiTheme.BAD])
+	lines.append_array(ProfileRows.roster_lines(client, kind))  # DRAMA: who they are
 	var title := "Imps" if Defs.creature_prop(kind, "worker") else Defs.creature_title(kind)
 	return {"title": title, "icon": UiTheme.portrait(kind), "body": UiCatalog.CREATURE_BLURBS.get(kind, ""), "lines": lines,
 		"hint": "Click: pick one up  ·  Shift-click: as many as you can hold  ·  Right-click: find the next one"}
