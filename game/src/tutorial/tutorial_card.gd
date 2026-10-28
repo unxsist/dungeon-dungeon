@@ -1,8 +1,8 @@
 class_name TutorialCard
 extends Control
-## The branch manager pops in from the right edge with a speech bubble when a tutorial step
-## starts ("Step 4 of 15 · A Treasury", pointing), gives a thumbs up when one is done, and holds
-## his clipboard at the end. Never takes the mouse.
+## The branch manager pops in from the right edge with a painted speech bubble (docs_bubble_r: cream
+## paper, its tail on him) when a tutorial step starts ("Step 4 of 15 · A Treasury", pointing),
+## gives a thumbs up when one is done, and holds his clipboard at the end. Never takes the mouse.
 
 const ART := "res://assets/ui/tutorial/"
 const SHOW_SEC := 4.5
@@ -33,11 +33,9 @@ func _ready() -> void:
 	_mascot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_mascot)
 	_bubble = PanelContainer.new()
-	var sb := UiTheme.raised(18, 16)
-	sb.content_margin_left = 22
-	sb.content_margin_right = 26
-	_bubble.add_theme_stylebox_override("panel", sb)
+	_bubble.add_theme_stylebox_override("panel", UiTheme.paint("docs_bubble_r", Vector4(30, 18, 40, 50)))
 	_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiTheme.paper(_bubble)
 	add_child(_bubble)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", -2)
@@ -45,12 +43,13 @@ func _ready() -> void:
 	_bubble.add_child(vb)
 	_sub = Label.new()
 	_sub.theme_type_variation = "Caption"
-	_sub.add_theme_font_size_override("font_size", 12)
-	_sub.add_theme_color_override("font_color", UiTheme.LAVA_HI)
+	_sub.add_theme_font_size_override("font_size", 14)
+	_sub.add_theme_color_override("font_color", UiTheme.INK_BAD)
 	vb.add_child(_sub)
 	_title = Label.new()
 	_title.theme_type_variation = "Title"
-	_title.add_theme_font_size_override("font_size", 26)
+	_title.add_theme_font_size_override("font_size", 34)
+	_title.add_theme_color_override("font_color", UiTheme.INK)
 	vb.add_child(_title)
 	visible = false
 
@@ -86,5 +85,6 @@ func _process(delta: float) -> void:
 	var x := size.x - w - 10.0 + e * (w + 40.0)
 	var y := size.y * 0.5 - MASCOT_H * 0.55
 	_mascot.position = Vector2(x, y)
-	_bubble.position = Vector2(x - _bubble.size.x + 40.0, y + 30.0)
+	# The bubble's tail (bottom right) points at his head.
+	_bubble.position = Vector2(x - _bubble.size.x + 70.0, y - 30.0)
 	_bubble.modulate.a = 1.0 - e

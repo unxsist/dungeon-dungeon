@@ -1,16 +1,19 @@
 class_name TutorialPointer
 extends Control
-## The tutorial's finger: a pulsing frame around a HUD control with a bobbing arrow pointing at
-## it, or a bobbing arrow and a ring on a spot in the dungeon (a tile, a creature). Off-screen
+## The tutorial's finger: a pulsing ember frame around a HUD control (the kit's tile_glow) with a
+## bobbing painted arrow (docs_pointer: red lacquer, brass rim) pointing at it, or the arrow and a
+## brass ring on a spot in the dungeon (a tile, a creature). Off-screen
 ## world targets get the arrow at the screen edge, turned towards them. A full-rect overlay on
 ## the HUD that never takes the mouse.
 
 const ART := "res://assets/ui/tutorial/"
-const ARROW_SIZE := 78.0
+const ARROW_SIZE := 92.0
 const EDGE := 70.0
 
 var camera: Camera3D
 var _arrow: Texture2D
+var _ring: Texture2D
+var _frame: StyleBoxTexture
 var _control: Control
 var _world := Vector3.INF
 var _label := ""
@@ -20,7 +23,11 @@ var _t := 0.0
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_arrow = _tex("pointer_arrow")
+	_arrow = UiTheme.paint_tex("docs_pointer")
+	if _arrow == null:
+		_arrow = _tex("pointer_arrow")
+	_ring = UiTheme.paint_tex("ring")
+	_frame = UiTheme.paint("tile_glow", Vector4.ZERO)
 	z_index = 20
 
 
@@ -82,16 +89,11 @@ func _draw() -> void:
 	var pulse := 0.5 + 0.5 * sin(_t * 5.0)
 	var bob := sin(_t * 4.0) * 10.0
 	if _control != null:
-		# A gold frame around the control, breathing.
-		var grow := 6.0 + pulse * 6.0
-		var frame := StyleBoxFlat.new()
-		frame.bg_color = Color(UiTheme.LAVA_HI, 0.08 + 0.1 * pulse)
-		frame.border_color = Color(UiTheme.LAVA_HI, 0.65 + 0.35 * pulse)
-		frame.set_border_width_all(5)
-		frame.set_corner_radius_all(16)
-		frame.shadow_color = Color(UiTheme.LAVA, 0.45 * pulse)
-		frame.shadow_size = 10
-		draw_style_box(frame, r.grow(grow))
+		# The ember frame around the control, breathing.
+		var grow := 8.0 + pulse * 6.0
+		_frame.modulate_color = Color(1.0, 1.0, 1.0, 0.65 + 0.35 * pulse)
+		draw_style_box(_frame, r.grow(grow))
+		draw_style_box(_frame, r.grow(grow + 2.0))
 		# The arrow sits above controls in the lower half of the screen, below the others.
 		var above := r.get_center().y > size.y * 0.4
 		var tip := Vector2(r.get_center().x, r.position.y - grow - 6.0 if above else r.end.y + grow + 6.0)
@@ -102,8 +104,13 @@ func _draw() -> void:
 	var inner := Rect2(Vector2(EDGE, EDGE), size - Vector2(EDGE, EDGE) * 2.0)
 	if inner.has_point(p):
 		var ring := 26.0 + pulse * 8.0
-		draw_arc(p, ring, 0.0, TAU, 40, Color(UiTheme.LAVA_HI, 0.95), 5.0, true)
-		draw_arc(p, ring + 9.0, 0.0, TAU, 40, Color(UiTheme.GOLD, 0.45 * (1.0 - pulse)), 4.0, true)
+		if _ring:
+			draw_texture_rect(_ring, Rect2(p - Vector2(ring, ring * 0.6), Vector2(ring, ring * 0.6) * 2.0), false)
+			var outer := ring + 10.0 + pulse * 6.0
+			draw_texture_rect(_ring, Rect2(p - Vector2(outer, outer * 0.6), Vector2(outer, outer * 0.6) * 2.0), false,
+				Color(1, 0.8, 0.5, 0.5 * (1.0 - pulse)))
+		else:
+			draw_arc(p, ring, 0.0, TAU, 40, Color(UiTheme.LAVA_HI, 0.95), 5.0, true)
 		_draw_arrow(p + Vector2(0, -ring - 8.0 - absf(bob)), 0.0)
 	else:
 		var c := size / 2.0
@@ -123,7 +130,8 @@ func _draw() -> void:
 func _draw_arrow(tip: Vector2, angle: float) -> void:
 	draw_set_transform(tip, angle, Vector2.ONE)
 	if _arrow:
-		draw_texture_rect(_arrow, Rect2(Vector2(-ARROW_SIZE / 2.0, -ARROW_SIZE), Vector2(ARROW_SIZE, ARROW_SIZE)), false)
+		var w := ARROW_SIZE * _arrow.get_width() / maxf(1.0, _arrow.get_height())
+		draw_texture_rect(_arrow, Rect2(Vector2(-w / 2.0, -ARROW_SIZE), Vector2(w, ARROW_SIZE)), false)
 	else:
 		draw_colored_polygon(PackedVector2Array([Vector2(0, 0), Vector2(-24, -30), Vector2(24, -30)]), UiTheme.RED)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

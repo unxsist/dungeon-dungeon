@@ -3,8 +3,9 @@ extends VBoxContainer
 ## The Skirmish setup's second column: the site layout (MapGen.LAYOUTS or Random, with a live
 ## preview of the map) and the mutators (Mutators.LIST) as toggle chips, mixable (clashing ones
 ## switch each other off). Edits the setup dialog's settings dictionary in place ("layout",
-## "mutators"), so MainMenu remembers them in GameSettings.last_match with the rest. Built from
-## UiTheme variations and frames only, so the HellOS reskin applies.
+## "mutators"), so MainMenu remembers them in GameSettings.last_match with the rest. Layouts are
+## lacquer plates, mutators paper tiles with their icon large (the picked ones in the gold frame),
+## the preview sits in a brass well and the small print on an index card.
 ## Dev (screenshots): --menu-layout=ID and --menu-mutators=a,b preset the choices; --menu-seed=N types a seed.
 
 ## A mutator was switched on or off (MainMenu locks the Audits box for Audit Season).
@@ -61,7 +62,7 @@ func _ready() -> void:
 	if args.has("menu-mutators"):
 		cfg["mutators"] = Mutators.normalized(Array(String(args["menu-mutators"]).split(",")))
 
-	add_child(ChallengeCard.label("Site layout", "Title", 24))
+	add_child(ChallengeCard.label("Site layout", "Title", 28))
 	var lrow := HBoxContainer.new()
 	lrow.add_theme_constant_override("separation", 14)
 	add_child(lrow)
@@ -80,7 +81,9 @@ func _ready() -> void:
 		b.toggle_mode = true
 		b.button_group = group
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(176, 50)
+		b.theme_type_variation = "NavButton"
+		b.add_theme_font_size_override("font_size", 18)
+		b.custom_minimum_size = Vector2(186, 52)
 		b.pressed.connect(func() -> void:
 			cfg["layout"] = lid
 			_show_layout(lid))
@@ -108,8 +111,8 @@ func _ready() -> void:
 
 	var head := HBoxContainer.new()
 	add_child(head)
-	head.add_child(ChallengeCard.label("Mutators", "Title", 24))
-	var hint := ChallengeCard.label("  mix freely; Head Office takes no responsibility", "Small")
+	head.add_child(ChallengeCard.label("Mutators", "Title", 28))
+	var hint := ChallengeCard.label("  mix freely; Head Office takes no responsibility", "Small", 16)
 	hint.size_flags_vertical = Control.SIZE_SHRINK_END
 	head.add_child(hint)
 	var grid := GridContainer.new()
@@ -127,9 +130,20 @@ func _ready() -> void:
 		chip.focus_mode = Control.FOCUS_NONE
 		chip.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		chip.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		chip.custom_minimum_size = Vector2(248, 56)
-		chip.add_theme_font_size_override("font_size", 16)
-		chip.add_theme_constant_override("icon_max_width", 42)
+		chip.custom_minimum_size = Vector2(248, 64)
+		chip.add_theme_font_size_override("font_size", 17)
+		chip.add_theme_constant_override("icon_max_width", 46)
+		chip.add_theme_constant_override("h_separation", 10)
+		# A paper tile; switched on, the gold frame and its ember glow.
+		var tp := Vector4(12, 8, 12, 8)
+		chip.add_theme_stylebox_override("normal", UiTheme.paint("tile", tp))
+		chip.add_theme_stylebox_override("hover", UiTheme.paint("tile_hover", tp))
+		chip.add_theme_stylebox_override("pressed", UiTheme.paint("tile_on", tp))
+		chip.add_theme_stylebox_override("hover_pressed", UiTheme.paint("tile_on_hover", tp))
+		chip.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		chip.add_theme_font_override("font", UiTheme.font(800))
+		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+			chip.add_theme_color_override(c, UiTheme.INK)
 		chip.pressed.connect(func() -> void: toggle(mid))
 		chip.mouse_entered.connect(func() -> void: _show_mutator(mid))
 		chip.mouse_exited.connect(_show_summary)
@@ -137,15 +151,16 @@ func _ready() -> void:
 		_chips[mid] = chip
 
 	var info := PanelContainer.new()
-	info.theme_type_variation = "Card"
-	info.custom_minimum_size = Vector2(760, 92)
+	info.add_theme_stylebox_override("panel", UiTheme.paint("tooltip", Vector4(20, 14, 20, 16)))
+	info.custom_minimum_size = Vector2(760, 96)
+	UiTheme.paper(info)
 	add_child(info)
 	var ivb := VBoxContainer.new()
 	ivb.add_theme_constant_override("separation", 2)
 	info.add_child(ivb)
-	_info_title = ChallengeCard.label("", "Bold")
+	_info_title = HellosDoc.label("", "DocTitle", 22)
 	ivb.add_child(_info_title)
-	_info = ChallengeCard.wrapped("", "Small", 730)
+	_info = HellosDoc.paragraph("", 720, 17)
 	ivb.add_child(_info)
 	sync()
 

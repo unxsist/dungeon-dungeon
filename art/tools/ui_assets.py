@@ -211,7 +211,8 @@ def cursors() -> None:
 #             PAINT_STATES per piece);
 #   "patch": (l, t, r, b, y) px at 2x: repaint the plain centre inside those insets in the colour at
 #            (middle, y);
-#   "fill": a colour for holes the generator punched into a plain centre (see FILL_HOLES).
+#   "fill": a colour for holes the generator punched into a plain centre (see FILL_HOLES);
+#   "nocut": keep the whole canvas (no crop to the opaque box).
 # The width may be an ImageMagick geometry instead ("x48": 48 px high at 2x).
 PAINT = {
     # Chrome
@@ -263,6 +264,34 @@ PAINT = {
     "stamp_denied": ("paint_extra/stamp_denied.png", 384, None, {}),
     "stamp_approved": ("paint_extra/stamp_approved.png", 384, None, {}),
     "fax": ("paint_extra/fax.png", 192, None, {}),
+    # DOCS: Head Office's paperwork: the desk blotter, letterhead,
+    # manila folder, clipboard, speech bubble, sticky note, photo, tape, stamps, medals, stars, the
+    # crest, the floor dial, the tutorial's arrow, the mascot's poses and the rival ID photos.
+    "docs_blotter": ("paint_docs_frames/docs_blotter.png", 768, (52, 52, 52, 52), {}),
+    "docs_letterhead": ("paint_docs_frames/docs_letterhead.png", 640, (14, 58, 14, 14), {}),
+    "docs_folder": ("paint_docs_frames/docs_folder.png", 950, (222, 31, 20, 20), {}),
+    "docs_clipboard": ("paint_docs_frames/docs_clipboard.png", 512, (30, 30, 30, 30), {}),
+    "docs_clip": ("paint_docs_frames/docs_clip.png", 300, None, {}),
+    "docs_bubble": ("paint_docs_frames/docs_bubble.png", 512, (62, 20, 22, 44), {}),
+    "docs_bubble_r": ("paint_docs_frames/docs_bubble_r.png", 512, (22, 20, 62, 44), {}),
+    "docs_sticky": ("paint_docs_frames/docs_sticky.png", 384, (24, 26, 26, 26), {}),
+    "docs_tape": ("paint_docs_frames/docs_tape.png", 256, None, {}),
+    "docs_results_victory": ("paint_docs_mascot/results_victory.png", 800, None, {}),
+    "docs_results_defeat": ("paint_docs_mascot/results_defeat.png", 800, None, {}),
+    "docs_photo": ("paint_docs_props/docs_photo.png", 512, None, {}),
+    "docs_crest": ("paint_docs_props/docs_crest.png", 128, None, {}),
+    "docs_floor_dial": ("paint_docs_props/docs_floor_dial.png", 420, None, {}),
+    # (The dial's needle and hub cap, cut from its painting: 768 px wide like it, before its crop.)
+    "docs_dial_needle": ("paint_docs_props/docs_dial_needle.png", "%", None, {"nocut": True, "scale": 420 / 700}),
+    "docs_dial_hub": ("paint_docs_props/docs_dial_hub.png", "%", None, {"nocut": True, "scale": 420 / 700}),
+    "docs_pointer": ("paint_docs_props/docs_pointer.png", 192, None, {}),
+    "docs_trophy": ("paint_docs_props/docs_trophy.png", 192, None, {}),
+    **{n: (f"paint_docs_props/{n}.png", 256, None, {}) for n in ["docs_medal_gold", "docs_medal_silver", "docs_medal_bronze",
+                                                                 "docs_medal_none"]},
+    **{n: (f"paint_docs_props/{n}.png", 128, None, {}) for n in ["docs_star_on", "docs_star_off"]},
+    **{f"docs_grade_{g}": (f"paint_docs_stamps/docs_grade_{g}.png", 256, None, {}) for g in "abcdf"},
+    **{f"docs_stamp_{w}": (f"paint_docs_stamps/docs_stamp_{w}.png", 512, None, {}) for w in ["confidential", "promoted",
+                                                                                           "terminated", "victory", "defeat"]},
     # Small painted icons (the HUD's own; the ICONS pass repaints the rest)
     **{n: (f"paint_icons/{n}.png", 256, None, {}) for n in ["kpi_gold", "kpi_soul", "kpi_research", "kpi_craft", "kpi_clock",
                                                             "kpi_boss", "kpi_audit", "padlock", "new_badge", "wax_seal",
@@ -300,6 +329,15 @@ def paint(only: list[str] | None = None) -> None:
     table_path = ROOT / "art/work/ui_paint_slices.json"
     table_path.parent.mkdir(parents=True, exist_ok=True)
     table = json.loads(table_path.read_text()) if table_path.exists() else {}
+    # DOCS: a fresh checkout has no art/work (gitignored): start from the committed GDScript table,
+    # so painting only some pieces keeps the others.
+    gd = ROOT / "game/src/ui/ui_paint_slices.gd"
+    if not table and gd.exists():
+        import re
+        for k, w, h, m in re.findall(r'"(\w+)": \{"size": \[([\d.]+), ([\d.]+)\](?:, "margins": \[([\d, ]+)\])?\}', gd.read_text()):
+            table[k] = {"size": [float(w), float(h)]}
+            if m:
+                table[k]["margins"] = [int(x) for x in m.split(",")]
     for name, (src, width, margins, opts) in PAINT.items():
         if only and name not in only:
             continue
@@ -310,7 +348,11 @@ def paint(only: list[str] | None = None) -> None:
         dst = out / f"{name}.png"
         if opts.get("fill"):
             FILL_HOLES[f.stem] = opts["fill"]
-        magick(*cut(source(f)), "-resize", width if isinstance(width, str) else f"{width}x", str(dst))
+        # DOCS: "nocut" keeps the canvas (pieces laid over another piece at fixed offsets).
+        src_args = [str(source(f))] if opts.get("nocut") else cut(source(f))
+        if opts.get("scale"):
+            width = f"{opts['scale'] * 100:.3f}%"
+        magick(*src_args, "-resize", width if isinstance(width, str) else f"{width}x", str(dst))
         if opts.get("patch"):
             # Repaint the plain centre (l, t, r, b insets in px at 2x) in the paper colour just
             # inside its top edge: the generator sometimes smudges a blank middle.
