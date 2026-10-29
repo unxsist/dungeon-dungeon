@@ -170,7 +170,7 @@ func _row(cid: String, group: ButtonGroup) -> Button:
 	var sub := HellosDoc.label("", "DocMuted", 16)
 	sub.name = "Sub"
 	vb.add_child(sub)
-	var medal := ChallengeCard.icon_rect(ChallengeCard.medal_icon(0), 66)
+	var medal := ChallengeCard.icon_rect(ChallengeCard.medal_icon(0), 52)  # inside the row's rim
 	medal.name = "Medal"
 	hb.add_child(medal)
 	for c in [vb, sub, medal]:
@@ -194,6 +194,7 @@ func refresh() -> void:
 		var rec := Challenges.record_of(_records, cid)
 		var medal: TextureRect = b.find_child("Medal", true, false)
 		medal.texture = ChallengeCard.medal_icon(int(rec["medal"]))
+		medal.modulate = ChallengeCard.EMPTY_TINT if int(rec["medal"]) == 0 else Color.WHITE
 		var sub: Label = b.find_child("Sub", true, false)
 		var idea := String(Challenges.info(cid).get("idea", ""))
 		if int(rec["best"]) >= 0:
@@ -249,7 +250,10 @@ func select(cid: String) -> void:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
 		_detail.add_child(row)
-		row.add_child(ChallengeCard.icon_rect(ChallengeCard.medal_icon(medal if int(rec["medal"]) >= medal else 0), 50))
+		var pic := ChallengeCard.icon_rect(ChallengeCard.medal_icon(medal), 50)
+		if int(rec["medal"]) < medal:  # not earned yet: the medal faded, so each target shows which one it is
+			pic.modulate = Color(1, 1, 1, 0.38)
+		row.add_child(pic)
 		var name_l := HellosDoc.label(Challenges.MEDAL_NAMES[medal], "DocTitle", 24)
 		name_l.custom_minimum_size = Vector2(100, 0)
 		name_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER

@@ -48,15 +48,15 @@ const SELL_KEY := KEY_7
 ## Cursor art (128 px squares made by art/tools/ui_assets.py) and its hotspot in those pixels.
 ## main.gd also uses "point" for the menus.
 const CURSORS := {
-	"point": ["res://assets/cursors/cursor_point.png", Vector2(6, 8)],
+	"point": ["res://assets/cursors/cursor_point.png", Vector2(5, 6)],
 	"open": ["res://assets/cursors/cursor_open.png", Vector2(64, 64)],
 	"grab": ["res://assets/cursors/cursor_grab.png", Vector2(64, 64)],
 	"slap": ["res://assets/cursors/cursor_slap.png", Vector2(64, 64)],
 	"dig": ["res://assets/cursors/cursor_dig.png", Vector2(5, 7)],
-	"build": ["res://assets/cursors/cursor_build.png", Vector2(5, 8)],
-	"sell": ["res://assets/cursors/cursor_sell.png", Vector2(6, 6)],
+	"build": ["res://assets/cursors/cursor_build.png", Vector2(6, 6)],
+	"sell": ["res://assets/cursors/cursor_sell.png", Vector2(5, 8)],
 	"spell": ["res://assets/cursors/cursor_spell.png", Vector2(64, 64)],
-	"trap": ["res://assets/cursors/cursor_trap.png", Vector2(7, 7)],
+	"trap": ["res://assets/cursors/cursor_trap.png", Vector2(8, 23)],
 	"no": ["res://assets/cursors/cursor_no.png", Vector2(64, 64)],
 }
 const CURSOR_WIDTH := 56.0

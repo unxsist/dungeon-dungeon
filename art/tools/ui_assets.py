@@ -279,6 +279,8 @@ PAINT = {
     # the art notes repaints it in the kit's finish).
     # (Until art/inbox/ui/paint_float/ has the kit's own: "fallback" is the source to use meanwhile.)
     "hud_map_bezel": ("paint_float/hud_map_bezel.png", 512, None, {"fallback": "console/bezel.png"}),
+    # (hud_capsule.png's end rivets were painted out after generation: they sat on the row a taller capsule
+    # stretches and drew as bars.)
     "hud_capsule": ("paint_float/hud_capsule.png", 384, (24, 20, 24, 20), {"edges": True}),
     "hud_tray": ("paint_float/hud_tray.png", 640, (30, 30, 30, 30), {"edges": True}),
     "hud_file": ("paint_float/hud_file.png", 512, (18, 18, 18, 18), {"edges": True}),
@@ -532,7 +534,32 @@ def portrait_rims() -> None:
                str(OUT / "portraits" / f.name))
 
 
-STEPS = {"paint": paint, "cursors": cursors, "icons": icons, "hellos_icons": lambda: icons(HELLOS_ICONS), "hellos": hellos, "frames": frames, "console": console, "singles": singles,
+# DOCS: the rival ID photos and the mascot's (the art notes: square photos with their own
+# backdrop) into rivals/ for the briefing's clipped photo, and a crop of each into portraits_src/ for the brass-ringed
+# portrait RivalCard shows; Head Office's intercom and the header icons (ui_paint_docs_icons.prompt) into tutorial/ and
+# campaign/ (only: file names without .png).
+DOCS_ART = {"rival_turtle": "rivals", "rival_rusher": "rivals", "rival_poacher": "rivals", "rival_schemer": "rivals",
+            "portrait_manager": "rivals", "head_office": "tutorial", "orientation": "tutorial", "advisor": "tutorial",
+            "objective": "tutorial", "marker_pin": "tutorial", "briefcase": "campaign", "lock_chain": "campaign"}
+
+
+def docs_art(only: list[str] | None = None) -> None:
+    for name, folder in DOCS_ART.items():
+        job = "paint_docs_rivals" if folder == "rivals" or name == "head_office" else "paint_docs_icons"
+        f = SRC / job / f"{name}.png"
+        if (only and name not in only) or not f.exists():
+            continue
+        if folder == "rivals":
+            magick(str(f), "-resize", "384x384", str(OUT / "rivals" / f"{name}.png"))
+            if name.startswith("rival_"):  # the face fills the ring: the top 80% of the photo, centred
+                magick(str(f), "-gravity", "north", "-crop", "80%x80%+0+0", "+repage", "-resize", "256x256",
+                       str(SRC / "portraits_src" / f"{name}.png"))
+        else:
+            magick(*cut(f), "-resize", "240x240", "-gravity", "center", "-background", "none", "-extent", "256x256",
+                   str(OUT / folder / f"{name}.png"))
+
+
+STEPS = {"paint": paint, "docs_art": docs_art, "cursors": cursors, "icons": icons, "hellos_icons": lambda: icons(HELLOS_ICONS), "hellos": hellos, "frames": frames, "console": console, "singles": singles,
          "portraits": portraits, "painted_icons": painted_icons,
          "portrait_rims": portrait_rims}  # ICONS: painted_icons last (it wins)
 
@@ -543,6 +570,8 @@ if __name__ == "__main__":
         paint(sys.argv[2:] or None)  # python3 art/tools/ui_assets.py paint [card tile ...]: only those pieces
     elif sys.argv[1:2] == ["painted_icons"]:
         painted_icons(sys.argv[2:] or None)  # ICONS: painted_icons [rooms spell_heal ...]: only those jobs / icons
+    elif sys.argv[1:2] == ["docs_art"]:
+        docs_art(sys.argv[2:] or None)  # DOCS: docs_art [rival_turtle briefcase ...]
     else:
         for step in sys.argv[1:] or list(STEPS):
             STEPS[step]()

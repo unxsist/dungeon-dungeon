@@ -5,6 +5,7 @@ One report per build, newest first. Each has screenshots captured with the game'
 
 | Date | Milestone | Report |
 |---|---|---|
+| 2026-10-29 | Painted leftovers | [The floating HUD's own pieces, the last icons and cursors, rival ID photos, three icons redone, medals that fit](2026-10-29-painted-leftovers.md) |
 | 2026-10-28 | Floating HUD | [The bars are gone: floating painted clusters, a round site plan, crisp frames and text at 1440p](2026-10-28-floating-hud.md) |
 | 2026-10-28 | Painted UI | [HellOS replaced: the whole UI repainted in GPT-image art ("Executive Lacquer"): HUD, title screen, briefings, reviews, pause, settings, saves, icons](2026-10-28-painted-ui.md) |
 | 2026-10-28 | Playtest 3 | [HellOS UI, office drama and Head Office requests, readable fights and voiced rivals, mutators/layouts/challenges, a hotter descent, the selection fix](2026-10-28-hellos-night.md) |

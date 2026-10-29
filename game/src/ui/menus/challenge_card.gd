@@ -74,6 +74,10 @@ static func icon_rect(tex: Texture2D, px: float) -> TextureRect:
 	return t
 
 
+## Tint for the empty medal slot: the cream slot would vanish on paper otherwise.
+const EMPTY_TINT := Color(0.8, 0.68, 0.52)
+
+
 ## The painted medal (gold, silver, bronze, or the empty slot for none).
 static func medal_icon(medal: int) -> Texture2D:
 	var t := UiTheme.paint_tex("docs_medal_" + Challenges.MEDALS[clampi(medal, 0, 3)])
