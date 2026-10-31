@@ -91,6 +91,8 @@ func open_screen(args: Dictionary, boot: Dictionary) -> void:
 	parent.add_child(layer)
 	var root := UiRoot.new()
 	layer.add_child(root)
+	if main and main.has_method("_set_pointer_cursor"):
+		main.call("_set_pointer_cursor")  # not the tool cursor a mission left behind
 	screen = CampaignScreen.new()
 	if args.has("campaign-career"):
 		screen.career = _fake_career(int(args["campaign-career"]))

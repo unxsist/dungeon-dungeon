@@ -35,6 +35,9 @@ static func make(loading_save: bool) -> LoadingCard:
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP  # nothing underneath is clickable yet (UiRoot ignores)
+	# A paused screen (the mission briefing) can open while the card is up: keep running so the card can
+	# get out of its way (paused, it would never fade and its STOP would swallow the briefing's clicks).
+	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
 func _build(loading_save: bool) -> void:
@@ -116,6 +119,6 @@ func _process(delta: float) -> void:
 		return
 	var done := _world != null and _world.terrain.grid != null and _world.terrain.pending_fill() == 0 \
 		and _world.creatures.pending() == 0
-	if (done or _t > MAX_SEC) and not hold:
+	if (done or _t > MAX_SEC or get_tree().paused) and not hold:
 		_fading = true
 		mouse_filter = Control.MOUSE_FILTER_IGNORE

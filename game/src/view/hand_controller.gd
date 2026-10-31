@@ -108,6 +108,7 @@ func setup(c: Client, camera_rig: CameraRig, creature_layer: CreatureLayer) -> v
 
 
 func _ready() -> void:
+	get_tree().process_frame.connect(_on_frame)
 	_marker = _make_marker(Color(1.0, 0.95, 0.8, 0.9))
 	_rect = _make_marker(Color(1.0, 0.55, 0.15, 1.0))
 	_rect.visible = false
@@ -358,7 +359,17 @@ func cursor_name() -> String:
 
 
 func _update_cursor() -> void:
-	var want := cursor_name()
+	_set_cursor(cursor_name())
+
+
+## While the game is paused (briefing, pause menu, results) this node doesn't process, so the tool cursor
+## it last set would stay over the paused screen: show the plain pointer instead.
+func _on_frame() -> void:
+	if get_tree().paused:
+		_set_cursor("point")
+
+
+func _set_cursor(want: String) -> void:
 	if want == _cursor:
 		return
 	_cursor = want

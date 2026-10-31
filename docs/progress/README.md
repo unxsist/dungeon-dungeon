@@ -5,6 +5,7 @@ One report per build, newest first. Each has screenshots captured with the game'
 
 | Date | Milestone | Report |
 |---|---|---|
+| 2026-10-31 | Briefing fix | [The mission briefing takes mouse clicks again; the cursor stops freezing as a tool over paused screens](2026-10-31-briefing-clicks.md) |
 | 2026-10-29 | Painted leftovers | [The floating HUD's own pieces, the last icons and cursors, rival ID photos, three icons redone, medals that fit](2026-10-29-painted-leftovers.md) |
 | 2026-10-28 | Floating HUD | [The bars are gone: floating painted clusters, a round site plan, crisp frames and text at 1440p](2026-10-28-floating-hud.md) |
 | 2026-10-28 | Painted UI | [HellOS replaced: the whole UI repainted in GPT-image art ("Executive Lacquer"): HUD, title screen, briefings, reviews, pause, settings, saves, icons](2026-10-28-painted-ui.md) |

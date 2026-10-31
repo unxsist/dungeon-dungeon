@@ -36,6 +36,7 @@ func _wait(sec: float) -> void:
 
 
 func _run() -> void:
+	root.size = Vector2i(1600, 900)  # real clicks need a real-sized window (headless starts tiny)
 	session = root.get_node("Session")
 	Campaign.save_path = "user://campaign_smoke.cfg"
 	Campaign.reset_career()
@@ -159,6 +160,24 @@ func _screen() -> void:
 	check(got.is_empty(), "a locked mission doesn't start")
 	screen._start(3)
 	check(got.size() == 1 and int(got[0].get("mission", 0)) == 3 and String(got[0].get("mode", "")) == "single", "Start mission boots mission 3")
+	await _wait(0.3)  # the card lays itself out again after a pick
+	var start_btn: Button = null
+	for b: Button in screen.find_children("*", "Button", true, false):
+		if b.text == "Start mission" and b.is_visible_in_tree():
+			start_btn = b
+	if start_btn:
+		var at_btn := root.get_final_transform() * start_btn.get_global_transform_with_canvas() * (start_btn.size / 2.0)
+		for down in [true, false]:
+			var ev := InputEventMouseButton.new()
+			ev.button_index = MOUSE_BUTTON_LEFT
+			ev.pressed = down
+			ev.position = at_btn
+			ev.global_position = at_btn
+			ev.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+			Input.parse_input_event(ev)
+			await process_frame
+			await process_frame
+	check(start_btn != null and got.size() == 2, "a real mouse click on Start mission starts it too")
 	# The elevator: wait out the opening glide (down from the street), then ride back up to B1.
 	await _wait(CampaignScreen.GLIDE + 0.5)
 	check(tower.descent == 0.0 and absf(tower.camera.position.y - tower.car.position.y) < TowerView.VIEW_H,
@@ -248,6 +267,45 @@ static func _has_text(n: Node, text: String) -> bool:
 
 # --- 3. A mission, booted like the menu does ------------------------------------------
 
+## Played for real, main.gd's loading card is still up when the briefing opens and pauses the match (tests skip
+## the card): it must get out of the way, so a real click reaches "Get to work", and the hand's tool cursor must
+## not stay frozen over the paused briefing.
+func _click_through_loading_card(m: Node, rt: Node) -> void:
+	var layer: Node = rt.hud
+	while layer != null and not layer is CanvasLayer:
+		layer = layer.get_parent()
+	var worlds := m.find_children("*", "WorldView", true, false)
+	if layer == null or worlds.is_empty():
+		check(false, "found the UI layer and the world for the loading card")
+		return
+	await LoadingCard.show_over(layer, worlds[0], false)
+	await _wait(1.0)
+	var card := layer.get_node_or_null("LoadingCard") as Control
+	check(card == null or card.mouse_filter == Control.MOUSE_FILTER_IGNORE, "the loading card lets go of the mouse under the paused briefing")
+	var hands := m.find_children("*", "HandController", true, false)
+	check(not hands.is_empty() and String(hands[0].get("_cursor")) == "point", "the paused briefing shows the plain pointer, not a tool cursor")
+	var go: Button = null
+	for b: Button in rt.briefing.find_children("*", "Button", true, false):
+		if b.text == "Get to work":
+			go = b
+	if go == null:
+		check(false, "the briefing has a Get to work button")
+		return
+	var at := root.get_final_transform() * go.get_global_transform_with_canvas() * (go.size / 2.0)
+	for down in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = down
+		ev.position = at
+		ev.global_position = at
+		ev.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		Input.parse_input_event(ev)
+		await process_frame
+		await process_frame
+	await _wait(0.2)
+	check(not rt.briefing.visible, "a real mouse click on Get to work starts the mission")
+
+
 func _mission_flow() -> void:
 	print("--- mission flow")
 	Campaign.reset_career()
@@ -265,7 +323,9 @@ func _mission_flow() -> void:
 	var strip: Node = rt.briefing.find_child("NewStrip", true, false)
 	check(strip != null and _has_text(strip, "Treasury") and _has_text(strip, "Accountant Goblin"), "the memo names what is new this posting")
 	check(rt.panel != null and rt.panel.get_parent() == rt.hud.get("objectives_slot"), "the checklist sits in the HUD's objectives slot")
-	rt.briefing.close()
+	await _click_through_loading_card(m, rt)
+	if rt.briefing.visible:
+		rt.briefing.close()
 	check(not paused, "Get to work unpauses")
 	await _wait(0.3)
 	check(rt.intro != null and rt.intro.items.size() >= 3, "the new rooms and spell are introduced in the HUD (%d)" % (rt.intro.items.size() if rt.intro else 0))
