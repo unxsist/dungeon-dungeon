@@ -8,6 +8,7 @@
 #   docs/progress/README.md), plus how to run each build.
 # - Needs Godot 4.7.2 export templates in ~/.local/share/godot/export_templates/4.7.2.stable
 #   (linux_release.x86_64, windows_release_x86_64.exe, macos.zip) and the gh CLI.
+# - The recorded sounds are not in the repository: builds made from a plain copy have only two pieces of music.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
